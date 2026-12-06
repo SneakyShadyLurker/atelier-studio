@@ -7,16 +7,14 @@ const originalLocalStorage = window.localStorage;
 
 function installMatchMedia(initial: boolean) {
   const matches = initial;
-  const media: MediaQueryList = {
+  const media = {
     get matches() { return matches; },
     media: '(prefers-color-scheme: dark)',
     onchange: null,
     addEventListener: mock(() => undefined),
     removeEventListener: mock(() => undefined),
-    addListener: mock(() => undefined),
-    removeListener: mock(() => undefined),
     dispatchEvent: mock(() => true),
-  };
+  } as unknown as MediaQueryList;
   const queryMock = mock((query: string) => {
     if (query === '(prefers-color-scheme: dark)') return media;
     return {
@@ -25,10 +23,8 @@ function installMatchMedia(initial: boolean) {
       onchange: null,
       addEventListener: mock(() => undefined),
       removeEventListener: mock(() => undefined),
-      addListener: mock(() => undefined),
-      removeListener: mock(() => undefined),
       dispatchEvent: mock(() => true),
-    };
+    } as unknown as MediaQueryList;
   });
   window.matchMedia = queryMock;
   return queryMock;

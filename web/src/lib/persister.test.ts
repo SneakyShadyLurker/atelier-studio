@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { Batch, Tile } from '@atelier/shared';
-import type { Query, QueryKey } from '@tanstack/react-query';
+import { QueryClient, type Query, type QueryKey } from '@tanstack/react-query';
 import type { PersistedClient } from '@tanstack/react-query-persist-client';
 import { promptKeys } from '../api/prompts';
 import { buildHistoricalRequest } from './historicalGeneration';
@@ -41,7 +41,10 @@ function removeIndexedDbStub(): void {
 type QueryStatus = Query['state']['status'];
 
 function syntheticQuery(queryKey: QueryKey, status: QueryStatus, data?: unknown): Query {
-  return { queryKey, state: { status, data } } as Query;
+  const client = new QueryClient();
+  const query = client.getQueryCache().build(client, { queryKey });
+  query.state = { ...query.state, status, data };
+  return query;
 }
 
 function persistedClient(buster: string): PersistedClient {

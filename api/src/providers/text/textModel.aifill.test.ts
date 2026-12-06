@@ -394,4 +394,35 @@ describe('aiFill retry policy', () => {
       globalThis.fetch = original;
     }
   });
+
+  test('classifies a delta.refusal stream ending with finish_reason stop as a non-retried content filter', async () => {
+    const original = globalThis.fetch;
+    let calls = 0;
+    const sse = [
+      'data: {"choices":[{"index":0,"delta":{"refusal":"I cannot assist with that."},"finish_reason":null}]}',
+      'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}',
+      'data: [DONE]',
+      '',
+    ].join('\n\n');
+    globalThis.fetch = (() => {
+      calls += 1;
+      return Promise.resolve(new Response(sse, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }));
+    }) as unknown as typeof fetch;
+
+    try {
+      const result = await makeProvider().aiFill(defaultInput, new AbortController().signal);
+      expect(calls).toBe(1);
+      expect(result).toEqual({
+        type: 'failed',
+        kind: 'content-filter',
+        status: null,
+        detail: 'content-filter',
+      });
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
 });

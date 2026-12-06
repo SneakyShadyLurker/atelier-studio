@@ -114,7 +114,7 @@ describe('video thumbnail route', () => {
     expect(attempts).toBe(1);
   });
 
-  test.each([
+  test.each<[string, () => Error]>([
     ['a timeout', () => new PosterFrameTimeoutError()],
     ['a spawn failure', () => Object.assign(new Error('spawn ffmpeg ENOENT'), { code: 'ENOENT' })],
   ])('serves the neutral poster without storing it after %s, so the next request retries', async (_label, failure) => {

@@ -13,16 +13,14 @@ function installMatchMedia(initial: boolean) {
   const removeEventListener = mock((type: string, listener: EventListenerOrEventListenerObject) => {
     if (type === 'change' && typeof listener === 'function') listeners.delete(listener);
   });
-  const media: MediaQueryList = {
+  const media = {
     get matches() { return matches; },
     media: '(width < 768px)',
     onchange: null,
     addEventListener,
     removeEventListener,
-    addListener: mock((listener: (event: MediaQueryListEvent) => void) => { listeners.add(listener); }),
-    removeListener: mock((listener: (event: MediaQueryListEvent) => void) => { listeners.delete(listener); }),
     dispatchEvent: mock(() => true),
-  };
+  } as unknown as MediaQueryList;
   const queryMock = mock((query: string) => {
     if (query === '(width < 768px)') return media;
     return {
@@ -31,10 +29,8 @@ function installMatchMedia(initial: boolean) {
       onchange: null,
       addEventListener: mock(() => undefined),
       removeEventListener: mock(() => undefined),
-      addListener: mock(() => undefined),
-      removeListener: mock(() => undefined),
       dispatchEvent: mock(() => true),
-    };
+    } as unknown as MediaQueryList;
   });
 
   window.matchMedia = queryMock;

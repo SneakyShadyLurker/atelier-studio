@@ -9,7 +9,7 @@ Use [Getting started](getting-started.md) for a local trial. This guide is for
 an operator setting up a persistent server. After installation, [Using Atelier](user-guide.md)
 covers the app itself; [Architecture](architecture.md) describes its contracts.
 
-The checked-in `patches/` directory is required input to Bun installs, including frozen-lockfile installs and both Docker build stages. Root `patchedDependencies` applies the `range-parser@1.3.0` suffix-range correction automatically. Include these files when preparing a source or manifest-only build context; do not install from manifests and lockfile alone.
+No dependency patches are currently applied; if a future Bun patch is added, copy `patches/` into both Docker install stages before `bun install`.
 
 ## Requirements
 

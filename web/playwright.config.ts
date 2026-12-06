@@ -62,9 +62,12 @@ export default defineConfig({
     { name: 'webkit-anchors', use: { ...devices['Desktop Safari'] }, testMatch: '**/native-anchors.spec.ts' },
   ],
   // The overlay harness (e2e/harness/) is a dev-server-only entry, so the specs
-  // need Vite running — not a built bundle. No API is involved.
+  // need Vite running — not a built bundle. No API is involved. Vite 8.4 refuses
+  // a second dev process for the same project, so the harness opts out with
+  // `--bypass-lock` because `ATELIER_E2E_PORT` exists to run the specs next to
+  // another dev server of this checkout.
   webServer: {
-    command: `bun run dev -- --port ${String(port)} --strictPort`,
+    command: `bun run dev -- --port ${String(port)} --strictPort --bypass-lock`,
     url: `${origin}/e2e/harness/index.html`,
     reuseExistingServer: true,
     timeout: 60_000,

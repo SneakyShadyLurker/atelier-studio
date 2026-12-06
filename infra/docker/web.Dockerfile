@@ -1,7 +1,7 @@
 # Keep the production web build on the same exact Bun patch as the API image.
 # Patch-level resolver/runtime differences have affected this repository, so a
 # mixed image pair is not a reproducible deployment. Root engines matches too.
-FROM oven/bun:1.4.4 AS builder
+FROM oven/bun:1.4.5 AS builder
 
 WORKDIR /app
 
@@ -9,7 +9,6 @@ COPY package.json bun.lock ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
 COPY shared/package.json ./shared/package.json
-COPY patches ./patches
 
 RUN bun install --frozen-lockfile
 
@@ -24,7 +23,7 @@ RUN bun run --cwd web build
 # same exact-version discipline as the api Dockerfile. Bump deliberately when
 # nginx ships a CVE fix; do not let `:latest`/`:alpine` drift the build
 # silently.
-FROM nginx:1.31.5-alpine AS runtime
+FROM nginx:1.31.10-alpine AS runtime
 
 ARG VCS_REF=unknown
 LABEL org.opencontainers.image.revision=$VCS_REF

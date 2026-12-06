@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import type { LanguageModelV4, LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import { genericTextModel, testTextModelProvider, testTextProviderRow } from '../../test/textModelProvider';
 import { testTextPolicies } from '../../test/textPolicies';
+import type { ProviderLogger } from '../types';
 import type { BrainstormChunk, EnhanceChunk } from './featureHelpers';
 import { textAdapterFor } from './registry';
 import { createTextModelProvider, type TextModelProvider } from './textModel';
@@ -169,5 +171,106 @@ describe('stream stall watchdog', () => {
     }));
     const chunks = await enhanceChunks(testTextModelProvider({ origin: 'http://x', model: genericTextModel('m') }));
     expect(chunks.at(-1)).toEqual({ type: 'done' });
+  });
+
+  test('ping stream parts produce no output and do not reset the stall watchdog or set ttfbMs', async () => {
+    const records: Record<string, unknown>[] = [];
+    const logger: ProviderLogger = {
+      info: (fields) => { records.push({ level: 'info', ...fields }); },
+      warn: (fields) => { records.push({ level: 'warn', ...fields }); },
+    };
+    const scripted: LanguageModelV4 = {
+      specificationVersion: 'v4',
+      provider: 'scripted',
+      modelId: 'scripted',
+      supportedUrls: {},
+      doGenerate: () => Promise.reject(new Error('not used')),
+      doStream: () => {
+        const cancelled = new AbortController();
+        const stream = new ReadableStream<LanguageModelV4StreamPart>({
+          async start(controller) {
+            controller.enqueue({ type: 'stream-start', warnings: [] });
+            for (let i = 0; i < 10 && !cancelled.signal.aborted; i += 1) {
+              controller.enqueue({ type: 'ping' });
+              await wait(20, cancelled.signal);
+            }
+            if (!cancelled.signal.aborted) controller.close();
+          },
+          cancel() {
+            cancelled.abort();
+          },
+        });
+        return Promise.resolve({ stream });
+      },
+    };
+    const providerRow = testTextProviderRow('http://x');
+    const provider = createTextModelProvider({
+      ...testTextPolicies(),
+      adapter: { ...textAdapterFor(providerRow.protocol), languageModel: () => scripted },
+      provider: providerRow,
+      credential: () => Promise.resolve('sk-test'),
+      model: genericTextModel('m'),
+      maxResponseBytes: 1_000_000,
+      streamIdleMs: 50,
+      logger,
+    });
+    const chunks = await enhanceChunks(provider);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({ type: 'failed', kind: 'transient' });
+    const call = records.find((r) => r.event === 'text_call');
+    expect(call).toBeDefined();
+    expect(call !== undefined && 'ttfbMs' in call).toBe(false);
+  });
+
+  test('a leading ping part does not produce output or count as first-token latency', async () => {
+    const records: Record<string, unknown>[] = [];
+    const logger: ProviderLogger = {
+      info: (fields) => { records.push({ level: 'info', ...fields }); },
+      warn: (fields) => { records.push({ level: 'warn', ...fields }); },
+    };
+    const scripted: LanguageModelV4 = {
+      specificationVersion: 'v4',
+      provider: 'scripted',
+      modelId: 'scripted',
+      supportedUrls: {},
+      doGenerate: () => Promise.reject(new Error('not used')),
+      doStream: () => {
+        const stream = new ReadableStream<LanguageModelV4StreamPart>({
+          async start(controller) {
+            controller.enqueue({ type: 'stream-start', warnings: [] });
+            controller.enqueue({ type: 'ping' });
+            await wait(35);
+            controller.enqueue({ type: 'text-start', id: 't' });
+            controller.enqueue({ type: 'text-delta', id: 't', delta: 'Hello' });
+            controller.enqueue({ type: 'text-end', id: 't' });
+            controller.enqueue({
+              type: 'finish',
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage: {
+                inputTokens: { total: undefined, noCache: undefined, cacheRead: undefined, cacheWrite: undefined },
+                outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+              },
+            });
+            controller.close();
+          },
+        });
+        return Promise.resolve({ stream });
+      },
+    };
+    const providerRow = testTextProviderRow('http://x');
+    const provider = createTextModelProvider({
+      ...testTextPolicies(),
+      adapter: { ...textAdapterFor(providerRow.protocol), languageModel: () => scripted },
+      provider: providerRow,
+      credential: () => Promise.resolve('sk-test'),
+      model: genericTextModel('m'),
+      maxResponseBytes: 1_000_000,
+      logger,
+    });
+    const chunks = await enhanceChunks(provider);
+    expect(chunks).toEqual([{ type: 'delta', text: 'Hello' }, { type: 'done' }]);
+    const call = records.find((r) => r.event === 'text_call');
+    expect(typeof call?.ttfbMs).toBe('number');
+    expect(call?.ttfbMs as number).toBeGreaterThanOrEqual(25);
   });
 });

@@ -5,7 +5,7 @@ describe('parseTerminalSseError', () => {
   test('quota-exhausted frame → typed QuotaExhaustedError with seconds', () => {
     const e = parseTerminalSseError('{"message":"Codex quota exhausted","code":"quota-exhausted","retryAfterSeconds":900}');
     expect(e).toBeInstanceOf(QuotaExhaustedError);
-    expect((e as QuotaExhaustedError).retryAfterSeconds).toBe(900);
+    if (e instanceof QuotaExhaustedError) expect(e.retryAfterSeconds).toBe(900);
   });
   test('provider-error frame → generic Error', () => {
     const e = parseTerminalSseError('{"message":"provider error","code":"provider-error"}');

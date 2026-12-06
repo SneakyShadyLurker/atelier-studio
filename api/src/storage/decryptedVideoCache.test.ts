@@ -204,6 +204,9 @@ describe('decrypted video playback cache', () => {
     ['GET', 'bytes=20-', 416, []],
     ['HEAD', 'bytes=1-2', 200, []],
     ['GET', 'bytes=0-0,2-2', 200, [1, 2, 3, 4]],
+    ['GET', 'bytes=3-1', 200, [1, 2, 3, 4]],
+    ['GET', 'bytes=abc', 200, [1, 2, 3, 4]],
+    ['GET', 'bytes=1-2,abc', 200, [1, 2, 3, 4]],
   ] as const) {
     test(`${method} ${range} closes its lease`, async () => {
       const { config } = testRuntime();

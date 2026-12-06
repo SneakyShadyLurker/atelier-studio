@@ -33,7 +33,7 @@ describe('classifyApiError quota detection', () => {
   test('429 + long Retry-After → QuotaExhaustedError with raw seconds', () => {
     const e = classify(429, { error: { message: 'slow down' } }, { 'retry-after': '900' });
     expect(e).toBeInstanceOf(QuotaExhaustedError);
-    expect((e as QuotaExhaustedError).retryAfterSeconds).toBe(900);
+    if (e instanceof QuotaExhaustedError) expect(e.retryAfterSeconds).toBe(900);
   });
   test('429 + token-budget body wording → quota even without header', () => {
     const body = { error: { message: 'You have hit your usage limit for this 5 hour window' } };
@@ -42,7 +42,7 @@ describe('classifyApiError quota detection', () => {
   test('429 + short Retry-After (30s) → transient, NOT quota', () => {
     const e = classify(429, {}, { 'retry-after': '30' });
     expect(e).toBeInstanceOf(TransientUpstreamError);
-    expect((e as TransientUpstreamError).category).toBe('429');
+    if (e instanceof TransientUpstreamError) expect(e.category).toBe('429');
     expect(e.cause).toEqual({ status: 429, body: {}, retryAfterMs: 30_000 });
   });
   test('429 + no signal → transient', () => {
@@ -148,7 +148,7 @@ describe('classifyStreamError', () => {
   test('quota wording → QuotaExhaustedError without a retry hint', () => {
     const e = classifyStreamError({ message: 'weekly limit reached' }, QUOTA_MS);
     expect(e).toBeInstanceOf(QuotaExhaustedError);
-    expect((e as QuotaExhaustedError).retryAfterSeconds).toBeNull();
+    if (e instanceof QuotaExhaustedError) expect(e.retryAfterSeconds).toBeNull();
   });
   test('timeout wording → transient in-stream-timeout', () => {
     expect(classifyStreamError({ message: 'upstream timed out' }, QUOTA_MS)).toMatchObject({ category: 'in-stream-timeout' });

@@ -370,4 +370,29 @@ describe('brainstormCharacters', () => {
       detail: 'brainstorm output did not satisfy the prompt contract',
     }]);
   });
+
+  test('routes a delta.refusal stream ending with finish_reason stop to content-filter', async () => {
+    const baseUrl = serve(() => new Response(
+      [
+        'data: {"choices":[{"index":0,"delta":{"refusal":"I cannot assist with that."},"finish_reason":null}]}',
+        'data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}',
+        'data: [DONE]',
+        '',
+      ].join('\n\n'),
+      { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+    ));
+    const chunks: BrainstormChunk[] = [];
+    for await (const c of provider(baseUrl).brainstormCharacters(
+      { count: 1, modelId: 'gpt-image-2.6-sunburst' },
+      new AbortController().signal,
+    )) {
+      chunks.push(c);
+    }
+    expect(chunks).toEqual([{
+      type: 'failed',
+      kind: 'content-filter',
+      status: null,
+      detail: 'content-filter',
+    }]);
+  });
 });

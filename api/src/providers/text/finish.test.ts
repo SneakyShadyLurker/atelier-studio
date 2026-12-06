@@ -26,6 +26,13 @@ describe('classifyFinish', () => {
     expect(err?.message).toBe('content_filter');
   });
 
+  test('content-filter with raw stop reports the unified reason instead of stop', () => {
+    const err = classifyFinish(finish('content-filter', 'stop'));
+    expect(err).toBeInstanceOf(TextFinishError);
+    expect(err).toMatchObject({ reason: 'content-filter', raw: 'stop' });
+    expect(err?.message).toBe('content-filter');
+  });
+
   test('tool-calls, error and other are permanent', () => {
     for (const unified of ['tool-calls', 'error', 'other'] as const) {
       const err = classifyFinish(finish(unified, unified === 'other' ? 'weird' : undefined));

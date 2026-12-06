@@ -8,7 +8,6 @@ import { historyFixture } from '../test/fixtures/batches';
 import { APP_VIEW_UNSORTED, useAtelierStore } from './store/atelier';
 
 const originalMatchMedia = window.matchMedia.bind(window);
-const originalRequestAnimationFrame = window.requestAnimationFrame.bind(window);
 const scrollToDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTo');
 
 function collectionResponse() {
@@ -81,7 +80,6 @@ afterEach(() => {
   mock.restore();
   window.localStorage.removeItem('atelier.sidebarCollapsed');
   window.matchMedia = originalMatchMedia;
-  window.requestAnimationFrame = originalRequestAnimationFrame;
   if (scrollToDescriptor) Object.defineProperty(Element.prototype, 'scrollTo', scrollToDescriptor);
   installUrl();
   useAtelierStore.setState({
@@ -165,10 +163,6 @@ describe('App collapsible sidebar', () => {
 
 describe('App batch navigation motion', () => {
   test('uses auto scroll behavior when reduced motion is preferred', async () => {
-    window.requestAnimationFrame = mock((cb: FrameRequestCallback) => {
-      cb(0);
-      return 1;
-    });
     renderApp({ reducedMotion: true });
     await screen.findByText('Atelier', { selector: 'div' });
 

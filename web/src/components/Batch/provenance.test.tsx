@@ -21,8 +21,8 @@ const baseBatch: WireBatch = {
 };
 
 function renderBatch(batch: WireBatch, promptsEnabled = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function Wrap({ children }: PropsWithChildren) {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
   }
   return render(

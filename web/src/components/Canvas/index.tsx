@@ -824,15 +824,17 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
             data-virtualized="canvas"
             style={{ height: `${virtualFeedHeight}px` }}
           >
-            {/* TanStack's dynamic-size layout: one window translated to the
-                first rendered row, the rows in flow inside it. A per-row
-                translateY would only move the rows below a shrinking batch
-                after the virtualizer re-measured it, one commit later and
-                outside the removal's Transition, so they jumped. */}
+            {/* TanStack's dynamic-size layout: one window offset with inline top
+                to the first rendered row, the rows in flow inside it. A per-row
+                offset would only move the rows below a shrinking batch after
+                the virtualizer re-measured it, one commit later and outside
+                the removal's Transition, so they jumped. Inline top is used
+                instead of transform because Firefox places anchored popovers
+                without ancestor transforms. */}
             <div
               ref={virtualWindowRef}
               className={styles.virtualWindow}
-              style={{ transform: `translateY(${String((renderBatches[0]?.start ?? 0) - (virtualBatches.length > 0 ? scrollMargin : 0))}px)` }}
+              style={{ top: `${String((renderBatches[0]?.start ?? 0) - (virtualBatches.length > 0 ? scrollMargin : 0))}px` }}
             >
             {renderBatches.map((virtualBatch) => {
               const batch = batches[virtualBatch.index];

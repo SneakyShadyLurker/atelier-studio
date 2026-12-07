@@ -9,7 +9,7 @@ Use [Getting started](getting-started.md) for a local trial. This guide is for
 an operator setting up a persistent server. After installation, [Using Atelier](user-guide.md)
 covers the app itself; [Architecture](architecture.md) describes its contracts.
 
-No dependency patches are currently applied; if a future Bun patch is added, copy `patches/` into both Docker install stages before `bun install`.
+One Bun dependency patch is currently applied (Vite, for deterministic CSS module import order). Both Docker install stages copy `patches/` before `bun install`, and the patch is tied to the pinned Vite version (enforced by `infra/docker/dependency-pins.test.ts` and `infra/docker/bun-version.test.ts`).
 
 ## Requirements
 

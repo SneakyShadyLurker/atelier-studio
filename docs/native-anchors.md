@@ -34,7 +34,7 @@ Verification: the real-browser lane (`bun run --cwd web test:browser`) runs the 
 | Prompt Library help panel | page layer | none | Intentionally viewport-fixed (top 64px, right 36px). Its `triggerRef` only excludes the trigger from outside-pointer dismissal. |
 | DialogShell dialogs, Lightbox viewer | native modal top layer / viewer | none | Unanchored modal and viewer owners. DialogShell keeps real `showModal()` modality and inerting. |
 
-The Composer `.wrap` and the desktop picker are centred with auto margins between their insets. That is plain layout and pixel-equivalent to the earlier `left: 50%; transform: translateX(-50%)`. It is not required by anchoring: the anchor box includes transforms (CSS Anchor Positioning, "anchor box", axis-aligned bounding rect), and the virtualized feed rows still use `transform: translateY(...)`. The primary's earlier run of the feed More-menu checks on Chromium and WebKit confirmed menus land under their own translated rows.
+The Composer `.wrap` and the desktop picker are centred with auto margins between their insets. That is plain layout and pixel-equivalent to the earlier `left: 50%; transform: translateX(-50%)`. Per CSS Anchor Positioning ("anchor box", axis-aligned bounding rect), the anchor box includes transforms, and Chromium and WebKit honor that; Firefox 159 places anchored popovers without ancestor transforms, so the virtualized feed window uses inline `top` instead of `transform: translateY(...)`.
 
 ## Geometry
 
@@ -66,7 +66,7 @@ Each placement declares its preferred area and margins in CSS, so flip tactics a
 
 ### BatchPrompt card (`Batch/index.module.css`)
 
-The card reads `position-anchor: var(--prompt-anchor)`, the name its prompt declares while the card is shown: 8px under the prompt, left edges aligned, and hidden while the prompt is clipped out of the feed (`position-visibility: anchors-visible`). It keeps 12px from the viewport edges, flip above, then to the other side; a card taller than either side uses the whole window's height, pins to its top edge and scrolls (`--prompt-tip-tall`). Native `anchor-center` alignment keeps that last resort near its source within the window margins. Base plus four alternatives stays within the guaranteed five-option budget. The card is `width: max-content`, capped at `min(46ch, 80vw)`, so a narrow side makes it flip rather than wrap into a sliver.
+The card reads `position-anchor: var(--prompt-anchor)`, the name its prompt declares while the card is shown: 8px under the prompt, left edges aligned, and hidden while the prompt is clipped out of the feed (`position-visibility: var(--anchor-visibility)`, resolving to `anchor-visible` or `anchors-visible` on older engines). It keeps 12px from the viewport edges, flip above, then to the other side; a card taller than either side uses the whole window's height, pins to its top edge and scrolls (`--prompt-tip-tall`). Native `anchor-center` alignment keeps that last resort near its source within the window margins. Base plus four alternatives stays within the guaranteed five-option budget. The card is `width: max-content`, capped at `min(46ch, 80vw)`, so a narrow side makes it flip rather than wrap into a sliver.
 
 ### `[data-tip]` labels (`styles/global.css`)
 
@@ -79,7 +79,7 @@ One label node, `[data-tip-label]`, with `data-tip-place` copied from its host.
 | `above-end` / `above-start` | above, that edge aligned | above, other edge; below, same edge; capped below, capped above |
 | `below-end` / `below-start` | below, that edge aligned | below, other edge; above, same edge; capped above, capped below |
 
-A capped pair (`--tip-clamp-above`, `--tip-clamp-below`) keeps the label centred on its host, shifted by native alignment within the window's 8px side margins, and limits height to the chosen side so long and dynamically growing labels scroll. Each placement has four candidates, within the guaranteed option budget. Transparent 6px block borders preserve the hover bridge on either side; its presses hit the label and are swallowed too. The label is `width: max-content` up to `calc(100vw - 16px)` and wraps only beyond that. Reveal and motion are unchanged: hidden through a 360ms delay, then a 120ms fade and 2px slide toward the host side; reduced motion is an opacity fade with the same delay. A CSS animation with backwards fill owns the delay; Web Animations explicitly restarts it when the node switches hosts without a hidden frame, without a geometry read or a reveal timer. Browser regressions sample the reveal on the browser's pointer-event clock, avoiding driver latency, and cover first show and direct host changes. `position-visibility: anchors-visible` hides a label whose host scrolled out of its clip.
+A capped pair (`--tip-clamp-above`, `--tip-clamp-below`) keeps the label centred on its host, shifted by native alignment within the window's 8px side margins, and limits height to the chosen side so long and dynamically growing labels scroll. Each placement has four candidates, within the guaranteed option budget. Transparent 6px block borders preserve the hover bridge on either side; its presses hit the label and are swallowed too. The label is `width: max-content` up to `calc(100vw - 16px)` and wraps only beyond that. Reveal and motion are unchanged: hidden through a 360ms delay, then a 120ms fade and 2px slide toward the host side; reduced motion is an opacity fade with the same delay. A CSS animation with backwards fill owns the delay; Web Animations explicitly restarts it when the node switches hosts without a hidden frame, without a geometry read or a reveal timer. Browser regressions sample the reveal on the browser's pointer-event clock, avoiding driver latency, and cover first show and direct host changes. `position-visibility: var(--anchor-visibility)` (`anchor-visible`, falling back to `anchors-visible` where only the older spelling is supported) hides a label whose host scrolled out of its clip.
 
 ## Tooltip lifecycle (`web/src/hooks/useTooltipDismiss.ts`)
 
@@ -104,7 +104,7 @@ If two cards coexist, the card describing the keyboard-focused prompt takes Esca
 
 Expected feature floors, from MDN and browser-compat-data. These are floors, not test results; a build target or `CSS.supports` is a gate, not proof of interoperability.
 
-The conservative expected boundary for the complete native behavior is Chromium 137+, Firefox 147+ and Safari 26.2+. The browser lane exercises Chromium and WebKit only; Firefox behavior remains a verification gap.
+The conservative expected boundary for the complete native behavior is Chromium 137+, Firefox 147+ and Safari 26.2+. The `firefox-anchors` project runs in Firefox 159 alongside Chromium and WebKit; Firefox places anchored popovers without ancestor transforms, which is why the feed window is offset with `top` and why the lifted glass tile's label sits 2px closer there.
 
 | Feature | Chromium | Firefox | Safari |
 |---|---|---|---|
@@ -114,7 +114,7 @@ The conservative expected boundary for the complete native behavior is Chromium 
 | `anchor-scope` (no longer used) | 131 | 147 | 26 |
 | `showPopover({ source })` implicit anchor | 133 | 147 | 26 |
 | source focus-order fix | 137 | 144 | 26 |
-| `position-visibility: anchors-visible` | 125 | 147 | 26.2 |
+| `position-visibility`: `anchor-visible` / `anchors-visible` | 157 / 125 | no (through 159) / 147 | 27 / 26.2 |
 | `@starting-style` | 117 | 129 | 17.5 |
 | `interestfor` | 142 | no | no |
 | `overlay` transition property | supported | no | no |
@@ -139,7 +139,7 @@ Fallbacks, all keeping every interaction (focus traps, roving keys, Escape order
 - **No Popover API at all**: source-dependent surfaces use the same unanchored placements as ordinary fixed elements in their owner's stacking order; the named surfaces are unaffected. This older-engine presentation is structurally preserved but was not exercised on an actual legacy engine. Layout breakpoints use Media Queries Level 4 range syntax (`width < 768px`; Chromium 104, Firefox 63, Safari 16.4), so an engine older than that applies neither the phone nor the desktop `@media` rules.
 - **A source that is missing or removed** (an engine with `source`): distinct from the engine fallbacks above. A panel shown without a connected source stays usable, unanchored, centred and scrolling. If its bound source leaves the document while it is open or exiting, the panel takes that fallback and its owner is told to close; it is never resolved against a removed box. A tooltip label whose host is removed leaves the top layer at once. The card cannot outlive its source: the prompt owns the card.
 - **No Composer mounted** (engines with anchoring): `anchor()` takes its fallback, so the toast stack rests 24px off the bottom of the content column; the picker's area does not apply and it rests 10px off the viewport bottom.
-- **No `position-visibility`**: a card or label whose anchor is partly clipped stays drawn until the pointer leaves, focus moves or the row recycles; an element-mode card or a label whose source is wholly clipped is still closed by its IntersectionObserver where that exists.
+- **No `position-visibility`** (neither `anchor-visible` nor `anchors-visible`, bridged via `--anchor-visibility` in `global.css`): a card or label whose anchor is partly clipped stays drawn until the pointer leaves, focus moves or the row recycles; an element-mode card or a label whose source is wholly clipped is still closed by its IntersectionObserver where that exists.
 
 ## Remaining JavaScript geometry, and why
 

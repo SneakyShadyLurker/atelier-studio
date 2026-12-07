@@ -80,6 +80,9 @@
   "trustedDependencies": [
     "sharp",
   ],
+  "patchedDependencies": {
+    "vite@8.4.1": "patches/vite@8.4.1.patch",
+  },
   "overrides": {
     "ws": "8.23.1",
   },

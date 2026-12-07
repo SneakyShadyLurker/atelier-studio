@@ -670,7 +670,7 @@ Optional (with defaults):
 
 ### Held-back pins and version alignment
 
-Two dependencies stay pinned behind their newest major or minor releases on purpose: `@babel/core` remains on major 7 because `babel-plugin-react-compiler` 1.0.0 silently skips components with defaulted destructured props under Babel 8 (react issue #37406, fix unreleased), and `typescript` remains on `npm:@typescript/typescript6@6.0.2` because `typescript-eslint` 8.74.0 still declares the peer range `>=4.8.4 <6.1.0`. Root `devDependencies['@types/bun']`, root `engines.bun`, and the `oven/bun` tags in both Dockerfiles move together, enforced by `infra/docker/bun-version.test.ts`.
+Two dependencies stay pinned behind their newest major or minor releases on purpose: `@babel/core` remains on major 7 because `babel-plugin-react-compiler` 1.0.0 silently skips components with defaulted destructured props under Babel 8 (react issue #37406, fix unreleased), and `typescript` remains on `npm:@typescript/typescript6@6.0.2` because `typescript-eslint` 8.74.0 still declares the peer range `>=4.8.4 <6.1.0`. Root `devDependencies['@types/bun']`, root `engines.bun`, and the `oven/bun` tags in both Dockerfiles move together, enforced by `infra/docker/bun-version.test.ts`. A Bun patch (`patches/vite@8.4.1.patch`) serializes CSS module `composes` import fetches in Vite's bundled `postcss-modules` for deterministic production CSS chunk ordering and is pinned to the exact Vite version by `infra/docker/dependency-pins.test.ts`.
 
 ## Latent scaling debt
 

@@ -241,7 +241,7 @@ test('engine and feature evidence', async ({ page, browser }, testInfo) => {
         positionArea: CSS.supports('position-area: top'),
         positionTryFallbacks: CSS.supports('position-try-fallbacks: flip-block'),
         anchorCenter: CSS.supports('justify-self: anchor-center'),
-        positionVisibility: CSS.supports('position-visibility: anchors-visible'),
+        positionVisibility: CSS.supports('position-visibility: anchor-visible') || CSS.supports('position-visibility: anchors-visible'),
         anchorScope: CSS.supports('anchor-scope: --a'),
         popover: 'showPopover' in HTMLElement.prototype,
         popoverSource: source,
@@ -1477,9 +1477,9 @@ async function paintedLabelBox(page: Page): Promise<Box> {
 }
 
 // Where each placement puts the label against its host.
-function expectPlaced(place: string, shown: Box, anchor: Box): void {
-  if (place.startsWith('below')) near(shown.top, anchor.bottom + TIP_GAP);
-  else near(shown.bottom, anchor.top - TIP_GAP);
+function expectPlaced(place: string, shown: Box, anchor: Box, verticalSlop = SLOP): void {
+  if (place.startsWith('below')) near(shown.top, anchor.bottom + TIP_GAP, verticalSlop);
+  else near(shown.bottom, anchor.top - TIP_GAP, verticalSlop);
   if (place.endsWith('-end')) near(shown.right, anchor.right);
   else if (place.endsWith('-start')) near(shown.left, anchor.left);
   else near((shown.left + shown.right) / 2, (anchor.left + anchor.right) / 2);
@@ -1570,14 +1570,17 @@ for (const theme of ['light', 'dark'] as const) {
         if (await labelsAnchored(page)) expectPlaced('default', shown, anchor);
       });
 
-      test('a glass tile action, transformed and filtered, keeps the label against it', async ({ page }) => {
+      test('a glass tile action, transformed and filtered, keeps the label against it', async ({ page, browserName }) => {
         await page.getByRole('button', { name: /^Open image 1/ }).hover();
         const action = page.getByRole('button', { name: 'Download tile' });
         await expect(action).toBeVisible();
-        const { anchor, shown } = await revealLabel(page, action);
+        const { shown } = await revealLabel(page, action);
         if (!(await labelsAnchored(page))) return;
+        const settledAnchor = await box(action);
         const place = await action.getAttribute('data-tip-place') ?? 'default';
-        expectPlaced(place, shown, anchor);
+        // Firefox places anchored popovers without the ancestor tile's 2px
+        // hover lift transform, leaving the label 2px closer vertically.
+        expectPlaced(place, shown, settledAnchor, browserName === 'firefox' ? SLOP + 2 : SLOP);
         expect(await topmostAt(tipLabel(page))).toBe(true);
       });
 

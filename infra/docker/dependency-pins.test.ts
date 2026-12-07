@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 interface PackageManifest {
   dependencies?: Record<string, string>;
@@ -85,7 +85,35 @@ test('react and react-dom share one version', () => {
   expect(webManifest.dependencies?.['react-dom']).toBe(webManifest.dependencies?.react);
 });
 
-test('root patchedDependencies is absent or empty', () => {
+test('every patchedDependencies entry matches an exact pinned version and exists on disk', () => {
+  const pinned = new Map<string, Set<string>>();
+  for (const { path, manifest } of allManifests()) {
+    const sections = [
+      manifest.dependencies,
+      manifest.devDependencies,
+      path === '../../package.json' ? manifest.overrides : undefined,
+    ];
+    for (const section of sections) {
+      if (!section) continue;
+      for (const [name, spec] of Object.entries(section)) {
+        const versions = pinned.get(name) ?? new Set<string>();
+        versions.add(spec);
+        pinned.set(name, versions);
+      }
+    }
+  }
+
   const rootManifest = loadManifest('../../package.json');
-  expect(Object.keys(rootManifest.patchedDependencies ?? {})).toEqual([]);
+  const patched = rootManifest.patchedDependencies ?? {};
+  for (const [key, patchPath] of Object.entries(patched)) {
+    const at = key.lastIndexOf('@');
+    expect(at, `patchedDependencies key missing @version: ${key}`).toBeGreaterThan(0);
+    const name = key.slice(0, at);
+    const version = key.slice(at + 1);
+    expect(new RegExp(`^${EXACT_VERSION}$`).test(version), `patchedDependencies key must use an exact version: ${key}`).toBe(true);
+    const declared = pinned.get(name);
+    expect(declared, `patched package ${name} is not pinned in any workspace manifest or root override`).toBeDefined();
+    expect([...(declared ?? [])], `patched version ${key} does not match pinned version for ${name}`).toEqual([version]);
+    expect(existsSync(new URL(`../../${patchPath}`, import.meta.url)), `patch file missing: ${patchPath}`).toBe(true);
+  }
 });

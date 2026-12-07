@@ -22,6 +22,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
 COPY shared/package.json ./shared/package.json
+COPY patches ./patches
 
 RUN bun install --frozen-lockfile --production
 

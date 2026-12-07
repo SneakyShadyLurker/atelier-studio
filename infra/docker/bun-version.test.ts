@@ -11,3 +11,14 @@ test('API runtime and both image builds pin the root Bun engine version', () => 
   }
   expect(rootPackage.devDependencies['@types/bun']).toBe(rootPackage.engines.bun);
 });
+
+test('both dependency install stages copy persistent Bun patches before installing', () => {
+  for (const name of ['api.Dockerfile', 'web.Dockerfile']) {
+    const dockerfile = readFileSync(new URL(name, import.meta.url), 'utf8');
+    const copyAt = dockerfile.indexOf('COPY patches ./patches');
+    expect(copyAt).toBeGreaterThan(-1);
+    expect(copyAt).toBeLessThan(dockerfile.indexOf('RUN bun install --frozen-lockfile'));
+  }
+  const patch = rootPackage.patchedDependencies['vite@8.4.1'];
+  expect(readFileSync(new URL(`../../${patch}`, import.meta.url), 'utf8')).toContain('for (const fetch of parser.fetchAllImports(css)) await fetch();');
+});

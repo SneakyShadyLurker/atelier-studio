@@ -893,6 +893,8 @@ for (const [name, viewport] of Object.entries({ desktop: VIEWPORTS.desktop, phon
           const { anchor, shown } = await revealLabel(page, host);
           expectOnScreen(page, shown);
           if (await labelsAnchored(page)) expectAdjacent(shown, anchor, TIP_GAP);
+          await page.keyboard.press('Escape');
+          await expect(host).toHaveAttribute('data-tip-dismissed', '');
         });
       }
     });
@@ -1460,7 +1462,8 @@ async function revealLabel(page: Page, host: Locator, at?: { x: number; y: numbe
   await page.mouse.move(at?.x ?? anchor.left + anchor.width / 2, at?.y ?? anchor.top + anchor.height / 2);
   const text = await host.getAttribute('data-tip');
   await expect(tipLabel(page)).toHaveText(text ?? '');
-  await expect.poll(() => tipLabel(page).evaluate((element) => getComputedStyle(element).opacity)).toBe('1');
+  await expect.poll(() => tipLabel(page).evaluate((element) =>
+    element.checkVisibility({ visibilityProperty: true, opacityProperty: true }))).toBe(true);
   await settle(tipLabel(page));
   return { anchor, shown: await paintedLabelBox(page) };
 }

@@ -112,7 +112,12 @@ function ownerOf(host: HTMLElement): HTMLElement {
 
 /** Past its reveal delay: `visibility` stays hidden until CSS shows it. */
 function revealed(label: HTMLElement): boolean {
-  return label.hasAttribute(OPEN_ATTRIBUTE) && window.getComputedStyle(label).visibility !== 'hidden';
+  if (!label.hasAttribute(OPEN_ATTRIBUTE)) return false;
+  // Firefox can retain the reveal's initial computed style at a position-try fallback.
+  if (typeof label.checkVisibility === 'function') {
+    return label.checkVisibility({ visibilityProperty: true });
+  }
+  return window.getComputedStyle(label).visibility !== 'hidden';
 }
 
 export function useTooltipDismiss(): void {

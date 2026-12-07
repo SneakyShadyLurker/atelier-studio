@@ -375,8 +375,8 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     // first render that has rows and a mounted scroller (`scrollerReady`, set
     // with the scroller's geometry before the first paint, so the estimates
     // are already the laid-out ones), at the estimated end of the list: past
-    // the last row's start, so the window is the newest row plus overscan, a
-    // subset of the window the landing below settles on. No row mounts and
+    // the last row's start. TanStack clamps the range to the viewport at the
+    // end, including the space below the list. No row mounts and
     // leaves again (rendering from 0 mounted the oldest rows for a frame, and
     // their thumbnail downloads were aborted). Attaching writes the offset to
     // the scroller, which clamps it to the real end, and the scroll event
@@ -502,8 +502,10 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   // Until then (the mount commit and the first enabled one, both re-rendered
   // before they paint) no row renders: the fallback rows are the oldest ones,
   // and they would start their thumbnail downloads only to leave again.
-  const virtualBatches = feedStarted ? batchVirtualizer.getVirtualItems() : [];
-  const renderBatches = virtualBatches.length > 0
+  // Size the list from the virtualizer in its attach commit so it reads the
+  // real space below the list when clamping the first window.
+  const virtualBatches = batchVirtualizer.getVirtualItems();
+  const renderBatches = feedStarted && virtualBatches.length > 0
     ? virtualBatches
     : fallbackVirtualRows(
       feedStarted ? batches.length : 0,

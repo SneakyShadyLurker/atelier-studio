@@ -34,7 +34,7 @@ Verification: the real-browser lane (`bun run --cwd web test:browser`) runs the 
 | Prompt Library help panel | page layer | none | Intentionally viewport-fixed (top 64px, right 36px). Its `triggerRef` only excludes the trigger from outside-pointer dismissal. |
 | DialogShell dialogs, Lightbox viewer | native modal top layer / viewer | none | Unanchored modal and viewer owners. DialogShell keeps real `showModal()` modality and inerting. |
 
-The Composer `.wrap` and the desktop picker are centred with auto margins between their insets. That is plain layout and pixel-equivalent to the earlier `left: 50%; transform: translateX(-50%)`. Per CSS Anchor Positioning ("anchor box", axis-aligned bounding rect), the anchor box includes transforms, and Chromium and WebKit honor that; Firefox 159 places anchored popovers without ancestor transforms, so the virtualized feed window uses inline `top` instead of `transform: translateY(...)`.
+The Composer `.wrap` and the desktop picker are centred with auto margins between their insets. That is plain layout and pixel-equivalent to the earlier `left: 50%; transform: translateX(-50%)`. Per CSS Anchor Positioning ("anchor box", axis-aligned bounding rect), the anchor box includes transforms, and Chromium and WebKit honor that; Firefox 159 places anchored popovers without ancestor transforms, so the virtualized feed window (`Canvas`), Sidebar rail, Archive grid and PromptPicker template list use inline `top` instead of `transform: translateY(...)`. While the feed-follow animation (`easeFeedFollow`) runs, Firefox offsets an open anchored surface in the feed by the animated distance and corrects it when the animation ends; the animation stays a transform because animating `top` would run layout every frame.
 
 ## Geometry
 
@@ -104,7 +104,7 @@ If two cards coexist, the card describing the keyboard-focused prompt takes Esca
 
 Expected feature floors, from MDN and browser-compat-data. These are floors, not test results; a build target or `CSS.supports` is a gate, not proof of interoperability.
 
-The conservative expected boundary for the complete native behavior is Chromium 137+, Firefox 147+ and Safari 26.2+. The `firefox-anchors` project runs in Firefox 159 alongside Chromium and WebKit; Firefox places anchored popovers without ancestor transforms, which is why the feed window is offset with `top` and why the lifted glass tile's label sits 2px closer there.
+The conservative expected boundary for the complete native behavior is Chromium 137+, Firefox 147+ and Safari 26.2+. The `firefox-anchors` project runs in Firefox 159 alongside Chromium and WebKit; Firefox places anchored popovers without ancestor transforms, which is why the virtualized feed window, Sidebar rail, Archive grid and PromptPicker template list are offset with `top` and why a lifted tile's label sits 2px closer there.
 
 | Feature | Chromium | Firefox | Safari |
 |---|---|---|---|

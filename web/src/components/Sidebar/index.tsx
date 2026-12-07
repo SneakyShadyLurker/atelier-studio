@@ -829,6 +829,8 @@ function Sidebar({
             enabled={!historyReadOnly}
           />
           <div ref={virtualListRef} className={styles.virtualList} data-testid="sidebar-virtual-list" style={{ height: `${virtualHeight}px` }}>
+            {/* Inline top instead of transform: Firefox places anchored popovers
+                without ancestor transforms (docs/native-anchors.md). */}
             {renderRows.map((virtualRow) => {
               const batch = batches[virtualRow.index];
               if (!batch) return null;
@@ -838,7 +840,7 @@ function Sidebar({
                   className={styles.virtualRow}
                   data-index={virtualRow.index}
                   ref={feedVirtualizer.measureElement}
-                  style={{ transform: `translateY(${virtualRow.start - (virtualRows.length > 0 ? scrollMargin : 0)}px)` }}
+                  style={{ top: `${virtualRow.start - (virtualRows.length > 0 ? scrollMargin : 0)}px` }}
                 >
                   <SidebarFeedRow
                     batch={batch}

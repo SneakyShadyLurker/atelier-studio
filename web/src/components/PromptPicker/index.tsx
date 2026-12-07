@@ -537,7 +537,7 @@ export default function PromptPicker({
                   data-index={item.index}
                   ref={templateVirtualizer.measureElement}
                   className={styles.templateVirtualRow}
-                  style={{ transform: `translateY(${item.start}px)` }}
+                  style={{ top: `${item.start}px` }}
                 >
                   <button
                     className={styles.templateButton}

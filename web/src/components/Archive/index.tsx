@@ -385,13 +385,15 @@ function Archive({
                 // a deleted subtree. Tiles that stay or re-chunk carry their
                 // own captures, so the row never animates an update.
                 <ViewTransition key={virtualRow.key} default="none" exit="tile-exit">
+                {/* Inline top instead of transform: Firefox places anchored
+                    popovers without ancestor transforms (docs/native-anchors.md). */}
                 <div
                   data-index={virtualRow.index}
                   ref={rowVirtualizer.measureElement}
                   className={styles.virtualRow}
                   style={{
                     gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))`,
-                    transform: `translateY(${virtualRow.start}px)`,
+                    top: `${virtualRow.start}px`,
                   }}
                 >
                   {row.map(renderTile)}

@@ -23,6 +23,8 @@
  *                   shows its nonanchored fallback.
  *   ?case=editor    the production TemplateEditor with its inline name field.
  *   ?case=settings  the production Your picks text-model rows near the window top.
+ *   ?case=rail      the production Sidebar with a virtualized history rail.
+ *   ?case=archive   the production Archive grid with virtualized rows.
  *   &theme=dark     dark tokens.
  *
  * window.atelierHarness.toast(text) raises an actionable toast with an Undo
@@ -33,7 +35,7 @@
  * the More menu (with or without its trigger). Dev-server only, like
  * index.html: nothing here reaches dist.
  */
-import type { Batch, Collection, CollectionsResponse, Model, TextModelsResponse } from '@atelier/shared';
+import type { ArchivedTile, Batch, Collection, CollectionsResponse, HistoryPage, Model, TextModelsResponse } from '@atelier/shared';
 import { TEXT_TASKS } from '@atelier/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useEffect, useRef, useState, type CSSProperties } from 'react';
@@ -42,6 +44,7 @@ import { createRoot } from 'react-dom/client';
 import { collectionKeys } from '../../src/api/collections';
 import { promptKeys } from '../../src/api/prompts';
 import { textModelKeys } from '../../src/api/textModels';
+import Archive from '../../src/components/Archive';
 import BatchPrompt from '../../src/components/Batch/BatchPrompt';
 import BatchOverflowMenu from '../../src/components/BatchOverflowMenu';
 import Canvas from '../../src/components/Canvas';
@@ -49,6 +52,7 @@ import Composer from '../../src/components/Composer';
 import ChipSelect, { type ChipSelectOption } from '../../src/components/Composer/ChipSelect';
 import { DialogShell } from '../../src/components/DialogShell';
 import TemplateEditor from '../../src/components/PromptManager/TemplateEditor';
+import Sidebar from '../../src/components/Sidebar';
 import YourPicks from '../../src/components/TextModels/YourPicks';
 import ImageTile from '../../src/components/tile/ImageTile';
 import Toast from '../../src/components/Toast';
@@ -457,6 +461,64 @@ function SettingsCase() {
   );
 }
 
+function RailCase() {
+  const [batches] = useState(() => feedBatches(Number(params.get('seed') ?? '40')));
+  const history: HistoryPage<Batch> = { items: batches, nextCursor: null };
+  return (
+    <div style={{ position: 'absolute', inset: 0, display: 'grid', gridTemplateColumns: 'var(--sidebar-width) minmax(0, 1fr)' }}>
+      <Sidebar
+        history={history}
+        models={[MODEL]}
+        activeBatchId={batches[25]?.id ?? null}
+        historyQ=""
+        archivedCount={0}
+        onSelect={() => undefined}
+        onSelectView={() => undefined}
+        onClear={() => undefined}
+      />
+      <AppChrome />
+    </div>
+  );
+}
+
+function archiveTiles(count: number): ArchivedTile[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: `archive-${String(i)}`,
+    batchId: `batch-${String(i)}`,
+    prompt: `${String(i)} · ${LONG_PROMPT}`,
+    modelLabel: MODEL.name,
+    status: 'done' as const,
+    url: IMAGE,
+    ext: 'png' as const,
+    mime: 'image/png' as const,
+    ratio: '1:1' as const,
+    seed: i,
+    completedAt: i + 1,
+    archivedAt: i + 1,
+  }));
+}
+
+function ArchiveCase() {
+  const [items] = useState(() => archiveTiles(Number(params.get('seed') ?? '40')));
+  return (
+    <div style={{ position: 'absolute', inset: 0 }}>
+      <Archive
+        items={items}
+        total={items.length}
+        isLoading={false}
+        isError={false}
+        onRetry={() => undefined}
+        onRestore={() => undefined}
+        onPermanentDelete={() => undefined}
+        onPurgeAll={() => undefined}
+        onBack={() => undefined}
+        onOpenTile={() => undefined}
+      />
+      <AppChrome />
+    </div>
+  );
+}
+
 const CASES: Record<string, () => React.JSX.Element> = {
   feed: FeedCase,
   composer: ComposerCase,
@@ -464,6 +526,8 @@ const CASES: Record<string, () => React.JSX.Element> = {
   tips: TipsCase,
   editor: EditorCase,
   settings: SettingsCase,
+  rail: RailCase,
+  archive: ArchiveCase,
 };
 
 const kase = params.get('case') ?? 'tips';

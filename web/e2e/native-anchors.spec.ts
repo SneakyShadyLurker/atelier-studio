@@ -92,8 +92,22 @@ interface HarnessWindow {
 }
 
 interface RevealSample { elapsed: number; visibility: string }
+interface DelayedEscapeSample {
+  elapsed: number;
+  open: boolean;
+  anchored: boolean;
+  revealed: boolean;
+  dismissed: boolean;
+  labelTop: number;
+  labelBottom: number;
+  hostTop: number;
+  hostBottom: number;
+}
 declare global {
-  interface Window { atelierRevealSample?: Promise<RevealSample> }
+  interface Window {
+    atelierRevealSample?: Promise<RevealSample>;
+    atelierDelayedEscapeSample?: Promise<DelayedEscapeSample>;
+  }
 }
 
 const VIEWPORTS = {
@@ -1672,6 +1686,70 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 
+test.describe('virtualized list labels · desktop', () => {
+  test.use({ viewport: VIEWPORTS.desktop });
+
+  test('Sidebar rail: a deep row keeps its data-tip labels against their hosts', async ({ page }) => {
+    await page.goto(`${HARNESS}?case=rail`);
+    const feed = page.getByTestId('sidebar-feed');
+    await expect(feed).toBeVisible();
+    await feed.evaluate((element) => { element.scrollTop = 1650; });
+    await frames(page);
+    const row = page.locator('[data-testid="sidebar-virtual-list"] > [data-index="25"]');
+    await expect(row).toBeVisible();
+    await row.evaluate((element) => { element.scrollIntoView({ block: 'center' }); });
+    await frames(page);
+
+    for (const host of [
+      row.locator('[data-tip="Current batch"]'),
+      row.getByRole('button', { name: 'Pin batch', exact: true }),
+    ]) {
+      await expect(host).toBeVisible();
+      const { anchor, shown } = await revealLabel(page, host);
+      if (await labelsAnchored(page)) {
+        const place = await host.getAttribute('data-tip-place') ?? 'default';
+        expectPlaced(place, shown, anchor);
+        expectOnScreen(page, shown);
+        expect(await topmostAt(tipLabel(page))).toBe(true);
+      } else {
+        expectFallbackLabel(page, shown);
+      }
+      await page.mouse.move(4, 4);
+      await expect.poll(() => tipLabel(page).evaluate((element) => getComputedStyle(element).visibility)).toBe('hidden');
+    }
+  });
+
+  test('Archive grid: a deep row keeps its data-tip label against its host', async ({ page, browserName }) => {
+    await page.goto(`${HARNESS}?case=archive`);
+    const grid = page.locator('[data-virtualized="archive"]');
+    const archiveScroller = grid.locator('..');
+    await expect(grid).toBeVisible();
+    await archiveScroller.evaluate((element) => { element.scrollTop = 2100; });
+    await frames(page);
+    const row = grid.locator('> [data-index="6"]');
+    await expect(row).toBeVisible();
+    await row.evaluate((element) => { element.scrollIntoView({ block: 'center' }); });
+    await frames(page);
+
+    const tile = row.locator('> div').nth(1);
+    await tile.getByRole('button', { name: /^Open archived image:/ }).hover();
+    const action = tile.getByRole('button', { name: 'Restore', exact: true });
+    await expect(action).toBeVisible();
+    const { shown } = await revealLabel(page, action);
+    const settledAnchor = await box(action);
+    if (await labelsAnchored(page)) {
+      const place = await action.getAttribute('data-tip-place') ?? 'default';
+      // Firefox places anchored popovers without the ancestor tile's 2px
+      // hover lift transform, leaving the label 2px closer vertically.
+      expectPlaced(place, shown, settledAnchor, browserName === 'firefox' ? SLOP + 2 : SLOP);
+      expectOnScreen(page, shown);
+      expect(await topmostAt(tipLabel(page))).toBe(true);
+    } else {
+      expectFallbackLabel(page, shown);
+    }
+  });
+});
+
 // Escape belongs to whatever the user can see and reach: a label CSS hides,
 // or one behind the active modal, leaves it to the next owner.
 test.describe('data-tip labels · Escape ownership', () => {
@@ -1756,5 +1834,82 @@ test.describe('data-tip labels · Escape ownership', () => {
     await expect.poll(() => inner.evaluate((element) => element instanceof HTMLDialogElement && element.open)).toBe(false);
     await expect(page.locator('#dialog-state')).toHaveText('open');
     await expect(host).not.toHaveAttribute('data-tip-dismissed');
+  });
+
+  test('Escape inside the 360ms reveal delay passes to an open overlay (default and clamped fallback)', async ({ page }) => {
+    const escapeDuringRevealDelay = async (host: Locator): Promise<DelayedEscapeSample> => {
+      // Dispatch Escape on the browser's pointer-entry clock so driver round
+      // trips cannot outrun the 360ms reveal delay.
+      await host.evaluate((element) => {
+        window.atelierDelayedEscapeSample = new Promise<DelayedEscapeSample>((resolve) => {
+          element.addEventListener('pointerover', () => {
+            const entered = performance.now();
+            window.setTimeout(() => {
+              const label = document.querySelector<HTMLElement>('[data-tip-label]');
+              const labelRect = label?.getBoundingClientRect();
+              const labelStyle = label ? getComputedStyle(label) : null;
+              const hostRect = element.getBoundingClientRect();
+              const open = label?.hasAttribute('data-open') ?? false;
+              const anchored = label?.hasAttribute('data-anchored') ?? false;
+              const revealed = label ? label.checkVisibility({ visibilityProperty: true }) : false;
+              const target = document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
+              target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+              const sample: DelayedEscapeSample = {
+                elapsed: performance.now() - entered,
+                open,
+                anchored,
+                revealed,
+                dismissed: element.hasAttribute('data-tip-dismissed'),
+                labelTop: labelRect && labelStyle ? labelRect.top + parseFloat(labelStyle.borderTopWidth) : 0,
+                labelBottom: labelRect && labelStyle ? labelRect.bottom - parseFloat(labelStyle.borderBottomWidth) : 0,
+                hostTop: hostRect.top,
+                hostBottom: hostRect.bottom,
+              };
+              resolve(sample);
+            }, 80);
+          }, { once: true });
+        });
+      });
+      await host.hover();
+      const sample = await page.evaluate(() => window.atelierDelayedEscapeSample);
+      if (!sample) throw new Error('No delayed-escape sample');
+      return sample;
+    };
+
+    // Default placement inside the modal dialog overlay.
+    await page.locator('#open-dialog').click();
+    const dialogHost = page.locator('[data-tip="Inside the dialog"]');
+    await expect(dialogHost).toBeVisible();
+    const defaultEscapesBefore = await documentEscapes(page);
+    const defaultSample = await escapeDuringRevealDelay(dialogHost);
+    expect(defaultSample.elapsed).toBeLessThan(360);
+    expect(defaultSample.open).toBe(true);
+    expect(defaultSample.revealed).toBe(false);
+    if (await cssAnchoring(page) && defaultSample.anchored) {
+      expect(defaultSample.labelBottom).toBeLessThanOrEqual(defaultSample.hostTop + SLOP);
+    }
+    await expect(page.locator('#dialog-state')).toHaveText('closed');
+    expect(await documentEscapes(page)).toBe(defaultEscapesBefore + 1);
+    expect(defaultSample.dismissed).toBe(false);
+
+    // --tip-clamp-below position-try fallback: long default label at top-left
+    // while the non-modal ChipSelect menu owns Escape.
+    await page.goto(`${HARNESS}?case=edges&at=top-left`);
+    await page.getByRole('button', { name: 'Edge choice' }).click();
+    const listbox = page.getByRole('listbox', { name: 'Edge choice' });
+    await expect(listbox).toBeVisible();
+    const edgeHost = page.locator('#edge-tip');
+    const clampEscapesBefore = await documentEscapes(page);
+    const clampSample = await escapeDuringRevealDelay(edgeHost);
+    expect(clampSample.elapsed).toBeLessThan(360);
+    expect(clampSample.open).toBe(true);
+    expect(clampSample.revealed).toBe(false);
+    expect(clampSample.dismissed).toBe(false);
+    if (await cssAnchoring(page) && clampSample.anchored) {
+      expect(clampSample.labelTop).toBeGreaterThanOrEqual(clampSample.hostBottom - SLOP);
+    }
+    await expect(listbox).toHaveCount(0);
+    expect(await documentEscapes(page)).toBe(clampEscapesBefore + 1);
+    await expect(edgeHost).not.toHaveAttribute('data-tip-dismissed');
   });
 });

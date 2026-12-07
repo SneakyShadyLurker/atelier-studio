@@ -413,8 +413,7 @@ describe('active history refresh cadence', () => {
       pageParam: null,
       queryKey: opts.queryKey,
       signal: controller.signal,
-      direction: 'forward',
-    });
+    } as unknown as Parameters<typeof queryFn>[0]);
 
     expect(observedSignal).toBe(controller.signal);
   });

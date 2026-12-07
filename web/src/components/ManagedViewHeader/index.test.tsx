@@ -30,8 +30,8 @@ describe('ManagedViewHeader', () => {
     window.matchMedia = ((query: string) => ({
       matches: query === '(width < 768px)', media: query, onchange: null,
       addEventListener: () => undefined, removeEventListener: () => undefined,
-      addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => true,
-    }));
+      dispatchEvent: () => true,
+    }) as unknown as MediaQueryList);
     try {
       render(
         <ManagedViewHeader heading="Archive" headingId="b" backLabel="Back to Campaign studies" onBack={() => undefined} />,

@@ -1,4 +1,5 @@
 import { transformAsync } from '@babel/core';
+import babelPkg from '@babel/core/package.json' with { type: 'json' };
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { plugin } from 'bun';
 import compilerPkg from 'babel-plugin-react-compiler/package.json' with { type: 'json' };
@@ -38,7 +39,7 @@ plugin({
       const tsx = path.endsWith('x');
       const loader = tsx ? 'tsx' : 'ts';
       const source = await Bun.file(path).text();
-      const cached = Bun.file(`${CACHE_DIR}/${Bun.hash(compilerPkg.version + path + source).toString(36)}.${loader}`);
+      const cached = Bun.file(`${CACHE_DIR}/${Bun.hash(babelPkg.version + ':' + compilerPkg.version + path + source).toString(36)}.${loader}`);
       if (await cached.exists()) return { contents: await cached.text(), loader };
       const result = await transformAsync(source, {
         filename: path,

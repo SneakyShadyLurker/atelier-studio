@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -243,5 +243,44 @@ describe('useFocusTrap boundaries', () => {
     serene.focus();
     fireEvent.keyDown(serene, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Random' }));
+  });
+});
+
+function ScrollShellTrapHarness() {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(ref, { active: true, autoFocus: false });
+  return (
+    <div ref={ref}>
+      <button type="button">Outside scroll</button>
+      <div data-overlay-scroll="">
+        <button type="button">Inside scroll</button>
+      </div>
+    </div>
+  );
+}
+
+describe('useFocusTrap overlay scroll reveal', () => {
+  test('reveals a keyboard-focused control inside [data-overlay-scroll] and ignores controls outside it', () => {
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    const scrollIntoView = mock(() => undefined);
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: scrollIntoView });
+    try {
+      render(<ScrollShellTrapHarness />);
+      const outside = screen.getByRole('button', { name: 'Outside scroll' });
+      const inside = screen.getByRole('button', { name: 'Inside scroll' });
+
+      outside.focus();
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      inside.focus();
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+    } finally {
+      if (originalScrollIntoView) {
+        Object.defineProperty(Element.prototype, 'scrollIntoView', originalScrollIntoView);
+      } else {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      }
+    }
   });
 });

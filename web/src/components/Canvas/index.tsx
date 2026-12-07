@@ -375,8 +375,8 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     // first render that has rows and a mounted scroller (`scrollerReady`, set
     // with the scroller's geometry before the first paint, so the estimates
     // are already the laid-out ones), at the estimated end of the list: past
-    // the last row's start, so the window is the newest row plus overscan, a
-    // subset of the window the landing below settles on. No row mounts and
+    // the last row's start. TanStack clamps the range to the viewport at the
+    // end, including the space below the list. No row mounts and
     // leaves again (rendering from 0 mounted the oldest rows for a frame, and
     // their thumbnail downloads were aborted). Attaching writes the offset to
     // the scroller, which clamps it to the real end, and the scroll event
@@ -502,8 +502,10 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   // Until then (the mount commit and the first enabled one, both re-rendered
   // before they paint) no row renders: the fallback rows are the oldest ones,
   // and they would start their thumbnail downloads only to leave again.
-  const virtualBatches = feedStarted ? batchVirtualizer.getVirtualItems() : [];
-  const renderBatches = virtualBatches.length > 0
+  // Size the list from the virtualizer in its attach commit so it reads the
+  // real space below the list when clamping the first window.
+  const virtualBatches = batchVirtualizer.getVirtualItems();
+  const renderBatches = feedStarted && virtualBatches.length > 0
     ? virtualBatches
     : fallbackVirtualRows(
       feedStarted ? batches.length : 0,
@@ -824,15 +826,17 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
             data-virtualized="canvas"
             style={{ height: `${virtualFeedHeight}px` }}
           >
-            {/* TanStack's dynamic-size layout: one window translated to the
-                first rendered row, the rows in flow inside it. A per-row
-                translateY would only move the rows below a shrinking batch
-                after the virtualizer re-measured it, one commit later and
-                outside the removal's Transition, so they jumped. */}
+            {/* TanStack's dynamic-size layout: one window offset with inline top
+                to the first rendered row, the rows in flow inside it. A per-row
+                offset would only move the rows below a shrinking batch after
+                the virtualizer re-measured it, one commit later and outside
+                the removal's Transition, so they jumped. Inline top is used
+                instead of transform because Firefox places anchored popovers
+                without ancestor transforms. */}
             <div
               ref={virtualWindowRef}
               className={styles.virtualWindow}
-              style={{ transform: `translateY(${String((renderBatches[0]?.start ?? 0) - (virtualBatches.length > 0 ? scrollMargin : 0))}px)` }}
+              style={{ top: `${String((renderBatches[0]?.start ?? 0) - (virtualBatches.length > 0 ? scrollMargin : 0))}px` }}
             >
             {renderBatches.map((virtualBatch) => {
               const batch = batches[virtualBatch.index];

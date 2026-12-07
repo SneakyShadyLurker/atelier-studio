@@ -131,10 +131,15 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, { acti
     // clears itself): the browser drops focus to <body>, outside this
     // container's keydown listener. Re-seat only when that exact node went away
     // AND focus truly fell out — a connected control or a nested portalled
-    // dialog keeps it. The fast path does no layout or computed-style work.
+    // dialog keeps it. The observer's fast path does no layout or computed-style work.
     let lastFocused: Element | null = container.contains(document.activeElement) ? document.activeElement : null;
     const onFocusIn = (event: FocusEvent) => {
       lastFocused = event.target instanceof Element ? event.target : null;
+      // Firefox leaves a partly visible row in place on focus; `nearest` lets
+      // the shell's scroll-padding bring the keyboard focus ring inside the clip.
+      if (lastFocused?.matches('[data-overlay-scroll] :focus-visible') && typeof lastFocused.scrollIntoView === 'function') {
+        lastFocused.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     };
     const observer = new MutationObserver(() => {
       if (lastFocused === null || lastFocused.isConnected) return;

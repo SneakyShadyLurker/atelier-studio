@@ -18,7 +18,7 @@ describe('parseTerminalSseErrorFromData', () => {
       retryAfterSeconds: 30,
     });
     expect(err).toBeInstanceOf(QuotaExhaustedError);
-    expect((err as QuotaExhaustedError).retryAfterSeconds).toBe(30);
+    if (err instanceof QuotaExhaustedError) expect(err.retryAfterSeconds).toBe(30);
   });
 
   test('raw-string variant preserves a custom-code message', () => {

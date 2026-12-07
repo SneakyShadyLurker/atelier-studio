@@ -93,6 +93,17 @@ summary {
    TextModels). */
 :root {
   --scroll-fade-mask: linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 14px), transparent 100%);
+  /* Chromium 158+ warns whenever its parser reads the old plural spelling as a
+     position-visibility value, even inside a false @supports block. Firefox up
+     to 159 and Chromium before 157 only know anchors-visible, so routing the
+     value through a custom property supports both without warning. */
+  --anchor-visibility: anchor-visible;
+}
+
+@supports not (position-visibility: anchor-visible) {
+  :root {
+    --anchor-visibility: anchors-visible;
+  }
 }
 
 /* The batch feeds (Sidebar rail, Canvas) declare the same gradient on the
@@ -362,7 +373,7 @@ div[data-toast-host='contained'] {
     position-area: top span-all;
     justify-self: anchor-center;
     position-try-fallbacks: --tip-above-start, --tip-above-end, --tip-clamp-below, --tip-clamp-above;
-    position-visibility: anchors-visible;
+    position-visibility: var(--anchor-visibility);
   }
 
   [data-tip-label][data-anchored][data-tip-place='below'] {

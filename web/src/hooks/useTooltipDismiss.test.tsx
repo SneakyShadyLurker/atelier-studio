@@ -6,9 +6,7 @@ import { TIP_DISMISSED_ATTRIBUTE, TIP_LABEL_ATTRIBUTE, useTooltipDismiss } from 
 // Lifecycle only. Where the label lands (side, flips, clamping, escaping clips
 // and transformed hosts) is native anchor positioning, asserted in a real
 // browser: web/e2e/native-anchors.spec.ts. happy-dom has no Popover API and
-// no stylesheet here, so the label's reveal is `labelVisibility`: hidden
-// through the 360ms delay, visible after.
-let labelVisibility = 'visible';
+// no stylesheet here, so the delay test sets the hidden style itself.
 const originalMatchMedia = window.matchMedia.bind(window);
 
 function installHover(hover: boolean): void {
@@ -51,16 +49,9 @@ function liveObservers(): FakeIntersectionObserver[] {
 }
 
 beforeEach(() => {
-  labelVisibility = 'visible';
   installHover(true);
   FakeIntersectionObserver.instances = [];
   Object.defineProperty(globalThis, 'IntersectionObserver', { configurable: true, writable: true, value: FakeIntersectionObserver });
-  const real = window.getComputedStyle.bind(window);
-  spyOn(window, 'getComputedStyle').mockImplementation(((element: Element, pseudo?: string | null) => (
-    element.hasAttribute(TIP_LABEL_ATTRIBUTE)
-      ? ({ visibility: labelVisibility } as unknown as CSSStyleDeclaration)
-      : real(element, pseudo)
-  )));
 });
 
 afterEach(() => {
@@ -350,9 +341,10 @@ describe('Escape', () => {
   test('a label still inside its reveal delay does not swallow Escape', () => {
     const onOverlayEscape = mock();
     render(<Harness onOverlayEscape={onOverlayEscape} />);
-    labelVisibility = 'hidden';
-
     fireEvent.pointerOver(host());
+    const pendingLabel = label();
+    if (!pendingLabel) throw new Error('Missing tooltip label');
+    pendingLabel.style.visibility = 'hidden';
     fireEvent.keyDown(document.body, { key: 'Escape' });
 
     expect(host().hasAttribute(TIP_DISMISSED_ATTRIBUTE)).toBe(false);

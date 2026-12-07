@@ -198,7 +198,6 @@ export function buildResilientPolicy(opts: ResilientPolicyOptions): IPolicy {
 // through unchanged.
 function callerAbortGuard(inner: IPolicy): IPolicy {
   return {
-    _altReturn: undefined,
     onFailure: inner.onFailure,
     onSuccess: inner.onSuccess,
     async execute<T>(fn: (context: { signal: AbortSignal }) => PromiseLike<T> | T, signal?: AbortSignal) {
@@ -217,7 +216,6 @@ function callerAbortGuard(inner: IPolicy): IPolicy {
 function trialOwnership(isTrial: () => boolean): IPolicy {
   const passthrough = new NoopPolicy();
   return {
-    _altReturn: undefined,
     onFailure: passthrough.onFailure,
     onSuccess: passthrough.onSuccess,
     async execute<T>(fn: (context: { signal: AbortSignal }) => PromiseLike<T> | T, signal?: AbortSignal) {
@@ -289,7 +287,6 @@ function isTimeoutErrorLike(err: unknown): boolean {
 
 function abortablePolicy(policy: IPolicy): IPolicy {
   return {
-    _altReturn: undefined as never,
     onFailure: policy.onFailure,
     onSuccess: policy.onSuccess,
     wrapped: (policy as IPolicy & { readonly wrapped?: readonly IPolicy[] }).wrapped,
@@ -316,5 +313,5 @@ function abortablePolicy(policy: IPolicy): IPolicy {
         });
       });
     },
-  } as IPolicy;
+  } as unknown as IPolicy;
 }

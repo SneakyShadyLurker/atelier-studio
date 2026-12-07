@@ -11,8 +11,11 @@ type FailedFinish = Exclude<LanguageModelV4FinishReason['unified'], 'stop' | 'in
 /** The model finished for a reason other than a natural stop. */
 export class TextFinishError extends PermanentUpstreamError {
   constructor(readonly reason: FailedFinish, readonly raw: string | undefined) {
-    // The raw wording ('content_filter') is the detail downstream matches on.
-    super('in-stream', raw ?? reason, raw ?? reason);
+    // The raw wording ('content_filter', 'refusal') is the detail downstream
+    // matches on; when an SDK maps a refusal with raw 'stop' to
+    // 'content-filter', report the unified reason rather than 'stop'.
+    const detail = raw !== undefined && raw !== 'stop' ? raw : reason;
+    super('in-stream', detail, detail);
   }
 }
 

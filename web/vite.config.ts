@@ -33,7 +33,10 @@ function devInlineStyles(): Plugin {
 export default defineConfig(({ mode }) => ({
   // React Compiler (stable Babel path, default `infer` mode) memoizes
   // components and hooks; `test/setup.ts` applies the same compiler to unit tests.
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), devInlineStyles()],
+  // The Babel pass runs in worker threads because it dominates build time, so
+  // every Babel option passed here must stay worker-transferable (module names
+  // or the plugin-react preset, no inline functions).
+  plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()] }), devInlineStyles()],
   server: {
     port: 5173,
     strictPort: true,

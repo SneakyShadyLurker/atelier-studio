@@ -1,4 +1,4 @@
-import parseRange from 'range-parser';
+import { combineRanges, parse as parseRange } from 'range-parser';
 import { VIDEO_MIME } from '@atelier/shared';
 import { VIDEO_CACHE_IDLE_TTL_MS, type DecryptedVideoLease } from '../storage/decryptedVideoCache';
 import { artifactResponseHeaders } from './_artifact-response';
@@ -17,19 +17,22 @@ export function videoResponse(lease: DecryptedVideoLease, request: Request, idle
     // These private/no-store responses publish no validator. If-Range therefore
     // cannot match, and the representation must be sent in full.
     if (request.method === 'GET' && range !== null && /^bytes=/i.test(range) && !request.headers.has('If-Range')) {
-      const parsed = parseRange(size, range, { combine: true });
-      if (parsed === -1) {
-        lease.release();
-        headers.set('Content-Range', `bytes */${size}`);
-        headers.set('Content-Length', '0');
-        return new Response(null, { status: 416, headers });
-      }
-      if (parsed !== -2 && parsed.type.toLowerCase() === 'bytes' && parsed.length === 1) {
-        const selected = parsed[0];
-        if (selected) {
-          ({ start, end } = selected);
-          status = 206;
-          headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+      const { code, type, ranges } = parseRange(size, range);
+      if ((code & 1) === 0) {
+        if (ranges.length === 0) {
+          lease.release();
+          headers.set('Content-Range', `bytes */${size}`);
+          headers.set('Content-Length', '0');
+          return new Response(null, { status: 416, headers });
+        }
+        const combined = combineRanges(ranges);
+        if (type === 'bytes' && combined.length === 1) {
+          const selected = combined[0];
+          if (selected) {
+            ({ start, end } = selected);
+            status = 206;
+            headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+          }
         }
       }
     }

@@ -1,0 +1,25 @@
+diff --git a/dist/node/chunks/build.js b/dist/node/chunks/build.js
+index 304ced220b58c2b8eeeac15c310b3d871b537177..c35fdfa4fbd16ff6aa4bba9510d7518138cbd413 100644
+--- a/dist/node/chunks/build.js
++++ b/dist/node/chunks/build.js
+@@ -180,7 +180,7 @@ var require_Parser = /* @__PURE__ */ __commonJSMin(((exports) => {
+ 			return {
+ 				postcssPlugin: "css-modules-parser",
+ 				async OnceExit(css) {
+-					await Promise.all(parser.fetchAllImports(css));
++					for (const fetch of parser.fetchAllImports(css)) await fetch();
+ 					parser.linkImportedSymbols(css);
+ 					return parser.extractExports(css);
+ 				}
+@@ -189,7 +189,10 @@ var require_Parser = /* @__PURE__ */ __commonJSMin(((exports) => {
+ 		fetchAllImports(css) {
+ 			let imports = [];
+ 			css.each((node) => {
+-				if (node.type == "rule" && node.selector.match(importRegexp)) imports.push(this.fetchImport(node, css.source.input.from, imports.length));
++				if (node.type == "rule" && node.selector.match(importRegexp)) {
++					const index = imports.length;
++					imports.push(() => this.fetchImport(node, css.source.input.from, index));
++				}
+ 			});
+ 			return imports;
+ 		}

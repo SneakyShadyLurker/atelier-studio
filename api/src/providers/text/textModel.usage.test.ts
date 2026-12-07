@@ -91,7 +91,7 @@ const usageFrame = JSON.stringify({
   usage: {
     prompt_tokens: 11,
     completion_tokens: 7,
-    prompt_tokens_details: { cached_tokens: 4 },
+    prompt_tokens_details: { cached_tokens: 4, cache_write_tokens: 2 },
     completion_tokens_details: { reasoning_tokens: 3 },
   },
 });
@@ -106,7 +106,7 @@ describe('wire tap end rule', () => {
     expect(await Promise.race([enhanceAll(provider), hung(3000)])).toEqual([{ type: 'delta', text: 'a cat' }, { type: 'done' }]);
     expect(await Promise.race([released.then(() => 'released' as const), hung(1000)])).toBe('released');
     const call = records.find((r) => r.event === 'text_call');
-    expect(call).toMatchObject({ inputTokens: 11, outputTokens: 7, reasoningTokens: 3, cacheReadTokens: 4, finish: 'stop' });
+    expect(call).toMatchObject({ inputTokens: 11, outputTokens: 7, reasoningTokens: 3, cacheReadTokens: 4, cacheWriteTokens: 2, finish: 'stop' });
   });
 
   test('a finish_reason frame carrying usage ends the stream at once', async () => {
@@ -166,7 +166,7 @@ describe('wire tap end rule', () => {
 // text_call events, driven through a scripted language model.
 
 const USAGE: LanguageModelV4Usage = {
-  inputTokens: { total: 120, noCache: 100, cacheRead: 20, cacheWrite: undefined },
+  inputTokens: { total: 120, noCache: 95, cacheRead: 20, cacheWrite: 5 },
   outputTokens: { total: 40, text: 30, reasoning: 10 },
 };
 
@@ -241,6 +241,7 @@ describe('text_call event', () => {
       outputTokens: 40,
       reasoningTokens: 10,
       cacheReadTokens: 20,
+      cacheWriteTokens: 5,
       finish: 'stop',
       outcome: 'ok',
       attempts: 1,
@@ -273,7 +274,7 @@ describe('text_call event', () => {
     expect(result.type).toBe('failed');
     const call = records.find((r) => r.event === 'text_call');
     expect(call).toMatchObject({ task: 'draft-list', finish: 'content-filter', outcome: 'permanent', attempts: 1 });
-    for (const key of ['inputTokens', 'outputTokens', 'reasoningTokens', 'cacheReadTokens', 'ttfbMs']) {
+    for (const key of ['inputTokens', 'outputTokens', 'reasoningTokens', 'cacheReadTokens', 'cacheWriteTokens', 'ttfbMs']) {
       expect(call !== undefined && key in call).toBe(false);
     }
   });

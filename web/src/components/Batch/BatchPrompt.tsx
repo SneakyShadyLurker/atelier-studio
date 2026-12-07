@@ -136,9 +136,10 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
   useOutsidePointer([cardRef], () => { onClose?.(); }, { enabled: visible });
 
   // A prompt scrolled wholly out of its clip has its card hidden by CSS
-  // (anchors-visible), and a hidden card must not keep owning focus and
-  // Escape: close it. Interaction liveness, not placement: only whether the
-  // prompt intersects is read, and only while the card is open.
+  // (position-visibility: var(--anchor-visibility)), and a hidden card must
+  // not keep owning focus and Escape: close it. Interaction liveness, not
+  // placement: only whether the prompt intersects is read, and only while the
+  // card is open.
   useEffect(() => {
     const source = anchorRef.current;
     if (!visible || !source || typeof IntersectionObserver === 'undefined') return undefined;

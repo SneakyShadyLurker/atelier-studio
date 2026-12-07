@@ -134,7 +134,7 @@
     position-area: bottom span-right;
     position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --prompt-tip-tall;
     margin: 8px 12px 12px 0;
-    position-visibility: anchors-visible;
+    position-visibility: var(--anchor-visibility);
   }
 }
 

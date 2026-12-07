@@ -448,8 +448,7 @@ function errorEvent(error: unknown, tap: WireTap): WireEvent | null {
  * the last body chunk and the start of this read, so time the consumer spent
  * between reads (client backpressure) is never charged to the upstream.
  */
-async function readBeforeStall<R>(read: Promise<R>, tap: WireTap, idleMs: number): Promise<R> {
-  const readStartedAt = Date.now();
+async function readBeforeStall<R>(read: Promise<R>, tap: WireTap, idleMs: number, readStartedAt: number): Promise<R> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const stalled = new Promise<never>((_, reject) => {
     const arm = (): void => {
@@ -479,29 +478,38 @@ function markFirstPart(call: CallRecord): void {
 async function* wireEvents(opened: OpenedStream, idleMs: number | undefined): AsyncGenerator<WireEvent> {
   const { stream, tap, call } = opened;
   const reader = stream.getReader();
+  let waitStartedAt = Date.now();
   try {
     for (;;) {
-      const result = idleMs === undefined ? await reader.read() : await readBeforeStall(reader.read(), tap, idleMs);
+      const result = idleMs === undefined ? await reader.read() : await readBeforeStall(reader.read(), tap, idleMs, waitStartedAt);
       if (result.done) {
         yield { type: 'end', finish: null, sawDone: tap.sawDone, usage: null };
         return;
       }
       const part = result.value;
+      if (part.type === 'ping') {
+        continue;
+      }
       if (part.type === 'text-delta') {
         if (part.delta.length > 0) {
           markFirstPart(call);
           yield { type: 'text', text: part.delta };
+          waitStartedAt = Date.now();
         }
       } else if (part.type === 'reasoning-delta') {
         if (part.delta.length > 0) {
           markFirstPart(call);
           yield { type: 'reasoning' };
+          waitStartedAt = Date.now();
         }
       } else if (part.type === 'stream-start') {
         call.warnings = part.warnings;
       } else if (part.type === 'error') {
         const event = errorEvent(part.error, tap);
-        if (event !== null) yield event;
+        if (event !== null) {
+          yield event;
+          waitStartedAt = Date.now();
+        }
       } else if (part.type === 'finish') {
         const finish = upstreamFinish(part.finishReason);
         call.finish = finish;
@@ -633,6 +641,7 @@ function tokenFields(usage: LanguageModelV4Usage | null): Record<string, number>
     outputTokens: usage.outputTokens.total,
     reasoningTokens: usage.outputTokens.reasoning,
     cacheReadTokens: usage.inputTokens.cacheRead,
+    cacheWriteTokens: usage.inputTokens.cacheWrite,
   };
   return Object.fromEntries(Object.entries(fields).filter((entry): entry is [string, number] => typeof entry[1] === 'number'));
 }
@@ -1172,7 +1181,8 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         // A provider safety filter can end a 200 stream with an in-stream 400
         // frame; it is a refusal, not a provider error.
         const failure = textFailureFromError(err);
-        return failure.kind === 'permanent' && isLikelyContentFilterFailure(failure.detail)
+        return (err instanceof TextFinishError && err.reason === 'content-filter')
+          || (failure.kind === 'permanent' && isLikelyContentFilterFailure(failure.detail))
           ? { ...failure, kind: 'content-filter' }
           : failure;
       }

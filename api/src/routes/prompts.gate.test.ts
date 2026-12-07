@@ -5,14 +5,15 @@ import { testConfig, testRuntime } from '../test/helpers';
 import { promptGate } from './prompts.gate';
 
 function gateApp(userId: string, env: Partial<NodeJS.ProcessEnv> = {}): Hono<AppEnv> {
-  return new Hono<AppEnv>()
-    .use('*', async (c, next) => {
-      c.set('config', testConfig(env));
-      c.set('userId', userId);
-      await next();
-    })
-    .use('*', promptGate)
-    .get('/dummy', (c) => c.json({ ok: true }));
+  const app = new Hono<AppEnv>();
+  app.use('*', async (c, next) => {
+    c.set('config', testConfig(env));
+    c.set('userId', userId);
+    await next();
+  });
+  app.use('*', promptGate);
+  app.get('/dummy', (c) => c.json({ ok: true }));
+  return app;
 }
 
 describe('promptGate', () => {

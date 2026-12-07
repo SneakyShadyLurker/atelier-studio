@@ -32,6 +32,10 @@ export function easeFeedFollow(list: HTMLElement | null, distance: number): void
   const style = getComputedStyle(list);
   const duration = milliseconds(style.getPropertyValue('--dur-view'));
   if (!(duration > 0)) return;
+  // Firefox places anchored popovers without ancestor transforms, so while this
+  // animation runs an open anchored surface in the feed sits offset by the
+  // animated distance and corrects when the animation ends. Keep transform
+  // because animating top would run layout every frame.
   const frames = [{ transform: `translateY(${String(distance)}px)` }, { transform: 'translateY(0px)' }];
   const easing = style.getPropertyValue('--ease-view').trim();
   try {

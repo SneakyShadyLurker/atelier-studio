@@ -9,6 +9,7 @@ test('API runtime and both image builds pin the root Bun engine version', () => 
     expect(versions.length).toBeGreaterThan(0);
     expect(versions.every((version) => version === rootPackage.engines.bun)).toBe(true);
   }
+  expect(rootPackage.devDependencies['@types/bun']).toBe(rootPackage.engines.bun);
 });
 
 test('both dependency install stages copy persistent Bun patches before installing', () => {
@@ -18,6 +19,6 @@ test('both dependency install stages copy persistent Bun patches before installi
     expect(copyAt).toBeGreaterThan(-1);
     expect(copyAt).toBeLessThan(dockerfile.indexOf('RUN bun install --frozen-lockfile'));
   }
-  const patch = rootPackage.patchedDependencies['range-parser@1.3.0'];
-  expect(readFileSync(new URL(`../../${patch}`, import.meta.url), 'utf8')).toContain('start = Math.max(0, size - end)');
+  const patch = rootPackage.patchedDependencies['vite@8.4.1'];
+  expect(readFileSync(new URL(`../../${patch}`, import.meta.url), 'utf8')).toContain('for (const fetch of parser.fetchAllImports(css)) await fetch();');
 });

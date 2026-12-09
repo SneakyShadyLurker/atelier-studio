@@ -66,16 +66,6 @@
   composes: choiceChip from '../../styles/dialog.module.css';
 }
 
-.presetInput {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* Advanced disclosure */
 
 .advanced {
@@ -110,8 +100,10 @@
   transform: rotate(-180deg);
 }
 
-.advancedSummary:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .advancedSummary:hover {
+    color: var(--ink);
+  }
 }
 
 .advancedSummary:focus-visible {

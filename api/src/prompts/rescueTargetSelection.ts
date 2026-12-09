@@ -1,6 +1,7 @@
 import type { LibrarySnapshot } from './inferTypes';
+import { automaticOptions } from './librarySnapshot';
 import { coherenceBudget, countListConflictEdges, templateSatisfiableByOccurrences, type BudgetOptions } from './dimensionCoherence';
-import type { VarOccurrenceRef } from './varOccurrences';
+import { distinctListNames, type VarOccurrenceRef } from './varOccurrences';
 
 export type RescueTarget =
   | { readonly ok: true; readonly listName: string }
@@ -30,7 +31,7 @@ export function pickRescueTargetList(
   const budget = coherenceBudget(budgetOpts);
   const viable: Candidate[] = [];
   let verifiedFallback: string | null = null;
-  const names = [...new Set(occurrences.map((o) => o.listName))];
+  const names = distinctListNames(occurrences);
 
   for (const name of names) {
     const list = snap.lists.find((l) => l.name === name);
@@ -54,7 +55,7 @@ export function pickRescueTargetList(
     viable.push({
       name,
       conflictEdges,
-      domainSize: list.options.filter((option) => option.weight > 0).length,
+      domainSize: automaticOptions(list).length,
     });
   }
 

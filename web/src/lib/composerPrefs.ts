@@ -1,12 +1,6 @@
-import {
-  MAX_TILE_COUNT,
-  RATIO_VALUES,
-  isVideoDurationFrames,
-  type Ratio,
-  type VideoDurationFrames,
-} from '@atelier/shared';
+import type { Ratio, VideoDurationFrames } from '@atelier/shared';
 import type { ComposerDraft, Count } from '../store/atelier';
-import { isRecord } from './guards';
+import { isDurationFrames, isNonEmptyString, isRatio, isRecord, isTileCount } from './guards';
 import { localStorageOrUndefined, storageGet, storageSet } from './safeStorage';
 import { isSessionLocked } from './sessionScope';
 
@@ -40,21 +34,15 @@ export function resetComposerPrefsScopeForTests(): void {
   activeStorageKey = undefined;
 }
 
-const RATIOS: ReadonlySet<string> = new Set(RATIO_VALUES);
-
-const isCount = (value: unknown): value is Count => (
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_TILE_COUNT
-);
-
 /** Strict: every invalid or unknown field is dropped, the valid ones kept. */
 export function parseComposerPrefs(value: unknown): ComposerPrefs {
   if (!isRecord(value)) return {};
   const { modelId, ratio, count, durationFrames } = value;
   return {
-    ...(typeof modelId === 'string' && modelId.length > 0 ? { modelId } : {}),
-    ...(typeof ratio === 'string' && RATIOS.has(ratio) ? { ratio: ratio as Ratio } : {}),
-    ...(isCount(count) ? { count } : {}),
-    ...(typeof durationFrames === 'number' && isVideoDurationFrames(durationFrames) ? { durationFrames } : {}),
+    ...(isNonEmptyString(modelId) ? { modelId } : {}),
+    ...(isRatio(ratio) ? { ratio } : {}),
+    ...(isTileCount(count) ? { count } : {}),
+    ...(isDurationFrames(durationFrames) ? { durationFrames } : {}),
   };
 }
 

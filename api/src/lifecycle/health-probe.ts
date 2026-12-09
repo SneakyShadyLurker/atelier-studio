@@ -1,18 +1,7 @@
 import type { ModelAvailability, ModelAvailabilityReason } from '@atelier/shared';
 import type { AppLogger } from '../observability/logger';
 import type { RegistryEntry } from '../providers/registry';
-import { isHostLevelProbeCode, type HealthCheckOptions, type HealthProbeCode } from '../providers/types';
-
-const PROBE_CODES = new Set<HealthProbeCode>([
-  'privacy_transport', 'privacy_not_ready', 'host_transport',
-  'inventory_transport', 'inventory_invalid', 'missing_file',
-  'missing_clip_type', 'missing_node_class', 'privacy_row_incompatible',
-]);
-
-function safeProbeCode(code: unknown): HealthProbeCode | 'unknown' {
-  return typeof code === 'string' && PROBE_CODES.has(code as HealthProbeCode)
-    ? code as HealthProbeCode : 'unknown';
-}
+import { isHostLevelProbeCode, safeProbeCode, type HealthCheckOptions } from '../providers/types';
 
 export interface HealthProbeDeps {
   registry: readonly RegistryEntry[];

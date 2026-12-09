@@ -8,6 +8,10 @@ import type { TileRow } from './types';
 const DONE_TILE_PREDICATE =
   "t.id = ? AND t.user_id = ? AND t.status = 'done' AND t.ext IS NOT NULL AND t.mime IS NOT NULL";
 
+/** Done video tile whose owning batch is also terminal (`t` = tiles, `b` = batches). */
+export const DONE_VIDEO_TILE_PREDICATE =
+  "t.status = 'done' AND t.ext = 'mp4' AND t.mime = 'video/mp4' AND b.status = 'done'";
+
 export interface DoneTileMedia {
   ext: NonNullable<TileRow['ext']>;
   mime: NonNullable<TileRow['mime']>;

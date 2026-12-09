@@ -1,8 +1,8 @@
 import type { ArchivedTile, ArchivePage } from '@atelier/shared';
 import { infiniteQueryOptions } from '@tanstack/react-query';
-import { ApiError, apiImageUrl, apiPath, isArchivePage, requestJsonValidated, requestNoContent } from './client';
+import { apiImageUrl, apiPath, isArchivePage, requestJsonValidated, requestNoContent, retryQuery } from './client';
 import type { ArchiveScope } from '../store/atelier';
-import { deleteKeepingUploads, historyWriteSignal } from './history';
+import { applyHistoryScopeParams, deleteKeepingUploads, historyWriteSignal } from './history';
 
 const ARCHIVE_ALL_SCOPE: ArchiveScope = { kind: 'all' };
 
@@ -26,10 +26,7 @@ export const archiveOpts = (scope: ArchiveScope = ARCHIVE_ALL_SCOPE, enabled = t
     // Per per-query staleTime convention in `code_style.md`: list is server-
     // authoritative on mutate, 30s focus refetch is the right tier.
     staleTime: 30_000,
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && !error.retryable) return false;
-      return failureCount < 2;
-    },
+    retry: retryQuery,
   });
 
 function normalizeArchivedTile(tile: ArchivedTile): ArchivedTile {
@@ -47,9 +44,7 @@ export function fetchArchivePage(
 ): Promise<ArchivePage> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set('cursor', cursor);
-  if (scope.kind === 'unsorted') params.set('collectionId', 'null');
-  else if (scope.kind === 'pinned') params.set('pinned', 'true');
-  else if (scope.kind === 'collection') params.set('collectionId', scope.id);
+  applyHistoryScopeParams(params, scope);
   return requestJsonValidated(`/archive?${params.toString()}`, {}, isArchivePage).then((page) => ({
     ...page,
     items: page.items.map(normalizeArchivedTile),

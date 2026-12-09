@@ -3,13 +3,12 @@ import type { AdminProvider } from '@atelier/shared';
 import { runWhenReachable } from '../../lib/focus';
 import { takeTextModelsArrivalFocus } from '../../lib/textModelsNav';
 import { useAtelierStore, type TextModelsTab } from '../../store/atelier';
-import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
 import { useTextModels } from '../../hooks/useTextModels';
 import { useTextAdminState } from '../../hooks/useTextModelsAccess';
 import { useTextProviders } from '../../hooks/useTextProviders';
 import { ManagedViewHeader } from '../ManagedViewHeader';
 import { ErrorState, LoadingState } from '../StateView';
-import tabs from '../../styles/tabs.module.css';
+import { TabStrip } from '../TabStrip';
 import ProvidersTab from './ProvidersTab';
 import SharedSetup from './SharedSetup';
 import YourPicks, { NoTextModelState } from './YourPicks';
@@ -58,8 +57,6 @@ export default function TextModels({ onBack }: TextModelsProps) {
   // Transition through a part boundary; the strip itself follows the live tab.
   const liveSnapshot = useMemo(() => ({ tab, noModels }), [tab, noModels]);
   const snapshot = useDeferredValue(liveSnapshot);
-  const activeTabIndex = Math.max(0, TABS.findIndex((item) => item.id === tab));
-  const tabRoving = useRovingTabIndex<HTMLButtonElement>(TABS.length, activeTabIndex, { orientation: 'horizontal' });
   const goToProviders = () => { setTab('providers'); };
   const tabId = (id: TextModelsTab) => `${tabIdBase}-tab-${id}`;
   const panelId = (id: TextModelsTab) => `${tabIdBase}-tabpanel-${id}`;
@@ -115,26 +112,14 @@ export default function TextModels({ onBack }: TextModelsProps) {
       <div className={styles.head} data-zone="head">
         <ManagedViewHeader heading="Text models" headingId={headingId} headingRef={headingRef} backLabel="Back to Unsorted" onBack={onBack}>
           {admin === 'yes' && providers !== undefined ? (
-            <div className={tabs.strip} role="tablist" aria-label="Text models sections" onKeyDown={tabRoving.onKeyDown}>
-              {TABS.map((item, index) => (
-                <button
-                  key={item.id}
-                  ref={(node) => {
-                    tabRoving.rowRefs.current[index] = node;
-                  }}
-                  id={tabId(item.id)}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  aria-controls={panelId(item.id)}
-                  tabIndex={tab === item.id ? 0 : -1}
-                  className={tab === item.id ? tabs.tabActive : tabs.tab}
-                  onClick={() => { setTab(item.id); }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <TabStrip
+              items={TABS}
+              activeId={tab}
+              ariaLabel="Text models sections"
+              tabId={tabId}
+              panelId={panelId}
+              onSelect={setTab}
+            />
           ) : null}
         </ManagedViewHeader>
       </div>

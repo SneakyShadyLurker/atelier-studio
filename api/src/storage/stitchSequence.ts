@@ -5,9 +5,10 @@ import { chargeDecryptedTemp } from './decryptedTemp';
 import {
   FfmpegCommandError,
   FfmpegOutputTooLargeError,
-  rejectOnAbort,
+  raceFfmpegAbort,
   runFfmpegToFile,
-  withTimeout,
+  runWithTimedBudget,
+  type FfmpegRunner,
 } from './ffmpeg';
 
 const BASELINE_FRAMES = VIDEO_DURATION_FRAMES[0];
@@ -56,11 +57,7 @@ export interface StitchSequenceOptions {
   readonly signal?: AbortSignal;
 }
 
-export type SequenceStitchRunner = (
-  args: readonly string[],
-  signal: AbortSignal,
-  maxOutputBytes: number,
-) => Promise<Uint8Array>;
+export type SequenceStitchRunner = FfmpegRunner;
 
 /**
  * The master is written as a file next to the decrypted inputs: the inputs'
@@ -240,21 +237,19 @@ export function buildSequenceStitchArgs(segments: readonly SequenceStitchSegment
   ];
 }
 
-export async function stitchSequence(
+export function stitchSequence(
   segments: readonly SequenceStitchSegment[],
   options: StitchSequenceOptions,
 ): Promise<Uint8Array> {
   const scaledTimeoutMs = Math.ceil(
     options.timeoutBaselineMs * Math.max(1, sequenceMasterFrames(segments) / BASELINE_FRAMES),
   );
-  const timed = withTimeout(options.signal, scaledTimeoutMs, () => new SequenceStitchTimeoutError());
-  try {
-    const run = currentRunner(buildSequenceStitchArgs(segments), timed.signal, options.maxOutputBytes);
-    void run.catch(() => undefined);
-    const bytes = await Promise.race([run, rejectOnAbort(timed.signal)]);
+  return runWithTimedBudget(options.signal, scaledTimeoutMs, () => new SequenceStitchTimeoutError(), async (signal) => {
+    const bytes = await raceFfmpegAbort(
+      currentRunner(buildSequenceStitchArgs(segments), signal, options.maxOutputBytes),
+      signal,
+    );
     if (bytes.byteLength > options.maxOutputBytes) throw new SequenceStitchTooLargeError();
     return bytes;
-  } finally {
-    timed.cleanup();
-  }
+  });
 }

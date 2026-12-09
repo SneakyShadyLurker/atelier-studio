@@ -47,6 +47,8 @@ IDLE_UNLOAD_SECONDS = 10 * 60
 # outputs toward the MAX_PNG_BYTES cap.
 PNG_COMPRESS_LEVEL = 4
 CLIENT_MAX_SIZE = 2 * 1024 * 1024
+PROTOCOL_VERSION = 2
+MAX_IMAGE_PIXELS = 32_000_000
 # Set by start() once the private aiohttp internals the boundary relies on
 # are proven to work on the installed version.
 AIOHTTP_INTERNALS = False
@@ -104,7 +106,7 @@ class AtelierLoadImage:
 
     def load(self, image):
         with Image.open(io.BytesIO(input_bytes(image))) as source:
-            if source.width * source.height > 32_000_000:
+            if source.width * source.height > MAX_IMAGE_PIXELS:
                 raise ValueError('image pixel limit')
             source = ImageOps.exif_transpose(source)
             if source.mode == 'I':
@@ -158,7 +160,7 @@ class AtelierSaveImages:
 
     def save(self, images, job_id):
         STORE.image_output_job(job_id)
-        if len(images.shape) != 4 or not 1 <= images.shape[0] <= 4 or not 0 < images.shape[1] * images.shape[2] <= 32_000_000:
+        if len(images.shape) != 4 or not 1 <= images.shape[0] <= MAX_IMAGES or not 0 < images.shape[1] * images.shape[2] <= MAX_IMAGE_PIXELS:
             raise ValueError('image batch limit')
         outputs = []
         for image in images:
@@ -172,6 +174,17 @@ class AtelierSaveImages:
 
 
 NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (AtelierLoadImage, AtelierLoadVideo, AtelierSaveVideo, AtelierSaveImages)}
+
+
+def cancel_native_prompt(queue, identity):
+    """Caller holds queue mutex. Same primitives as native cancellation; never unscoped interrupt."""
+    queue.delete_queue_item(lambda item: item[1] == identity)
+    queue.interrupt_if_running(identity)
+
+
+def active_prompt_ids(queue):
+    """Caller holds queue mutex. Returns (queued, running) prompt-id sets."""
+    return {item[1] for item in queue.queue}, {item[1] for item in queue.currently_running.values()}
 
 
 def validate_graph(body):
@@ -239,8 +252,7 @@ async def private_boundary(request, handler):
                         STORE.jobs[identity].submitted = True
                         released = STORE.jobs[identity].release
                     if released:
-                        queue.delete_queue_item(lambda item: item[1] == identity)
-                        queue.interrupt_if_running(identity)
+                        cancel_native_prompt(queue, identity)
             if response.status != 200:
                 with STORE.lock:
                     STORE.jobs[identity].release = True
@@ -293,7 +305,7 @@ logging.disable(logging.CRITICAL)
 
 @SERVER.routes.get('/atelier/v1/privacy')
 async def privacy(request):
-    return web.json_response({'protocol': 2, 'ready': HOST_READY,
+    return web.json_response({'protocol': PROTOCOL_VERSION, 'ready': HOST_READY,
                              'worker_build': WORKER_BUILD, 'boot_id': BOOT_ID,
                              'allowed_nodes': sorted(ALLOWED),
                              'limits': {'max_jobs': MAX_JOBS, 'max_payload_bytes': MAX_BYTES,
@@ -340,7 +352,7 @@ async def create_job(request):
     # Record even short failures and unsubmitted uploads. Queue sampling alone
     # misses executions that complete between reaper ticks.
     LAST_JOB, HAS_RUN = time.monotonic(), True
-    return web.json_response({'ok': True, 'protocol': 2, 'ready': True,
+    return web.json_response({'ok': True, 'protocol': PROTOCOL_VERSION, 'ready': True,
                              'previous_prompt_id': previous_prompt_id})
 
 
@@ -389,8 +401,7 @@ async def job_status(request):
     identity = request.match_info['job']
     queue = SERVER.prompt_queue
     with queue.mutex:
-        queued = {item[1] for item in queue.queue}
-        running = {item[1] for item in queue.currently_running.values()}
+        queued, running = active_prompt_ids(queue)
         snapshot_history(queue, queued | running)
         try:
             result = STORE.status(identity, queued=identity in queued, running=identity in running)
@@ -407,9 +418,7 @@ async def release(request):
     queue = SERVER.prompt_queue
     with queue.mutex:
         if STORE.cancel(identity):
-            # Same primitives as native cancellation; never unscoped interrupt.
-            queue.delete_queue_item(lambda item: item[1] == identity)
-            queue.interrupt_if_running(identity)
+            cancel_native_prompt(queue, identity)
     return web.json_response({'ok': True})
 
 
@@ -427,17 +436,18 @@ async def renew_job(request):
 def reap_queue(queue):
     # Preserve queue-before-Store lock ordering, including cancellation retries.
     with queue.mutex:
-        active = {item[1] for item in queue.queue} | {item[1] for item in queue.currently_running.values()}
+        queued, running = active_prompt_ids(queue)
+        active = queued | running
         STORE.release_abandoned(active)
         with STORE.lock:
             released = {identity for identity, job in STORE.jobs.items() if job.release and identity in active}
         # Native get() publishes running before execute_async resets its flag.
         # Durable release intent retries that handoff until the job is terminal.
         for identity in released:
-            queue.delete_queue_item(lambda item: item[1] == identity)
-            queue.interrupt_if_running(identity)
+            cancel_native_prompt(queue, identity)
         # Dequeued abandoned work no longer owns admission or payload lifetime.
-        active = {item[1] for item in queue.queue} | {item[1] for item in queue.currently_running.values()}
+        queued, running = active_prompt_ids(queue)
+        active = queued | running
         snapshot_history(queue, active)
         # History is not an Atelier persistence interface.
         for identity in list(queue.history):

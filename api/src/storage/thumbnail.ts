@@ -26,20 +26,61 @@ function isDeterministicPosterFailure(error: unknown): boolean {
     || error instanceof ThumbDecodeError;
 }
 
+interface CachedThumbnailPipeline {
+  readonly dataDir: string;
+  readonly userId: string;
+  readonly thumbKey: string;
+  readonly logger: AppLogger;
+  readonly phase: string;
+  readonly logContext: Record<string, unknown>;
+  readonly readSource: () => Promise<Uint8Array | undefined>;
+  readonly missingMessage: string;
+  readonly encode: (source: Uint8Array) => Promise<{ readonly bytes: Uint8Array; readonly persist: boolean }>;
+  readonly stillExists: () => boolean;
+  readonly unlinkThumb: () => void;
+}
+
+function ensureCachedThumbnail(pipeline: CachedThumbnailPipeline, signal?: AbortSignal): Promise<Uint8Array> {
+  const { dataDir, userId, thumbKey, logger } = pipeline;
+  return withSingleFlightAndCap(`${userId}/${thumbKey}`, async () => {
+    // A streaming GET may have missed just before another flight published.
+    const cached = await readArtifactBytes(dataDir, 'thumbs', userId, thumbKey, 'webp', 'image/webp');
+    if (cached) return cached.bytes;
+    const source = await pipeline.readSource();
+    if (!source) throw new ThumbDecodeError(new Error(pipeline.missingMessage));
+    const { bytes, persist } = await pipeline.encode(source);
+    if (!persist) return bytes;
+    await writeAtomic(dataDir, 'thumbs', userId, thumbKey, 'webp', bytes);
+    let exists: boolean;
+    try {
+      exists = pipeline.stillExists();
+    } catch (error) {
+      reportIfCorruption(error, logger, { phase: pipeline.phase, ...pipeline.logContext });
+      throw error;
+    }
+    if (!exists) pipeline.unlinkThumb();
+    return bytes;
+  }, signal);
+}
+
 // Prewarm and lazy GET share ownership through publication, including the
 // post-write tombstone check. A caller's abort never cancels admitted work.
 export function ensureThumbnail(input: ThumbnailInput, signal?: AbortSignal): Promise<Uint8Array> {
   const { db, dataDir, userId, tileId, ext, mime, logger } = input;
-  return withSingleFlightAndCap(`${userId}/${tileId}`, async () => {
-    // A streaming GET may have missed just before another flight published.
-    const cached = await readArtifactBytes(dataDir, 'thumbs', userId, tileId, 'webp', 'image/webp');
-    if (cached) return cached.bytes;
-    const source = input.sourceBytes ?? (await readArtifactBytes(dataDir, 'images', userId, tileId, ext, mime))?.bytes;
-    if (!source) throw new ThumbDecodeError(new Error('source artifact missing'));
-    let bytes: Uint8Array;
-    if (isVideoMime(mime)) {
+  return ensureCachedThumbnail({
+    dataDir,
+    userId,
+    thumbKey: tileId,
+    logger,
+    phase: 'thumbnail_publish',
+    logContext: { tileId },
+    readSource: async () =>
+      input.sourceBytes ?? (await readArtifactBytes(dataDir, 'images', userId, tileId, ext, mime))?.bytes,
+    missingMessage: 'source artifact missing',
+    encode: async (source) => {
+      if (!isVideoMime(mime)) return { bytes: await generateThumb(source), persist: true };
       try {
-        bytes = await extractPosterWebp(source);
+        return { bytes: await extractPosterWebp(source), persist: true };
       } catch (error) {
         logger.warn({ err: error, tileId }, 'poster frame extraction failed');
         const placeholder = await neutralPosterWebp();
@@ -48,28 +89,17 @@ export function ensureThumbnail(input: ThumbnailInput, signal?: AbortSignal): Pr
         // request retries. A clip ffmpeg or sharp cannot decode fails the
         // same way every time; storing the placeholder keeps it from
         // rerunning ffmpeg on every request.
-        if (!isDeterministicPosterFailure(error)) return placeholder;
-        bytes = placeholder;
+        return { bytes: placeholder, persist: isDeterministicPosterFailure(error) };
       }
-    } else {
-      bytes = await generateThumb(source);
-    }
-    await writeAtomic(dataDir, 'thumbs', userId, tileId, 'webp', bytes);
-    let exists: boolean;
-    try {
-      exists = selectDoneTile(db, tileId, userId) !== null;
-    } catch (error) {
-      reportIfCorruption(error, logger, { phase: 'thumbnail_publish', tileId });
-      throw error;
-    }
-    if (!exists) {
+    },
+    stillExists: () => selectDoneTile(db, tileId, userId) !== null,
+    unlinkThumb: () => {
       try {
         deleteArtifact(dataDir, 'thumbs', userId, tileId, 'webp');
       } catch (error) {
         logger.warn({ err: error, tileId }, 'thumb unlink after deleted-row recheck failed');
       }
-    }
-    return bytes;
+    },
   }, signal);
 }
 
@@ -90,34 +120,25 @@ interface UploadThumbnailInput {
   readonly logger: AppLogger;
 }
 
-function uploadExists(db: Database, uploadId: string, userId: string): boolean {
-  return db
-    .query<{ id: string }, [string, string]>('SELECT id FROM uploads WHERE id = ? AND user_id = ?')
-    .get(uploadId, userId) !== null;
-}
-
 // Same queue, single flight and post-write recheck as tile thumbnails: an
 // upload released while its thumbnail was encoding must not leave the
 // thumbnail behind.
 export function ensureUploadThumbnail(input: UploadThumbnailInput, signal?: AbortSignal): Promise<Uint8Array> {
   const { db, dataDir, userId, uploadId, ext, mime, logger } = input;
-  const key = uploadThumbnailKey(uploadId);
-  return withSingleFlightAndCap(`${userId}/${key}`, async () => {
-    const cached = await readArtifactBytes(dataDir, 'thumbs', userId, key, 'webp', 'image/webp');
-    if (cached) return cached.bytes;
-    const source = (await readArtifactBytes(dataDir, 'uploads', userId, uploadId, ext, mime))?.bytes;
-    if (!source) throw new ThumbDecodeError(new Error('source upload missing'));
-    const bytes = await generateThumb(source);
-    await writeAtomic(dataDir, 'thumbs', userId, key, 'webp', bytes);
-    let exists: boolean;
-    try {
-      exists = uploadExists(db, uploadId, userId);
-    } catch (error) {
-      reportIfCorruption(error, logger, { phase: 'upload_thumbnail_publish', uploadId });
-      throw error;
-    }
-    if (!exists) deleteUploadThumbnail(dataDir, userId, uploadId, logger);
-    return bytes;
+  return ensureCachedThumbnail({
+    dataDir,
+    userId,
+    thumbKey: uploadThumbnailKey(uploadId),
+    logger,
+    phase: 'upload_thumbnail_publish',
+    logContext: { uploadId },
+    readSource: async () => (await readArtifactBytes(dataDir, 'uploads', userId, uploadId, ext, mime))?.bytes,
+    missingMessage: 'source upload missing',
+    encode: async (source) => ({ bytes: await generateThumb(source), persist: true }),
+    stillExists: () =>
+      db.query<{ id: string }, [string, string]>('SELECT id FROM uploads WHERE id = ? AND user_id = ?')
+        .get(uploadId, userId) !== null,
+    unlinkThumb: () => { deleteUploadThumbnail(dataDir, userId, uploadId, logger); },
   }, signal);
 }
 

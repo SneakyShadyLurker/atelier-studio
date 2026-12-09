@@ -2,15 +2,13 @@ import { Hono } from 'hono';
 import type { Collection, CollectionsResponse, LibrarySummary } from '@atelier/shared';
 import type { CollectionRow } from '../db/types';
 import type { AppEnv } from '../server-env';
-import { CollectionParamSchema, CreateBody, PatchBody, ReorderBody } from './collections.schema';
-import { parseBody, parseParams } from './_http';
+import { CollectionParamSchema, CreateBody, MAX_COLLECTIONS_PER_USER, PatchBody, ReorderBody } from './collections.schema';
+import { parseBody, parseParams, reorderErrorResponse } from './_http';
 import { ensureUser } from '../db/users';
 import { isUniqueConstraintError } from '../db/constraints';
-import { reorderOwned } from '../db/reorder';
+import { countOwnedRows, nextOwnedSortOrder, reorderOwned } from '../db/reorder';
 import { ARCHIVE_VISIBLE_PREDICATE } from '../db/predicates';
 import { withTimedDb } from '../observability/db';
-
-const MAX_COLLECTIONS_PER_USER = 50;
 
 interface CollectionWithCountRow extends CollectionRow {
   count: number;
@@ -78,15 +76,9 @@ export const collectionsRoutes = new Hono<AppEnv>()
     try {
       const created = c.var.db.transaction(() => {
         ensureUser(c.var.db, c.var.userId, now);
-        const count = c.var.db
-          .query<{ count: number }, [string]>('SELECT COUNT(*) AS count FROM collections WHERE user_id = ?')
-          .get(c.var.userId)?.count ?? 0;
+        const count = countOwnedRows(c.var.db, c.var.userId, 'collections');
         if (count >= MAX_COLLECTIONS_PER_USER) throw new CollectionLimitError();
-        const next = c.var.db
-          .query<{ sort_order: number }, [string]>(
-            'SELECT COALESCE(MAX(sort_order), -1) + 1 AS sort_order FROM collections WHERE user_id = ?',
-          )
-          .get(c.var.userId)?.sort_order ?? 0;
+        const next = nextOwnedSortOrder(c.var.db, c.var.userId, 'collections');
         c.var.db
           .query('INSERT INTO collections (id, user_id, name, sort_order, created_at) VALUES (?, ?, ?, ?, ?)')
           .run(id, c.var.userId, parsed.value.name, next, now);
@@ -133,8 +125,7 @@ export const collectionsRoutes = new Hono<AppEnv>()
     const { orderedIds } = parsed.value;
 
     const result = reorderOwned(c.var.db, c.var.userId, 'collections', orderedIds);
-    if (result === 'duplicate') return c.json({ error: 'orderedIds contains duplicates' }, 400);
-    if (result === 'mismatch') return c.json({ error: 'orderedIds must match current collections' }, 409);
+    if (result !== 'ok') return reorderErrorResponse(c, result, 'collections');
 
     const response: CollectionsResponse = {
       items: listCollections(c.var.db, c.var.userId),

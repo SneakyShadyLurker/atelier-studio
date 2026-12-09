@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { REFERENCE_IMAGE_PLACEHOLDERS } from '../src/providers/comfyui.config';
-import { LocalModelCatalogError, loadLocalModelCatalog, type LocalModelDef } from '../src/providers/comfyui/catalog';
+import { LocalModelCatalogError, loadLocalModelCatalog, modelGraphPaths, type LocalModelDef } from '../src/providers/comfyui/catalog';
+import { loadWorkerAllowedNodes } from '../src/providers/comfyui/graph';
 import { submissionNodeClass } from '../src/providers/comfyui/privacy';
 
 // Usage: bun run api/scripts/validate-models.ts <dir> [--builtin <dir>]
@@ -18,7 +18,6 @@ interface Node {
 }
 type Graph = Record<string, Node>;
 
-const ALLOWED_NODES_PATH = join(import.meta.dir, '..', '..', 'infra', 'comfyui', 'atelier_private', 'allowed_nodes.json');
 const STEP_CACHE = /EasyCache|LazyCache/;
 
 function linkedNode(graph: Graph, value: unknown): Node | undefined {
@@ -244,16 +243,10 @@ export function validateModels(options: { dir: string; builtinDir?: string }): s
     if (err instanceof LocalModelCatalogError) return [err.message];
     throw err;
   }
-  const allowed = new Set(JSON.parse(readFileSync(ALLOWED_NODES_PATH, 'utf8')) as string[]);
+  const allowed = loadWorkerAllowedNodes();
   const failures: string[] = [];
   for (const model of models) {
-    const graphs = [
-      ['base', model.workflowPath],
-      ['reference', model.referenceWorkflowPath],
-      ['extend', model.extendWorkflowPath],
-    ] as const;
-    for (const [kind, path] of graphs) {
-      if (path === undefined) continue;
+    for (const { kind, path } of modelGraphPaths(model)) {
       const fail = (reason: string): void => { failures.push(`${path}: ${reason}`); };
       const text = readFileSync(path, 'utf8');
       const graph = JSON.parse(text) as Graph;

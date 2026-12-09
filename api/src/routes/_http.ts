@@ -1,8 +1,23 @@
 import type { Context } from 'hono';
 import { z } from 'zod';
-import type { ApiErrorCode } from '@atelier/shared';
+import { RETRY_AFTER_FIELD, type ApiErrorCode } from '@atelier/shared';
+import type { DispatchDeps } from '../orchestrator/dispatch';
 import type { ExtensionCheck } from '../orchestrator/extendValidation';
 import type { AppEnv } from '../server-env';
+
+export const NO_STORE_CACHE_CONTROL = 'private, no-store';
+export const VIDEO_BUSY_ERROR = 'video generation already in progress';
+
+export function dispatchDepsFromContext(c: Context<AppEnv>): DispatchDeps {
+  return {
+    db: c.var.db,
+    config: c.var.config,
+    logger: c.var.logger,
+    keyStore: c.var.keyStore,
+    healthSnapshot: c.var.healthSnapshot,
+    text: c.var.text,
+  };
+}
 
 // JSON-body parse step of the `parseBody` funnel: converts a SyntaxError
 // from `c.req.json()` into a 400 with the documented `{ error: 'invalid
@@ -59,6 +74,55 @@ export function storageSealedResponse(c: Context<AppEnv>): Response {
     503,
     { 'Retry-After': '5' },
   );
+}
+
+export function modelOfflineResponse(c: Context<AppEnv>): Response {
+  return c.json(
+    { error: 'model offline', code: 'MODEL_OFFLINE' satisfies ApiErrorCode },
+    503,
+  );
+}
+
+export function videoBusyResponse(c: Context<AppEnv>): Response {
+  return c.json(
+    { error: VIDEO_BUSY_ERROR, code: 'VIDEO_BUSY' satisfies ApiErrorCode },
+    429,
+  );
+}
+
+export function queueFullResponse(
+  c: Context<AppEnv>,
+  retryAfterSeconds: number,
+  options?: {
+    readonly error?: string;
+    readonly reason?: string;
+    readonly retryAfterMs?: number;
+  },
+): Response {
+  return c.json(
+    {
+      error: options?.error ?? 'queue full',
+      code: 'QUEUE_FULL' satisfies ApiErrorCode,
+      ...(options?.reason === undefined ? {} : { reason: options.reason }),
+      [RETRY_AFTER_FIELD]: retryAfterSeconds,
+      ...(options?.retryAfterMs === undefined ? {} : { retryAfterMs: options.retryAfterMs }),
+    },
+    429,
+    { 'Retry-After': String(retryAfterSeconds) },
+  );
+}
+
+export function clientClosedResponse(): Response {
+  return new Response(null, { status: 499 });
+}
+
+export function reorderErrorResponse(
+  c: Context<AppEnv>,
+  result: 'duplicate' | 'mismatch',
+  resourcePlural: string,
+): Response {
+  if (result === 'duplicate') return c.json({ error: 'orderedIds contains duplicates' }, 400);
+  return c.json({ error: `orderedIds must match current ${resourcePlural}` }, 409);
 }
 
 // Canonical 400 for a single bad field that is validated OUTSIDE a Zod schema

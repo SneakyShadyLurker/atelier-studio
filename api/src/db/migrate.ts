@@ -11,6 +11,7 @@ import type { AppLogger } from '../observability/logger';
 import { LEGACY_SEED, type TextSeed } from './textSeed';
 
 export const BINARY_SCHEMA_VERSION = 64;
+export const REBUILD_TABLE_PREFIX = '__atelier_rebuild_';
 
 export class MigrationError extends Error {
   constructor(message: string) {
@@ -321,7 +322,7 @@ export function rebuildTable(db: Database, spec: RebuildTableSpec): void {
 
   let scratchName: string;
   do {
-    scratchName = `__atelier_rebuild_${randomUUID().replaceAll('-', '_')}`;
+    scratchName = `${REBUILD_TABLE_PREFIX}${randomUUID().replaceAll('-', '_')}`;
   } while (
     db.query<{ name: string }, [string]>(
       'SELECT name FROM sqlite_master WHERE name = ?',

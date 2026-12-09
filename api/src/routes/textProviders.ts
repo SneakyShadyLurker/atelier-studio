@@ -1,12 +1,13 @@
 import type { Context } from 'hono';
 import { Hono } from 'hono';
-import type {
-  AdminModel,
-  AdminProvider,
-  ConnectionReport,
-  TestReport,
-  TextProbeCheck,
-  TextProviderWarning,
+import {
+  BYOK_NOT_CONFIGURED_ERROR,
+  type AdminModel,
+  type AdminProvider,
+  type ConnectionReport,
+  type TestReport,
+  type TextProbeCheck,
+  type TextProviderWarning,
 } from '@atelier/shared';
 import type { Config } from '../config';
 import { textAdminGate } from '../auth/textAdminGate';
@@ -18,13 +19,14 @@ import {
   type TextProviderRecord,
 } from '../db/textProviders';
 import { ByokNotConfiguredError } from '../keystore/instanceSecrets';
+import { createUserConcurrencyGate } from '../lifecycle/rateLimit';
 import { redactFor, TextListError } from '../providers/text/listModels';
 import { testModel } from '../providers/text/probe';
 import type { ResolvedProvider } from '../providers/text/protocol';
 import { textAdapterFor } from '../providers/text/registry';
 import type { TextServices } from '../routing/textServices';
 import type { AppEnv } from '../server-env';
-import { parseBody, parseJsonText, parseParams } from './_http';
+import { clientClosedResponse, parseBody, parseJsonText, parseParams } from './_http';
 import {
   TextModelParam,
   TextModelPatchBody,
@@ -45,36 +47,13 @@ import {
 // Connection tests, model tests and list calls share one budget: one in flight
 // per admin, two per instance. Same counter pattern as routes/keys.ts.
 
-const MAX_PROBES_PER_INSTANCE = 2;
-const MAX_PROBES_PER_ADMIN = 1;
-
-let probesInFlight = 0;
-const probesByAdmin = new Map<string, number>();
-
-function acquireProbe(userId: string): boolean {
-  const mine = probesByAdmin.get(userId) ?? 0;
-  if (probesInFlight >= MAX_PROBES_PER_INSTANCE || mine >= MAX_PROBES_PER_ADMIN) return false;
-  probesInFlight += 1;
-  probesByAdmin.set(userId, mine + 1);
-  return true;
-}
-
-function releaseProbe(userId: string): void {
-  probesInFlight = Math.max(0, probesInFlight - 1);
-  const next = Math.max(0, (probesByAdmin.get(userId) ?? 0) - 1);
-  if (next === 0) probesByAdmin.delete(userId);
-  else probesByAdmin.set(userId, next);
-}
+const textProbeGate = createUserConcurrencyGate({ maxGlobal: 2, maxPerUser: 1 });
 
 export function resetTextProbeAdmissionForTests(): void {
-  probesInFlight = 0;
-  probesByAdmin.clear();
+  textProbeGate.resetForTests();
 }
 
 const BUSY_MESSAGE = 'Another test or model list is already running. Try again when it finishes.';
-
-/** HTTP status for a request whose client went away; nobody reads it. */
-const CLIENT_CLOSED = 499;
 
 /**
  * Runs one upstream call under the shared limiter. The slot is released on
@@ -87,17 +66,17 @@ async function admitted(
   run: (signal: AbortSignal) => Promise<Response>,
 ): Promise<Response> {
   const userId = c.var.userId;
-  if (!acquireProbe(userId)) return c.json({ error: BUSY_MESSAGE }, 429);
+  if (!textProbeGate.acquire(userId)) return c.json({ error: BUSY_MESSAGE }, 429);
   const signal = c.req.raw.signal;
   try {
     return await run(signal);
   } catch (err) {
-    if (signal.aborted) return new Response(null, { status: CLIENT_CLOSED });
+    if (signal.aborted) return clientClosedResponse();
     const message = redactFor(credential, err instanceof Error ? err.message : String(err));
     c.var.logger.error({ message }, 'text_provider_probe_failed');
     return c.json({ error: `The test could not run: ${message}` }, 502);
   } finally {
-    releaseProbe(userId);
+    textProbeGate.release(userId);
   }
 }
 
@@ -137,7 +116,7 @@ function adminProvider(text: TextServices, config: Config, provider: TextProvide
     warnings.push('screen-requests-without-key');
   }
   // Env-auth providers never need the master key.
-  if (!config.BYOK_ENCRYPTION_KEY && provider.auth !== 'env') warnings.push('byok-not-configured');
+  if (!config.BYOK_ENCRYPTION_KEY && provider.auth !== 'env') warnings.push(BYOK_NOT_CONFIGURED_ERROR);
   return {
     ...provider,
     listedCount: text.availability.snapshot(provider.id)?.size ?? null,

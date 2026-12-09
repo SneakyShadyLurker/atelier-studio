@@ -1,6 +1,7 @@
 import { NOOP_PROVIDER_LOGGER, type HealthCheckOptions, type HealthResult, type Provider, type ProviderGenerateOptions, type ProviderLogger, type ProviderProgress, type ProviderRequest, type ProviderResult } from './types';
 import {
   readBodyBounded as readBodyBoundedShared,
+  ResponseTooLargeError,
   tryParseJson,
 } from './_http';
 import { abortableDelay, abortReason } from '../lifecycle/abort';
@@ -13,7 +14,19 @@ import {
   COMFYUI_WS_PATH,
 } from './comfyui.config';
 import { buildWorkflow } from './comfyui/template';
-import { createPrivacyTransport, drainPrivacyLeases, privateNodeClass, submissionNodeClass, PrivacyNotReadyError, PrivacyRequestError, PrivacyInvalidResponseError, type PrivacyConfig, type PrivacyJob, type ComfyFetch } from './comfyui/privacy';
+import {
+  createPrivacyTransport,
+  drainPrivacyLeases,
+  isRetriablePrivacyError,
+  isTransientPrivacyStatus,
+  privateNodeClass,
+  submissionNodeClass,
+  PrivacyNotReadyError,
+  type PrivacyConfig,
+  type PrivacyJob,
+  type ComfyFetch,
+} from './comfyui/privacy';
+import { extractNodeClasses, extractTerminalNodeClass } from './comfyui/graph';
 import { snapVideoFrameGrid, type RenderResolution } from '@atelier/shared';
 import { createComfyuiHealthTransport, type ComfyuiHealthTransport } from './comfyui/health';
 
@@ -122,16 +135,12 @@ function formatMessageWithBody(message: string, body: unknown): string {
   return `${message} | body: ${bodyText}`;
 }
 
-export class ComfyuiResponseTooLargeError extends Error {
+export class ComfyuiResponseTooLargeError extends ResponseTooLargeError {
   readonly status = 500;
-  readonly limit: number;
-  readonly seenBytes: number;
 
   constructor(limit: number, seenBytes: number) {
-    super(`ComfyUI response exceeded ${limit} bytes (saw ${seenBytes})`);
+    super(`ComfyUI response exceeded ${limit} bytes (saw ${seenBytes})`, limit, seenBytes);
     this.name = 'ComfyuiResponseTooLargeError';
-    this.limit = limit;
-    this.seenBytes = seenBytes;
   }
 }
 
@@ -302,49 +311,6 @@ function extractClipLoaderTypes(info: unknown): Set<string> {
 }
 
 // The class_type of this workflow's terminal output node (SaveImageWebsocket
-// for image graphs, SaveVideo for video). healthCheck verifies it is registered
-// on the host so a rebuilt/fresh ComfyUI missing a node class fails readiness
-// instead of erroring at /prompt. Returns null when the workflow can't be parsed
-// or the node is absent (test stubs) — in which case the check is skipped.
-function extractTerminalNodeClass(workflowText: string, saveImageNodeId: string): string | null {
-  try {
-    const graph = JSON.parse(workflowText) as Record<string, unknown>;
-    const node = graph[saveImageNodeId];
-    if (!isObject(node)) return null;
-    const cls = (node as { class_type?: unknown }).class_type;
-    return typeof cls === 'string' && cls.length > 0 ? cls : null;
-  } catch {
-    return null;
-  }
-}
-
-// Every class_type the workflow references, terminal node included. The terminal
-// check above only ever covered the output node, which left MID-graph custom
-// nodes invisible to readiness: a graph that depends on a class the host does
-// not register still passed readiness and then failed every job at /prompt.
-// Most graphs are core-only, but the Krea reference graph uses the whitelisted
-// ComfyUI-Krea2-Ostris-Edit pack, which can fail to import after a ComfyUI
-// update, and a core node newer than the host's ComfyUI build simply does not
-// exist there.
-// Derived from the graph rather than declared
-// per-binding so it cannot drift when a workflow is edited. Returns an empty set
-// for unparseable/stub graphs, which skips the check.
-function extractNodeClasses(workflowText: string): ReadonlySet<string> {
-  const classes = new Set<string>();
-  try {
-    const graph: unknown = JSON.parse(workflowText);
-    if (!isObject(graph)) return classes;
-    for (const node of Object.values(graph)) {
-      if (!isObject(node)) continue;
-      const cls = (node as { class_type?: unknown }).class_type;
-      if (typeof cls === 'string' && cls.length > 0) classes.add(cls);
-    }
-  } catch {
-    return classes;
-  }
-  return classes;
-}
-
 export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
   const baseUrl = config.baseUrl.replace(/\/+$/, '');
   const wsBase = toWsUrl(baseUrl);
@@ -357,16 +323,19 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
   const outputKind = config.outputKind ?? 'image';
   const rawTerminalNodeClass = extractTerminalNodeClass(workflowText, saveImageNodeId);
   const terminalNodeClass = rawTerminalNodeClass !== null ? privateNodeClass(rawTerminalNodeClass) : null;
-  const workflowNodeClasses = new Set(extractNodeClasses(workflowText));
+  const baseNodeClasses = extractNodeClasses(workflowText);
+  const workflowNodeClasses = new Set(baseNodeClasses);
   const referenceWorkflowText = config.referenceWorkflowText;
   const referenceRequiredPlaceholders = config.referenceRequiredPlaceholders ?? requiredPlaceholders;
-  if (referenceWorkflowText !== undefined) {
-    for (const cls of extractNodeClasses(referenceWorkflowText)) workflowNodeClasses.add(cls);
+  const referenceNodeClasses = referenceWorkflowText !== undefined ? extractNodeClasses(referenceWorkflowText) : undefined;
+  if (referenceNodeClasses) {
+    for (const cls of referenceNodeClasses) workflowNodeClasses.add(cls);
   }
   const extendWorkflowText = config.extendWorkflowText;
   const extendRequiredPlaceholders = config.extendRequiredPlaceholders ?? requiredPlaceholders;
-  if (extendWorkflowText !== undefined) {
-    for (const cls of extractNodeClasses(extendWorkflowText)) workflowNodeClasses.add(cls);
+  const extendNodeClasses = extendWorkflowText !== undefined ? extractNodeClasses(extendWorkflowText) : undefined;
+  if (extendNodeClasses) {
+    for (const cls of extendNodeClasses) workflowNodeClasses.add(cls);
   }
   const requiredNodeClasses = [...workflowNodeClasses].map(privateNodeClass);
 
@@ -494,7 +463,9 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
         const inputs = references.length > 0 ? references.map((reference) => ({ bytes: reference.bytes, image: true }))
           : useExtendGraph && req.i2vContext ? [{ bytes: req.i2vContext.bytes, image: false }]
           : activePlaceholders.includes('{{sourceImage}}') && req.i2vSource ? [{ bytes: req.i2vSource.bytes, image: true }] : [];
-        privateJob.validateRequest(extractNodeClasses(activeWorkflowText), req.count ?? 1, inputs);
+        const activeNodeClasses = references.length > 0 && referenceNodeClasses !== undefined
+          ? referenceNodeClasses : useExtendGraph && extendNodeClasses !== undefined ? extendNodeClasses : baseNodeClasses;
+        privateJob.validateRequest(activeNodeClasses, req.count ?? 1, inputs);
         const resident = residentKeyByHost.get(baseUrl);
         if (resident?.key !== residencyKey || resident.promptId !== privateJob.previousPromptId) {
           // A failed switch or an intervening producer must never leave a
@@ -1141,8 +1112,7 @@ async function runJob(args: RunJobArgs): Promise<JobResult> {
               status = await args.privateJob.status(AbortSignal.any([workSignal, AbortSignal.timeout(4_000)]));
             } catch (error) {
               if (isWorkAborted()) return;
-              if (error instanceof PrivacyInvalidResponseError || error instanceof SyntaxError
-                || (error instanceof PrivacyRequestError && error.status < 500 && error.status !== 408 && error.status !== 429)) throw error;
+              if (!isRetriablePrivacyError(error)) throw error;
               consecutiveStatusFailures += 1;
               if (consecutiveStatusFailures >= 3) throw error;
               continue;
@@ -1207,7 +1177,7 @@ async function runJob(args: RunJobArgs): Promise<JobResult> {
       });
 
       if (!submit.ok) {
-        if (submit.status === 408 || submit.status === 429 || submit.status >= 500) {
+        if (isTransientPrivacyStatus(submit.status)) {
           await submit.body?.cancel();
           throw new Error('comfyui submission outcome unknown');
         }

@@ -8,6 +8,7 @@ import {
 import { errorToRawString as detailOf, tryParseJson } from '../_http';
 import { parseRetryAfterMs } from '../retryAfter';
 import { TextResponseTooLargeError } from './fetch';
+import { findInCauseChain } from './httpErrors';
 import { incompleteTextStream } from './finish';
 
 // Maps what the AI SDK raises onto Atelier's retry taxonomy. The SDK's
@@ -46,12 +47,7 @@ function classifyHttpFailure(status: number, body: unknown, headers: Headers, qu
 }
 
 function findTooLarge(err: unknown): TextResponseTooLargeError | null {
-  const seen = new Set<unknown>();
-  for (let current: unknown = err; current instanceof Error && !seen.has(current); current = current.cause) {
-    if (current instanceof TextResponseTooLargeError) return current;
-    seen.add(current);
-  }
-  return null;
+  return findInCauseChain(err, (v): v is TextResponseTooLargeError => v instanceof TextResponseTooLargeError);
 }
 
 function isTyped(err: unknown): err is Error {

@@ -1,8 +1,8 @@
 import {
   FfmpegOutputTooLargeError,
-  rejectOnAbort,
+  raceFfmpegAbort,
   runFfmpeg,
-  withTimeout,
+  runWithTimedBudget,
 } from './ffmpeg';
 import { generateThumb } from './thumbGen';
 
@@ -62,19 +62,17 @@ export function setPosterTimeoutForTests(timeoutMs: number | null): void {
   posterTimeoutMs = timeoutMs ?? POSTER_TIMEOUT_MS;
 }
 
-export async function extractPosterWebp(
+export function extractPosterWebp(
   mp4: Uint8Array,
   opts: PosterFrameOptions = {},
 ): Promise<Uint8Array> {
   const maxOutputBytes = opts.maxOutputBytes ?? MAX_FRAME_OUTPUT_BYTES;
-  const timedSignal = withTimeout(opts.signal, posterTimeoutMs, () => new PosterFrameTimeoutError());
-  try {
-    const runnerPromise = currentRunner(FFMPEG_FRAME_ARGS, mp4, timedSignal.signal, maxOutputBytes);
-    void runnerPromise.catch(() => undefined);
-    const png = await Promise.race([runnerPromise, rejectOnAbort(timedSignal.signal)]);
+  return runWithTimedBudget(opts.signal, posterTimeoutMs, () => new PosterFrameTimeoutError(), async (signal) => {
+    const png = await raceFfmpegAbort(
+      currentRunner(FFMPEG_FRAME_ARGS, mp4, signal, maxOutputBytes),
+      signal,
+    );
     if (png.byteLength > maxOutputBytes) throw new PosterFrameTooLargeError();
-    return await generateThumb(png, timedSignal.signal);
-  } finally {
-    timedSignal.cleanup();
-  }
+    return generateThumb(png, signal);
+  });
 }

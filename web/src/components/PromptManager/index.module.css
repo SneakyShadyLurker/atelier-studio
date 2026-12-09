@@ -30,18 +30,6 @@
   font-size: var(--text-xs);
 }
 
-.headerTabs {
-  composes: strip from '../../styles/tabs.module.css';
-}
-
-.tab {
-  composes: tab from '../../styles/tabs.module.css';
-}
-
-.tabActive {
-  composes: tabActive from '../../styles/tabs.module.css';
-}
-
 .body {
   flex: 1;
   min-height: 0;

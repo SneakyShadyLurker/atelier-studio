@@ -2,18 +2,12 @@ import { expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 
 interface PackageManifest {
+  workspaces?: string[];
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   overrides?: Record<string, string>;
   patchedDependencies?: Record<string, string>;
 }
-
-const MANIFEST_PATHS = [
-  '../../package.json',
-  '../../api/package.json',
-  '../../shared/package.json',
-  '../../web/package.json',
-] as const;
 
 const EXACT_VERSION = String.raw`\d+(?:\.\d+)+(?:-[0-9A-Za-z.-]+)?`;
 const EXACT_SPEC_RE = new RegExp(
@@ -30,7 +24,15 @@ function loadManifest(relativePath: string): PackageManifest {
 }
 
 function allManifests(): LoadedManifest[] {
-  return MANIFEST_PATHS.map((path) => ({ path, manifest: loadManifest(path) }));
+  const root = loadManifest('../../package.json');
+  const workspaces = root.workspaces ?? [];
+  return [
+    { path: '../../package.json', manifest: root },
+    ...workspaces.map((ws) => {
+      const path = `../../${ws}/package.json`;
+      return { path, manifest: loadManifest(path) };
+    }),
+  ];
 }
 
 test('every dependency, devDependency and override uses an exact pin', () => {

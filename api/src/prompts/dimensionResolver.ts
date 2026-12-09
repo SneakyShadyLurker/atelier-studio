@@ -1,6 +1,14 @@
 import type { DimensionBundle, RejectedOp } from '@atelier/shared';
 import type { LibrarySnapshot, RawBundle, RawInferOp } from './inferTypes';
-import { mappedTagLabel, orderedOperations, tagIdentity, tagReferenceDependencies } from './bundleOperations';
+import {
+  mappedTagLabel,
+  orderedOperations,
+  resolveValidatedTagRefs,
+  syntheticDimensionId,
+  syntheticTagId,
+  tagIdentity,
+  tagReferenceDependencies,
+} from './bundleOperations';
 import { assertNoNewTagOverlaps, inheritTagParent, InvalidTagMutationError } from './tagHierarchy';
 import { bundleWorkSize, rebuildSnapshotDerivedFields, snapshotWorkSize } from './librarySnapshot';
 import { bundleClosure } from './closureWalk';
@@ -107,8 +115,8 @@ export function resolveProposal(ops: readonly RawInferOp[], snap: LibrarySnapsho
       const vacancy = vacancies.get(op.name);
       if (vacancy) depend(a, [vacancy]);
       append(a, op, ordinal);
-      const d: SnapDim = { id: `new:${op.name}`, idx: -1, name: op.name,
-        tags: [...new Set(op.tags)].map((label) => ({ id: `new:${tagIdentity(op.name, label)}`, idx: -1, label })) };
+      const d: SnapDim = { id: syntheticDimensionId(op.name), idx: -1, name: op.name,
+        tags: [...new Set(op.tags)].map((label) => ({ id: syntheticTagId(op.name, label), idx: -1, label })) };
       dimById.set(d.id, d); dimByName.set(d.name, d);
       dimensionDeps.set(d.id, new Set([key]));
       for (const tag of d.tags) definedBy.set(tagIdentity(d.id, tag.label), key);
@@ -125,7 +133,7 @@ export function resolveProposal(ops: readonly RawInferOp[], snap: LibrarySnapsho
       append(a, op, ordinal);
       if (op.op === 'addTags') {
         for (const label of op.tags) {
-          if (!d.tags.some((t) => t.label === label)) d.tags.push({ idx: -1, id: `new:${tagIdentity(d.id, label)}`, label });
+          if (!d.tags.some((t) => t.label === label)) d.tags.push({ idx: -1, id: syntheticTagId(d.id, label), label });
           definedBy.set(tagIdentity(d.id, label), key);
         }
       } else {
@@ -155,7 +163,7 @@ export function resolveProposal(ops: readonly RawInferOp[], snap: LibrarySnapsho
         depend(a, prerequisites.get(identity) ?? []);
         const label = mappedTagLabel(op.tagMap, tag.label);
         if (!into.tags.some((t) => t.label === label)) {
-          into.tags.push({ idx: -1, id: `new:${tagIdentity(into.id, label)}`, label });
+          into.tags.push({ idx: -1, id: syntheticTagId(into.id, label), label });
           definedBy.set(tagIdentity(into.id, label), key);
           prerequisites.set(tagIdentity(into.id, label), new Set([key]));
         }
@@ -319,7 +327,7 @@ export function applyBundlesToSnapshot(snap: LibrarySnapshot, bundles: readonly 
   const ensureTag = (dim: SnapDim, label: string) => {
     let tag = dim.tags.find((t) => t.label === label);
     if (!tag) {
-      tag = { idx: -1, id: `new:${tagIdentity(dim.id, label)}`, label };
+      tag = { idx: -1, id: syntheticTagId(dim.id, label), label };
       dim.tags.push(tag); createdTags.add(tag.id);
     }
     return tag;
@@ -327,14 +335,10 @@ export function applyBundlesToSnapshot(snap: LibrarySnapshot, bundles: readonly 
   const assign = (optionId: string, refs: { dimName: string; label: string }[], replace: boolean) => {
     const membership = memberships.get(optionId);
     if (!membership) return;
-    if (!refs.length) throw new InvalidTagMutationError('empty option tag bag');
-    const tags = refs.map((ref) => {
+    const tags = resolveValidatedTagRefs(refs, (ref) => {
       const dim = names.get(ref.dimName);
       const tag = dim?.tags.find((candidate) => candidate.label === ref.label);
-      if (!ref.dimName.trim() || !ref.label.trim() || !dim || !tag) {
-        throw new InvalidTagMutationError('option tag references an unknown dimension/tag');
-      }
-      return { dim, tag };
+      return dim && tag ? { dim, tag } : undefined;
     });
     if (replace) for (const dim of new Set(tags.map((entry) => entry.dim))) {
       for (const tag of dim.tags) membership.require.delete(tag.id);
@@ -344,7 +348,7 @@ export function applyBundlesToSnapshot(snap: LibrarySnapshot, bundles: readonly 
   for (const op of orderedOperations(bundles)) {
     if (op.op === 'createDimension') {
       if (names.has(op.name)) continue;
-      const dim: SnapDim = { idx: -1, id: `new:${op.name}`, name: op.name, tags: [] };
+      const dim: SnapDim = { idx: -1, id: syntheticDimensionId(op.name), name: op.name, tags: [] };
       next.dimensions.push(dim); dims.set(dim.id, dim); names.set(dim.name, dim);
       for (const label of op.tags) ensureTag(dim, label);
     } else if (op.op === 'addTags' || op.op === 'renameDimension') {

@@ -1,4 +1,5 @@
 import type { LibrarySnapshot, SnapDim, SnapList } from './inferTypes';
+import { automaticOptions, effectiveAllTagIdxs } from './librarySnapshot';
 
 // Lists whose name strongly implies one or more dimensions. The mapping is
 // product-owned and matches the heuristic encoded in
@@ -88,15 +89,9 @@ export function buildCoverageHintsForList(
       ? new Set<number>(dim.tags.map((t) => t.idx))
       : new Set<number>();
     const untagged: number[] = [];
-    for (const opt of list.options) {
-      if (opt.weight <= 0) continue;
+    for (const opt of automaticOptions(list)) {
       if (scopedOptionIdxs && !scopedOptionIdxs.has(opt.idx)) continue;
-      const hasAnyOnDim = dim
-        ? [
-          ...(opt.expandedTagIdxs ?? opt.tagIdxs),
-          ...(opt.expandedExcludeTagIdxs ?? opt.excludeTagIdxs ?? []),
-        ].some((i) => tagIdxsInDim.has(i))
-        : false;
+      const hasAnyOnDim = dim ? effectiveAllTagIdxs(opt).some((i) => tagIdxsInDim.has(i)) : false;
       if (!hasAnyOnDim) untagged.push(opt.idx);
     }
     if (untagged.length > 0) {

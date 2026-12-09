@@ -1,20 +1,14 @@
 import { z } from 'zod';
-import { NameSchema, uuidParam } from './_schema';
+import { NameOnlyBody, uuidParam } from './_schema';
 
-export const CreateBody = z.object({ name: NameSchema }).strict();
+export const MAX_COLLECTIONS_PER_USER = 50;
 
-export const PatchBody = z.object({ name: NameSchema }).strict();
+export const CreateBody = NameOnlyBody;
+
+export const PatchBody = NameOnlyBody;
 
 export const CollectionParamSchema = uuidParam('id');
 
 export const ReorderBody = z.object({
-  orderedIds: z.array(z.uuid()).min(1).max(50),
+  orderedIds: z.array(z.uuid()).min(1).max(MAX_COLLECTIONS_PER_USER),
 }).strict();
-
-export const PatchBatchBody = z.object({
-  collectionId: z.union([z.uuid(), z.null()]).optional(),
-  pinned: z.boolean().optional(),
-}).strict()
-  .refine((body) => body.collectionId !== undefined || body.pinned !== undefined, {
-    error: 'at least one of collectionId or pinned required',
-  });

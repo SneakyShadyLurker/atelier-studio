@@ -4,11 +4,13 @@
 // and the response body is byte-capped. The SDK's own read limit is a fixed
 // 2 GiB and does not apply to streamed bodies at all.
 
+import { ResponseTooLargeError } from '../_http';
+
 /** A provider response body grew past the configured cap. */
-export class TextResponseTooLargeError extends Error {
-  override readonly name = 'TextResponseTooLargeError';
-  constructor(readonly limit: number, readonly seenBytes: number) {
-    super(`text response exceeded ${limit} bytes (saw ${seenBytes})`);
+export class TextResponseTooLargeError extends ResponseTooLargeError {
+  constructor(limit: number, seenBytes: number) {
+    super(`text response exceeded ${limit} bytes (saw ${seenBytes})`, limit, seenBytes);
+    this.name = 'TextResponseTooLargeError';
   }
 }
 

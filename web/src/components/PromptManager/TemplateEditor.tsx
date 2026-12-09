@@ -1,4 +1,4 @@
-import { MAX_PROMPT_CHARS } from '@atelier/shared';
+import { MAX_PROMPT_CHARS, parseVarToken } from '@atelier/shared';
 import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
 import { aiFillMeasuredLength, hasAiFillTokens } from '@atelier/shared/ai-fill';
 import type { PromptTemplate, VariableList } from '@atelier/shared';
@@ -19,6 +19,7 @@ import { Meta } from '../Meta';
 import InlineFieldChrome from './InlineFieldChrome';
 import MoreMenu from './MoreMenu';
 import DescribeTemplateDialog from '../DescribeTemplateDialog';
+import { plural, useUndoToast } from './reviewParts';
 import { acceptedIds, previewBody, type TemplateReview as Review } from './templateReview';
 // The full path: on a case-insensitive disk './TemplateReview' resolves to templateReview.ts.
 import TemplateReview from './TemplateReview/index';
@@ -32,16 +33,16 @@ import { VAR_TOKEN_RE, referencedVarNames as referencedLists } from '@atelier/sh
 // Ai-fill instructions do not count against the cap (aiFillMeasuredLength).
 function resolvedLength(body: string, lists: readonly VariableList[]): number {
   const byName = new Map(lists.map((list) => [list.name, list]));
-  const expanded = body.replaceAll(VAR_TOKEN_RE, (_token, name: string) => {
-    const list = byName.get(name.trim());
+  const expanded = body.replaceAll(VAR_TOKEN_RE, (token) => {
+    const inner = token.slice('{{var::'.length, -'}}'.length);
+    const { listName } = parseVarToken(inner);
+    const list = byName.get(listName);
     return list?.options[0]?.value ?? '';
   });
   return aiFillMeasuredLength(expanded);
 }
 
 const subscribeNoop = () => () => undefined;
-// Long enough to reach Undo, like the other undo toasts.
-const REWORK_UNDO_TOAST_MS = 5000;
 const getNotPending = () => false;
 
 interface TemplateEditorProps {
@@ -55,7 +56,7 @@ interface TemplateEditorProps {
 
 type TemplateHeadAction = 'draft' | 'discard' | 'delete';
 
-const changeCount = (count: number) => `${String(count)} ${count === 1 ? 'change' : 'changes'}`;
+const changeCount = (count: number) => plural(count, 'change', 'changes');
 
 export default function TemplateEditor({ template, initialName = '', variableLists, onCreated, onDelete }: TemplateEditorProps) {
   const isPhone = useIsPhone();
@@ -70,8 +71,7 @@ export default function TemplateEditor({ template, initialName = '', variableLis
   const bodyHelpId = useId();
   const refsPanelId = useId();
   const addToast = useAtelierStore((state) => state.addToast);
-  const dismissToast = useAtelierStore((state) => state.dismissToast);
-  const removeToast = useAtelierStore((state) => state.removeToast);
+  const undoToast = useUndoToast();
   const createTemplate = useCreateTemplate();
   const patchTemplate = usePatchTemplate();
   const draftStore = usePromptDraftStore();
@@ -131,12 +131,6 @@ export default function TemplateEditor({ template, initialName = '', variableLis
   // The body as it stands, for an Undo pressed after later edits.
   const liveBodyRef = useRef(body);
   useEffect(() => { liveBodyRef.current = body; }, [body]);
-  // The rework's Undo toast. Its Undo writes this editor's state, so the toast
-  // goes when the editor does rather than offering a dead action.
-  const undoToastRef = useRef<string | null>(null);
-  useEffect(() => () => {
-    if (undoToastRef.current !== null) removeToast(undoToastRef.current);
-  }, [removeToast]);
   const { modelId: imageModelId } = usePromptImageContext();
   const modelChoice = useTaskModelChoice('template-draft', imageModelId);
   const applyDraftedBody = (generated: string) => {
@@ -153,21 +147,7 @@ export default function TemplateEditor({ template, initialName = '', variableLis
     if (previous.trim() === '') return;
     // A whole body is the answer to a seed, whose body is blank. Should one ever
     // arrive over a filled body, the text it replaced stays one Undo away.
-    if (undoToastRef.current !== null) removeToast(undoToastRef.current);
-    let undone = false;
-    const toastId = addToast('Template reworked', 'success', REWORK_UNDO_TOAST_MS, {
-      label: 'Undo',
-      onClick: () => {
-        if (undone) return;
-        undone = true;
-        undoToastRef.current = null;
-        dismissToast(toastId);
-        setBody(previous);
-      },
-    }, () => {
-      if (undoToastRef.current === toastId) undoToastRef.current = null;
-    });
-    undoToastRef.current = toastId;
+    undoToast.show('Template reworked', 'success', () => { setBody(previous); });
   };
   const draftHook = useDraftTemplate({
     name: name.trim(),
@@ -197,10 +177,7 @@ export default function TemplateEditor({ template, initialName = '', variableLis
     // The next draft is based on the body as it stands now, so the last
     // rework's Undo goes: pressed under the open dialog it would swap the body
     // out from under the request.
-    if (undoToastRef.current !== null) {
-      removeToast(undoToastRef.current);
-      undoToastRef.current = null;
-    }
+    undoToast.clear();
     // Each dialog opens on the saved model pick; a cancelled choice is not kept.
     modelChoice.reset();
     draftHook.draft();
@@ -217,30 +194,16 @@ export default function TemplateEditor({ template, initialName = '', variableLis
     setBody(left);
     setReview(null);
     focusBodyOnMountRef.current = true;
-    if (undoToastRef.current !== null) removeToast(undoToastRef.current);
-    let undone = false;
-    const toastId = addToast(
+    undoToast.show(
       outcome === 'apply' ? `Applied ${changeCount(count)}` : 'Rework discarded',
       outcome === 'apply' ? 'success' : 'soft',
-      REWORK_UNDO_TOAST_MS,
-      {
-        label: 'Undo',
-        onClick: () => {
-          if (undone) return;
-          undone = true;
-          undoToastRef.current = null;
-          dismissToast(toastId);
-          if (liveBodyRef.current !== left) return;
-          setBody(closed.base);
-          setReview(closed);
-          setReviewMount((mount) => mount + 1);
-        },
-      },
       () => {
-        if (undoToastRef.current === toastId) undoToastRef.current = null;
+        if (liveBodyRef.current !== left) return;
+        setBody(closed.base);
+        setReview(closed);
+        setReviewMount((mount) => mount + 1);
       },
     );
-    undoToastRef.current = toastId;
   };
 
   const acceptedCount = review === null ? 0 : acceptedIds(review).length;
@@ -321,12 +284,6 @@ export default function TemplateEditor({ template, initialName = '', variableLis
           placeholder="New template"
           onChange={(event) => { setName(event.target.value); }}
           disabled={busy}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === 'Escape') {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
-          }}
         />
         <div className={styles.headActions}>
           {/* Phone (design 5, Prompt Library editors): the head is one row,
@@ -399,6 +356,7 @@ export default function TemplateEditor({ template, initialName = '', variableLis
               onChange={setReview}
               onApply={() => { endReview('apply'); }}
               scopeRef={formRef}
+              shortcutsEnabled={draftHook.dialogMode === null}
             />
           </div>
         ) : (

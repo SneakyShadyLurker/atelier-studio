@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { historyKeys, patchBatch, type PatchBatchInput } from '../api/history';
 import { APP_VIEW_UNSORTED, useAtelierStore, type AppView } from '../store/atelier';
-import { historyScopesWithBatch, retagHistoryData, tagHistoryPageItems, upsertHistoryBatch, withTaggedPages, writeHistoryScope, type HistoryData } from './historyCache';
+import { historyScopesWithBatch, tagHistoryPageItems, upsertHistoryBatch, withTaggedPages, writeHistoryScope, type HistoryData } from './historyCache';
 import { invalidateLibrary } from './invalidateLibrary';
 import { HISTORY_WRITE_MUTATION_KEY } from './historyWrites';
 
@@ -179,16 +179,9 @@ export function updateBatchInActiveScope(
 ): HistoryData | undefined {
   const previous = queryClient.getQueryData<HistoryData>(activeKey);
   const activeView = viewFromActiveKey(activeKey);
-  writeHistoryScope(queryClient, activeKey, (current) => retagHistoryData({
-    ...current,
-    pages: current.pages.map((page) => ({
-      ...page,
-      items: page.items.flatMap((batch) => {
-        if (batch.id !== batchId) return [batch];
-        const next = { ...batch, ...patch };
-        return belongsToScope(next, activeView) ? [next] : [];
-      }),
-    })),
+  writeHistoryScope(queryClient, activeKey, (current) => mapRow(current, batchId, (batch) => {
+    const next = { ...batch, ...patch };
+    return belongsToScope(next, activeView) ? next : null;
   }));
   return previous;
 }
@@ -200,16 +193,9 @@ export function replaceBatchInScope(
   returnedBatch: Batch,
 ): void {
   const activeView = viewFromActiveKey(activeKey);
-  writeHistoryScope(queryClient, activeKey, (current) => retagHistoryData({
-    ...current,
-    pages: current.pages.map((page) => ({
-      ...page,
-      items: page.items.flatMap((batch) => {
-        if (batch.id !== returnedBatch.id) return [batch];
-        return belongsToScope(returnedBatch, activeView) ? [returnedBatch] : [];
-      }),
-    })),
-  }));
+  writeHistoryScope(queryClient, activeKey, (current) => mapRow(current, returnedBatch.id, () => (
+    belongsToScope(returnedBatch, activeView) ? returnedBatch : null
+  )));
 }
 
 interface ScopedBatchPatchOptions<TInput extends { batchId: string }> {

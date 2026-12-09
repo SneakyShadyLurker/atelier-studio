@@ -19,6 +19,8 @@ test('both dependency install stages copy persistent Bun patches before installi
     expect(copyAt).toBeGreaterThan(-1);
     expect(copyAt).toBeLessThan(dockerfile.indexOf('RUN bun install --frozen-lockfile'));
   }
-  const patch = rootPackage.patchedDependencies['vite@8.4.1'];
+  const vitePatchEntry = Object.entries(rootPackage.patchedDependencies).find(([key]) => key.startsWith('vite@'));
+  expect(vitePatchEntry).toBeDefined();
+  const patch = vitePatchEntry?.[1] ?? '';
   expect(readFileSync(new URL(`../../${patch}`, import.meta.url), 'utf8')).toContain('for (const fetch of parser.fetchAllImports(css)) await fetch();');
 });

@@ -501,37 +501,55 @@ describe('Archive view', () => {
     });
   });
 
-  test('archive lightbox preserves video poster from archived thumbUrl', async () => {
-    globalThis.fetch = mock((input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.endsWith('/models')) return Response.json(fixtureModels);
-      if (url.endsWith('/collections')) {
-        return Response.json({
-          items: [],
-          summary: {
-            totalCount: 0,
-            pinnedCount: 0,
-            unsortedCount: 0,
-            archivedTotalCount: 1,
-            archivedPinnedCount: 0,
-            archivedUnsortedCount: 1,
-          },
-        });
-      }
-      if (url.includes('/history')) return Response.json({ items: [], nextCursor: null });
-      if (url.includes('/prompts')) return Response.json({ error: 'not found' }, { status: 404 });
-      if (url.includes('/archive')) return Response.json({ items: [archivedVideo], nextCursor: null, total: 1 });
-      return Response.json({});
-    }) as unknown as typeof fetch;
+  test('archive lightbox preserves video poster from archived thumbUrl via session media cache', async () => {
+    const originalCreateObjectURL = URL.createObjectURL.bind(URL);
+    const originalRevokeObjectURL = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = () => 'blob:archive-lightbox-poster/1';
+    URL.revokeObjectURL = () => undefined;
+    const thumbRequests: string[] = [];
+    try {
+      globalThis.fetch = mock((input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.endsWith('/models')) return Response.json(fixtureModels);
+        if (url.endsWith('/collections')) {
+          return Response.json({
+            items: [],
+            summary: {
+              totalCount: 0,
+              pinnedCount: 0,
+              unsortedCount: 0,
+              archivedTotalCount: 1,
+              archivedPinnedCount: 0,
+              archivedUnsortedCount: 1,
+            },
+          });
+        }
+        if (url.includes('/history')) return Response.json({ items: [], nextCursor: null });
+        if (url.includes('/prompts')) return Response.json({ error: 'not found' }, { status: 404 });
+        if (url.includes('/archive')) return Response.json({ items: [archivedVideo], nextCursor: null, total: 1 });
+        if (url.includes('/api/img/tile-archive-video/thumb')) {
+          thumbRequests.push(url);
+          return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+        }
+        return Response.json({});
+      }) as unknown as typeof fetch;
 
-    render(<App />, { wrapper: wrapper(new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) });
+      render(<App />, { wrapper: wrapper(new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
-    fireEvent.click(await screen.findByRole('button', { name: `Open archived image: ${archivedVideo.prompt}` }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+      fireEvent.click(await screen.findByRole('button', { name: `Open archived image: ${archivedVideo.prompt}` }));
 
-    const video = document.body.querySelector('video');
-    expect(video).toBeTruthy();
-    expect(video?.getAttribute('poster')).toBe('/api/img/tile-archive-video/thumb?media=2');
+      const dialog = await screen.findByRole('dialog');
+      await waitFor(() => {
+        const video = dialog.querySelector('video');
+        expect(video?.getAttribute('poster')).toBe('blob:archive-lightbox-poster/1');
+      });
+      // Both the archive tile and lightbox share one cached thumbnail fetch.
+      expect(thumbRequests).toEqual(['/api/img/tile-archive-video/thumb?media=2']);
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+    }
   });
 });
 

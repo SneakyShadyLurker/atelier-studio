@@ -58,25 +58,6 @@ function findPageIndex(data: HistoryData, batchId: string): number {
   return data.pages.findIndex((page) => page.items.some((batch) => batch.id === batchId));
 }
 
-// Read-only cache lookup used by SSE handlers to decide whether a late tile
-// event still has a live target. Returns the tile if the batch + tile both
-// exist in the cache, regardless of status — caller checks status. Used to
-// drop partials whose tile has already been terminal'd in this stream OR
-// whose batch was deleted by the user mid-stream.
-export function findTileInCache(
-  queryClient: QueryClient,
-  key: QueryKey,
-  batchId: string,
-  tileId: string,
-): Tile | undefined {
-  const data = queryClient.getQueryData<HistoryData>(key);
-  if (!data) return undefined;
-  const idx = findPageIndex(data, batchId);
-  if (idx === -1) return undefined;
-  const batch = data.pages[idx]?.items.find((b) => b.id === batchId);
-  return batch?.tiles.find((t) => t.id === tileId);
-}
-
 export function findBatchInCache(
   queryClient: QueryClient,
   key: QueryKey,
@@ -89,6 +70,20 @@ export function findBatchInCache(
   return data.pages[idx]?.items.find((batch) => batch.id === batchId);
 }
 
+// Read-only cache lookup used by SSE handlers to decide whether a late tile
+// event still has a live target. Returns the tile if the batch + tile both
+// exist in the cache, regardless of status — caller checks status. Used to
+// drop partials whose tile has already been terminal'd in this stream OR
+// whose batch was deleted by the user mid-stream.
+export function findTileInCache(
+  queryClient: QueryClient,
+  key: QueryKey,
+  batchId: string,
+  tileId: string,
+): Tile | undefined {
+  return findBatchInCache(queryClient, key, batchId)?.tiles.find((t) => t.id === tileId);
+}
+
 // Snapshot all loading tile IDs in a batch before destructive mutations
 // (useDeleteBatch). Lets callers clean up the corresponding preview store
 // entries in the same handler that removes the batch from the cache.
@@ -97,11 +92,7 @@ export function loadingTileIdsInBatch(
   key: QueryKey,
   batchId: string,
 ): readonly string[] {
-  const data = queryClient.getQueryData<HistoryData>(key);
-  if (!data) return [];
-  const idx = findPageIndex(data, batchId);
-  if (idx === -1) return [];
-  const batch = data.pages[idx]?.items.find((b) => b.id === batchId);
+  const batch = findBatchInCache(queryClient, key, batchId);
   if (!batch) return [];
   return batch.tiles.filter((t) => t.status === 'loading').map((t) => t.id);
 }

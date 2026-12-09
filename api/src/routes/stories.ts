@@ -1,7 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type {
-  ApiErrorCode,
   CancelStoryResponse,
   Ratio,
   StoryPlanSseEvent,
@@ -12,6 +11,7 @@ import {
   STORY_MIN_SEGMENTS,
 } from '@atelier/shared';
 import type { AppEnv } from '../server-env';
+import { DONE_VIDEO_TILE_PREDICATE } from '../db/doneTile';
 import { reportIfCorruption } from '../db/integrity';
 import { countInflightVideoForUser } from '../db/queueOps';
 import { textFailureToSseError } from '../lifecycle/llm-error';
@@ -33,16 +33,23 @@ import {
 import { STORY_PLANNER_MAX_OUTPUT_TOKENS, textStreamDrainMs } from '../providers/text/textBudgets';
 import type { EnhanceImageInput } from '../providers/text/featureHelpers';
 import {
-  findModel,
-  isLocalModelGated,
+  findModelForUser,
   localModelsAllowed,
-  registryForConfig,
+  videoModelIdsForConfig,
   type RegistryEntry,
 } from '../providers/registry';
 import { textModelFailureBody, textProviderForResolved } from '../providers/textRouting';
 import { downscaleForVision } from '../storage/downscaleForVision';
-import { uploadArtifactExists } from '../storage/uploadStore';
-import { extensionErrorResponse, invalidFieldResponse, parseBody, parseParams } from './_http';
+import { uploadArtifactExists, uploadRowExists } from '../storage/uploadStore';
+import {
+  extensionErrorResponse,
+  invalidFieldResponse,
+  modelOfflineResponse,
+  parseBody,
+  parseParams,
+  VIDEO_BUSY_ERROR,
+  videoBusyResponse,
+} from './_http';
 import { videoSequencesGate } from './sequences.gate';
 import { StoryCreateBodySchema, StoryIdParamSchema } from './stories.schema';
 
@@ -67,10 +74,8 @@ function requireModel(
   c: Context<AppEnv>,
   modelId: string,
 ): RegistryEntry | Response {
-  const entry = findModel(modelId, c.var.config);
-  if (!entry || isLocalModelGated(c.var.config, c.var.userId, entry)) {
-    return c.json({ error: 'not found' }, 404);
-  }
+  const entry = findModelForUser(modelId, c.var.config, c.var.userId);
+  if (!entry) return c.json({ error: 'not found' }, 404);
   return entry;
 }
 
@@ -106,8 +111,7 @@ export const storiesRoutes = new Hono<AppEnv>()
         `SELECT b.ratio, b.prompt, b.motion_prompt
            FROM tiles t
            JOIN batches b ON b.id = t.batch_id AND b.user_id = t.user_id
-          WHERE t.id = ? AND t.user_id = ? AND t.status = 'done'
-            AND t.ext = 'mp4' AND t.mime = 'video/mp4' AND b.status = 'done'`,
+          WHERE t.id = ? AND t.user_id = ? AND ${DONE_VIDEO_TILE_PREDICATE}`,
       ).get(parsed.value.extendsTileId, c.var.userId);
       if (!row) return c.json({ error: 'not found' }, 404);
       const extension = validateExtension(
@@ -172,22 +176,14 @@ export const storiesRoutes = new Hono<AppEnv>()
     }
 
     if (c.var.healthSnapshot().get(i2vEntry.model.id)?.ok !== true) {
-      return c.json(
-        { error: 'model offline', code: 'MODEL_OFFLINE' satisfies ApiErrorCode },
-        503,
-      );
+      return modelOfflineResponse(c);
     }
-    const videoModelIds = registryForConfig(c.var.config)
-      .filter((entry) => entry.model.outputsVideo === true)
-      .map((entry) => entry.model.id);
+    const videoModelIds = videoModelIdsForConfig(c.var.config);
     if (
       countInflightVideoForUser(c.var.db, c.var.userId, videoModelIds)
       >= c.var.config.MAX_INFLIGHT_VIDEO_PER_USER
     ) {
-      return c.json(
-        { error: 'video generation already in progress', code: 'VIDEO_BUSY' satisfies ApiErrorCode },
-        429,
-      );
+      return videoBusyResponse(c);
     }
 
     // Resolved before the slot so the deadline can follow the planner model.
@@ -279,9 +275,9 @@ export const storiesRoutes = new Hono<AppEnv>()
               >= c.var.config.MAX_INFLIGHT_VIDEO_PER_USER) return 'video-busy';
             // The source was checked before planning, but a thread delete can
             // release it while the planner runs; only the story row holds it.
-            if (source.sourceUploadId !== null && c.var.db.query<{ one: number }, [string, string]>(
-              'SELECT 1 AS one FROM uploads WHERE id = ? AND user_id = ?',
-            ).get(source.sourceUploadId, c.var.userId) === null) return 'source-missing';
+            if (source.sourceUploadId !== null && !uploadRowExists(c.var.db, source.sourceUploadId, c.var.userId)) {
+              return 'source-missing';
+            }
             c.var.db.query(
               `INSERT INTO stories
                 (id, user_id, status, outline, logline, continuity_bible, ratio,
@@ -313,7 +309,7 @@ export const storiesRoutes = new Hono<AppEnv>()
             return 'persisted';
           }).immediate();
           if (persisted === 'video-busy') {
-            emit({ event: 'error', data: { message: 'video generation already in progress', code: 'VIDEO_BUSY' } });
+            emit({ event: 'error', data: { message: VIDEO_BUSY_ERROR, code: 'VIDEO_BUSY' } });
             return;
           }
           if (persisted === 'source-missing') {

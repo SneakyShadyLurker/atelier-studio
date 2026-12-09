@@ -1,10 +1,11 @@
 import { createMiddleware } from 'hono/factory';
-import { RETRY_AFTER_FIELD, type ApiErrorCode } from '@atelier/shared';
 import type { AppEnv } from '../server-env';
+import { queueFullResponse } from './_http';
 import { JsonBodyQueueFullError, withJsonBodySlot } from './json-body-runtime';
+import { isPromptLibraryAllowed } from './prompts.gate';
 
 export const MAX_JSON_REQUEST_BYTES = 1024 * 1024;
-// OptionsReplaceV2 allows 2,000 options, each with 2,000 UTF-16 code units
+// OptionsReplace allows 2,000 options, each with 2,000 UTF-16 code units
 // (up to 24 MB when JSON-escaped), 50 required + 50 excluded UUID tags
 // (~7.8 MB in conventional UUID encoding), and bounded metadata. 48 MiB
 // accommodates these maxima, plus the smaller template/ai-fill schemas.
@@ -38,7 +39,7 @@ export const jsonBodyLimit = () => createMiddleware<AppEnv>(async (c, next) => {
     return next();
   }
   const library = c.req.path === '/api/prompts' || c.req.path.startsWith('/api/prompts/');
-  if (library && !c.var.config.PROMPT_LIBRARY_USERS.has(c.var.userId)) {
+  if (library && !isPromptLibraryAllowed(c)) {
     void raw.body.cancel().catch(() => undefined);
     return c.json({ error: 'not found' }, 404);
   }
@@ -112,11 +113,7 @@ export const jsonBodyLimit = () => createMiddleware<AppEnv>(async (c, next) => {
     await raw.body.cancel().catch(() => undefined);
     if (queueDeadline.aborted) return c.json({ error: 'request body timed out' }, 408, { 'Retry-After': '5' });
     if (raw.signal.aborted) return c.json({ error: 'invalid JSON' }, 400);
-    if (error instanceof JsonBodyQueueFullError) return c.json({
-      error: error.message,
-      code: 'QUEUE_FULL' satisfies ApiErrorCode,
-      [RETRY_AFTER_FIELD]: 5,
-    }, 429, { 'Retry-After': '5' });
+    if (error instanceof JsonBodyQueueFullError) return queueFullResponse(c, 5, { error: error.message });
     throw error;
   }
 });

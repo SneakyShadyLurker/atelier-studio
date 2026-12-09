@@ -64,10 +64,13 @@ class World:
             answer = 'ready'
         if answer == 'fail':
             raise OSError('synthetic connection failure')
-        body = b'{"protocol": 2, "ready": %s}' % (b'true' if answer == 'ready' else b'false')
+        if isinstance(answer, bytes):
+            body = answer
+        else:
+            body = b'{"protocol": 2, "ready": %s}' % (b'true' if answer == 'ready' else b'false')
         return SimpleNamespace(status=200, read=lambda limit: body)
 
-    def run(self, *, windows=False, assignment=True, env=None):
+    def run(self, *, windows=False, assignment=True, env=None, argv=None):
         world = self
 
         class Response:
@@ -118,7 +121,9 @@ class World:
         environ = {key: value for key, value in os.environ.items()
                    if key not in ('ATELIER_WORKER_HOST', 'ATELIER_WORKER_PORT')}
         environ.update(env or {})
+        run_argv = [str(self.root / 'private-worker.py')] + list(argv or [])
         with patch.dict(sys.modules, modules), patch('sys.platform', 'win32' if windows else 'linux'), \
+                patch.object(sys, 'argv', run_argv), \
                 patch.dict(os.environ, environ, clear=True), \
                 patch.object(ctypes, 'WinDLL', lambda *args, **kwargs: kernel, create=True):
             runpy.run_path(str(self.root / 'private-worker.py'), run_name='__main__')
@@ -133,18 +138,20 @@ class SupervisorTests(unittest.TestCase):
             # A staged copy on the worker host has no API source beside it.
             self.skipTest('repository-only check: the API source is not beside this stage')
         launcher = (root / 'start-private-worker.ps1').read_text()
+        self.assertIn('$supervisor --probe-ready $address $port', launcher)
+        supervisor = SCRIPT.read_text()
         api = api_source.read_text()
         api_caps = re.search(r"for \(const key of \[(.*?)\]\)", api, re.S)
-        launcher_caps = re.search(r"all\(caps.get\(key\) is True for key in \((.*?)\)\)", launcher, re.S)
+        supervisor_caps = re.search(r"REQUIRED_CAPABILITIES = \((.*?)\)", supervisor, re.S)
         self.assertIsNotNone(api_caps)
-        self.assertIsNotNone(launcher_caps)
+        self.assertIsNotNone(supervisor_caps)
         required_caps = set(re.findall(r"'([^']+)'", api_caps.group(1)))
-        ready_caps = set(re.findall(r"'([^']+)'", launcher_caps.group(1)))
+        ready_caps = set(re.findall(r"'([^']+)'", supervisor_caps.group(1)))
         self.assertTrue(required_caps <= ready_caps)
         api_limits = set(re.findall(r"positive\('([^']+)'\)", api))
-        launcher_limits = re.search(r"type\(limits.get\(key\)\).*?for key in \((.*?)\)\)", launcher, re.S)
-        self.assertIsNotNone(launcher_limits)
-        self.assertTrue(api_limits <= set(re.findall(r"'([^']+)'", launcher_limits.group(1))))
+        supervisor_limits = re.search(r"REQUIRED_LIMITS = \((.*?)\)", supervisor, re.S)
+        self.assertIsNotNone(supervisor_limits)
+        self.assertTrue(api_limits <= set(re.findall(r"'([^']+)'", supervisor_limits.group(1))))
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -254,6 +261,54 @@ class SupervisorTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     world.run()
                 self.assertEqual(world.children, [])
+
+    def test_probe_ready_validates_contract_bypasses_proxies_and_never_spawns(self):
+        valid = {
+            'protocol': 2,
+            'ready': True,
+            'worker_build': 'a' * 64,
+            'allowed_nodes': ['KSampler'],
+            'capabilities': {
+                key: True for key in (
+                    'job_status', 'image_outputs', 'preview_control', 'lease_renewal',
+                    'job_admission', 'video_outputs', 'execution_budget', 'residency_tracking',
+                )
+            },
+            'limits': {
+                key: 1 for key in (
+                    'max_jobs', 'max_payload_bytes', 'max_image_bytes', 'max_images',
+                    'pre_submit_seconds', 'terminal_idle_seconds', 'terminal_max_seconds',
+                    'max_execution_seconds',
+                )
+            },
+        }
+        world = World(self.root, [json.dumps(valid).encode()], stop_at=40)
+        with self.assertRaises(SystemExit) as ok_exit:
+            world.run(
+                windows=True,
+                env={'ATELIER_WORKER_HOST': '127.0.0.1', 'ATELIER_WORKER_PORT': '9999'},
+                argv=['--probe-ready', '198.51.100.7', '7860'],
+            )
+        self.assertEqual(ok_exit.exception.code, 0)
+        self.assertEqual(world.urls, ['https://198.51.100.7:7860/atelier/v1/privacy'])
+        self.assertEqual(world.proxies, [{}])
+        self.assertEqual(world.children, [])
+        self.assertEqual(world.events, [])
+
+        incomplete = dict(valid, capabilities={**valid['capabilities'], 'video_outputs': False})
+        bad_world = World(self.root, [json.dumps(incomplete).encode()], stop_at=40)
+        with self.assertRaises(SystemExit) as bad_exit:
+            bad_world.run(windows=True, argv=['--probe-ready', '198.51.100.7', '7860'])
+        self.assertEqual(bad_exit.exception.code, 1)
+        self.assertEqual(bad_world.urls, ['https://198.51.100.7:7860/atelier/v1/privacy'])
+        self.assertEqual(bad_world.children, [])
+
+        missing_args_world = World(self.root, [json.dumps(valid).encode()], stop_at=40)
+        with self.assertRaises(SystemExit) as missing_exit:
+            missing_args_world.run(windows=True, argv=['--probe-ready'])
+        self.assertEqual(missing_exit.exception.code, 1)
+        self.assertEqual(missing_args_world.urls, [])
+        self.assertEqual(missing_args_world.children, [])
 
 
 if __name__ == '__main__':

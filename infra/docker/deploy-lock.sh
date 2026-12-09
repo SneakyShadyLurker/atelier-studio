@@ -20,16 +20,25 @@ deploy_lock_guard_held=0
 
 # BSD stat takes -f <format>; GNU stat takes -c <format> and treats -f as a
 # filesystem query that succeeds with a non-numeric answer, so probe the flavour
-# instead of chaining the two on exit status.
-deploy_lock_stat() {
-  local value
+# instead of chaining the two on exit status. Pass -L as $1 to follow symlinks.
+deploy_lock_stat_raw() {
+  local follow="" bsd_fmt gnu_fmt target value
+  if [ "$1" = -L ]; then
+    follow=-L
+    shift
+  fi
+  bsd_fmt="$1"; gnu_fmt="$2"; target="$3"
   if stat -c %i / >/dev/null 2>&1; then
-    value="$(stat -c "$2" "$3" 2>/dev/null)" || return 1
+    value="$(stat ${follow:+$follow} -c "$gnu_fmt" "$target" 2>/dev/null)" || return 1
   else
-    value="$(stat -f "$1" "$3" 2>/dev/null)" || return 1
+    value="$(stat ${follow:+$follow} -f "$bsd_fmt" "$target" 2>/dev/null)" || return 1
   fi
   case "$value" in ''|*[!0-9]*) return 1 ;; esac
   printf '%s\n' "$value"
+}
+
+deploy_lock_stat() {
+  deploy_lock_stat_raw "$1" "$2" "$3"
 }
 
 deploy_lock_boot() {
@@ -292,14 +301,7 @@ deploy_lock_guard_file() {
 # Inode of the file open on FD 7. macOS reports fdesc's device for /dev/fd/N,
 # so compare inodes only; -L follows Linux's /proc/self/fd symlink.
 deploy_lock_guard_fd_inode() {
-  local value
-  if stat -c %i / >/dev/null 2>&1; then
-    value="$(stat -L -c %i /dev/fd/7 2>/dev/null)" || return 1
-  else
-    value="$(stat -L -f %i /dev/fd/7 2>/dev/null)" || return 1
-  fi
-  case "$value" in ''|*[!0-9]*) return 1 ;; esac
-  printf '%s\n' "$value"
+  deploy_lock_stat_raw -L %i %i /dev/fd/7
 }
 
 # The reclaim guard is a kernel flock, released when every descriptor on it

@@ -1,8 +1,15 @@
 import { API_ERROR_CODES, RECOVERY_REQUIRED_ERROR, RETRY_AFTER_FIELD } from '@atelier/shared';
 import type { ApiErrorCode } from '@atelier/shared';
 import { ApiError } from '../api/client';
+import { QuotaExhaustedError } from '../api/sse';
 import { isRecord } from './guards';
 import { ModerationError } from './moderationNotice';
+
+export function quotaToastMessage(retryAfterSeconds: number | null): string {
+  if (retryAfterSeconds === null) return 'Codex quota exhausted — try again later';
+  const mins = Math.max(1, Math.round(retryAfterSeconds / 60));
+  return `Codex quota exhausted — retry in ~${String(mins)} min`;
+}
 
 export const UNCERTAIN_SUBMISSION_NOTICE = {
   text: 'Submission timed out. Your prompt is saved in the queue. Resuming also submits other queued prompts.',
@@ -97,6 +104,7 @@ function withRequestId(message: string, error: ApiError): string {
 // are the ones that would otherwise leak internals / stack-adjacent noise.
 export function describeError(error: unknown, fallback: string): string {
   if (error instanceof ModerationError) return error.message;
+  if (error instanceof QuotaExhaustedError) return quotaToastMessage(error.retryAfterSeconds);
   if (error instanceof EnhanceFailedError && error.message.trim().length > 0) {
     return error.message;
   }

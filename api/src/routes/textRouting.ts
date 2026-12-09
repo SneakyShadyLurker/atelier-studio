@@ -2,7 +2,7 @@ import type { TextRoutingResponse } from '@atelier/shared';
 import { Hono } from 'hono';
 import { textAdminGate } from '../auth/textAdminGate';
 import type { Config } from '../config';
-import type { TextProviderStore } from '../db/textProviders';
+import { EFFORT_NEEDS_MODEL_ERROR, type TextProviderStore } from '../db/textProviders';
 import { registryForConfig } from '../providers/registry';
 import type { AppEnv } from '../server-env';
 import { parseBody, parseParams } from './_http';
@@ -57,7 +57,7 @@ export const textRoutingRoutes = new Hono<AppEnv>()
     const { imageModelId } = params.value;
     const { modelId, mode, effort } = parsed.value;
     if (modelId === null && effort !== undefined && effort !== null) {
-      return c.json({ error: 'A reasoning level needs a text model' }, 400);
+      return c.json({ error: EFFORT_NEEDS_MODEL_ERROR }, 400);
     }
     // Clearing stays possible for an image model that has left the registry.
     if (modelId !== null && !registryForConfig(c.var.config).some((entry) => entry.model.id === imageModelId)) {

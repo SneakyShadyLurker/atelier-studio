@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useInfiniteQuery, useIsRestoring } from '@tanstack/react-query';
 import type { Batch } from '@atelier/shared';
 import { historyOpts } from '../api/history';
+import { isFeedView } from '../lib/viewChrome';
 import type { AppView } from '../store/atelier';
 import { useCollections } from './useCollections';
 import { useHistoryRefresh } from './useHistoryRefresh';
@@ -14,13 +15,13 @@ export function useHistory(view: AppView = { kind: 'unsorted' }, q = '') {
   // returns to the Unsorted feed — flashing collection content under Unsorted
   // until the correctly-scoped fetch lands. Gate it off so the feed observer
   // only ever holds genuine feed-scope data.
-  const isFeedView = view.kind === 'unsorted' || view.kind === 'pinned' || view.kind === 'collection';
+  const feedView = isFeedView(view);
   const isCollectionView = view.kind === 'collection';
   const collectionsQuery = useCollections({ enabled: isCollectionView });
   const isValidCollectionId = isCollectionView
     ? collectionsQuery.data?.items.some((collection) => collection.id === view.id) ?? false
     : true;
-  const enabled = isFeedView && (!isCollectionView || (collectionsQuery.isSuccess && isValidCollectionId));
+  const enabled = feedView && (!isCollectionView || (collectionsQuery.isSuccess && isValidCollectionId));
   const query = useInfiniteQuery(historyOpts(view, q, enabled));
   // A persisted-cache restore holds every query pending and idle, and a
   // collection scope waits idle for the collection list that validates it:

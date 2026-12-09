@@ -4,6 +4,7 @@ import type { TestReport as TestReportData, TextModelCapabilities, TextProbeChec
 import { TEXT_REASONING_EFFORT_LABELS } from '@atelier/shared';
 import { ApiError } from '../../api/client';
 import { describeError } from '../../lib/errorCopy';
+import { isRecord } from '../../lib/guards';
 import { I } from '../icons/I';
 import btn from '../../styles/buttons.module.css';
 import form from './AddProviderDialog.module.css';
@@ -20,10 +21,14 @@ export const PROBE_BUSY_COPY = 'Another test or model list is running. Try again
  * A failed test or list call in plain words: 429 is the shared limiter, and a
  * 502 carries the server's own redacted explanation of the upstream failure.
  */
-export function probeFailureCopy(error: unknown, fallback: string): string {
+export function probeFailureCopy(error: unknown, fallback: string, busyCopy = PROBE_BUSY_COPY): string {
   if (error instanceof ApiError) {
-    if (error.status === 429) return PROBE_BUSY_COPY;
-    if (error.status === 502 && error.message.trim() !== '') return error.message;
+    if (error.status === 429) return busyCopy;
+    if (error.status === 502) {
+      const serverMessage = isRecord(error.body) ? error.body.error : undefined;
+      if (typeof serverMessage === 'string' && serverMessage.trim().length > 0) return serverMessage;
+      if (error.message.trim() !== '') return error.message;
+    }
   }
   return describeError(error, fallback);
 }

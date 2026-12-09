@@ -11,3 +11,11 @@ export const LIST_DESCRIPTION_MAX_CHARS = 2_000;
 // Free-text description seeding an AI template draft, or the change
 // instructions for reworking an existing template body.
 export const TEMPLATE_DESCRIPTION_MAX_CHARS = 2_000;
+// Optional free-text notes on a prompt template.
+export const TEMPLATE_NOTES_MAX_CHARS = 4_000;
+// Optional free-text description on a tag dimension.
+export const DIMENSION_DESCRIPTION_MAX_CHARS = 2_000;
+// Variable option selection weight bounds (0 = manual-only, default = 1).
+export const LIST_OPTION_WEIGHT_MIN = 0;
+export const LIST_OPTION_WEIGHT_MAX = 100;
+export const LIST_OPTION_DEFAULT_WEIGHT = 1;

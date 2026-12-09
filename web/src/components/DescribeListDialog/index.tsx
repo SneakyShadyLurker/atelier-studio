@@ -90,7 +90,7 @@ export default function DescribeListDialog({
                 <input
                   type="radio"
                   name={`${groupId}-mode`}
-                  className={styles.choiceInput}
+                  className="srOnly"
                   checked={choice === option.value}
                   disabled={option.value === 'extend' && full}
                   onChange={() => { onChoice?.(option.value); }}

@@ -1,6 +1,7 @@
 import type { Pool, TileErrorCategory } from '@atelier/shared';
 import { terminalFrame } from '../lifecycle/sse';
-import { reportIfCorruption } from '../db/integrity';
+import { reportOrLogError } from '../db/integrity';
+import { errorCodeOf } from '../observability/logger';
 import { transitionQueuedToRunning } from '../db/queueOps';
 import { capsForPool } from '../providers/registry';
 import * as bus from './bus';
@@ -113,10 +114,13 @@ function settleOrPark(
       clearRetryIfSettled('settlement', pool);
     }
   } catch (error) {
-    const corruption = reportIfCorruption(error, ctx.logger, { phase: 'dequeue_settlement', batchId: entry.batchId, pool });
-    if (!corruption) {
-      ctx.logger.error({ err: error, batchId: entry.batchId, pool }, 'dequeue terminal settlement failed');
-    }
+    reportOrLogError(
+      error,
+      ctx.logger,
+      { phase: 'dequeue_settlement', batchId: entry.batchId, pool },
+      'dequeue terminal settlement failed',
+      { batchId: entry.batchId, pool },
+    );
     if (ownsQueue) {
       terminalRetries.set(entry.batchId, { pool, entry, reason });
       // Constraint repairs can recover without restart. Keep periodic retries
@@ -127,13 +131,8 @@ function settleOrPark(
   if (ownsQueue) queue.removeById(pool, entry.batchId);
 }
 
-function sqliteCode(error: unknown): string | undefined {
-  return typeof error === 'object' && error !== null && 'code' in error
-    && typeof error.code === 'string' ? error.code : undefined;
-}
-
 function claimConstraintError(error: unknown): boolean {
-  return /^SQLITE_CONSTRAINT(?:_|$)/.test(sqliteCode(error) ?? '');
+  return /^SQLITE_CONSTRAINT(?:_|$)/.test(errorCodeOf(error) ?? '');
 }
 
 // Disk/connection failures say nothing about the queued request. Keep it
@@ -141,7 +140,7 @@ function claimConstraintError(error: unknown): boolean {
 // an unclaimed batch. Uncoded failures retry without blocking other users.
 function recoverableDatabaseError(error: unknown): boolean {
   return /^SQLITE_(?:BUSY|LOCKED|FULL|IOERR|READONLY|INTERRUPT|ABORT|CANTOPEN|NOMEM|PROTOCOL|SCHEMA)(?:_|$)/
-    .test(sqliteCode(error) ?? '');
+    .test(errorCodeOf(error) ?? '');
 }
 
 export function beginShutdownDrain(): void {
@@ -186,9 +185,13 @@ function pruneRetryOwnership(pool: Pool, ctx: DequeueRuntimeContext): boolean {
           'SELECT status, archived_at, started_at FROM batches WHERE id=?',
         ).get(id);
       } catch (error) {
-        if (!reportIfCorruption(error, ctx.logger, { phase: 'dequeue_retry_inspection', batchId: id, pool })) {
-          ctx.logger.error({ err: error, batchId: id, pool }, 'dequeue retry inspection failed');
-        }
+        reportOrLogError(
+          error,
+          ctx.logger,
+          { phase: 'dequeue_retry_inspection', batchId: id, pool },
+          'dequeue retry inspection failed',
+          { batchId: id, pool },
+        );
         if (lane === 'settlement') scheduleRetry(lane, pool, ctx);
         else {
           rememberClaimFailure(pool, pending.entry, 'claim');
@@ -229,10 +232,7 @@ function deferQueuedClaims(pool: Pool, ctx: DequeueRuntimeContext): void {
 export function kickDequeueNext(pool: Pool, ctx: DequeueRuntimeContext): void {
   try { tryDequeueNext(pool, ctx); }
   catch (error) {
-    const corruption = reportIfCorruption(error, ctx.logger, { phase: 'queue_kick', pool });
-    if (!corruption) {
-      ctx.logger.error({ err: error, pool }, 'queue kick failed');
-    }
+    const corruption = reportOrLogError(error, ctx.logger, { phase: 'queue_kick', pool }, 'queue kick failed', { pool });
     if (corruption || recoverableDatabaseError(error)) deferQueuedClaims(pool, ctx);
   }
 }
@@ -314,10 +314,13 @@ export function tryDequeueNext(pool: Pool, ctx: DequeueRuntimeContext): void {
         });
       });
     } catch (err) {
-      const corruption = reportIfCorruption(err, ctx.logger, { phase: 'dequeue', batchId: head.batchId, pool });
-      if (!corruption) {
-        ctx.logger.error({ err, batchId: head.batchId, pool }, 'dequeue failure');
-      }
+      const corruption = reportOrLogError(
+        err,
+        ctx.logger,
+        { phase: 'dequeue', batchId: head.batchId, pool },
+        'dequeue failure',
+        { batchId: head.batchId, pool },
+      );
       if (claimed || (!corruption && claimConstraintError(err))) {
         forgetClaim(head.batchId, pool);
         if (corruption) kickAfterRelease = false;

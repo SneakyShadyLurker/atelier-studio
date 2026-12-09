@@ -1,11 +1,9 @@
 import type { Batch, DoneTile, Model } from '@atelier/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createHandoffFrame } from '../api/sequences';
-import { beginSourceHandoff } from '../lib/composerSourceHandoff';
+import { beginSourceHandoff, commitVideoSourceHandoff } from '../lib/composerSourceHandoff';
 import { describeError } from '../lib/errorCopy';
-import { runWhenReachable } from '../lib/focus';
 import { useAtelierStore } from '../store/atelier';
-import { MOTION_PROMPT_SELECTOR } from './useAnimateFromTile';
 
 
 export interface ExtendFromTileOptions {
@@ -67,24 +65,20 @@ export function useExtendFromTile(): ExtendFromTileResult {
     }
     // Unmounted, or a newer Animate/Edit/Extend or composer source change won.
     if (controller.signal.aborted || !isCurrent()) return false;
-    const { motionPrompt } = useAtelierStore.getState().draft;
-    setDraft({
-      modelId: videoModel.id,
-      count: 1,
-      ratio: batch.ratio,
-      i2vSourceUploadId: settled.handoff.uploadId,
-      i2vSourcePrompt: undefined,
-      // Motion text typed while the handoff was pending survives.
-      motionPrompt: motionPrompt === motionAtStart ? undefined : motionPrompt,
-      extendsTileId: tile.id,
-      extendPrevPrompt: batch.prompt,
-    });
-    setComposerExpanded(true);
-    if (options?.focusMotion) {
-      runWhenReachable(() => {
-        document.querySelector<HTMLElement>(MOTION_PROMPT_SELECTOR)?.focus();
-      });
-    }
+    commitVideoSourceHandoff(
+      { currentDraft: useAtelierStore.getState().draft, setDraft, setComposerExpanded },
+      {
+        modelId: videoModel.id,
+        count: 1,
+        ratio: batch.ratio,
+        i2vSourceUploadId: settled.handoff.uploadId,
+        i2vSourcePrompt: undefined,
+        extendsTileId: tile.id,
+        extendPrevPrompt: batch.prompt,
+      },
+      motionAtStart,
+      options?.focusMotion,
+    );
     return true;
   }, []);
 

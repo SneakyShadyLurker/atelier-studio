@@ -2,22 +2,14 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../server-env';
 import { draftPool } from '../orchestrator/llmAdmission';
 import { withLlmSlot } from '../lifecycle/withLlmSlot';
-import { textModelFailureBody, textProviderForResolved } from '../providers/textRouting';
-import { findModelForUser } from '../providers/registry';
+import { imageModelRouting, textModelFailureBody, textProviderForResolved } from '../providers/textRouting';
 import { parseBody } from './_http';
 import { BrainstormCharactersRequestSchema } from './characters.schema';
 import { textFailureToSseError } from '../lifecycle/llm-error';
-import type { ResolveTextModelInput } from '../routing/textModelResolver';
-import type { TextModelRecord } from '../db/textProviders';
+import { resolveFailoverTextModel, type ResolvedTextModelOk, type ResolveTextModelInput } from '../routing/textModelResolver';
 import { brainstormRouteTimeoutMs, textStreamDrainMs } from '../providers/text/textBudgets';
 
 const SAFE_ERROR_MESSAGE = "Couldn't brainstorm characters. Please try again.";
-
-/** 0 = unscreened, 1 = minors-only screen, 2 = full screen. */
-function screenStrictness(model: TextModelRecord): number {
-  if (!model.screenRequests) return 0;
-  return model.screenPolicy === 'full' ? 2 : 1;
-}
 
 export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/brainstorm', async (c) => {
   const parsed = await parseBody(c, BrainstormCharactersRequestSchema);
@@ -26,7 +18,6 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
   const logger = c.var.logger;
   const userId = c.var.userId;
   const text = c.var.text;
-  const entry = findModelForUser(parsed.value.modelId, c.var.config, userId);
   const { textModelId } = parsed.value;
   // The request pin must name an enabled model.
   if (textModelId !== undefined && !text.snapshot.current().models.has(textModelId)) {
@@ -35,21 +26,12 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
   const route: ResolveTextModelInput = {
     userId,
     task: 'brainstorm',
-    ...(entry ? { imageModelId: entry.model.id } : {}),
+    ...imageModelRouting(c.var.config, parsed.value.modelId, userId),
     ...(textModelId === undefined ? {} : { requestPin: textModelId }),
   };
   const resolved = text.resolve(route);
   if (!resolved.ok) return c.json(textModelFailureBody(resolved.reason), 409);
-  // One-shot transient failover partner (spec § 2.3): the resolver's next
-  // choice with the selected model excluded. A locked writer has none (the
-  // resolver fails rather than cross it), and the partner must screen at
-  // least as strictly as the selected model (each runs its own screen).
-  const next = text.resolve({ ...route, excludeModelIds: [resolved.model.id] });
-  const partner: TextModelRecord | null = next.ok
-    && next.model.id !== resolved.model.id
-    && screenStrictness(next.model) >= screenStrictness(resolved.model)
-    ? next.model
-    : null;
+  const partner = resolveFailoverTextModel((input) => text.resolve(input), route, resolved.model);
   const count = Math.min(parsed.value.count, c.var.config.BRAINSTORM_MAX_COUNT);
   const input = {
     count,
@@ -67,7 +49,7 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
   const timeoutMs = brainstormRouteTimeoutMs(
     Math.max(
       textStreamDrainMs(resolved.model.latencyProfile, c.var.config.CLOUD_TIMEOUT_MS),
-      partner === null ? 0 : textStreamDrainMs(partner.latencyProfile, c.var.config.CLOUD_TIMEOUT_MS),
+      partner === null ? 0 : textStreamDrainMs(partner.model.latencyProfile, c.var.config.CLOUD_TIMEOUT_MS),
     ),
     c.var.config.BRAINSTORM_OPEN_TIMEOUT_MS,
     c.var.config.RESILIENT_MAX_ATTEMPTS,
@@ -84,11 +66,10 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
         // partner once instead of failing the caller; the partner has none.
         // Refusals, quota, and permanent failures stay on the selected model.
         // Resolves to whether a terminal event was sent.
-        const run = async (current: TextModelRecord, fallback: TextModelRecord | null): Promise<boolean> => {
-          const provider = textProviderForResolved(c.var.config, text, current);
-          // Each model runs with the effort its own resolution returned: the
-          // partner's comes from `next`, never from the selected model's.
-          const reasoningEffort = current.id === resolved.model.id ? resolved.effort : next.ok ? next.effort : undefined;
+        const run = async (current: ResolvedTextModelOk, fallback: ResolvedTextModelOk | null): Promise<boolean> => {
+          const provider = textProviderForResolved(c.var.config, text, current.model);
+          // Each model runs with the effort its own resolution returned.
+          const reasoningEffort = current.effort;
           let emitted = 0;
           for await (const chunk of provider.brainstormCharacters(
             reasoningEffort === undefined ? input : { ...input, reasoningEffort },
@@ -103,13 +84,13 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
               return true;
             } else if (fallback !== null && emitted === 0 && chunk.kind === 'transient') {
               logger.warn(
-                { event: 'brainstorm_backend_fallback', from: current.id, to: fallback.id, failureKind: chunk.kind, status: chunk.status, userId },
+                { event: 'brainstorm_backend_fallback', from: current.model.id, to: fallback.model.id, failureKind: chunk.kind, status: chunk.status, userId },
                 'brainstorm failing over to the partner model',
               );
               return run(fallback, null);
             } else {
               logger.warn(
-                { event: 'brainstorm_upstream_error', textModelId: current.id, failureKind: chunk.kind, status: chunk.status, userId },
+                { event: 'brainstorm_upstream_error', textModelId: current.model.id, failureKind: chunk.kind, status: chunk.status, userId },
                 'brainstorm characters failed',
               );
               send('error', textFailureToSseError(chunk, SAFE_ERROR_MESSAGE));
@@ -119,7 +100,7 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
           return false;
         };
         try {
-          const settled = await run(resolved.model, partner);
+          const settled = await run(resolved, partner);
           if (!settled && !clientDisconnected()) {
             logger.error(
               { event: timedOut() ? 'brainstorm_timeout' : 'brainstorm_truncated', timeoutMs, userId },

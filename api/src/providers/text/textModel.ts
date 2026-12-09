@@ -61,6 +61,7 @@ import {
   type BrainstormCharactersInput,
   type BrainstormChunk,
   type ChatResponseFormat,
+  type TextCallFailure,
   type TextCallPolicies,
   type TextFeatureProvider,
   type DraftListProviderInput,
@@ -874,33 +875,42 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     }, outerSignal);
   };
 
-  const inferWithPolicy = async (
+  const runAccumulated = async <T, F = TextCallFailure>(
+    signal: AbortSignal,
+    fn: () => Promise<T>,
+    mapFailure?: (err: unknown, failure: TextCallFailure) => F,
+  ): Promise<T | F> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (signal.aborted) throw err;
+      if (isAbortError(err)) throw err;
+      const failure = textFailureFromError(err);
+      return mapFailure ? mapFailure(err, failure) : failure as unknown as F;
+    }
+  };
+
+  const inferWithPolicy = (
     call: CallRecord,
     policy: IPolicy,
     snapshotJson: string,
     signal: AbortSignal,
     systemPrompt: string = INFER_DIMENSIONS_SYSTEM_PROMPT,
     userEffort?: TextReasoningEffort,
-  ): Promise<InferResult> => {
-    try {
-      const text = await callWithPolicy(call, policy, signal, {
-        maxOutputTokens: INFER_DIMENSIONS_MAX_OUTPUT_TOKENS,
-        systemPrompt,
-        user: snapshotJson,
-        responseFormat: 'json_object',
-        ...withUserEffort(userEffort),
-      }, responseCap(inferMaxResponseBytes, userEffort));
-      const ops = parseInferPayload(text);
-      // Model output can vary on another attempt; let chunk retry-gaps recover
-      // without accepting a proposal with silently discarded operations.
-      if (!ops) return unparseableFailure('unparseable infer response');
-      return { type: 'ok', ops };
-    } catch (err) {
-      if (signal.aborted) throw err;
-      if (isAbortError(err)) throw err;
-      return textFailureFromError(err);
-    }
-  };
+  ): Promise<InferResult> => runAccumulated(signal, async () => {
+    const text = await callWithPolicy(call, policy, signal, {
+      maxOutputTokens: INFER_DIMENSIONS_MAX_OUTPUT_TOKENS,
+      systemPrompt,
+      user: snapshotJson,
+      responseFormat: 'json_object',
+      ...withUserEffort(userEffort),
+    }, responseCap(inferMaxResponseBytes, userEffort));
+    const ops = parseInferPayload(text);
+    // Model output can vary on another attempt; let chunk retry-gaps recover
+    // without accepting a proposal with silently discarded operations.
+    if (!ops) return unparseableFailure('unparseable infer response');
+    return { type: 'ok', ops };
+  });
 
   /** The enhance request of one call, shared by `enhance` and `rewrite`. */
   const enhanceRequest = (
@@ -992,9 +1002,9 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       yield { type: 'failed', status: null, detail: 'stream ended without content' };
     }),
 
-    rewrite: tracked('rewrite', async (call: CallRecord, rewriteRequest: RewriteRequest, signal: AbortSignal): Promise<RewriteResult> => {
+    rewrite: tracked('rewrite', (call: CallRecord, rewriteRequest: RewriteRequest, signal: AbortSignal): Promise<RewriteResult> => {
       const { prompt, images, systemPrompt, ...opts } = rewriteRequest;
-      try {
+      return runAccumulated(signal, async () => {
         const text = await callWithPolicy(
           call,
           rewritePolicy,
@@ -1006,11 +1016,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         // varies between attempts, so it is transient.
         if (text.length === 0) return unparseableFailure('stream ended without content');
         return { type: 'ok', text };
-      } catch (err) {
-        if (signal.aborted) throw err;
-        if (isAbortError(err)) throw err;
-        return textFailureFromError(err);
-      }
+      });
     }),
 
     brainstormCharacters: trackedStream('brainstorm', async function* (
@@ -1118,7 +1124,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         : input.mode === 'extend'
           ? { prompt: EXTEND_LIST_SYSTEM_PROMPT, format: LIST_EXTEND_RESPONSE_FORMAT, build: extendListResultFromContent }
           : { prompt: WRITE_LIST_SYSTEM_PROMPT, format: LIST_DRAFT_RESPONSE_FORMAT, build: writeListResultFromContent };
-      try {
+      return runAccumulated(signal, async () => {
         const text = await callWithPolicy(call, draftListPolicy, signal, {
           maxOutputTokens: draftListMaxOutputTokens(input.mode, input.options, effectiveEffort(model, input.reasoningEffort)),
           systemPrompt: imageAuthoringSystemPrompt(byMode.prompt, input.modelId),
@@ -1127,15 +1133,11 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           ...withUserEffort(input.reasoningEffort),
         }, draftListMaxResponseBytes(responseCap(init.maxResponseBytes, input.reasoningEffort), input.mode, input.options));
         return byMode.build(text, input);
-      } catch (err) {
-        if (signal.aborted) throw err;
-        if (isAbortError(err)) throw err;
-        return textFailureFromError(err);
-      }
+      });
     }),
 
     // The list draft's policy: an interactive draft the user is waiting on.
-    draftTemplate: tracked('draft-template', async (
+    draftTemplate: tracked('draft-template', (
       call: CallRecord,
       input: DraftTemplateProviderInput,
       signal: AbortSignal,
@@ -1143,7 +1145,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       const knownNames = new Set(input.library.lists.map((l) => l.name));
       // A filled body is a rework: find/replace changes placed against it.
       const rework = input.existingBody.trim() !== '';
-      try {
+      return runAccumulated(signal, async () => {
         const text = await callWithPolicy(call, draftListPolicy, signal, {
           maxOutputTokens: draftTemplateMaxOutputTokens(input.existingBody, effectiveEffort(model, input.reasoningEffort)),
           systemPrompt: imageAuthoringSystemPrompt(rework ? REWORK_TEMPLATE_SYSTEM_PROMPT : DRAFT_TEMPLATE_SYSTEM_PROMPT, input.modelId),
@@ -1154,15 +1156,11 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         return rework
           ? reworkTemplateResultFromContent(text, knownNames, input.existingBody, input.maxBodyBytes ?? TEMPLATE_BODY_HARD_MAX)
           : draftTemplateResultFromContent(text, knownNames, input.existingBody);
-      } catch (err) {
-        if (signal.aborted) throw err;
-        if (isAbortError(err)) throw err;
-        return textFailureFromError(err);
-      }
+      });
     }),
 
-    aiFill: tracked<[AiFillProviderInput, AbortSignal], AiFillResult>(aiFillTask, async (call: CallRecord, input: AiFillProviderInput, signal: AbortSignal): Promise<AiFillResult> => {
-      try {
+    aiFill: tracked<[AiFillProviderInput, AbortSignal], AiFillResult>(aiFillTask, (call: CallRecord, input: AiFillProviderInput, signal: AbortSignal): Promise<AiFillResult> =>
+      runAccumulated(signal, async () => {
         const batchSize = input.batchSize ?? 1;
         const isBatch = batchSize > 1;
         const maxOutputTokens = isBatch
@@ -1175,18 +1173,15 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           ...withUserEffort(input.reasoningEffort),
         }, responseCap(inferMaxResponseBytes, input.reasoningEffort));
         return { type: 'ok', text };
-      } catch (err) {
-        if (signal.aborted) throw err;
-        if (isAbortError(err)) throw err;
+      }, (err, failure) =>
         // A provider safety filter can end a 200 stream with an in-stream 400
         // frame; it is a refusal, not a provider error.
-        const failure = textFailureFromError(err);
-        return (err instanceof TextFinishError && err.reason === 'content-filter')
+        (err instanceof TextFinishError && err.reason === 'content-filter')
           || (failure.kind === 'permanent' && isLikelyContentFilterFailure(failure.detail))
           ? { ...failure, kind: 'content-filter' }
-          : failure;
-      }
-    }),
+          : failure,
+      ),
+    ),
 
     inferDimensions: tracked('infer', (call: CallRecord, snapshotJson: string, signal: AbortSignal, systemPrompt?: string, opts?: InferCallOptions) =>
       inferWithPolicy(call, inferPolicy, snapshotJson, signal, systemPrompt, opts?.reasoningEffort)),
@@ -1202,7 +1197,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       opts?: InferCallOptions,
     ) => inferWithPolicy(call, inferRetryGapsPolicy, snapshotJson, signal, systemPrompt, opts?.reasoningEffort)),
 
-    rescueDimension: tracked('rescue', async (call: CallRecord, args: RescueDimensionArgs, signal: AbortSignal): Promise<InferResult> => {
+    rescueDimension: tracked('rescue', (call: CallRecord, args: RescueDimensionArgs, signal: AbortSignal): Promise<InferResult> => {
       // Single-shot per rescue cap; the single-attempt retry-gaps policy keeps
       // a structural 4xx `permanent` and a flapping 5xx `transient`.
       const lists = args.previewSnapshot.lists;
@@ -1215,7 +1210,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         templateLists: args.templateLists,
         conflictReason: args.conflictReason,
       });
-      try {
+      return runAccumulated<InferResult>(signal, async () => {
         const text = await callWithPolicy(call, rescuePolicy, signal, {
           maxOutputTokens: INFER_DIMENSIONS_MAX_OUTPUT_TOKENS,
           systemPrompt: imageAuthoringSystemPrompt(RESCUE_DIMENSION_SYSTEM_PROMPT, args.modelId),
@@ -1228,11 +1223,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         // The provider boundary does not leak unrelated ops.
         const addOptionOps = ops.filter((o): o is Extract<RawInferOp, { op: 'addOption' }> => o.op === 'addOption');
         return { type: 'ok', ops: addOptionOps };
-      } catch (err) {
-        if (signal.aborted) throw err;
-        if (isAbortError(err)) throw err;
-        return textFailureFromError(err);
-      }
+      });
     }),
 
     inferBreakerState() {

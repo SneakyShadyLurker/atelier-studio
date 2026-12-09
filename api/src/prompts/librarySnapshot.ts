@@ -1,6 +1,25 @@
 import { createHash } from 'node:crypto';
 import type { PromptLibraryResponse } from '@atelier/shared';
-import type { LibrarySnapshot, RawBundle } from './inferTypes';
+import { buildAncestorClosure, expandTagsWithAncestors } from '@atelier/shared/tag-coherence';
+import type { LibrarySnapshot, RawBundle, SnapList, SnapOption } from './inferTypes';
+
+export function effectiveRequiredTagIdxs(option: SnapOption): readonly number[] {
+  return option.expandedTagIdxs ?? option.tagIdxs;
+}
+
+export function effectiveExcludedTagIdxs(option: SnapOption): readonly number[] {
+  return option.expandedExcludeTagIdxs ?? option.excludeTagIdxs ?? [];
+}
+
+export function effectiveAllTagIdxs(option: SnapOption): readonly number[] {
+  const excluded = effectiveExcludedTagIdxs(option);
+  const required = effectiveRequiredTagIdxs(option);
+  return excluded.length === 0 ? required : [...required, ...excluded];
+}
+
+export function automaticOptions(list: SnapList): SnapOption[] {
+  return list.options.filter((option) => option.weight > 0);
+}
 
 // Structural preview work includes the dense membership bags, not just rows.
 export function snapshotWorkSize(snapshot: LibrarySnapshot): number {
@@ -16,28 +35,15 @@ export function bundleWorkSize(bundles: readonly RawBundle[]): number {
 
 export function rebuildSnapshotDerivedFields(snapshot: LibrarySnapshot): LibrarySnapshot {
   const parentByTagIdx = new Map<number, number>();
+  const tagIdxs: number[] = [];
   snapshot.dimensions.forEach((dimension) => {
     dimension.tags.forEach((tag) => {
+      tagIdxs.push(tag.idx);
       if (tag.parentIdx !== undefined) parentByTagIdx.set(tag.idx, tag.parentIdx);
     });
   });
-  const closureByTagIdx = new Map<number, readonly number[]>();
-  for (const dimension of snapshot.dimensions) {
-    for (const tag of dimension.tags) {
-      const closure: number[] = [];
-      const seen = new Set<number>();
-      let current: number | undefined = tag.idx;
-      while (current !== undefined && !seen.has(current)) {
-        seen.add(current);
-        closure.push(current);
-        current = parentByTagIdx.get(current);
-      }
-      closureByTagIdx.set(tag.idx, closure);
-    }
-  }
-  const expand = (tagIdxs: readonly number[]): number[] => [
-    ...new Set(tagIdxs.flatMap((tagIdx) => closureByTagIdx.get(tagIdx) ?? [tagIdx])),
-  ];
+  const closureByTagIdx = buildAncestorClosure(tagIdxs, parentByTagIdx);
+  const expand = (idxs: readonly number[]): number[] => expandTagsWithAncestors(idxs, closureByTagIdx);
   const sameTags = (a: readonly number[], b: readonly number[]): boolean => (
     a.length === b.length && a.every((tagIdx, index) => tagIdx === b[index])
   );

@@ -1,24 +1,28 @@
-import type { Database } from 'bun:sqlite';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { MAX_UPLOAD_FILE_BYTES as SHARED_MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_INPUT_BYTES } from '@atelier/shared';
 import { TILE_EXTS, TILE_MIMES, type TileExt, type TileMime } from '@atelier/shared';
 import type { AppEnv } from '../server-env';
-import { deleteArtifact, readArtifactBytes, streamArtifact } from '../storage/files';
-import { parseParams, storageSealedResponse } from './_http';
+import { readArtifactBytes, streamArtifact } from '../storage/files';
+import { clientClosedResponse, parseParams, storageSealedResponse } from './_http';
 import { UploadParamSchema } from './uploads.schema';
 import { ImageParamSchema } from './images.schema';
 import { selectDoneTile } from '../db/doneTile';
 import { reportIfCorruption } from '../db/integrity';
 import { StorageSealedError } from '../storage/crypto';
-import { deleteUploadThumbnail, ensureUploadThumbnail, uploadThumbnailKey } from '../storage/thumbnail';
-import { ThumbQueueFullError } from '../storage/thumbRuntime';
+import { ensureUploadThumbnail, uploadThumbnailKey } from '../storage/thumbnail';
 import { UploadQueueFullError, withUploadSlot } from './uploads-runtime';
-import { artifactResponseHeaders, artifactStreamResponse } from './_artifact-response';
+import { artifactResponseHeaders, artifactStreamResponse, serveThumbnailResponse } from './_artifact-response';
 import { isAbortError } from '../lifecycle/abort';
 import { ImageTooLargeError, UnsupportedImageError } from '../storage/normalizeUpload';
 import { TranscodeTimeoutError } from '../storage/heicDecode';
-import { InvalidUploadSizeError, SQL_UPLOAD_UNREFERENCED, storeUpload } from '../storage/uploadStore';
+import {
+  InvalidUploadSizeError,
+  selectUpload,
+  SQL_UPLOAD_UNREFERENCED,
+  storeUpload,
+  unlinkUploadArtifactsBestEffort,
+} from '../storage/uploadStore';
 
 export const MAX_UPLOAD_FILE_BYTES = SHARED_MAX_UPLOAD_FILE_BYTES;
 export const MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_INPUT_BYTES + 3 * 1024 * 1024; // 50 MB input + 3 MB multipart headroom
@@ -30,18 +34,6 @@ const uploadBodyLimit = bodyLimit({
   maxSize: MAX_UPLOAD_REQUEST_BYTES,
   onError: (c) => c.json({ error: 'request body too large' }, 413),
 });
-
-interface UploadRow {
-  ext: TileExt;
-  mime: TileMime;
-  user_id: string;
-}
-
-function selectUpload(db: Database, uploadId: string, userId: string): UploadRow | null {
-  return db
-    .query<UploadRow, [string, string]>('SELECT ext, mime, user_id FROM uploads WHERE id = ? AND user_id = ?')
-    .get(uploadId, userId);
-}
 
 const tileExts: ReadonlySet<string> = new Set(TILE_EXTS);
 const tileMimes: ReadonlySet<string> = new Set(TILE_MIMES);
@@ -69,7 +61,7 @@ async function storeUploadResponse(c: Context<AppEnv>, bytes: Uint8Array): Promi
       c.var.logger.warn({ userId: c.var.userId }, 'upload transcode timed out');
       return c.json({ error: 'image processing timed out' }, 400);
     }
-    if (isAbortError(error)) return new Response(null, { status: 499 });
+    if (isAbortError(error)) return clientClosedResponse();
     c.var.logger.error({ err: error }, 'upload normalize failed');
     return c.json({ error: 'internal error' }, 500);
   }
@@ -99,10 +91,10 @@ export const uploadsRoutes = new Hono<AppEnv>()
     async (c, next) => {
       try {
         await withUploadSlot(c.var.userId, next, c.req.raw.signal);
-        if (c.req.raw.signal.aborted) c.res = new Response(null, { status: 499 });
+        if (c.req.raw.signal.aborted) c.res = clientClosedResponse();
         return undefined;
       } catch (error) {
-        if (c.req.raw.signal.aborted) return new Response(null, { status: 499 });
+        if (c.req.raw.signal.aborted) return clientClosedResponse();
         if (error instanceof UploadQueueFullError) {
           c.var.logger.warn({ userId: c.var.userId }, 'upload queue full');
           return c.body(null, 503, { 'Retry-After': '5' });
@@ -128,11 +120,9 @@ export const uploadsRoutes = new Hono<AppEnv>()
   .get('/uploads/:uploadId', async (c) => {
     const params = parseParams(c, UploadParamSchema);
     if (!params.ok) return params.response;
-    const row = c.var.db
-      .query<UploadRow, [string, string]>('SELECT ext, mime, user_id FROM uploads WHERE id = ? AND user_id = ?')
-      .get(params.value.uploadId, c.var.userId);
+    const row = selectUpload(c.var.db, params.value.uploadId, c.var.userId);
     if (!row) return c.body(null, 404);
-    const artifact = await streamArtifact(c.var.config.DATA_DIR, 'uploads', row.user_id, params.value.uploadId, row.ext, {
+    const artifact = await streamArtifact(c.var.config.DATA_DIR, 'uploads', c.var.userId, params.value.uploadId, row.ext, {
       signal: c.req.raw.signal,
     });
     if (!artifact) return c.body(null, 404);
@@ -150,43 +140,21 @@ export const uploadsRoutes = new Hono<AppEnv>()
     const row = selectUpload(c.var.db, uploadId, c.var.userId);
     if (!row) return c.body(null, 404);
 
-    const cached = await streamArtifact(c.var.config.DATA_DIR, 'thumbs', c.var.userId, uploadThumbnailKey(uploadId), 'webp', {
-      signal: c.req.raw.signal,
-    });
-    if (cached) {
-      return artifactStreamResponse(cached, artifactResponseHeaders('image/webp'), (error) => {
-        c.var.logger.error({ err: error, uploadId }, 'artifact_decrypt_failed');
-      });
-    }
-
-    let thumbBytes: Uint8Array;
-    try {
-      thumbBytes = await ensureUploadThumbnail({
+    return serveThumbnailResponse(c, {
+      logKey: 'uploadId',
+      logId: uploadId,
+      thumbKey: uploadThumbnailKey(uploadId),
+      generate: (signal) => ensureUploadThumbnail({
         db: c.var.db, dataDir: c.var.config.DATA_DIR, userId: c.var.userId,
         uploadId, ext: row.ext, mime: row.mime, logger: c.var.logger,
-      }, c.req.raw.signal);
-    } catch (error) {
-      if (error instanceof ThumbQueueFullError) {
-        c.var.logger.warn({ uploadId }, 'thumb queue full');
-        return c.body(null, 503, { 'Retry-After': '5' });
-      }
-      if (error instanceof StorageSealedError) {
-        c.var.logger.warn({ uploadId }, 'thumb source read while storage sealed');
-        return c.body(null, 503, { 'Retry-After': '5' });
-      }
-      c.var.logger.error({ err: error, uploadId }, 'thumb generation failed');
-      return c.body(null, 500);
-    }
-
-    if (!selectUpload(c.var.db, uploadId, c.var.userId)) return c.body(null, 404);
-    return new Response(thumbBytes, { headers: artifactResponseHeaders('image/webp') });
+      }, signal),
+      stillExists: () => selectUpload(c.var.db, uploadId, c.var.userId) !== null,
+    });
   })
   .delete('/uploads/:uploadId', (c) => {
     const params = parseParams(c, UploadParamSchema);
     if (!params.ok) return params.response;
-    const row = c.var.db
-      .query<UploadRow, [string, string]>('SELECT ext, mime, user_id FROM uploads WHERE id = ? AND user_id = ?')
-      .get(params.value.uploadId, c.var.userId);
+    const row = selectUpload(c.var.db, params.value.uploadId, c.var.userId);
     if (!row) return c.body(null, 204);
 
     const referenced = c.var.db
@@ -194,12 +162,14 @@ export const uploadsRoutes = new Hono<AppEnv>()
       .run(params.value.uploadId, c.var.userId).changes === 0;
     if (referenced) return c.json({ error: 'upload still referenced' }, 409);
 
-    try {
-      deleteArtifact(c.var.config.DATA_DIR, 'uploads', row.user_id, params.value.uploadId, row.ext);
-    } catch (error) {
-      c.var.logger.warn({ err: error, uploadId: params.value.uploadId }, 'upload artifact delete failed');
-    }
-    deleteUploadThumbnail(c.var.config.DATA_DIR, row.user_id, params.value.uploadId, c.var.logger);
+    unlinkUploadArtifactsBestEffort({
+      dataDir: c.var.config.DATA_DIR,
+      logger: c.var.logger,
+      userId: c.var.userId,
+      uploadId: params.value.uploadId,
+      ext: row.ext,
+      warningMessage: 'upload artifact delete failed',
+    });
     return c.body(null, 204);
   })
   // Animate and Tell Story need a finished still as an upload. Copying it here
@@ -229,7 +199,7 @@ export const uploadsRoutes = new Hono<AppEnv>()
         return storeUploadResponse(c, bytes);
       }, c.req.raw.signal);
     } catch (error) {
-      if (isAbortError(error) || c.req.raw.signal.aborted) return new Response(null, { status: 499 });
+      if (isAbortError(error) || c.req.raw.signal.aborted) return clientClosedResponse();
       if (error instanceof UploadQueueFullError) {
         c.var.logger.warn({ userId: c.var.userId }, 'upload queue full');
         return c.body(null, 503, { 'Retry-After': '5' });

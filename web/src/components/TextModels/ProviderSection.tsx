@@ -1,20 +1,16 @@
 import { useEffect, useId, useState } from 'react';
-import type { AdminModel, AdminProvider, TextProtocol, TextProviderWarning } from '@atelier/shared';
+import type { AdminModel, AdminProvider, TextProviderWarning } from '@atelier/shared';
 import { describeError } from '../../lib/errorCopy';
 import { useAtelierStore } from '../../store/atelier';
 import { useRefreshProvider, useUpdateModel } from '../../hooks/useTextProviders';
 import { I } from '../icons/I';
 import btn from '../../styles/buttons.module.css';
 import ModelRow, { type ModelAction } from './ModelRow';
+import { maskFingerprint, PROTOCOL_LABEL } from './ProviderForm';
 import styles from './index.module.css';
 
 /** How long a new provider's unknown models read "checking…" (spec § 12.3). */
 const FIRST_POLL_MS = 10_000;
-
-const PROTOCOL_LABEL: Record<TextProtocol, string> = {
-  'openai-compatible': 'OpenAI-compatible',
-  anthropic: 'Anthropic',
-};
 
 const WARNING_COPY: Record<TextProviderWarning, string> = {
   'screen-requests-without-key':
@@ -28,7 +24,7 @@ function AuthSummary({ provider }: { provider: AdminProvider }) {
     return <span>key from <span className={styles.machine}>{provider.envVar ?? 'the server environment'}</span></span>;
   }
   if (provider.auth === 'stored') {
-    return <span>key <span className={styles.machine}>{`••••${(provider.fingerprint ?? '').slice(-4)}`}</span></span>;
+    return <span>key <span className={styles.machine}>{maskFingerprint(provider.fingerprint)}</span></span>;
   }
   return <span>no key</span>;
 }

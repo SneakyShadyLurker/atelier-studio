@@ -1,6 +1,6 @@
 import type { TextModelsResponse, TextModelTaskPutRequest, TextTask } from '@atelier/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { ApiError, requestJson } from './client';
+import { apiPath, requestJson, retryGatedQuery } from './client';
 
 // Not persisted: `shouldDehydrateQuery` (lib/persister.ts) keeps only its own
 // key families, and model `status` is live data.
@@ -16,14 +16,11 @@ export const textModelsOpts = () =>
     // on the same cadence so offline marks track actual routing.
     staleTime: 60_000,
     refetchInterval: 60_000,
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && (error.status === 404 || !error.retryable)) return false;
-      return failureCount < 2;
-    },
+    retry: retryGatedQuery,
   });
 
 export function putTaskPick(task: TextTask, { modelId, effort }: TextModelTaskPutRequest): Promise<TextModelsResponse> {
-  return requestJson<TextModelsResponse>(`/text-models/tasks/${encodeURIComponent(task)}`, {
+  return requestJson<TextModelsResponse>(apiPath('/text-models/tasks/:task', { task }), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(effort === undefined ? { modelId } : { modelId, effort }),

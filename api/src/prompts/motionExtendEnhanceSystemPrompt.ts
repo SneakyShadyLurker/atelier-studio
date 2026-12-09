@@ -1,6 +1,8 @@
 import { motionEnhanceSystemPrompt } from './motionEnhanceSystemPrompt';
-
-const OUTPUT_ONLY_RULE = 'Output ONLY the final prompt in the exact structure above. No preamble, no extra labels, no quotes, no commentary.';
+import {
+  MOTION_OUTPUT_ONLY_RULE,
+  normalizeClipSeconds,
+} from './videoPromptHelpers';
 
 const sanitizePreviousMotionPrompt = (raw: string): string =>
   raw
@@ -29,15 +31,13 @@ export function motionExtendEnhanceSystemPrompt(opts: {
   sourcePrompt?: string;
   clipSeconds?: number;
 }): string {
-  const clipSeconds = Number.isFinite(opts.clipSeconds) && (opts.clipSeconds ?? 0) > 0
-    ? Math.round(opts.clipSeconds ?? 0)
-    : 5;
+  const clipSeconds = normalizeClipSeconds(opts.clipSeconds);
   const base = motionEnhanceSystemPrompt({
     ...(opts.sourcePrompt !== undefined ? { sourcePrompt: opts.sourcePrompt } : {}),
     clipSeconds,
   });
   return base.replace(
-    OUTPUT_ONLY_RULE,
-    `${continuationRules(clipSeconds)}\n\n${previousMotionContext(opts.previousMotionPrompt)}\n\n${OUTPUT_ONLY_RULE}`,
+    MOTION_OUTPUT_ONLY_RULE,
+    `${continuationRules(clipSeconds)}\n\n${previousMotionContext(opts.previousMotionPrompt)}\n\n${MOTION_OUTPUT_ONLY_RULE}`,
   );
 }

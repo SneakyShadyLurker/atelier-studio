@@ -1,6 +1,7 @@
 import type { PromptLibraryResponse, PromptTemplate, TagDimension, VariableList } from '@atelier/shared';
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
 import { invalidatePromptLibrary } from './invalidateLibrary';
+import { reorderByIds } from '../lib/reorderByIds';
 import {
   createDimension,
   createList,
@@ -151,12 +152,7 @@ async function acquirePromptLibraryMutation(): Promise<() => void> {
 }
 
 function sortByIds<T extends { readonly id: string }>(items: readonly T[], orderedIds: readonly string[]): readonly T[] {
-  const byId = new Map(items.map((item) => [item.id, item]));
-  const ordered = orderedIds.flatMap((id) => {
-    const item = byId.get(id);
-    return item ? [item] : [];
-  });
-  return ordered.length === items.length ? ordered : items;
+  return reorderByIds(items, orderedIds) ?? items;
 }
 
 // Drops only the given tag ids from every option's required AND excluded

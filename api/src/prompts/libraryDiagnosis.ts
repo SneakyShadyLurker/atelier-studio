@@ -3,7 +3,7 @@ import type {
   LibraryDiagnosisResponse,
   PromptLibraryResponse,
 } from '@atelier/shared';
-import { snapshotHash, templatesDigest, toLibrarySnapshot } from './librarySnapshot';
+import { automaticOptions, snapshotHash, templatesDigest, toLibrarySnapshot } from './librarySnapshot';
 import { DIAGNOSIS_BUDGET_EXCEEDED_REASON } from './diagnoseTemplateConflicts';
 import {
   conflictDimensionIdxs,
@@ -15,7 +15,7 @@ import {
   type BudgetOptions,
 } from './dimensionCoherence';
 import { extractDistinctListNames } from './templateRefs';
-import { extractOccurrences } from './varOccurrences';
+import { distinctListNames, extractOccurrences } from './varOccurrences';
 import { enumerateRandomBranches } from '@atelier/shared/template-tokens';
 
 export const DIAGNOSIS_NODE_BUDGET = 200_000;
@@ -169,7 +169,7 @@ function branchAwareConflictPairs(
     // pair hint below is derived from the deduped list names. A cross-subject
     // false-positive pair is acceptable in the hint as long as the top-level
     // `satisfiable` flag (occurrence-aware) is correct.
-    const branchLists = [...new Set(branchOccs.map((o) => o.listName))];
+    const branchLists = distinctListNames(branchOccs);
     for (const listName of branchLists) listNames.add(listName);
     const branchPairs = guaranteedConflictPairs(branchLists, snap, tagDim, optionTags, budget);
     if (branchPairs === null) return { lists: [...listNames], pairs: [], budgetExceeded: true };
@@ -204,8 +204,8 @@ function guaranteedConflictPairs(
       const listA = snap.lists.find((list) => list.name === a);
       const listB = snap.lists.find((list) => list.name === b);
       if (!listA || !listB) continue;
-      const optionsA = listA.options.filter((option) => option.weight > 0);
-      const optionsB = listB.options.filter((option) => option.weight > 0);
+      const optionsA = automaticOptions(listA);
+      const optionsB = automaticOptions(listB);
       if (optionsA.length === 0 || optionsB.length === 0) continue;
       let guaranteed: Set<number> | null = null;
       optionPairs: for (const optionA of optionsA) {

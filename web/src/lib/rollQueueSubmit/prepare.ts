@@ -6,14 +6,14 @@ import {
   staticSegmentsLength,
   stripCardNotesToken,
 } from '@atelier/shared/ai-fill';
-import { resolveAiFill, resolveAiFillBatch } from '../../api/aiFill';
+import { resolveAiFill, resolveAiFillBatch, type AiFillBatchResolved } from '../../api/aiFill';
 import { formatPromptForModel } from '../../api/formatPrompt';
 import { QueueFullError } from '../../api/queueFullRetry';
 import { QuotaExhaustedError } from '../../api/sse';
 import { quotaToastMessage, useAtelierStore, type QueuedRoll, type RollSubmissionRequest } from '../../store/atelier';
 import { isAbortError } from '../abort';
 import { describeError } from '../errorCopy';
-import { buildAiFillRequest } from '../resolveAiFillItem';
+import { buildAiFillRequest, type AiFillRequestBuild } from '../resolveAiFillItem';
 import { nextSeed } from '../seed';
 import type {
   AiFillGroupEntry,
@@ -110,6 +110,48 @@ export function filledItem(outcome: FillOutcome): FireItem | undefined {
   return 'backpressure' in outcome ? outcome.advancedItem : outcome;
 }
 
+export const UNRESOLVED_TOKENS_WARNING = 'Some prompt tokens could not be resolved';
+
+/** Builds an ai-fill request for `text`, surfacing the first resolution warning as a soft toast. */
+export function buildAiFillWithWarnings(
+  text: string,
+  library: NonNullable<PrepareContext['library']>,
+  modelId: string,
+  addToast: PrepareContext['addToast'],
+): AiFillRequestBuild | null {
+  const build = buildAiFillRequest(text, library, nextSeed(), modelId);
+  if (build && build.warnings.length > 0) {
+    addToast(build.warnings[0] ?? UNRESOLVED_TOKENS_WARNING, 'soft');
+  }
+  return build;
+}
+
+/** Runs one batched ai-fill request while tracking announced backend models in the store. */
+export async function executeAiFillBatch(
+  entries: readonly AiFillGroupEntry[],
+  modelId: string,
+  signal: AbortSignal,
+): Promise<AiFillBatchResolved> {
+  const announced = new Set<string>();
+  try {
+    const requestItems: AiFillBatchItem[] = entries.map(({ build }) => ({
+      staticSegments: build.request.staticSegments,
+      instructions: build.request.instructions,
+    }));
+    return await resolveAiFillBatch(
+      { items: requestItems, modelId },
+      signal,
+      ({ modelId: announcedId, label }) => {
+        if (announced.has(announcedId)) return;
+        announced.add(announcedId);
+        useAtelierStore.getState().beginAiFill(announcedId, label);
+      },
+    );
+  } finally {
+    for (const announcedId of announced) useAtelierStore.getState().endAiFill(announcedId);
+  }
+}
+
 // Fill an item's ai-fill blanks (if any) via the server. No tokens → no call.
 // Gated (no library) → keep the literal token (matches {{var}}-when-gated).
 export async function fillItem(
@@ -121,9 +163,8 @@ export async function fillItem(
   const stripped = stripCardNotesToken(item.text);
   const strippedItem: FireItem = stripped === item.text ? item : { ...item, text: stripped };
   if (!hasAiFillTokens(stripped) || ctx.library === undefined) return strippedItem;
-  const build = buildAiFillRequest(item.text, ctx.library, nextSeed(), ctx.effectiveModelId);
+  const build = buildAiFillWithWarnings(item.text, ctx.library, ctx.effectiveModelId, ctx.addToast);
   if (!build) return strippedItem;
-  if (build.warnings.length > 0) ctx.addToast(build.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
   let announced: string | null = null;
   const announcedModelId = (): string | null => announced;
   try {
@@ -276,21 +317,12 @@ function deferOrPrepareSingle(ctx: PrepareContext, passItem: PassItem): Promise<
 
 /** Fills one batch unit, whose entries share one model; outcomes keep the order of `entries`. */
 export async function prepareBatch(ctx: PrepareContext, entries: readonly BatchReadyItem[]): Promise<FillOutcome[]> {
-  const announced = new Set<string>();
   const [first] = entries;
   try {
-    const requestItems: AiFillBatchItem[] = entries.map(({ build }) => ({
-      staticSegments: build.request.staticSegments,
-      instructions: build.request.instructions,
-    }));
-    const resolved = await resolveAiFillBatch(
-      { items: requestItems, modelId: first ? itemModelId(ctx, first.passItem.item) : ctx.effectiveModelId },
+    const resolved = await executeAiFillBatch(
+      entries,
+      first ? itemModelId(ctx, first.passItem.item) : ctx.effectiveModelId,
       ctx.signal,
-      ({ modelId, label }) => {
-        if (announced.has(modelId)) return;
-        announced.add(modelId);
-        useAtelierStore.getState().beginAiFill(modelId, label);
-      },
     );
     return await Promise.all(resolved.items.map((outcome, index) => {
       const entry = entries[index];
@@ -314,8 +346,6 @@ export async function prepareBatch(ctx: PrepareContext, entries: readonly BatchR
       return entries.map(({ passItem }) => ({ preserve: true, roll: passItem.sourceRoll }));
     }
     return await Promise.all(entries.map(({ passItem }) => deferOrPrepareSingle(ctx, passItem)));
-  } finally {
-    for (const modelId of announced) useAtelierStore.getState().endAiFill(modelId);
   }
 }
 
@@ -339,11 +369,13 @@ export function buildPreparationUnits(
       && hasAiFillTokens(stripCardNotesToken(passItem.item.text))
       && (passItem.sourceRoll === null || !singleFillOnly(passItem.sourceRoll.id))
     ) {
-      const build = buildAiFillRequest(passItem.item.text, ctx.library, nextSeed(), itemModelId(ctx, passItem.item));
+      const build = buildAiFillWithWarnings(
+        passItem.item.text,
+        ctx.library,
+        itemModelId(ctx, passItem.item),
+        ctx.addToast,
+      );
       if (build) {
-        if (build.warnings.length > 0) {
-          ctx.addToast(build.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
-        }
         batchReady.push({ passItem, build });
         continue;
       }

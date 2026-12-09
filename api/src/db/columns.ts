@@ -21,5 +21,10 @@ const TILE_COLUMN_KEYS = {
   archived_at: true, moderation_reason: true, moderation_categories: true,
 } as const satisfies Record<keyof TileRow, true>;
 
+function prefixedColumns(prefix: string, keys: Record<string, true>): string {
+  return Object.keys(keys).map((key) => `${prefix}.${key}`).join(', ');
+}
+
 export const BATCH_COLUMNS = Object.keys(BATCH_COLUMN_KEYS).join(', ');
+export const BATCH_COLUMNS_B = prefixedColumns('b', BATCH_COLUMN_KEYS);
 export const TILE_COLUMNS = Object.keys(TILE_COLUMN_KEYS).join(', ');

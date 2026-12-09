@@ -2,9 +2,10 @@ import { VIDEO_FPS } from '@atelier/shared';
 import {
   FfmpegCommandError,
   FfmpegOutputTooLargeError,
-  rejectOnAbort,
+  raceFfmpegAbort,
   runFfmpeg,
-  withTimeout,
+  runWithTimedBudget,
+  type FfmpegRunner,
 } from './ffmpeg';
 
 export class VideoTailTimeoutError extends Error {
@@ -37,11 +38,7 @@ export interface VideoTailOptions {
   readonly signal?: AbortSignal;
 }
 
-export type VideoTailRunner = (
-  args: readonly string[],
-  signal: AbortSignal,
-  maxOutputBytes: number,
-) => Promise<Uint8Array>;
+export type VideoTailRunner = FfmpegRunner;
 
 let currentRunner: VideoTailRunner = runFfmpeg;
 
@@ -103,23 +100,21 @@ export function buildVideoTailArgs(
 }
 
 /** Cuts the last `contextFrames` frames (video + audio) out of a segment mp4. */
-export async function extractVideoTail(
+export function extractVideoTail(
   path: string,
   options: VideoTailOptions,
 ): Promise<Uint8Array> {
-  const timed = withTimeout(options.signal, options.timeoutMs, () => new VideoTailTimeoutError());
-  try {
-    const run = currentRunner(
-      buildVideoTailArgs(path, options.sourceEndFrame, options.contextFrames),
-      timed.signal,
-      options.maxOutputBytes,
+  return runWithTimedBudget(options.signal, options.timeoutMs, () => new VideoTailTimeoutError(), async (signal) => {
+    const bytes = await raceFfmpegAbort(
+      currentRunner(
+        buildVideoTailArgs(path, options.sourceEndFrame, options.contextFrames),
+        signal,
+        options.maxOutputBytes,
+      ),
+      signal,
     );
-    void run.catch(() => undefined);
-    const bytes = await Promise.race([run, rejectOnAbort(timed.signal)]);
     if (bytes.byteLength > options.maxOutputBytes) throw new VideoTailTooLargeError();
     if (bytes.byteLength === 0) throw new VideoTailCommandError('ffmpeg produced an empty video tail');
     return bytes;
-  } finally {
-    timed.cleanup();
-  }
+  });
 }

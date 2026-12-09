@@ -1,42 +1,16 @@
 import { Hono } from 'hono';
+import { createUserTokenBucket } from '../lifecycle/rateLimit';
 import type { AppEnv } from '../server-env';
 import { parseBody } from './_http';
 import { MetricsBody } from './metrics.schema';
 
-const RATE_PER_SEC = 5;
-const BURST = 20;
-const buckets = new Map<string, { tokens: number; lastRefill: number }>();
-
-// A bucket idle this long has fully refilled (empty→BURST takes BURST/RATE = 4s),
-// so it is indistinguishable from a fresh one and safe to drop. Request-driven
-// sweep (no background timer) keeps the map bounded by recently-active users.
-const BUCKET_IDLE_EVICT_MS = 60_000;
-const BUCKET_SWEEP_INTERVAL_MS = 5 * 60_000;
-let lastSweep = 0;
-
-function sweepIdleBuckets(now: number): void {
-  if (now - lastSweep < BUCKET_SWEEP_INTERVAL_MS) return;
-  lastSweep = now;
-  for (const [userId, bucket] of buckets) {
-    if (now - bucket.lastRefill >= BUCKET_IDLE_EVICT_MS) buckets.delete(userId);
-  }
-}
-
-function takeToken(userId: string): boolean {
-  const now = Date.now();
-  sweepIdleBuckets(now);
-  let bucket = buckets.get(userId);
-  if (!bucket) {
-    bucket = { tokens: BURST, lastRefill: now };
-    buckets.set(userId, bucket);
-  }
-  const elapsed = (now - bucket.lastRefill) / 1000;
-  bucket.tokens = Math.min(BURST, bucket.tokens + elapsed * RATE_PER_SEC);
-  bucket.lastRefill = now;
-  if (bucket.tokens < 1) return false;
-  bucket.tokens -= 1;
-  return true;
-}
+// 5 tokens/s refill (200ms/token), burst 20; idle bucket evicts after 60s.
+const metricsBucket = createUserTokenBucket({
+  capacity: 20,
+  refillIntervalMs: 200,
+  idleEvictMs: 60_000,
+  sweepIntervalMs: 5 * 60_000,
+});
 
 function loggableMetric(body: MetricsBody): Record<string, unknown> {
   if (body.kind === 'vitals') {
@@ -55,7 +29,7 @@ function loggableMetric(body: MetricsBody): Record<string, unknown> {
 }
 
 export const metricsRoutes = new Hono<{ Variables: AppEnv['Variables'] }>().post('/_metrics', async (c) => {
-  if (!takeToken(c.var.userId)) return c.body(null, 429);
+  if (!metricsBucket.take(c.var.userId).ok) return c.body(null, 429);
 
   // Through the shared funnel so the 400 shape stays single-sourced. Bad JSON
   // now returns the funnel's `invalid JSON` 400 (was a generic validation

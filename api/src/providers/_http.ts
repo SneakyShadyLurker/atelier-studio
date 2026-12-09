@@ -1,4 +1,17 @@
+import { abortReason } from '../lifecycle/abort';
 import { MAX_STREAM_RESERVATION_BYTES } from '../storage/ffmpeg';
+
+/** Base class for byte-capped upstream response errors across provider adapters. */
+export class ResponseTooLargeError extends Error {
+  constructor(
+    message: string,
+    readonly limit: number,
+    readonly seenBytes: number,
+  ) {
+    super(message);
+    this.name = 'ResponseTooLargeError';
+  }
+}
 
 export interface BoundedReadOptions {
   // Called when the cumulative byte count exceeds `limit`. The callback MUST
@@ -26,12 +39,42 @@ export interface BoundedReadOptions {
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (!signal?.aborted) return;
-  const reason: unknown = signal.reason;
-  if (reason instanceof Error) throw reason;
-  const err = new Error('aborted');
-  err.name = 'AbortError';
-  throw err;
+  if (signal?.aborted) throw abortReason(signal);
+}
+
+/**
+ * Yields bounded chunks from a byte stream with deterministic abort bridging
+ * (cancelling the reader on external abort so stalled reads wake promptly) and
+ * socket cleanup in `finally`.
+ */
+export async function* readChunksBounded(
+  body: ReadableStream<Uint8Array>,
+  byteLimit: number,
+  onOversize: (limit: number, total: number) => never,
+  signal?: AbortSignal,
+): AsyncGenerator<Uint8Array, void, undefined> {
+  throwIfAborted(signal);
+  const reader = body.getReader();
+  let total = 0;
+  const onAbort = (): void => {
+    void reader.cancel(signal?.reason).catch(() => { /* best-effort */ });
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    for (;;) {
+      const result = await reader.read();
+      throwIfAborted(signal);
+      if (result.done) break;
+      const chunk: Uint8Array = result.value;
+      total += chunk.byteLength;
+      if (total > byteLimit) onOversize(byteLimit, total);
+      yield chunk;
+    }
+    throwIfAborted(signal);
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    try { await reader.cancel(); } catch { /* best-effort */ }
+  }
 }
 
 // Thrown when a body ends before the length the caller expected. Overflow

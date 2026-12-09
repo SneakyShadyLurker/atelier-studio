@@ -9,7 +9,6 @@ import type {
   TextTask,
   TextWriterPutRequest,
 } from '@atelier/shared';
-import { ApiError } from '../api/client';
 import {
   addModels,
   createProvider,
@@ -26,22 +25,14 @@ import {
   testModel,
 } from '../api/textProviders';
 import { textModelKeys } from '../api/textModels';
+import { useGatedQuery } from './useGatedQuery';
 
 /**
  * Admin text providers. A 404 means the signed-in user is not in
  * TEXT_PROVIDER_ADMINS (same gating as `usePromptLibrary`).
  */
 export function useTextProviders() {
-  const q = useQuery(textProvidersOpts());
-  const gated = q.error instanceof ApiError && q.error.status === 404;
-  return {
-    enabled: q.isSuccess && !gated,
-    gated,
-    data: q.data,
-    isLoading: q.isLoading,
-    isError: q.isError && !gated,
-    refetch: q.refetch,
-  };
+  return useGatedQuery(textProvidersOpts());
 }
 
 export function useTextRouting(enabled = true) {

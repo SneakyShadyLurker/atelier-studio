@@ -1,6 +1,6 @@
 import { createSseFrameAssembler, parseSseFrame } from '@atelier/shared/sse';
 import type { SseFrame } from '@atelier/shared/sse';
-import { tryParseJson } from './_http';
+import { readChunksBounded, tryParseJson } from './_http';
 
 // The api's name for a parsed SSE frame. The parser primitive itself is
 // shared with the web client (shared/src/sse.ts) so both sides of the wire
@@ -55,50 +55,12 @@ export async function* readSseFrames(
   onOversize: OnSseOversize,
   signal?: AbortSignal,
 ): AsyncGenerator<ParsedSseFrame> {
-  // Fail fast on an already-aborted signal. Without this, the first
-  // `reader.read()` would still issue against the socket and only abort
-  // once the cancel below fired.
-  if (signal?.aborted) throw signal.reason;
-  const reader = body.getReader();
   const decoder = new TextDecoder();
   const assembler = createSseFrameAssembler();
-  let total = 0;
-  // Bridge external abort onto the underlying body so a stalled chunk
-  // read returns promptly. `cancel(reason)` propagates the typed reason
-  // rather than an unspecified AbortError.
-  const onExternalAbort = (): void => {
-    void reader.cancel(signal?.reason);
-  };
-  if (signal) {
-    signal.addEventListener('abort', onExternalAbort, { once: true });
-  }
-  try {
-    for (;;) {
-      const result = await reader.read();
-      // Between-chunks guard: an abort that lands while we were buffered
-      // in `reader.read()` must surface as the signal's reason, not as
-      // silent termination of the generator. The check runs BEFORE
-      // inspecting `result.done` because `reader.cancel()` resolves the
-      // next read as {done: true}, which would otherwise silently end
-      // the loop.
-      if (signal?.aborted) throw signal.reason;
-      if (result.done) break;
-      const chunk: Uint8Array = result.value;
-      total += chunk.byteLength;
-      if (total > byteLimit) onOversize(byteLimit, total);
-      for (const raw of assembler.push(decoder.decode(chunk, { stream: true }))) {
-        const parsed = parseSseFrame(raw);
-        if (parsed) yield { ...parsed, raw };
-      }
-    }
-  } finally {
-    if (signal) signal.removeEventListener('abort', onExternalAbort);
-    // cancel() (not releaseLock()) propagates to the body so the underlying
-    // socket releases promptly on normal early-return.
-    try {
-      await reader.cancel();
-    } catch {
-      // best-effort; reader may already be cancelled/released
+  for await (const chunk of readChunksBounded(body, byteLimit, onOversize, signal)) {
+    for (const raw of assembler.push(decoder.decode(chunk, { stream: true }))) {
+      const parsed = parseSseFrame(raw);
+      if (parsed) yield { ...parsed, raw };
     }
   }
 }

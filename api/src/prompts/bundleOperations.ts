@@ -2,6 +2,27 @@ import type { LibrarySnapshot, RawBundle, RawInferOp, TagRef } from './inferType
 import { InvalidTagMutationError } from './tagHierarchy';
 
 export const tagIdentity = (dimension: string, label: string): string => JSON.stringify([dimension, label]);
+export const syntheticDimensionId = (name: string): string => `new:${name}`;
+export const syntheticTagId = (dimensionId: string, label: string): string => `new:${tagIdentity(dimensionId, label)}`;
+
+/**
+ * Validates a non-empty option tag bag and resolves every `{ dimName, label }`
+ * ref through `lookup`, throwing `InvalidTagMutationError` with canonical
+ * messages when the bag is empty or any ref is blank/unknown.
+ */
+export function resolveValidatedTagRefs<T>(
+  refs: readonly TagRef[],
+  lookup: (ref: TagRef) => T | undefined,
+): T[] {
+  if (refs.length === 0) throw new InvalidTagMutationError('empty option tag bag');
+  return refs.map((ref) => {
+    const resolved = ref.dimName.trim() && ref.label.trim() ? lookup(ref) : undefined;
+    if (resolved === undefined) {
+      throw new InvalidTagMutationError('option tag references an unknown dimension/tag');
+    }
+    return resolved;
+  });
+}
 
 export function mappedTagLabel(mapping: Record<string, string>, label: string): string {
   return Object.hasOwn(mapping, label) ? mapping[label] ?? label : label;
@@ -35,14 +56,13 @@ export interface TagDependencyState {
 // Canonical membership validation and dependency collection for assignments
 // and rescue. A bag is accepted whole; no unknown ref becomes a wildcard.
 export function tagReferenceDependencies(refs: readonly TagRef[], state: TagDependencyState): Set<string> {
-  if (refs.length === 0) throw new InvalidTagMutationError('empty option tag bag');
   const dependencies = new Set<string>();
-  for (const ref of refs) {
+  const resolved = resolveValidatedTagRefs(refs, (ref) => {
     const dimension = state.dimensionsByName.get(ref.dimName);
-    if (!ref.dimName.trim() || !ref.label.trim() || !dimension?.tags.some((tag) => tag.label === ref.label)) {
-      throw new InvalidTagMutationError('option tag references an unknown dimension/tag');
-    }
-    const identity = tagIdentity(dimension.id, ref.label);
+    return dimension?.tags.some((tag) => tag.label === ref.label) ? { dimension, label: ref.label } : undefined;
+  });
+  for (const { dimension, label } of resolved) {
+    const identity = tagIdentity(dimension.id, label);
     const provider = state.definedBy.get(identity);
     if (provider) dependencies.add(provider);
     for (const key of state.dimensionDeps.get(dimension.id) ?? []) dependencies.add(key);
@@ -67,8 +87,8 @@ export function dependenciesForTagReferences(snap: LibrarySnapshot, bundles: rea
   for (const { op, key } of orderedBundleOperations(bundles)) {
     if (op.op === 'createDimension') {
       if (names.has(op.name)) continue;
-      const dim = { idx: -1, id: `new:${op.name}`, name: op.name,
-        tags: op.tags.map((label) => ({ id: `new:${tagIdentity(op.name, label)}`, idx: -1, label })) };
+      const dim = { idx: -1, id: syntheticDimensionId(op.name), name: op.name,
+        tags: op.tags.map((label) => ({ id: syntheticTagId(op.name, label), idx: -1, label })) };
       dimensions.set(dim.id, dim); names.set(dim.name, dim);
       const deps = new Set([key]);
       const vacancy = vacancies.get(dim.name);
@@ -84,7 +104,7 @@ export function dependenciesForTagReferences(snap: LibrarySnapshot, bundles: rea
         record(key, dimensionDeps.get(dim.id) ?? []);
         for (const label of op.tags) {
           if (!dim.tags.some((tag) => tag.label === label)) {
-            dim.tags.push({ id: `new:${tagIdentity(dim.id, label)}`, idx: -1, label });
+            dim.tags.push({ id: syntheticTagId(dim.id, label), idx: -1, label });
           }
           definedBy.set(tagIdentity(dim.id, label), key);
         }
@@ -115,7 +135,7 @@ export function dependenciesForTagReferences(snap: LibrarySnapshot, bundles: rea
       for (const tag of from.tags) {
         const label = mappedTagLabel(op.tagMap, tag.label);
         if (!into.tags.some((existing) => existing.label === label)) {
-          into.tags.push({ id: `new:${tagIdentity(into.id, label)}`, idx: -1, label });
+          into.tags.push({ id: syntheticTagId(into.id, label), idx: -1, label });
           definedBy.set(tagIdentity(into.id, label), key);
         }
         prerequisites.set(tagIdentity(into.id, label), new Set(deps));

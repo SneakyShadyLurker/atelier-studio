@@ -34,6 +34,7 @@ import ConfirmDialog from '../ConfirmDialog';
 import DescribeListDialog from '../DescribeListDialog';
 import { I } from '../icons/I';
 import { ManagedViewHeader } from '../ManagedViewHeader';
+import { TabStrip } from '../TabStrip';
 import DimensionEditor from './DimensionEditor';
 import DimensionProposal from './DimensionProposal';
 import { DiagnosisCard } from './DiagnosisCard';
@@ -208,30 +209,6 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
   const activeTemplateIndex = Math.max(0, selectedTemplate ? templates.indexOf(selectedTemplate) : -1);
   const activeListIndex = Math.max(0, selectedList ? lists.indexOf(selectedList) : -1);
   const activeDimensionIndex = Math.max(0, selectedDimension ? dimensions.indexOf(selectedDimension) : -1);
-  const activeTabIndex = Math.max(0, TABS.findIndex((item) => item.id === tab));
-  const tabRoving = useRovingTabIndex<HTMLButtonElement>(TABS.length, activeTabIndex, { orientation: 'horizontal' });
-  // The phone tab strip scrolls sideways: keep the active tab in view (on
-  // mount too, so a restored Settings tab is not parked past the edge). Only
-  // the strip scrolls; scrollIntoView would also move the page.
-  const tabStripRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const strip = tabStripRef.current;
-    if (!strip) return;
-    const revealActive = () => {
-      const active = strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      if (!active || strip.scrollWidth <= strip.clientWidth) return;
-      const stripBox = strip.getBoundingClientRect();
-      const tabBox = active.getBoundingClientRect();
-      const edge = Number.parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
-      if (tabBox.left < stripBox.left + edge) strip.scrollBy({ left: tabBox.left - (stripBox.left + edge) });
-      else if (tabBox.right > stripBox.right - edge) strip.scrollBy({ left: tabBox.right - (stripBox.right - edge) });
-    };
-    revealActive();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(revealActive);
-    observer.observe(strip);
-    return () => { observer.disconnect(); };
-  }, [tab]);
   const templateRoving = useRovingTabIndex<HTMLButtonElement>(templates.length, activeTemplateIndex);
   const listRoving = useRovingTabIndex<HTMLButtonElement>(lists.length, activeListIndex);
   const dimensionRoving = useRovingTabIndex<HTMLButtonElement>(dimensions.length, activeDimensionIndex);
@@ -434,26 +411,14 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
           </button>
         )}
       >
-        <div ref={tabStripRef} className={styles.headerTabs} role="tablist" aria-label="Prompt Library sections" onKeyDown={tabRoving.onKeyDown}>
-          {TABS.map((item, index) => (
-            <button
-              key={item.id}
-              ref={(node) => {
-                tabRoving.rowRefs.current[index] = node;
-              }}
-              id={`tab-${item.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.id}
-              aria-controls={`tabpanel-${item.id}`}
-              tabIndex={tab === item.id ? 0 : -1}
-              className={tab === item.id ? styles.tabActive : styles.tab}
-              onClick={() => { setTab(item.id); }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <TabStrip
+          items={TABS}
+          activeId={tab}
+          ariaLabel="Prompt Library sections"
+          tabId={(id) => `tab-${id}`}
+          panelId={(id) => `tabpanel-${id}`}
+          onSelect={setTab}
+        />
       </ManagedViewHeader>
 
       {promptLibrary.isLoading ? (

@@ -3,6 +3,7 @@ import {
   TEXT_DISPLAY_NAME_MAX_CHARS,
   TEXT_LATENCY_PROFILES,
   TEXT_MODEL_ID_MAX_CHARS,
+  TEXT_MODEL_LIMITS,
   TEXT_PROMPT_VARIANTS,
   TEXT_PROTOCOLS,
   TEXT_REASONING_EFFORT_VALUES,
@@ -20,6 +21,7 @@ import {
   type TextWriterPutRequest,
 } from '@atelier/shared';
 import type { AssertWire, MatchesWire } from '../validation/wireBinding';
+import { modelIdSchema } from './_schema';
 
 // Admin text provider, model and routing bodies (spec § 10.2). Cross-field
 // model rules (effort default in levels, image cap needs vision) live in the
@@ -110,15 +112,15 @@ export const TextModelPatchBody = z.object({
   enabled: z.boolean().exactOptional(),
   screenRequests: z.boolean().exactOptional(),
   screenPolicy: z.enum(TEXT_SCREEN_POLICIES).exactOptional(),
-  sortOrder: z.number().int().min(0).max(1_000_000).exactOptional(),
+  sortOrder: z.number().int().min(TEXT_MODEL_LIMITS.sortOrder.min).max(TEXT_MODEL_LIMITS.sortOrder.max).exactOptional(),
   vision: z.boolean().exactOptional(),
-  maxImages: z.number().int().positive().max(1000).nullable().exactOptional(),
+  maxImages: z.number().int().min(TEXT_MODEL_LIMITS.maxImages.min).max(TEXT_MODEL_LIMITS.maxImages.max).nullable().exactOptional(),
   structuredOutput: z.enum(TEXT_STRUCTURED_OUTPUT_MODES).exactOptional(),
   reasoningLevels: z.array(effort).max(TEXT_REASONING_EFFORT_VALUES.length).exactOptional(),
   reasoningDefault: effort.nullable().exactOptional(),
-  temperature: z.number().min(0).max(2).nullable().exactOptional(),
-  topP: z.number().min(0).max(1).nullable().exactOptional(),
-  fixedOutputTokens: z.number().int().positive().max(1_000_000).nullable().exactOptional(),
+  temperature: z.number().min(TEXT_MODEL_LIMITS.temperature.min).max(TEXT_MODEL_LIMITS.temperature.max).nullable().exactOptional(),
+  topP: z.number().min(TEXT_MODEL_LIMITS.topP.min).max(TEXT_MODEL_LIMITS.topP.max).nullable().exactOptional(),
+  fixedOutputTokens: z.number().int().min(TEXT_MODEL_LIMITS.fixedOutputTokens.min).max(TEXT_MODEL_LIMITS.fixedOutputTokens.max).nullable().exactOptional(),
   latencyProfile: z.enum(TEXT_LATENCY_PROFILES).exactOptional(),
   promptVariant: z.enum(TEXT_PROMPT_VARIANTS).exactOptional(),
 });
@@ -129,7 +131,7 @@ export const TextRoutingScopeParam = z.object({
 });
 
 export const TextRoutingWriterParam = z.object({
-  imageModelId: z.string().min(1).max(200),
+  imageModelId: modelIdSchema,
 });
 
 /**

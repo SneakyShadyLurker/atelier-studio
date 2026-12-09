@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import type { Ratio } from '@atelier/shared';
+import { DONE_VIDEO_TILE_PREDICATE } from '../db/doneTile';
 import { getSequenceTail } from '../db/sequences';
 
 export interface ExtensionSourceRow {
@@ -30,10 +31,7 @@ export function validateExtension(
        JOIN batches b ON b.id = t.batch_id AND b.user_id = t.user_id
       WHERE t.id = ?
         AND t.user_id = ?
-        AND t.status = 'done'
-        AND t.ext = 'mp4'
-        AND t.mime = 'video/mp4'
-        AND b.status = 'done'`,
+        AND ${DONE_VIDEO_TILE_PREDICATE}`,
   ).get(tileId, userId);
   if (!source) return { status: 'not-found' };
   const upload = db.query<{ source_tile_id: string | null }, [string, string]>(

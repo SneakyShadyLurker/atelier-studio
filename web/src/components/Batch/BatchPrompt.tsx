@@ -5,6 +5,7 @@ import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { behindModal } from '../../hooks/useTooltipDismiss';
 import { runWhenReachable } from '../../lib/focus';
 import { batchSuccessor, focusSuccessor } from '../../lib/focusSuccessor';
+import { isImeComposing } from '../../lib/ime';
 import styles from './index.module.css';
 
 interface BatchPromptProps {
@@ -120,7 +121,7 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
   useEffect(() => {
     if (!visible) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return;
       const source = anchorRef.current;
       if (source && behindModal(source)) return;
       event.preventDefault();

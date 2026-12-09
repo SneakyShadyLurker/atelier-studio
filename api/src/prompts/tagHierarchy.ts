@@ -1,3 +1,7 @@
+import { createAncestorIndex } from '@atelier/shared/tag-coherence';
+
+export const MAX_TAG_HIERARCHY_DEPTH = 8;
+
 export function hierarchyError(tags: readonly { id: string; parentId: string | null }[]): 'unknown-parent' | 'cycle' | 'too-deep' | null {
   return hierarchyErrorForParents(new Map(tags.map((tag) => [tag.id, tag.parentId] as const)));
 }
@@ -15,7 +19,7 @@ function hierarchyErrorForParents(parentById: ReadonlyMap<string, string | null>
       if (path.has(current)) return 'cycle';
       path.add(current);
       depth += 1;
-      if (depth > 8) tooDeep = true;
+      if (depth > MAX_TAG_HIERARCHY_DEPTH) tooDeep = true;
       current = parentById.get(current) ?? null;
     }
   }
@@ -38,22 +42,6 @@ export class InvalidTagMutationError extends Error {
   constructor(message: string) { super(message); this.name = 'InvalidTagMutationError'; }
 }
 
-function ancestorIndex(parentById: ReadonlyMap<string, string | null>): (tagId: string) => ReadonlySet<string> {
-  const cache = new Map<string, ReadonlySet<string>>();
-  return (tagId) => {
-    const known = cache.get(tagId);
-    if (known) return known;
-    const ancestors = new Set<string>();
-    let current: string | null | undefined = tagId;
-    while (current && !ancestors.has(current)) {
-      ancestors.add(current);
-      current = parentById.get(current);
-    }
-    cache.set(tagId, ancestors);
-    return ancestors;
-  };
-}
-
 function intersects(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
   const [smaller, larger] = left.size <= right.size ? [left, right] : [right, left];
   for (const id of smaller) if (larger.has(id)) return true;
@@ -66,7 +54,7 @@ export function tagSetsOverlapThroughAncestors(
   excludedTagIds: readonly string[],
 ): boolean {
   if (requiredTagIds.length === 0 || excludedTagIds.length === 0) return false;
-  const ancestorsOf = ancestorIndex(parentById);
+  const ancestorsOf = createAncestorIndex(parentById);
   const expand = (tagIds: readonly string[]): Set<string> => {
     const expanded = new Set<string>();
     for (const tagId of tagIds) for (const ancestor of ancestorsOf(tagId)) expanded.add(ancestor);
@@ -85,8 +73,8 @@ export function assertNoNewTagOverlaps(
   afterParents: ReadonlyMap<string, string | null>,
   after: ReadonlyMap<string, TagMembership>,
 ): void {
-  const beforeAncestors = ancestorIndex(beforeParents);
-  const afterAncestors = ancestorIndex(afterParents);
+  const beforeAncestors = createAncestorIndex(beforeParents);
+  const afterAncestors = createAncestorIndex(afterParents);
   const changedEdges = new Set<string>();
   for (const [id, parent] of beforeParents) if ((afterParents.get(id) ?? null) !== parent) changedEdges.add(id);
   for (const [id, parent] of afterParents) if ((beforeParents.get(id) ?? null) !== parent) changedEdges.add(id);

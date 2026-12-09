@@ -15,7 +15,8 @@ import { resolveEffectiveModel } from './lib/effectiveModel';
 import { buildHistoricalRequest, isRetiredHistoricalModel, RETIRED_MODEL_TOAST, type HistoricalReplay } from './lib/historicalGeneration';
 import { findI2VModel } from './lib/i2v';
 import { modelSelectionPatch, promptPickerAvailable, VIDEO_DRAFT_RESET } from './lib/modelSelection';
-import { scopeTitle, shouldShowComposer } from './lib/viewChrome';
+import { nextSeed } from './lib/seed';
+import { isFeedView, scopeTitle, shouldShowComposer } from './lib/viewChrome';
 import { viewNavDirection, type ViewNavDirection } from './lib/viewNav';
 import Canvas, { type CanvasHandle } from './components/Canvas';
 import Composer from './components/Composer';
@@ -590,9 +591,7 @@ function AppContent() {
     if (action === 'retry') {
       // Multi-flight: retries run concurrently up to the cap; at-cap
       // rejections surface as a toast via onError.
-      const seed = new Uint32Array(1);
-      crypto.getRandomValues(seed);
-      replayHistorical(batch, { kind: 'retry', tile, seed: seed[0] ?? 0 });
+      replayHistorical(batch, { kind: 'retry', tile, seed: nextSeed() });
       return;
     }
     if (action === 'download' && tile.status === 'done') {
@@ -664,10 +663,7 @@ function AppContent() {
   // key fetches; dim them (same treatment as the view-kind transition) so the
   // stale state reads as "refreshing", not "current". Main history feed only —
   // Archive deliberately opts out (irreversible actions, see archiveOpts).
-  const isFeedStale = view.kind !== 'archive'
-    && view.kind !== 'prompts'
-    && view.kind !== 'text-models'
-    && historyQuery.isPlaceholderData;
+  const isFeedStale = isFeedView(view) && historyQuery.isPlaceholderData;
   // The viewer renders only while its batch is in the visible scope. A
   // selection whose batch left underneath it (archived or moved from another
   // tab) shows no dialog, so it must not keep the shell inert.

@@ -1,4 +1,5 @@
-import { METRICS_LIMITS } from '@atelier/shared';
+import { METRICS_LIMITS, type MetricsBeaconPayload } from '@atelier/shared';
+import type { AssertWire, MatchesWire } from '../validation/wireBinding';
 import { z } from 'zod';
 import { maxUtf16Length } from '../validation/stringLength';
 
@@ -25,3 +26,4 @@ const ErrorMetric = z.object({
 
 export const MetricsBody = z.discriminatedUnion('kind', [VitalsMetric, ErrorMetric]);
 export type MetricsBody = z.infer<typeof MetricsBody>;
+type _MetricsWire = AssertWire<MatchesWire<typeof MetricsBody, MetricsBeaconPayload>>;

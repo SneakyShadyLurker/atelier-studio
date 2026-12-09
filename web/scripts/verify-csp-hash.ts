@@ -344,4 +344,4 @@ async function main(): Promise<void> {
   console.log(`verify-csp-hash: ok — ${scripts.length} inline script(s), ${nginxCsps.length} nginx CSP header(s), ${META_SUPPORTED_DIRECTIVES.length} meta-supported directive(s), and ${REQUIRED_NGINX_HEADERS.length} secure header(s) verified.`);
 }
 
-void main();
+if (import.meta.main) void main();

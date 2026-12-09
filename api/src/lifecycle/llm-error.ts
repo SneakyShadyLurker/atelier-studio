@@ -1,5 +1,10 @@
-import type { GptModerationNotice, SseTerminalError } from '@atelier/shared';
+import { SSE_QUOTA_EXHAUSTED_CODE, type GptModerationNotice, type SseTerminalError } from '@atelier/shared';
 import type { GptModerationFailureKind } from '../routing/gptModeration';
+
+export const WRITER_REFUSAL_SSE_ERROR: SseTerminalError = {
+  message: 'The writer refused this prompt. Nothing was sent to the image model.',
+  code: 'refusal',
+};
 
 interface FailedLike {
   readonly type?: string;
@@ -25,7 +30,7 @@ export function failedToSseError(failure: FailedLike): SseTerminalError {
   if (failure.kind === 'quota') {
     return {
       message: 'Codex quota exhausted',
-      code: 'quota-exhausted',
+      code: SSE_QUOTA_EXHAUSTED_CODE,
       ...(failure.retryAfterSeconds !== undefined ? { retryAfterSeconds: failure.retryAfterSeconds } : {}),
     };
   }

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { isRecord } from './guards';
+import { sessionStorageOrUndefined, storageGet, storageSet } from './safeStorage';
 
 export const SEEN_BATCHES_STORAGE_KEY = 'atelier.seenBatches.v1';
 
@@ -11,17 +13,16 @@ interface StoredSeen {
 
 function isStoredSeen(value: unknown): value is StoredSeen {
   return (
-    typeof value === 'object'
-    && value !== null
-    && Array.isArray((value as { ids?: unknown }).ids)
-    && (value as { ids: unknown[] }).ids.every((id) => typeof id === 'string')
+    isRecord(value)
+    && Array.isArray(value.ids)
+    && value.ids.every((id) => typeof id === 'string')
   );
 }
 
 export function loadSeenBatches(): Set<string> {
+  const raw = storageGet(sessionStorageOrUndefined(), SEEN_BATCHES_STORAGE_KEY);
+  if (!raw) return new Set();
   try {
-    const raw = sessionStorage.getItem(SEEN_BATCHES_STORAGE_KEY);
-    if (!raw) return new Set();
     const parsed: unknown = JSON.parse(raw);
     if (!isStoredSeen(parsed)) return new Set();
     return new Set(parsed.ids);
@@ -211,9 +212,5 @@ export function resetSeenBatches(): void {
 }
 
 function persistSeenBatchesNow(set: ReadonlySet<string>): void {
-  try {
-    sessionStorage.setItem(SEEN_BATCHES_STORAGE_KEY, JSON.stringify({ ids: Array.from(set) }));
-  } catch {
-    // sessionStorage can be unavailable or full; seen flags are best-effort.
-  }
+  storageSet(sessionStorageOrUndefined(), SEEN_BATCHES_STORAGE_KEY, JSON.stringify({ ids: Array.from(set) }));
 }

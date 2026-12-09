@@ -1,4 +1,4 @@
-import { METRICS_LIMITS } from '@atelier/shared';
+import { METRICS_LIMITS, type MetricsBeaconPayload } from '@atelier/shared';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { sendMetricBeacon } from '../../lib/metricsBeacon';
 import { StateView } from '../StateView';
@@ -13,7 +13,7 @@ import styles from './index.module.css';
 
 // Every bounded field is truncated to the api schema cap so a long message
 // cannot 400 the beacon and silently drop the report.
-export function renderErrorMetricPayload(error: Error, errorInfo: ErrorInfo) {
+export function renderErrorMetricPayload(error: Error, errorInfo: ErrorInfo): Extract<MetricsBeaconPayload, { kind: 'error' }> {
   return {
     kind: 'error',
     name: error.name.slice(0, METRICS_LIMITS.name),

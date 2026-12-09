@@ -158,17 +158,6 @@ export { MAX_PROMPT_CHARS } from './promptLimits';
  */
 export const VAR_TOKEN_PATTERN = '\\{\\{var::([^}]+?)(?:@(\\d+))?\\}\\}';
 
-/**
- * Token-envelope pattern: captures the FULL inner of a `{{var::...}}` token
- * (group 1), including any whitespace-padded `@N` subject suffix. Pair with
- * `parseVarToken` to split name/subject canonically — the two-group
- * `VAR_TOKEN_PATTERN` cannot split a padded suffix (`{{var:: face @1 }}` leaves
- * `@1` inside group 1 because the trailing space defeats the `@(\d+)` anchor at
- * the `}}` boundary). Documented exception to wire-types-only, like
- * VAR_TOKEN_PATTERN.
- */
-export const VAR_TOKEN_ENVELOPE = '\\{\\{var::([^}]+?)\\}\\}';
-
 /** The canonical (listName, subject) split for one `{{var::...}}` token inner. */
 export interface ParsedVarToken {
   readonly listName: string;
@@ -334,7 +323,113 @@ export const METRICS_LIMITS = {
   userAgent: 512,
 } as const;
 
+export {
+  TEXT_DISPLAY_NAME_MAX_CHARS,
+  TEXT_MODEL_ID_MAX_CHARS,
+  TEXT_MODEL_LIMITS,
+} from './textLimits';
+
+// Error discriminators shared across API producers and web consumers.
+export const BYOK_NOT_CONFIGURED_ERROR = 'byok-not-configured' as const;
+export const APPLY_COHERENCE_ERROR_CODE = 'coherence' as const;
+export const RESCUE_SPENT_ERROR_CODE = 'rescue-spent' as const;
+export const RESCUE_UPSTREAM_ERROR_REASON = 'upstream-error' as const;
+
+// BYOK key length bounds shared by the API schema and the web key dialog.
+export const BYOK_KEY_MIN_LENGTH = 20;
+export const BYOK_KEY_MAX_LENGTH = 256;
+
 export type ByokProvider = 'google';
+
+export interface PutKeyRequest {
+  readonly key: string;
+}
+
+export interface PatchBatchRequest {
+  readonly collectionId?: string | null;
+  readonly pinned?: boolean;
+}
+
+export interface CharacterCardRequest {
+  readonly characterId: string;
+  readonly direction?: string;
+  readonly kind?: CharacterCardKind;
+}
+
+export type MetricsBeaconPayload =
+  | {
+      readonly kind: 'vitals';
+      readonly name: 'LCP' | 'INP' | 'CLS' | 'FCP' | 'TTFB';
+      readonly value: number;
+      readonly delta?: number;
+      readonly id?: string;
+      readonly rating?: 'good' | 'needs-improvement' | 'poor';
+      readonly navigationType?: string;
+      readonly href?: string;
+    }
+  | {
+      readonly kind: 'error';
+      readonly name: string;
+      readonly message: string;
+      readonly stack?: string;
+      readonly componentStack?: string;
+      readonly userAgent?: string;
+      readonly href?: string;
+    };
+
+export interface CreateTemplateRequest {
+  readonly name: string;
+  readonly body: string;
+  readonly notes?: string;
+}
+
+export interface PatchTemplateRequest {
+  readonly name?: string;
+  readonly body?: string;
+  readonly notes?: string | null;
+}
+
+export interface ReplaceOptionRequest {
+  readonly id?: string;
+  readonly value: string;
+  readonly tagIds: readonly string[];
+  readonly excludeTagIds?: readonly string[];
+  readonly sortOrder: number;
+  readonly weight?: number;
+}
+
+export interface ReplaceOptionsRequest {
+  readonly options: readonly ReplaceOptionRequest[];
+}
+
+export interface PatchOptionRequest {
+  readonly value?: string;
+  readonly tagIds?: readonly string[];
+  readonly excludeTagIds?: readonly string[];
+  readonly sortOrder?: number;
+  readonly weight?: number;
+}
+
+export interface CreateDimensionRequest {
+  readonly name: string;
+  readonly description?: string;
+}
+
+export interface PatchDimensionRequest {
+  readonly name?: string;
+  readonly description?: string | null;
+}
+
+export interface ReplaceTagRequest {
+  readonly id?: string;
+  readonly label: string;
+  readonly parentId?: string | null;
+  readonly sortOrder: number;
+}
+
+export interface ReplaceTagsRequest {
+  readonly tags: readonly ReplaceTagRequest[];
+}
 
 export interface ByokKeyStatus {
   present: boolean;
@@ -354,7 +449,7 @@ export interface ByokKeyError {
   error:
     | 'google rejected the key'
     | 'google unreachable'
-    | 'byok-not-configured';
+    | typeof BYOK_NOT_CONFIGURED_ERROR;
   code?: 'GOOGLE_AUTH_FAILED' | 'GOOGLE_UNAVAILABLE';
 }
 
@@ -800,11 +895,6 @@ export type TextProtocol = (typeof TEXT_PROTOCOLS)[number];
 export const TEXT_TOKEN_FIELDS = ['max_completion_tokens', 'max_tokens'] as const;
 export type TextTokenField = (typeof TEXT_TOKEN_FIELDS)[number];
 
-/** Longest text provider name or text model display name (API, store, UI). */
-export const TEXT_DISPLAY_NAME_MAX_CHARS = 60;
-/** Longest upstream model id of a text model row (API, store, UI). */
-export const TEXT_MODEL_ID_MAX_CHARS = 200;
-
 /** Where a provider's credential comes from. 'env' is set only by the migration/seed. */
 export const TEXT_PROVIDER_AUTH_MODES = ['none', 'stored', 'env'] as const;
 export type TextProviderAuthMode = (typeof TEXT_PROVIDER_AUTH_MODES)[number];
@@ -1166,12 +1256,12 @@ export type AiFillBackendFrame = AiFillBackendFrameWire;
 export type AiFillSseEvent =
   | { event: 'backend'; data: AiFillBackendFrame }
   | { event: 'result'; data: AiFillResultWire }
-  | { event: 'error'; data: { message: string; code?: string } };
+  | { event: 'error'; data: SseTerminalError };
 
 export type AiFillBatchSseEvent =
   | { event: 'backend'; data: AiFillBackendFrame }
   | { event: 'result'; data: AiFillBatchResultWire }
-  | { event: 'error'; data: { message: string; code?: string } };
+  | { event: 'error'; data: SseTerminalError };
 
 // Brainstorm Characters — auto-generated character-idea image prompts.
 // Count bounds are shared so api clamp and web slider agree. The api also
@@ -1212,7 +1302,7 @@ export interface BrainstormCharactersRequest {
 export type BrainstormSseEvent =
   | { event: 'prompt'; data: BrainstormPromptWire }
   | { event: 'done'; data: BrainstormDoneWire }
-  | { event: 'error'; data: { message: string } };
+  | { event: 'error'; data: SseTerminalError };
 
 /** What a list draft does: write a new list, add options to one, or change its options by instruction. */
 export type DraftListMode = 'create' | 'extend' | 'rework';
@@ -1459,6 +1549,19 @@ type _NoUserIdOnRequestProvenance = _Assert<_NoUserIdOn<NonNullable<GenerateRequ
 type _NoUserIdOnAnyEnhanceVariant = _Assert<_NoUserIdOn<EnhanceSseEvent>>;
 type _NoUserIdOnAnyBrainstormVariant = _Assert<_NoUserIdOn<BrainstormSseEvent>>;
 type _NoUserIdOnSseTerminalError = _Assert<_NoUserIdOn<SseTerminalError>>;
+type _NoUserIdOnPutKeyRequest = _Assert<_NoUserIdOn<PutKeyRequest>>;
+type _NoUserIdOnPatchBatchRequest = _Assert<_NoUserIdOn<PatchBatchRequest>>;
+type _NoUserIdOnCharacterCardRequest = _Assert<_NoUserIdOn<CharacterCardRequest>>;
+type _NoUserIdOnMetricsBeaconPayload = _Assert<_NoUserIdOn<MetricsBeaconPayload>>;
+type _NoUserIdOnCreateTemplateRequest = _Assert<_NoUserIdOn<CreateTemplateRequest>>;
+type _NoUserIdOnPatchTemplateRequest = _Assert<_NoUserIdOn<PatchTemplateRequest>>;
+type _NoUserIdOnReplaceOptionRequest = _Assert<_NoUserIdOn<ReplaceOptionRequest>>;
+type _NoUserIdOnReplaceOptionsRequest = _Assert<_NoUserIdOn<ReplaceOptionsRequest>>;
+type _NoUserIdOnPatchOptionRequest = _Assert<_NoUserIdOn<PatchOptionRequest>>;
+type _NoUserIdOnCreateDimensionRequest = _Assert<_NoUserIdOn<CreateDimensionRequest>>;
+type _NoUserIdOnPatchDimensionRequest = _Assert<_NoUserIdOn<PatchDimensionRequest>>;
+type _NoUserIdOnReplaceTagRequest = _Assert<_NoUserIdOn<ReplaceTagRequest>>;
+type _NoUserIdOnReplaceTagsRequest = _Assert<_NoUserIdOn<ReplaceTagsRequest>>;
 
 // Mark the helpers used so tsc doesn't warn — they exist purely for the
 // constraint check above.
@@ -1555,6 +1658,21 @@ export type _NoUserIdInWire = [
     _NoUserIdOnListChange,
     _NoUserIdOnUnplacedListChange,
     _NoUserIdOnDraftListChanges,
+  ];
+  readonly __boundRequestTraps: [
+    _NoUserIdOnPutKeyRequest,
+    _NoUserIdOnPatchBatchRequest,
+    _NoUserIdOnCharacterCardRequest,
+    _NoUserIdOnMetricsBeaconPayload,
+    _NoUserIdOnCreateTemplateRequest,
+    _NoUserIdOnPatchTemplateRequest,
+    _NoUserIdOnReplaceOptionRequest,
+    _NoUserIdOnReplaceOptionsRequest,
+    _NoUserIdOnPatchOptionRequest,
+    _NoUserIdOnCreateDimensionRequest,
+    _NoUserIdOnPatchDimensionRequest,
+    _NoUserIdOnReplaceTagRequest,
+    _NoUserIdOnReplaceTagsRequest,
   ];
 };
 

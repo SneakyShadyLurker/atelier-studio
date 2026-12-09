@@ -43,9 +43,13 @@ export function _proposalCountForTests(): number {
   return store.size;
 }
 
+function isExpired(proposal: StoredProposal, now: number): boolean {
+  return proposal.expiresAt !== 0 && proposal.expiresAt < now;
+}
+
 function pruneExpired(now = nowFn()): void {
   for (const [id, proposal] of store) {
-    if (proposal.expiresAt !== 0 && proposal.expiresAt < now) {
+    if (isExpired(proposal, now)) {
       store.delete(id);
     }
   }
@@ -100,7 +104,7 @@ export function takeProposalForUser(id: string, userId: string): StoredProposal 
   pruneExpired();
   const p = store.get(id);
   if (p?.userId !== userId) return null;
-  if (p.expiresAt !== 0 && p.expiresAt < nowFn()) {
+  if (isExpired(p, nowFn())) {
     store.delete(id);
     return null;
   }
@@ -120,7 +124,7 @@ export function beginRescueAttempt(id: string, userId: string, templateName: str
   const p = store.get(id);
   if (!p) return { ok: false, reason: 'not-found' };
   if (p.userId !== userId) return { ok: false, reason: 'unauthorized' };
-  if (p.expiresAt !== 0 && p.expiresAt < nowFn()) {
+  if (isExpired(p, nowFn())) {
     store.delete(id);
     return { ok: false, reason: 'expired' };
   }
@@ -141,11 +145,11 @@ export type CommitRescueResult =
   | { ok: true }
   | { ok: false; reason: 'not-found' | 'version-changed' };
 
-export function commitRescueBundle(
+function commitRescueUpdate(
   id: string,
   expectedVersion: number,
-  bundle: RawBundle,
   updatedConflicts: readonly TemplateConflict[],
+  bundle?: RawBundle,
 ): CommitRescueResult {
   const p = store.get(id);
   if (!p) return { ok: false, reason: 'not-found' };
@@ -153,11 +157,20 @@ export function commitRescueBundle(
     p.inFlightRescues = Math.max(0, p.inFlightRescues - 1);
     return { ok: false, reason: 'version-changed' };
   }
-  p.rawBundles.push(bundle);
+  if (bundle !== undefined) p.rawBundles.push(bundle);
   p.conflicts = [...updatedConflicts];
   p.inFlightRescues = Math.max(0, p.inFlightRescues - 1);
   p.version += 1;
   return { ok: true };
+}
+
+export function commitRescueBundle(
+  id: string,
+  expectedVersion: number,
+  bundle: RawBundle,
+  updatedConflicts: readonly TemplateConflict[],
+): CommitRescueResult {
+  return commitRescueUpdate(id, expectedVersion, updatedConflicts, bundle);
 }
 
 // Sibling of commitRescueBundle for rescue-failed SSE paths. The cap is
@@ -171,14 +184,5 @@ export function commitRescueFailed(
   expectedVersion: number,
   updatedConflicts: readonly TemplateConflict[],
 ): CommitRescueResult {
-  const p = store.get(id);
-  if (!p) return { ok: false, reason: 'not-found' };
-  if (p.version !== expectedVersion) {
-    p.inFlightRescues = Math.max(0, p.inFlightRescues - 1);
-    return { ok: false, reason: 'version-changed' };
-  }
-  p.conflicts = [...updatedConflicts];
-  p.inFlightRescues = Math.max(0, p.inFlightRescues - 1);
-  p.version += 1;
-  return { ok: true };
+  return commitRescueUpdate(id, expectedVersion, updatedConflicts);
 }

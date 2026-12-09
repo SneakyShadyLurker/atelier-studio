@@ -2,6 +2,7 @@
 // inference, rescue, selection diagnosis). Only lazily loaded web modules use
 // them, so they live behind their own subpath and stay out of the entry chunk.
 import * as z from 'zod/mini';
+import { LIST_OPTION_WEIGHT_MAX, LIST_OPTION_WEIGHT_MIN } from './promptLimits';
 import { GptModerationNoticeSchema } from './moderation';
 import type { JsonFields } from './wireSchemas';
 
@@ -155,7 +156,7 @@ export const DiagnoseSelectionResponseSchema = z.readonly(z.object({
 }));
 export type DiagnoseSelectionResponseWire = JsonFields<z.infer<typeof DiagnoseSelectionResponseSchema>>;
 
-const listWeight = z.int().check(z.gte(0), z.lte(100));
+const listWeight = z.int().check(z.gte(LIST_OPTION_WEIGHT_MIN), z.lte(LIST_OPTION_WEIGHT_MAX));
 const listIndex = z.int().check(z.nonnegative());
 
 // One option of a variable list as the list draft sends and answers it.

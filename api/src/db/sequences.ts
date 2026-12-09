@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import type { VideoSequenceMasterStatus, VideoSequenceSummary } from '@atelier/shared';
 import type { AppLogger } from '../observability/logger';
+import { BATCH_COLUMNS_B } from './columns';
 import { isUniqueConstraintError } from './constraints';
 import { reportIfCorruption } from './integrity';
 import type { BatchRow } from './types';
@@ -152,7 +153,7 @@ export function getSequenceTail(
   sequenceId: string,
 ): SequenceTail | null {
   const batch = db.query<BatchRow, [string, string]>(
-    `SELECT b.*
+    `SELECT ${BATCH_COLUMNS_B}
        FROM batches b
        JOIN video_sequences s ON s.id = b.sequence_id AND s.user_id = b.user_id
       WHERE s.id = ? AND s.user_id = ?

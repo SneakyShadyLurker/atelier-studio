@@ -1,6 +1,9 @@
 import * as z from 'zod/mini';
 import { GptModerationNoticeSchema } from './moderation';
 
+/** Canonical SSE terminal error code for quota exhaustion (triggers QuotaExhaustedError on web). */
+export const SSE_QUOTA_EXHAUSTED_CODE = 'quota-exhausted' as const;
+
 // `code` stays an open string on the wire. Only `quota-exhausted` carries
 // client behaviour (QuotaExhaustedError + a retry); other codes (e.g.
 // `provider-error`, `refusal` from ai-fill and enhance, ai-fill's

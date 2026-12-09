@@ -1,18 +1,19 @@
+import { BYOK_KEY_MIN_LENGTH } from '@atelier/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError } from '../../api/client';
-import { describeError } from '../../lib/errorCopy';
+import { apiErrorCode, describeError } from '../../lib/errorCopy';
 import { useDeleteKey } from '../../hooks/useDeleteKey';
 import { useKeyStatus } from '../../hooks/useKeyStatus';
 import { useSetKey } from '../../hooks/useSetKey';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useAtelierStore } from '../../store/atelier';
+import { ApiKeyInput } from '../ApiKeyInput';
 import ConfirmDialog from '../ConfirmDialog';
 import { DialogShell } from '../DialogShell';
 import btn from '../../styles/buttons.module.css';
 import styles from '../../styles/dialog.module.css';
 
 const AI_STUDIO_URL = 'https://aistudio.google.com/apikey';
-const MIN_KEY_LENGTH = 20;
 
 export function ByokDialog() {
   const open = useAtelierStore((state) => state.byokOpen);
@@ -28,7 +29,6 @@ function ByokDialogInner() {
   const setKey = useSetKey('google');
   const deleteKey = useDeleteKey('google');
   const [draft, setDraft] = useState('');
-  const [show, setShow] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
@@ -41,7 +41,7 @@ function ByokDialogInner() {
   const key = draft.trim();
   const hasStoredKey = status.data?.present === true;
   const present = hasStoredKey && !replacing;
-  const keyReady = key.length >= MIN_KEY_LENGTH;
+  const keyReady = key.length >= BYOK_KEY_MIN_LENGTH;
   const canSave = keyReady && !busy;
   const inlineErrorBlocksForm = inlineError === "BYOK isn't configured on this server.";
 
@@ -67,15 +67,9 @@ function ByokDialogInner() {
         // server-side (permanent), distinct from describeError's generic
         // "temporarily unavailable". A 503 *with* a GOOGLE_* code is a
         // verification failure — let describeError map it by code.
-        if (error instanceof ApiError && error.status === 503) {
-          const code =
-            error.body && typeof error.body === 'object'
-              ? (error.body as { code?: unknown }).code
-              : undefined;
-          if (typeof code !== 'string') {
-            setInlineError("BYOK isn't configured on this server.");
-            return;
-          }
+        if (error instanceof ApiError && error.status === 503 && apiErrorCode(error) === undefined) {
+          setInlineError("BYOK isn't configured on this server.");
+          return;
         }
         setInlineError(describeError(error, "Couldn't reach the server. Try again."));
       },
@@ -137,42 +131,22 @@ function ByokDialogInner() {
               </button>
             </div>
           ) : (
-            <div className={`${styles.field} ${styles.fieldWell}`}>
-              <input
-                ref={inputRef}
-                aria-label="Google API key"
-                aria-invalid={inlineError ? true : undefined}
-                aria-describedby={inlineError ? errorId : undefined}
-                className={`${styles.fieldInput} ${styles.fieldMachine}`}
-                type={show ? 'text' : 'password'}
-                inputMode="text"
-                // `new-password` is honored more reliably than `off` for
-                // credential-shaped fields, and the data-* opt-outs suppress
-                // 1Password/LastPass capture of the BYOK key.
-                autoComplete="new-password"
-                data-1p-ignore
-                data-lpignore="true"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="AIza..."
-                value={draft}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  setInlineError(null);
-                }}
-                disabled={busy}
-              />
-              <button
-                type="button"
-                aria-label={show ? 'Hide API key' : 'Show API key'}
-                className={styles.fieldLink}
-                onClick={() => { setShow((value) => !value); }}
-                disabled={busy}
-              >
-                {show ? 'Hide' : 'Show'}
-              </button>
-            </div>
+            <ApiKeyInput
+              ref={inputRef}
+              ariaLabel="Google API key"
+              ariaInvalid={Boolean(inlineError)}
+              describedBy={inlineError ? errorId : undefined}
+              placeholder="AIza..."
+              value={draft}
+              disabled={busy}
+              onChange={(value) => {
+                setDraft(value);
+                setInlineError(null);
+              }}
+              boxClassName={`${styles.field} ${styles.fieldWell}`}
+              inputClassName={`${styles.fieldInput} ${styles.fieldMachine}`}
+              toggleClassName={styles.fieldLink}
+            />
           )}
 
           {inlineError && (

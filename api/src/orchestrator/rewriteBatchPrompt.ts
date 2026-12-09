@@ -1,6 +1,6 @@
 import { MAX_PROMPT_CHARS, type TextLatencyProfile, type TextTask } from '@atelier/shared';
 import type { Config } from '../config';
-import type { AppLogger } from '../observability/logger';
+import { errorTypeOf, type AppLogger } from '../observability/logger';
 import { isLikelyModelRefusal } from '../prompts/modelOutput';
 import { countPromptWords } from '../prompts/promptBudget';
 import type { EnhanceImageInput, TextCallFailure } from '../providers/text/featureHelpers';
@@ -89,10 +89,6 @@ export type TextRewriteOutcome =
       /** Set for a provider failure or an unexpected error; those log at warn. */
       readonly fault?: RewriteFault;
     };
-
-function errorTypeOf(error: unknown): string {
-  return error instanceof Error ? error.name : typeof error;
-}
 
 /**
  * The rewrite core: resolve the task's model, take an enhance-pool slot, run

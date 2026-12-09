@@ -9,7 +9,7 @@
     "bun": "1.4.5"
   },
   "scripts": {
-    "typecheck": "bun run --filter '*' typecheck",
+    "typecheck": "bun run --filter '*' typecheck && bun check --project infra/docker/tsconfig.json",
     "lint": "eslint .",
     "test": "bun run --filter '*' test && bun run test:infra && bun run test:comfyui",
     "test:infra": "bun test --isolate infra/docker",

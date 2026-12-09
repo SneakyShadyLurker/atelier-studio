@@ -1,26 +1,10 @@
 import { assertNoNewTagOverlaps, hierarchyError, InvalidTagMutationError, type TagMembership } from '../../prompts/tagHierarchy';
-import { maxUtf16Length } from '../../validation/stringLength';
 import { Hono } from 'hono';
-import { z } from 'zod';
 import type { AppEnv } from '../../server-env';
 import { ensureUser } from '../../db/users';
 import { parseBody, parseParams } from '../_http';
 import { DimensionCreate, DimensionPatch, IdParam, TagsReplace } from '../prompts.schema';
 import { countRows, dimensionById, existsDimension, isUniqueConstraintError, PromptLimitError, tagParentIndex } from './_shared';
-
-const Description = z.string().trim().min(1).check(maxUtf16Length(2_000));
-const DimensionCreateV2 = DimensionCreate.extend({ description: Description.optional() });
-const DimensionPatchV2 = z.object({
-  name: DimensionPatch.shape.name.optional(),
-  description: Description.nullable().optional(),
-}).strict().refine(
-  (body) => body.name !== undefined || body.description !== undefined,
-  { error: 'at least one of name, description required' },
-);
-const TagV2 = TagsReplace.shape.tags.element.extend({
-  parentId: z.uuid().nullable().optional(),
-});
-const TagsReplaceV2 = TagsReplace.extend({ tags: z.array(TagV2).max(2_000) });
 
 interface PersistedTagInput {
   id: string;
@@ -31,7 +15,7 @@ interface PersistedTagInput {
 
 export const dimensionsRoutes = new Hono<AppEnv>()
   .post('/prompts/dimensions', async (c) => {
-    const parsed = await parseBody(c, DimensionCreateV2);
+    const parsed = await parseBody(c, DimensionCreate);
     if (!parsed.ok) return parsed.response;
 
     const id = crypto.randomUUID();
@@ -57,7 +41,7 @@ export const dimensionsRoutes = new Hono<AppEnv>()
   .patch('/prompts/dimensions/:id', async (c) => {
     const params = parseParams(c, IdParam);
     if (!params.ok) return params.response;
-    const parsed = await parseBody(c, DimensionPatchV2);
+    const parsed = await parseBody(c, DimensionPatch);
     if (!parsed.ok) return parsed.response;
 
     try {
@@ -95,7 +79,7 @@ export const dimensionsRoutes = new Hono<AppEnv>()
   .put('/prompts/dimensions/:id/tags', async (c) => {
     const params = parseParams(c, IdParam);
     if (!params.ok) return params.response;
-    const parsed = await parseBody(c, TagsReplaceV2);
+    const parsed = await parseBody(c, TagsReplace);
     if (!parsed.ok) return parsed.response;
 
     try {

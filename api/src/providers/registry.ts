@@ -7,6 +7,7 @@ import type { Provider } from './types';
 import { createMockProvider } from './mock';
 import { createCliproxyProvider } from './cliproxy';
 import { CLIPROXY_MODEL_ID } from './cliproxy.config';
+import { COMFYUI_MAX_BATCH_IMAGES } from './comfyui.config';
 import { createComfyuiProvider } from './comfyui';
 import { createComfyuiHealthTransport } from './comfyui/health';
 import { createGoogleProvider } from './google';
@@ -84,7 +85,7 @@ function maxCountForPool(config: Config, pool: Pool, batched?: boolean): number 
   // Batched local providers: the batch itself is one semaphore slot, so the
   // count ceiling is the batch-size cap, not the pool concurrency cap.
   if (batched && pool === 'local') {
-    return Math.min(config.COMFYUI_BATCH_MAX, 4);
+    return Math.min(config.COMFYUI_BATCH_MAX, COMFYUI_MAX_BATCH_IMAGES);
   }
   const caps = capsForPool(config, pool);
   const globalCap = caps.globalCap ?? Number.POSITIVE_INFINITY;
@@ -243,7 +244,7 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
       ...(def.referenceWorkflowPath !== undefined
         ? {
             referenceWorkflowText: loadWorkflowText(def.referenceWorkflowPath, def.id),
-            referenceRequiredPlaceholders: [...def.requiredPlaceholders, '{{referenceImage}}'],
+            referenceRequiredPlaceholders: def.referenceRequiredPlaceholders ?? [...def.requiredPlaceholders, '{{referenceImage}}'],
             maxReferenceImages: def.maxReferenceImages ?? 1,
             ...(def.referenceRatioDims !== undefined ? { referenceRatioDims: def.referenceRatioDims } : {}),
           }
@@ -404,8 +405,7 @@ export async function publicModelsForUser(
     ? await ctx.keyStore.providersFor(ctx.userId)
     : new Set();
 
-  return registryForConfig(config)
-    .filter((entry) => !isLocalModelGated(config, ctx.userId, entry))
+  return visibleModelsForUser(config, ctx.userId)
     .map((entry) => {
       // Build a fresh object whenever we need to mutate (requiresKey strip or
       // availability merge) — never mutate the cached `entry.model`.
@@ -450,6 +450,18 @@ export function findModel(modelId: string, config: Config): RegistryEntry | null
 export function findModelForUser(modelId: string, config: Config, userId: string): RegistryEntry | null {
   const entry = findModel(modelId, config);
   return entry && !isLocalModelGated(config, userId, entry) ? entry : null;
+}
+
+/** Registry entries visible to `userId` (excluding gated local models). */
+export function visibleModelsForUser(config: Config, userId: string): RegistryEntry[] {
+  return registryForConfig(config).filter((entry) => !isLocalModelGated(config, userId, entry));
+}
+
+/** Registered model ids that output video. */
+export function videoModelIdsForConfig(config: Config): string[] {
+  return registryForConfig(config)
+    .filter((entry) => entry.model.outputsVideo === true)
+    .map((entry) => entry.model.id);
 }
 
 // Single source of truth for pool → cap mapping. The `concurrencyCapPerUser`

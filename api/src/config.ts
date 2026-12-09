@@ -250,7 +250,7 @@ const ConfigSchema = z.object({
   // Hard ceiling on the response body the cliproxy provider will read
   // before it aborts the fetch. A misbehaving / compromised upstream that
   // returns a multi-GB JSON would otherwise blow through RAM and the disk
-  // volume. SWAG's inbound `client_max_body_size 50M` doesn't apply to
+  // volume. SWAG's inbound `client_max_body_size 53M` doesn't apply to
   // outbound provider fetches — this is the matching outbound bound.
   CLIPROXY_MAX_RESPONSE_BYTES: numericString(50 * 1024 * 1024),
   LOCAL_VIDEO_MAX_RESPONSE_BYTES: numericString(200 * 1024 * 1024),
@@ -519,6 +519,38 @@ function looksLikePlaceholder(value: string): boolean {
   return TRUSTED_PROXY_KEY_PLACEHOLDERS.some((needle) => lower.includes(needle));
 }
 
+function validateProductionSecret(
+  varName: string,
+  value: string | undefined,
+  options: { readonly missingMessage: string; readonly placeholderMessage: string; readonly checkStrength: boolean },
+): { var: string; message: string } | null {
+  if (value === undefined) return { var: varName, message: options.missingMessage };
+  if (options.checkStrength && looksLikePlaceholder(value)) {
+    return { var: varName, message: options.placeholderMessage };
+  }
+  if (options.checkStrength && value.length < TRUSTED_PROXY_KEY_MIN_LENGTH) {
+    return {
+      var: varName,
+      message: `must be at least ${TRUSTED_PROXY_KEY_MIN_LENGTH} characters in production (got ${value.length})`,
+    };
+  }
+  return null;
+}
+
+const SWAG_TIMEOUT_MARGIN_MS = 60_000;
+
+function checkSwagTimeoutMargin(
+  varName: string,
+  timeoutMs: number,
+  swagReadTimeoutMs: number,
+): { var: string; message: string } | null {
+  if (timeoutMs + SWAG_TIMEOUT_MARGIN_MS <= swagReadTimeoutMs) return null;
+  return {
+    var: varName,
+    message: `must leave 60s margin under SWAG_PROXY_READ_TIMEOUT_MS (${swagReadTimeoutMs})`,
+  };
+}
+
 /** Config narrowed to a configured Ephemera integration. */
 export type EphemeraConfig = Config & {
   readonly EPHEMERA_BASE_URL: string;
@@ -566,29 +598,21 @@ function ephemeraIssues(
 ): { var: string; message: string }[] {
   if (data.EPHEMERA_BASE_URL === undefined) return [];
   const issues: { var: string; message: string }[] = [];
-  const key = data.EPHEMERA_INTEGRATION_KEY;
-  if (key === undefined) {
-    issues.push({ var: 'EPHEMERA_INTEGRATION_KEY', message: 'is required when EPHEMERA_BASE_URL is set' });
-  } else if (production && looksLikePlaceholder(key)) {
-    issues.push({
-      var: 'EPHEMERA_INTEGRATION_KEY',
-      message: 'looks like a placeholder from .env.production.example; replace with the key Ephemera holds',
-    });
-  } else if (production && key.length < TRUSTED_PROXY_KEY_MIN_LENGTH) {
-    issues.push({
-      var: 'EPHEMERA_INTEGRATION_KEY',
-      message: `must be at least ${TRUSTED_PROXY_KEY_MIN_LENGTH} characters in production (got ${key.length})`,
-    });
-  }
+  const keyIssue = validateProductionSecret('EPHEMERA_INTEGRATION_KEY', data.EPHEMERA_INTEGRATION_KEY, {
+    missingMessage: 'is required when EPHEMERA_BASE_URL is set',
+    placeholderMessage: 'looks like a placeholder from .env.production.example; replace with the key Ephemera holds',
+    checkStrength: production,
+  });
+  if (keyIssue) issues.push(keyIssue);
   if (data.EPHEMERA_ORIGIN === undefined) {
     issues.push({ var: 'EPHEMERA_ORIGIN', message: 'is required when EPHEMERA_BASE_URL is set' });
   }
-  if (data.EPHEMERA_CARD_TIMEOUT_MS + 60_000 > data.SWAG_PROXY_READ_TIMEOUT_MS) {
-    issues.push({
-      var: 'EPHEMERA_CARD_TIMEOUT_MS',
-      message: `must leave 60s margin under SWAG_PROXY_READ_TIMEOUT_MS (${data.SWAG_PROXY_READ_TIMEOUT_MS})`,
-    });
-  }
+  const marginIssue = checkSwagTimeoutMargin(
+    'EPHEMERA_CARD_TIMEOUT_MS',
+    data.EPHEMERA_CARD_TIMEOUT_MS,
+    data.SWAG_PROXY_READ_TIMEOUT_MS,
+  );
+  if (marginIssue) issues.push(marginIssue);
   return issues;
 }
 
@@ -676,12 +700,12 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
       message: `INFER_TOTAL_BUDGET_MS (${parsed.data.INFER_TOTAL_BUDGET_MS}) too low for taxonomy + 2 waves of ${chunksPerWave} chunks at concurrency ${concurrency}: need at least ${totalEnvelope}ms`,
     });
   }
-  if (parsed.data.INFER_TOTAL_BUDGET_MS + 60_000 > parsed.data.SWAG_PROXY_READ_TIMEOUT_MS) {
-    resilienceIssues.push({
-      var: 'INFER_TOTAL_BUDGET_MS',
-      message: `must leave 60s margin under SWAG_PROXY_READ_TIMEOUT_MS (${parsed.data.SWAG_PROXY_READ_TIMEOUT_MS})`,
-    });
-  }
+  const inferMarginIssue = checkSwagTimeoutMargin(
+    'INFER_TOTAL_BUDGET_MS',
+    parsed.data.INFER_TOTAL_BUDGET_MS,
+    parsed.data.SWAG_PROXY_READ_TIMEOUT_MS,
+  );
+  if (inferMarginIssue) resilienceIssues.push(inferMarginIssue);
   if (resilienceIssues.length > 0) throw new ConfigError(resilienceIssues);
   // Per-user cap above the global cap is silently ineffective — the global
   // cap binds first — so refuse to start with the misleading config rather
@@ -744,23 +768,14 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
       }
     }
 
-    const key = parsed.data.TRUSTED_PROXY_KEY;
-    if (!key) {
-      issues.push({
-        var: 'TRUSTED_PROXY_KEY',
-        message: 'is required when NODE_ENV=production (set in .env and inject the matching X-Atelier-Proxy-Key header in SWAG)',
-      });
-    } else if (looksLikePlaceholder(key)) {
-      issues.push({
-        var: 'TRUSTED_PROXY_KEY',
-        message: 'looks like a placeholder from .env.production.example; replace with a long random secret',
-      });
-    } else if (key.length < TRUSTED_PROXY_KEY_MIN_LENGTH) {
-      issues.push({
-        var: 'TRUSTED_PROXY_KEY',
-        message: `must be at least ${TRUSTED_PROXY_KEY_MIN_LENGTH} characters in production (got ${key.length})`,
-      });
-    }
+    const proxyKeyIssue = validateProductionSecret('TRUSTED_PROXY_KEY', parsed.data.TRUSTED_PROXY_KEY, {
+      missingMessage:
+        'is required when NODE_ENV=production (set in .env and inject the matching X-Atelier-Proxy-Key header in SWAG)',
+      placeholderMessage:
+        'looks like a placeholder from .env.production.example; replace with a long random secret',
+      checkStrength: true,
+    });
+    if (proxyKeyIssue) issues.push(proxyKeyIssue);
 
     if (!parsed.data.BYOK_ENCRYPTION_KEY) {
       issues.push({

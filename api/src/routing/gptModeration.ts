@@ -1,3 +1,4 @@
+import { raceWithAbort } from '../lifecycle/abort';
 import { askSystemOne, type SystemOneFailureCause, type SystemOneQuestions } from '../providers/jevSystemOne';
 import { NOOP_PROVIDER_LOGGER, type ProviderLogger } from '../providers/types';
 import type { GptModerationCategory, GptModerationNotice, TextScreenPolicy } from '@atelier/shared';
@@ -254,25 +255,14 @@ export function createGptModerationMemo(opts: { readonly now?: () => number } = 
         entry = start(key, apiKey, evidence, options);
         entries.set(key, entry);
       }
-      let onAbort: (() => void) | undefined;
-      const aborted = new Promise<never>((_resolve, reject) => {
-        onAbort = () => {
-          reject(signal.reason instanceof Error ? signal.reason : new DOMException('aborted', 'AbortError'));
+      const verdict = await raceWithAbort(entry.verdict, signal);
+      if (verdict.kind === 'blocked') {
+        // A fresh error and notice per caller: each tile owns what it reports.
+        const moderation: GptModerationNotice = {
+          ...verdict.moderation,
+          ...(verdict.moderation.categories ? { categories: [...verdict.moderation.categories] } : {}),
         };
-        signal.addEventListener('abort', onAbort, { once: true });
-      });
-      try {
-        const verdict = await Promise.race([entry.verdict, aborted]);
-        if (verdict.kind === 'blocked') {
-          // A fresh error and notice per caller: each tile owns what it reports.
-          const moderation: GptModerationNotice = {
-            ...verdict.moderation,
-            ...(verdict.moderation.categories ? { categories: [...verdict.moderation.categories] } : {}),
-          };
-          throw new GptModerationError('moderation-blocked', moderation);
-        }
-      } finally {
-        if (onAbort) signal.removeEventListener('abort', onAbort);
+        throw new GptModerationError('moderation-blocked', moderation);
       }
     },
   };

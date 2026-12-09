@@ -1,3 +1,8 @@
+import {
+  LIST_OPTION_DEFAULT_WEIGHT,
+  LIST_OPTION_WEIGHT_MAX,
+  LIST_OPTION_WEIGHT_MIN,
+} from './promptLimits';
 import type { ListChangeWire, ListOptionWire, UnplacedListChangeWire, UnplacedListReasonWire } from './promptToolSchemas';
 
 /*
@@ -26,8 +31,8 @@ export const LIST_REWORK_MAX_OPERATIONS = 500;
 /** The longest option value, in UTF-16 units. */
 export const LIST_OPTION_VALUE_MAX_CHARS = 2_000;
 
-const DEFAULT_WEIGHT = 1;
-const MAX_WEIGHT = 100;
+const DEFAULT_WEIGHT = LIST_OPTION_DEFAULT_WEIGHT;
+const MAX_WEIGHT = LIST_OPTION_WEIGHT_MAX;
 
 /** Lookup equality: trimmed and case-insensitive. */
 export function lookupKey(value: string): string {
@@ -37,7 +42,7 @@ export function lookupKey(value: string): string {
 /** A proposed weight as an integer 0..100, or `fallback` when it is not a finite number. */
 function cleanWeight(weight: unknown, fallback: number): number {
   if (typeof weight !== 'number' || !Number.isFinite(weight)) return fallback;
-  return Math.round(Math.min(MAX_WEIGHT, Math.max(0, weight)));
+  return Math.round(Math.min(MAX_WEIGHT, Math.max(LIST_OPTION_WEIGHT_MIN, weight)));
 }
 
 /** A proposed value trimmed, or null when it is not a string or is blank. */

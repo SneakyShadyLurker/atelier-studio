@@ -2,6 +2,7 @@ import { describeError } from '../../lib/errorCopy';
 import { useAtelierStore } from '../../store/atelier';
 import { usePendingPromptCondense, usePromptCondense, useSetPromptCondense } from '../../hooks/usePromptCondense';
 import { ErrorState } from '../StateView';
+import { Switch } from '../Switch';
 import styles from './SettingsPanel.module.css';
 
 /** The "Condense long prompts" switch for Krea rows. */
@@ -41,22 +42,17 @@ export default function PromptCondenseSection() {
             </p>
           </div>
           <div className={styles.rowControl}>
-            <button
-              type="button"
-              role="switch"
-              className={styles.switch}
-              aria-checked={enabled}
-              aria-label="Condense long prompts"
+            <Switch
+              checked={enabled}
+              ariaLabel="Condense long prompts"
               disabled={saving}
-              onClick={() => {
+              onChange={(next) => {
                 // mutateAsync: mutate's per-call callbacks are replaced by a later call.
-                setCondense.mutateAsync(!enabled).catch((error: unknown) => {
+                setCondense.mutateAsync(next).catch((error: unknown) => {
                   addToast(describeError(error, "Couldn't save the prompt condensing setting."), 'error');
                 });
               }}
-            >
-              <span className={styles.switchThumb} aria-hidden="true" />
-            </button>
+            />
           </div>
         </div>
       </div>

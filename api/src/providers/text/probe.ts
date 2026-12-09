@@ -11,7 +11,15 @@ import type {
 import { z } from 'zod';
 import { TextConfigValidationError, type TextModelRecord } from '../../db/textProviders';
 import { boundedFetch, TextResponseTooLargeError } from './fetch';
-import { bodyExcerpt, isRedirectRefusal, redactFor, TextListError } from './listModels';
+import {
+  authRefusalMessage,
+  bodyExcerpt,
+  findInCauseChain,
+  isRedirectRefusal,
+  REDIRECT_REFUSAL_MESSAGE,
+  redactFor,
+} from './httpErrors';
+import { TextListError } from './listModels';
 import type { ConnectionProbeOptions, ResolvedProvider, TextProtocolAdapter } from './protocol';
 
 // "Test connection" and "Test model" (spec § 6.5). Every call goes through the
@@ -114,12 +122,11 @@ async function call(
     if (APICallError.isInstance(err) && err.statusCode !== undefined) {
       return { kind: 'http', status: err.statusCode, body: err.responseBody ?? '' };
     }
-    const cause = err instanceof Error ? err.cause : undefined;
-    if (err instanceof TextResponseTooLargeError || cause instanceof TextResponseTooLargeError) {
+    if (findInCauseChain(err, (v): v is TextResponseTooLargeError => v instanceof TextResponseTooLargeError) !== null) {
       return { kind: 'failed', message: 'The answer was larger than 64 KiB.' };
     }
-    if (isRedirectRefusal(err) || isRedirectRefusal(cause)) {
-      return { kind: 'failed', message: 'The server answered with a redirect. Enter the address it redirects to instead.' };
+    if (isRedirectRefusal(err)) {
+      return { kind: 'failed', message: REDIRECT_REFUSAL_MESSAGE };
     }
     const detail = err instanceof Error ? err.message : String(err);
     return { kind: 'failed', message: `The call failed: ${redactFor(provider.credential, detail)}` };
@@ -133,7 +140,7 @@ function answered(status: number, credential: string | null, body: string): stri
 
 function failureMessage(outcome: Exclude<Outcome, { kind: 'ok' }>, credential: string | null, what: string): string {
   if (outcome.kind === 'failed') return outcome.message;
-  if (outcome.status === 401 || outcome.status === 403) return `The server refused the key (${outcome.status}). Check the API key.`;
+  if (outcome.status === 401 || outcome.status === 403) return authRefusalMessage(outcome.status);
   return `The server refused ${what}: ${answered(outcome.status, credential, outcome.body)}.`;
 }
 

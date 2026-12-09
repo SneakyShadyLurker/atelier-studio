@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { RATIO_VALUES } from '@atelier/shared';
+import { RATIO_VALUES, RENDER_RESOLUTIONS, type RenderResolution } from '@atelier/shared';
 import { MAX_LOCAL_REFERENCE_IMAGES, PLACEHOLDER_VALUES } from '../comfyui.config';
 
 // A graph file named by a manifest: a bare file name inside the manifest's own
@@ -72,11 +72,9 @@ export const localModelManifestSchema = z.strictObject({
    * (and `referenceRatioMap` when set) must be one of them; those are the
    * defaults. Image rows only.
    */
-  resolutionMaps: z.strictObject({
-    '4mp': z.string().min(1),
-    '8mp': z.string().min(1),
-    '16mp': z.string().min(1),
-  }).optional(),
+  resolutionMaps: z.strictObject(
+    Object.fromEntries(RENDER_RESOLUTIONS.map((res) => [res, z.string().min(1)])) as Record<RenderResolution, z.ZodString>,
+  ).optional(),
   /**
    * Long edge in pixels of the delivered image. The graphs render at their
    * ratio map's size and end in an `ImageScaleBy` whose factor,

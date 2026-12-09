@@ -1,13 +1,9 @@
-import { Fragment, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useMemo, type ReactNode, type RefObject } from 'react';
 import type { ListChange } from '@atelier/shared';
 import type { UnplacedListReason } from '@atelier/shared/list-draft';
-import type { WordRun } from '@atelier/shared/template-rework';
-import { isReducedMotionPreferred } from '../../../hooks/useReducedMotion';
-import { runWhenReachable } from '../../../lib/focus';
 import { I } from '../../icons/I';
 import { segmentList, type ListBaseRow, type ListReview as Review, type ListRow } from '../listReview';
-import { acceptedIds, setAllDecisions, setDecision } from '../reviewDecisions';
-import { countAnnouncement as announceCounts, Mark, NoteRow, ReviewHead, ReviewHint, UnplacedList, useReviewShortcuts } from '../reviewParts';
+import { Mark, NoteRow, ReviewHead, ReviewHint, UnplacedList, useReviewController, WordRuns } from '../reviewParts';
 import shared from '../TemplateReview/index.module.css';
 import styles from './index.module.css';
 
@@ -27,10 +23,6 @@ const CAUSES: Record<UnplacedListReason, string> = {
   duplicate: 'Another option already has that value',
 };
 
-function countAnnouncement(review: Review): string {
-  return announceCounts(acceptedIds(review).length, review.rejected.length);
-}
-
 /** "weight 3", or nothing at the default weight of 1. */
 function Weight({ weight }: { weight: number }) {
   return weight === 1 ? null : <span className={styles.weight}>{`weight ${String(weight)}`}</span>;
@@ -46,18 +38,6 @@ function WeightChange({ from, to }: { from: number; to: number }) {
       <span className={shared.ins}>{String(to)}</span>
     </span>
   );
-}
-
-// A hair of space where a struck word meets its replacement.
-function Runs({ runs, accepted }: { runs: readonly WordRun[]; accepted: boolean }) {
-  return runs.map((run, index) => (run.kind === 'same'
-    ? <Fragment key={index}>{run.text}</Fragment>
-    : (
-      <Fragment key={index}>
-        {run.kind === 'ins' && runs[index - 1]?.kind === 'del' && <span className={shared.gap} aria-hidden="true" />}
-        <Mark kind={run.kind} accepted={accepted} text={run.text} />
-      </Fragment>
-    )));
 }
 
 function Line({ value, weight }: { value: ReactNode; weight: ReactNode }) {
@@ -94,76 +74,24 @@ export default function ListReview({ review, onChange, onApply, scopeRef, shortc
     () => segmentList({ base: review.base, changes: review.changes }),
     [review.base, review.changes],
   );
-  const rejected = new Set(review.rejected);
-  const total = review.changes.length;
-  const acceptedCount = total - review.changes.filter((change) => rejected.has(change.id)).length;
-  const [current, setCurrent] = useState(0);
-  const [openFolds, setOpenFolds] = useState<ReadonlySet<number>>(() => new Set());
-  const [announcement, setAnnouncement] = useState('');
-  const sheetRef = useRef<HTMLDivElement | null>(null);
-  const acceptAllRef = useRef<HTMLButtonElement | null>(null);
-  const rejectAllRef = useRef<HTMLButtonElement | null>(null);
-  const idBase = useId();
-  const reasonId = (id: number) => `${idBase}-why-${String(id)}`;
-  const currentId = review.changes[current]?.id;
-
-  const focusChange = (index: number, scroll: boolean) => {
-    const change = review.changes[index];
-    if (change === undefined) return;
-    runWhenReachable(() => {
-      const group = sheetRef.current?.querySelector<HTMLElement>(`[data-change-id="${String(change.id)}"]`) ?? null;
-      if (group === null) return;
-      if (scroll) group.scrollIntoView({ block: 'center', behavior: isReducedMotionPreferred() ? 'instant' : 'smooth' });
-      group.focus({ preventScroll: scroll });
-    });
-  };
-
-  const focusFirst = useEffectEvent(() => { focusChange(0, false); });
-  // After the dialog's own focus restore, so the review keeps focus.
-  useEffect(() => { focusFirst(); }, []);
-
-  const navigate = (index: number, lead = '') => {
-    if (index < 0 || index >= total) return;
-    setCurrent(index);
-    setAnnouncement(`${lead}Change ${String(index + 1)} of ${String(total)}`);
-    focusChange(index, true);
-  };
-
-  const decide = (id: number, decision: 'accepted' | 'rejected') => {
-    const next = setDecision(review, id, decision);
-    onChange(next);
-    setAnnouncement(countAnnouncement(next));
-    return next;
-  };
-
-  const decideAll = (decision: 'accepted' | 'rejected') => {
-    const next = setAllDecisions(review, decision);
-    onChange(next);
-    setAnnouncement(countAnnouncement(next));
-    // The pressed action leaves with the state it changed; its opposite takes focus.
-    runWhenReachable(() => { (decision === 'rejected' ? acceptAllRef : rejectAllRef).current?.focus(); });
-  };
-
-  useReviewShortcuts({
-    scopeRef,
-    enabled: shortcutsEnabled,
-    onNext: () => { navigate(current + 1); },
-    onPrevious: () => { navigate(current - 1); },
-    onDecideCurrent: (decision) => {
-      if (currentId === undefined) return;
-      const next = decide(currentId, decision);
-      if (current + 1 < total) navigate(current + 1, `${countAnnouncement(next)}. `);
-    },
-    onApply,
-    canApply: acceptedCount > 0,
-  });
-
-  const revealFold = (start: number) => {
-    setOpenFolds((open) => new Set(open).add(start));
-    runWhenReachable(() => {
-      sheetRef.current?.querySelector<HTMLElement>(`[data-fold-start="${String(start)}"]`)?.focus();
-    });
-  };
+  const {
+    rejected,
+    total,
+    acceptedCount,
+    current,
+    setCurrent,
+    openFolds,
+    announcement,
+    sheetRef,
+    acceptAllRef,
+    rejectAllRef,
+    reasonId,
+    currentId,
+    navigate,
+    decide,
+    decideAll,
+    revealFold,
+  } = useReviewController({ review, onChange, onApply, scopeRef, shortcutsEnabled });
 
   const changeRow = (line: ReactNode, change: ListChange) => {
     const accepted = !rejected.has(change.id);
@@ -204,7 +132,7 @@ export default function ListReview({ review, onChange, onApply, scopeRef, shortc
         const weight = row.change.weight === row.row.weight
           ? <Weight weight={row.row.weight} />
           : <WeightChange from={row.row.weight} to={row.change.weight} />;
-        const value = row.runs === null ? row.row.value : <Runs runs={row.runs} accepted={accepted} />;
+        const value = row.runs === null ? row.row.value : <WordRuns runs={row.runs} accepted={accepted} />;
         return changeRow(<Line value={value} weight={weight} />, row.change);
       }
       case 'remove': {

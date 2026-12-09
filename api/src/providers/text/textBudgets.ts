@@ -56,14 +56,21 @@ export interface TextPolicyShape {
  * the slow floor, so its deadline covers every attempt plus the backoff
  * between them, and never drops below `standardMs`.
  */
+function policyEnvelopeMs(perAttemptTimeoutMs: number, maxAttempts: number, maxBackoffMs: number): number {
+  return perAttemptTimeoutMs * maxAttempts + maxBackoffMs * Math.max(0, maxAttempts - 1);
+}
+
 export function textPolicyRouteTimeoutMs(
   profile: TextLatencyProfile,
   standardMs: number,
   policy: TextPolicyShape,
 ): number {
   if (profile !== 'slow') return standardMs;
-  const envelope = textPerAttemptTimeoutMs(profile, policy.perAttemptTimeoutMs) * policy.maxAttempts
-    + policy.maxBackoffMs * Math.max(0, policy.maxAttempts - 1);
+  const envelope = policyEnvelopeMs(
+    textPerAttemptTimeoutMs(profile, policy.perAttemptTimeoutMs),
+    policy.maxAttempts,
+    policy.maxBackoffMs,
+  );
   return Math.max(standardMs, envelope + TEXT_ROUTE_TIMEOUT_MARGIN_MS);
 }
 
@@ -208,14 +215,13 @@ export const AI_FILL_MAX_OUTPUT_TOKENS = 36_000;
 // derived from that complete policy envelope rather than the unrelated image
 // CLOUD_TIMEOUT_MS, with a final margin for SSE teardown and scheduling jitter.
 export const AI_FILL_MAX_ATTEMPTS = 2;
-export const AI_FILL_ROUTE_TIMEOUT_MARGIN_MS = 30_000;
+export const AI_FILL_ROUTE_TIMEOUT_MARGIN_MS = TEXT_ROUTE_TIMEOUT_MARGIN_MS;
 
 export function aiFillPolicyEnvelopeMs(
   perAttemptTimeoutMs: number,
   maxBackoffMs: number,
 ): number {
-  return perAttemptTimeoutMs * AI_FILL_MAX_ATTEMPTS
-    + maxBackoffMs * (AI_FILL_MAX_ATTEMPTS - 1);
+  return policyEnvelopeMs(perAttemptTimeoutMs, AI_FILL_MAX_ATTEMPTS, maxBackoffMs);
 }
 
 /**
@@ -333,7 +339,7 @@ export function brainstormRouteTimeoutMs(
   maxAttempts: number,
   maxBackoffMs: number,
 ): number {
-  const perBackendMs = openTimeoutMs * maxAttempts + maxBackoffMs * Math.max(0, maxAttempts - 1);
+  const perBackendMs = policyEnvelopeMs(openTimeoutMs, maxAttempts, maxBackoffMs);
   return drainBudgetMs + 2 * perBackendMs;
 }
 

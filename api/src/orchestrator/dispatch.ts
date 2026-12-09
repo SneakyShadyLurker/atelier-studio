@@ -3,7 +3,7 @@
 // Routes and boot import it; it never imports a route.
 import type { Database } from 'bun:sqlite';
 import type { TextServices } from '../routing/textServices';
-import { isVideoDurationFrames } from '@atelier/shared';
+import { isVideoDurationFrames, POOL_VALUES } from '@atelier/shared';
 import type { Config } from '../config';
 import { BATCH_COLUMNS, TILE_COLUMNS } from '../db/columns';
 import type { BatchRow, TileRow } from '../db/types';
@@ -21,7 +21,7 @@ import type { QueueEntry } from './queue';
 import { prepareQueuedPrompts } from './queuedPromptPreparation';
 import { refImageIdsForBatch } from './refImages';
 import { preRegisterBatch, setBatchDonePromise, unregisterBatch } from './registry';
-import { failBatchAtDequeue } from './revalidate';
+import { failBatchAtDequeue, type DequeueContext } from './revalidate';
 import { startOrchestratorDetached } from './startDetached';
 import { configureUpstreamGate } from './upstreamGate';
 
@@ -35,11 +35,20 @@ export interface DispatchDeps {
   text: TextServices;
 }
 
+function baseDequeueContext(deps: DispatchDeps): DequeueContext {
+  return {
+    db: deps.db,
+    config: deps.config,
+    logger: deps.logger,
+    registry: { findModel, healthSnapshot: deps.healthSnapshot },
+  };
+}
+
 export function kickQueues(deps: DispatchDeps): void {
   const queueEpoch = queue.currentEpoch();
-  kickDequeueNext('shared', buildDequeueContext(deps, queueEpoch));
-  kickDequeueNext('byok', buildDequeueContext(deps, queueEpoch));
-  kickDequeueNext('local', buildDequeueContext(deps, queueEpoch));
+  for (const pool of POOL_VALUES) {
+    kickDequeueNext(pool, buildDequeueContext(deps, queueEpoch));
+  }
 }
 
 export function configureUpstreamGateWiring(deps: DispatchDeps): void {
@@ -53,16 +62,7 @@ export function configureUpstreamGateWiring(deps: DispatchDeps): void {
     failQueued: (pool, reason) => {
       for (const entry of [...queue.entries(pool)]) {
         queue.removeById(pool, entry.batchId);
-        failBatchAtDequeue(
-          {
-            db: deps.db,
-            config: deps.config,
-            logger: deps.logger,
-            registry: { findModel, healthSnapshot: deps.healthSnapshot },
-          },
-          entry,
-          reason,
-        );
+        failBatchAtDequeue(baseDequeueContext(deps), entry, reason);
       }
     },
   });
@@ -70,13 +70,7 @@ export function configureUpstreamGateWiring(deps: DispatchDeps): void {
 
 export function buildDequeueContext(deps: DispatchDeps, queueEpoch: number): DequeueRuntimeContext {
   return {
-    db: deps.db,
-    config: deps.config,
-    logger: deps.logger,
-    registry: {
-      findModel,
-      healthSnapshot: deps.healthSnapshot,
-    },
+    ...baseDequeueContext(deps),
     acquireFor: (pool, queuedUserId, count) => acquireForPool(pool, queuedUserId, count, capsForPool(deps.config, pool)),
     releaseFor: (pool, queuedUserId, count) => { releaseForPool(pool, queuedUserId, count); },
     prepareQueued: () => prepareQueuedPrompts(deps.db),

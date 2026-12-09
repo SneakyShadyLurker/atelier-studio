@@ -1,6 +1,6 @@
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import type { ApiErrorCode } from '@atelier/shared';
-import { RETRY_AFTER_FIELD } from '@atelier/shared';
+import { BYOK_NOT_CONFIGURED_ERROR } from '@atelier/shared';
 import type { ResolvedGenerateRequest } from '../orchestrator';
 import { createBatch } from '../orchestrator/createBatch';
 import { RefImagesNotFoundError, refImageByteTotal } from '../orchestrator/refImages';
@@ -17,7 +17,6 @@ import {
   buildDequeueContext,
   kickQueues,
   startPrepared,
-  type DispatchDeps,
 } from '../orchestrator/dispatch';
 import { failBatchTerminally } from '../orchestrator/failBatchTerminally';
 import {
@@ -30,16 +29,23 @@ import { needsQueuedPromptPreparation, prepareQueuedPrompts, promptNeedsCondensa
 import { readCondensePrompts } from '../routing/promptCondensePreference';
 import {
   capsForPool,
-  findModel,
-  isLocalModelGated,
-  registryForConfig,
+  findModelForUser,
+  videoModelIdsForConfig,
   type RegistryEntry,
 } from '../providers/registry';
 import type { AppEnv } from '../server-env';
 import { GenerateRequestSchema } from './generate.schema';
 import { buildReplayResponse } from './generate.replay';
-import { extensionErrorResponse, invalidFieldResponse, parseBody } from './_http';
-import { uploadArtifactExists } from '../storage/uploadStore';
+import {
+  dispatchDepsFromContext,
+  extensionErrorResponse,
+  invalidFieldResponse,
+  modelOfflineResponse,
+  parseBody,
+  queueFullResponse,
+  videoBusyResponse,
+} from './_http';
+import { uploadArtifactExists, uploadRowExists } from '../storage/uploadStore';
 import { preRegisterBatch } from '../orchestrator/registry';
 import { isPaused } from '../orchestrator/upstreamGate';
 import { isStorageSealed } from '../storage/crypto';
@@ -64,17 +70,6 @@ export function setGenerateSubmitRaceHookForTests(hook: GenerateSubmitRaceHook |
   generateSubmitRaceHookForTests = hook;
 }
 
-function depsFromContext(c: Context<AppEnv>): DispatchDeps {
-  return {
-    db: c.var.db,
-    config: c.var.config,
-    logger: c.var.logger,
-    keyStore: c.var.keyStore,
-    healthSnapshot: c.var.healthSnapshot,
-    text: c.var.text,
-  };
-}
-
 // Async, non-blocking pre-flight check of reference-image artifacts.
 //
 // This MUST run OUTSIDE the /generate write transaction. The earlier
@@ -94,18 +89,6 @@ async function refArtifactsExist(
     refImageIds.map((id) => uploadArtifactExists(db, dataDir, userId, id)),
   );
   return results.every((ok) => ok);
-}
-
-function uploadRowExists(
-  db: AppEnv['Variables']['db'],
-  userId: string,
-  uploadId: string,
-): boolean {
-  return db
-    .query<{ one: number }, [string, string]>(
-      'SELECT 1 AS one FROM uploads WHERE user_id = ? AND id = ?',
-    )
-    .get(userId, uploadId) !== null;
 }
 
 
@@ -131,8 +114,8 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     const existing = findBatchByIdempotencyKey(c.var.db, userId, idempotencyKey);
     if (existing) return replay(existing);
   }
-  const entry = findModel(parsed.value.modelId, c.var.config);
-  if (!entry || isLocalModelGated(c.var.config, userId, entry)) {
+  const entry = findModelForUser(parsed.value.modelId, c.var.config, userId);
+  if (!entry) {
     return invalidFieldResponse(c, 'modelId', 'unknown modelId');
   }
   if (!entry.model.supportedRatios.includes(parsed.value.ratio)) {
@@ -164,21 +147,14 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
       { modelId: entry.model.id, availabilityReason: availability.reason },
       'model offline at submission',
     );
-    return c.json(
-      { error: 'model offline', code: 'MODEL_OFFLINE' satisfies ApiErrorCode },
-      503,
-    );
+    return modelOfflineResponse(c);
   }
 
   const supportsI2V = entry.model.supportsI2V === true;
   const isVideoModel = entry.model.outputsVideo === true;
   // T2V and I2V share one per-user in-flight budget: both hold the single
   // local GPU slot for minutes, so the cap counts every video model.
-  const videoModelIds = isVideoModel
-    ? registryForConfig(c.var.config)
-        .filter((candidate) => candidate.model.outputsVideo === true)
-        .map((candidate) => candidate.model.id)
-    : [];
+  const videoModelIds = isVideoModel ? videoModelIdsForConfig(c.var.config) : [];
   if (parsed.value.extendsTileId !== undefined && !supportsI2V) {
     return invalidFieldResponse(c, 'extendsTileId', 'model does not support video extension');
   }
@@ -207,10 +183,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
       return invalidFieldResponse(c, 'count', 'video models require count 1');
     }
     if (countInflightVideoForUser(c.var.db, userId, videoModelIds) >= c.var.config.MAX_INFLIGHT_VIDEO_PER_USER) {
-      return c.json({
-        error: 'video generation already in progress',
-        code: 'VIDEO_BUSY' satisfies ApiErrorCode,
-      }, 429);
+      return videoBusyResponse(c);
     }
   }
 
@@ -221,7 +194,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
   if (gate) {
     const keyStore = c.var.keyStore;
     if (!keyStore) {
-      return c.json({ error: 'byok-not-configured' as const }, 503);
+      return c.json({ error: BYOK_NOT_CONFIGURED_ERROR }, 503);
     }
     let loaded: Awaited<ReturnType<typeof keyStore.load>>;
     try {
@@ -355,7 +328,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
         }
       }
       if (supportsI2V) {
-        if (!request.i2vSourceUploadId || !uploadRowExists(c.var.db, userId, request.i2vSourceUploadId)) {
+        if (!request.i2vSourceUploadId || !uploadRowExists(c.var.db, request.i2vSourceUploadId, userId)) {
           return { kind: 'i2v-source-missing' };
         }
       }
@@ -396,15 +369,8 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     }).immediate();
 
     if (created.kind === 'replay') return replay(created.batch);
-    if (created.kind === 'queue-full') {
-      return c.json({ error: 'queue full', code: 'QUEUE_FULL' satisfies ApiErrorCode, [RETRY_AFTER_FIELD]: 5 }, 429);
-    }
-    if (created.kind === 'video-busy') {
-      return c.json({
-        error: 'video generation already in progress',
-        code: 'VIDEO_BUSY' satisfies ApiErrorCode,
-      }, 429);
-    }
+    if (created.kind === 'queue-full') return queueFullResponse(c, 5);
+    if (created.kind === 'video-busy') return videoBusyResponse(c);
     if (created.kind === 'i2v-source-missing') {
       return c.json({ error: 'upload not found' }, 404);
     }
@@ -467,12 +433,12 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     const reservation = createReservationReleaser(
       queued ? 0 : acquireCount,
       (count) => { releaseForPool(pool, userId, count); },
-      () => { scheduleDequeueNext(pool, buildDequeueContext(depsFromContext(c), queueEpoch)); },
+      () => { scheduleDequeueNext(pool, buildDequeueContext(dispatchDepsFromContext(c), queueEpoch)); },
     );
 
     if (!queued) {
       preRegisterBatch(prepared.batch.id, userId, prepared.tiles.map((tile) => tile.id));
-      void startPrepared(depsFromContext(c), prepared, {
+      void startPrepared(dispatchDepsFromContext(c), prepared, {
         userId,
         request,
         registryEntry,
@@ -483,7 +449,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     }
     if (queued) {
       prepareQueuedPrompts(c.var.db);
-      const deps = depsFromContext(c);
+      const deps = dispatchDepsFromContext(c);
       queueMicrotask(() => { kickQueues(deps); });
     }
 

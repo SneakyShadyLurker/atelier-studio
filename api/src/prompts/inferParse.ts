@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
 import { maxUtf16Length } from '../validation/stringLength';
-import { parseModelJsonObject } from './lenientJson';
+import { parseModelJsonObject, strictJsonResponseFormat } from './lenientJson';
 
-const Label = z.string().trim().min(1).check(maxUtf16Length(64));
+const Label = z.string().trim().min(1).check(maxUtf16Length(PROMPT_LIBRARY_NAME_MAX_CHARS));
 const TagList = z.array(Label).min(1).max(50);
 const Index = z.union([z.number(), z.string().regex(/^\d+$/)]).pipe(z.coerce.number<string | number>().int().min(0));
 const TagRef = z.object({ dimName: Label, label: Label });
@@ -33,11 +34,7 @@ export const InferOpSchema = z.discriminatedUnion('op', [
 export type RawInferOp = z.output<typeof InferOpSchema>;
 const InferPayloadSchema = z.object({ ops: z.array(InferOpSchema).max(500) });
 const RescuePayloadSchema = z.object({ ops: z.array(AddOptionOpSchema).min(1).max(1) }).strict();
-const { $schema: _dialect, ...rescueSchema } = z.toJSONSchema(RescuePayloadSchema, { target: 'draft-7', io: 'output' });
-export const RESCUE_RESPONSE_FORMAT = {
-  type: 'json_schema',
-  json_schema: { name: 'dimension_rescue', strict: true, schema: rescueSchema },
-} as const;
+export const RESCUE_RESPONSE_FORMAT = strictJsonResponseFormat('dimension_rescue', RescuePayloadSchema);
 
 export function parseInferPayload(raw: string): RawInferOp[] | null {
   const parsed = parseModelJsonObject(raw);

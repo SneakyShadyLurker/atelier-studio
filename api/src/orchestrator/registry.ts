@@ -45,15 +45,8 @@ function seedTileControllers(entry: BatchEntry, tileIds: string[]): void {
 }
 
 export function preRegisterBatch(batchId: string, userId: string, tileIds: string[] = []): BatchEntry {
-  const existing = registry.get(batchId);
-  if (existing) {
-    if (existing.userId !== userId) throw new Error(`batch ${batchId} already registered for another user`);
-    seedTileControllers(existing, tileIds);
-    return existing;
-  }
-  const entry = createEntry(userId, new AbortController());
+  const entry = registerBatch(batchId, userId, new AbortController());
   seedTileControllers(entry, tileIds);
-  registry.set(batchId, entry);
   return entry;
 }
 

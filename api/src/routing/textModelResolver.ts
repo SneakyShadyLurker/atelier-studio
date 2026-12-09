@@ -110,3 +110,29 @@ export function resolveTextModel(deps: TextModelResolverDeps, input: ResolveText
   }
   return { ok: false, reason: visionBlocked ? 'no-vision-model' : 'not-configured', ...withPick };
 }
+
+/** 0 = unscreened, 1 = minors-only screen, 2 = full screen. */
+export function screenStrictness(model: TextModelRecord): number {
+  if (!model.screenRequests) return 0;
+  return model.screenPolicy === 'full' ? 2 : 1;
+}
+
+export type ResolvedTextModelOk = Extract<ResolvedTextModel, { readonly ok: true }>;
+
+/**
+ * One-shot transient failover partner (spec § 2.3): the resolver's next choice
+ * with `primary` excluded. A locked writer has none (the resolver fails rather
+ * than cross it), and the partner must screen at least as strictly as `primary`.
+ */
+export function resolveFailoverTextModel(
+  resolve: (input: ResolveTextModelInput) => ResolvedTextModel,
+  route: ResolveTextModelInput,
+  primary: TextModelRecord,
+): ResolvedTextModelOk | null {
+  const next = resolve({ ...route, excludeModelIds: [primary.id] });
+  return next.ok
+    && next.model.id !== primary.id
+    && screenStrictness(next.model) >= screenStrictness(primary)
+    ? next
+    : null;
+}

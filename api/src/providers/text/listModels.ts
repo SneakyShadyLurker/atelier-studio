@@ -1,7 +1,20 @@
 import { TEXT_REASONING_EFFORT_VALUES, type ListedModel, type TextModelHints, type TextReasoningEffort } from '@atelier/shared';
-import { redactSecrets } from '../../observability/redact';
 import { boundedFetch, TextResponseTooLargeError } from './fetch';
-import type { ListModelsResult, ResolvedProvider } from './protocol';
+import {
+  authRefusalMessage,
+  bodyExcerpt,
+  isRedirectRefusal,
+  REDIRECT_REFUSAL_MESSAGE,
+  redactFor,
+} from './httpErrors';
+import {
+  ANTHROPIC_EFFORT_LEVELS,
+  ANTHROPIC_VERSION,
+  type ListModelsResult,
+  type ResolvedProvider,
+} from './protocol';
+
+export { bodyExcerpt, isRedirectRefusal, redactFor };
 
 // The provider's model list (spec § 6.4): OpenAI-compatible `GET {base}/models`,
 // Anthropic `GET {base}/models?limit=1000`. One bounded attempt: 10 s, 1 MiB,
@@ -13,9 +26,6 @@ import type { ListModelsResult, ResolvedProvider } from './protocol';
 
 export const LIST_TIMEOUT_MS = 10_000;
 export const LIST_MAX_BYTES = 1024 * 1024;
-
-/** Version header Anthropic expects; the same value `@ai-sdk/anthropic` sends. */
-const ANTHROPIC_VERSION = '2023-06-01';
 
 /** Why a list call failed, for logs and the availability poller. */
 export type TextListFailure = 'timeout' | 'too_large' | 'redirect' | 'transport' | 'http_status' | 'invalid_body';
@@ -80,8 +90,6 @@ export function openRouterHints(entry: unknown): TextModelHints | undefined {
   });
 }
 
-const ANTHROPIC_EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-
 /** Anthropic `/v1/models`: `capabilities.image_input/structured_outputs/effort`, `max_input_tokens`, `max_tokens`. */
 export function anthropicHints(entry: unknown): TextModelHints | undefined {
   if (!isObject(entry) || !isObject(entry.capabilities)) return undefined;
@@ -91,7 +99,7 @@ export function anthropicHints(entry: unknown): TextModelHints | undefined {
   let reasoningLevels: TextReasoningEffort[] | undefined;
   if (supported(effort) === false) reasoningLevels = [];
   else if (supported(effort) === true && isObject(effort)) {
-    reasoningLevels = ANTHROPIC_EFFORT_ORDER.filter((level) => supported(effort[level]) === true);
+    reasoningLevels = ANTHROPIC_EFFORT_LEVELS.filter((level) => supported(effort[level]) === true);
   }
   return compact({
     vision: supported(caps.image_input),
@@ -162,24 +170,6 @@ export function parseModelList(body: unknown): ListedModel[] {
   return models;
 }
 
-/** Redacts known token shapes and the provider's own credential. */
-export function redactFor(credential: string | null, text: string): string {
-  const scrubbed = credential === null || credential === '' ? text : text.split(credential).join('[redacted]');
-  return redactSecrets(scrubbed);
-}
-
-/** A short, redacted excerpt of an upstream body for plain messages. */
-export function bodyExcerpt(credential: string | null, body: string | undefined): string {
-  // Redact before cutting: a key straddling the cut would otherwise leak a prefix.
-  const flat = redactFor(credential, (body ?? '').replace(/\s+/g, ' ').trim());
-  return flat.length > 160 ? `${flat.slice(0, 160)}…` : flat;
-}
-
-/** True when `err` came from the fetch refusing a redirect. */
-export function isRedirectRefusal(err: unknown): boolean {
-  return err instanceof Error && /redirect/i.test(err.message);
-}
-
 function listRequest(provider: ResolvedProvider): { url: string; headers: Record<string, string> } {
   const key = provider.credential;
   if (provider.protocol === 'anthropic') {
@@ -192,7 +182,7 @@ function listRequest(provider: ResolvedProvider): { url: string; headers: Record
 }
 
 function failureMessage(status: number, credential: string | null, body: string): string {
-  if (status === 401 || status === 403) return `The server refused the key (${status}). Check the API key.`;
+  if (status === 401 || status === 403) return authRefusalMessage(status);
   const excerpt = bodyExcerpt(credential, body);
   return `The model list answered ${status}${excerpt === '' ? '.' : `: '${excerpt}'`}`;
 }
@@ -216,7 +206,7 @@ export async function listModels(
     if (timeout.aborted) throw new TextListError(`The model list did not answer within ${Math.round(timeoutMs / 1000)} seconds.`, null, 'timeout');
     if (err instanceof TextResponseTooLargeError) throw new TextListError('The model list is larger than 1 MiB.', null, 'too_large');
     if (isRedirectRefusal(err)) {
-      throw new TextListError('The server answered with a redirect. Enter the address it redirects to instead.', null, 'redirect');
+      throw new TextListError(REDIRECT_REFUSAL_MESSAGE, null, 'redirect');
     }
     const detail = err instanceof Error ? err.message : String(err);
     throw new TextListError(`Could not reach the server: ${redactFor(provider.credential, detail)}`);

@@ -1,7 +1,8 @@
 import type { TileExt, TileMime } from '@atelier/shared';
 import { toTileMime } from './types';
 import { NOOP_PROVIDER_LOGGER, type Provider, type ProviderLogger, type ProviderRequest, type ProviderResult } from './types';
-import { errorToRawString as providerErrorRaw, readBodyBounded as readBodyBoundedShared, tryParseJson } from './_http';
+import { abortReason } from '../lifecycle/abort';
+import { errorToRawString as providerErrorRaw, readBodyBounded as readBodyBoundedShared, ResponseTooLargeError, tryParseJson } from './_http';
 import { frameData, readSseFrames } from './_sse';
 import { createRefMemo } from './_refMemo';
 import {
@@ -41,9 +42,9 @@ export interface CliproxyProviderConfig {
   partialImages?: number;
 }
 
-export class CliproxyResponseTooLargeError extends Error {
-  constructor(readonly limit: number, readonly seenBytes: number) {
-    super(`CLIProxyAPI response exceeded ${limit} bytes (saw ${seenBytes})`);
+export class CliproxyResponseTooLargeError extends ResponseTooLargeError {
+  constructor(limit: number, seenBytes: number) {
+    super(`CLIProxyAPI response exceeded ${limit} bytes (saw ${seenBytes})`, limit, seenBytes);
     this.name = 'CliproxyResponseTooLargeError';
   }
 }
@@ -467,11 +468,18 @@ async function sniffImagesFraming(
   byteLimit: number,
   signal?: AbortSignal,
 ): Promise<ImagesFraming> {
+  if (signal?.aborted) throw abortReason(signal);
   const reader = body.getReader();
   const decoder = new TextDecoder();
   const chunks: Uint8Array[] = [];
   let text = '';
   let total = 0;
+  let handedOff = false;
+
+  const onAbort = (): void => {
+    void reader.cancel(signal?.reason).catch(() => { /* best-effort */ });
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
 
   // First significant char after complete comment lines / leading newlines,
   // plus its offset; null while undecidable on the bytes seen so far.
@@ -491,31 +499,41 @@ async function sniffImagesFraming(
     }
   };
 
-  for (;;) {
-    const result = await reader.read();
-    if (signal?.aborted) throw signal.reason;
-    if (result.done) break;
-    chunks.push(result.value);
-    total += result.value.byteLength;
-    if (total > byteLimit) throw new CliproxyResponseTooLargeError(byteLimit, total);
-    text += decoder.decode(result.value, { stream: true });
-    const sig = classify();
-    if (!sig) continue;
-    if (sig.char !== '{') return { kind: 'sse', stream: replayPrefixedStream(chunks, reader) };
-    // Raw JSON mode: drain the rest of the body (bounded), return the JSON text.
+  try {
     for (;;) {
-      const rest = await reader.read();
-      if (signal?.aborted) throw signal.reason;
-      if (rest.done) break;
-      total += rest.value.byteLength;
+      const result = await reader.read();
+      if (signal?.aborted) throw abortReason(signal);
+      if (result.done) break;
+      chunks.push(result.value);
+      total += result.value.byteLength;
       if (total > byteLimit) throw new CliproxyResponseTooLargeError(byteLimit, total);
-      text += decoder.decode(rest.value, { stream: true });
+      text += decoder.decode(result.value, { stream: true });
+      const sig = classify();
+      if (!sig) continue;
+      if (sig.char !== '{') {
+        handedOff = true;
+        return { kind: 'sse', stream: replayPrefixedStream(chunks, reader) };
+      }
+      // Raw JSON mode: drain the rest of the body (bounded), return the JSON text.
+      for (;;) {
+        const rest = await reader.read();
+        if (signal?.aborted) throw abortReason(signal);
+        if (rest.done) break;
+        total += rest.value.byteLength;
+        if (total > byteLimit) throw new CliproxyResponseTooLargeError(byteLimit, total);
+        text += decoder.decode(rest.value, { stream: true });
+      }
+      text += decoder.decode();
+      return { kind: 'json', text: text.slice(sig.offset) };
     }
-    text += decoder.decode();
-    return { kind: 'json', text: text.slice(sig.offset) };
+    // EOF before any significant content (e.g. keep-alive comments only).
+    return { kind: 'json', text: '' };
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    if (!handedOff) {
+      try { await reader.cancel(); } catch { /* best-effort */ }
+    }
   }
-  // EOF before any significant content (e.g. keep-alive comments only).
-  return { kind: 'json', text: '' };
 }
 
 // Structural reader type: Bun types `response.body` as node:stream/web's

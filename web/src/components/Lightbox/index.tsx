@@ -87,10 +87,12 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
     : showingReference
       ? `Reference image preview, ${imageContext}`
       : `${showingVideo ? 'Video' : 'Image'} preview, ${activeIndex + 1} of ${readyTiles.length}, ${imageContext}`;
-  const descriptor: ViewerDescriptor = { tile, activeIndex, tileCount: readyTiles.length, activeRefImageId, fullSrc, thumbSrc, showingMaster, showingReference, showingVideo, fittedRatio, imageContext };
-  // The placeholder under the full image is the feed's thumbnail, read from
-  // the session media cache: opening from the feed paints it from memory.
-  const placeholder = useCachedMedia(showingVideo ? undefined : thumbSrc, { priority: 'high' });
+  // The placeholder under the full image — and a video's poster — is the
+  // feed's thumbnail, read from the session media cache: opening from the feed
+  // paints it from memory without a second authenticated thumbnail request.
+  const placeholder = useCachedMedia(thumbSrc, { priority: 'high' });
+  const posterSrc = placeholder.status === 'ready' ? placeholder.src : undefined;
+  const descriptor: ViewerDescriptor = { tile, activeIndex, tileCount: readyTiles.length, activeRefImageId, fullSrc, thumbSrc, posterSrc, showingMaster, showingReference, showingVideo, fittedRatio, imageContext };
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const cancelRef = useRef<LightboxCancelHandle | null>(null);

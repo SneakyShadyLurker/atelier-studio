@@ -11,7 +11,7 @@ import {
   InferProgressEventSchema,
 } from '@atelier/shared/prompt-tool-schemas';
 import { ApiError, apiFetch, extractApiError, isPromptLibraryResponse, requestJsonValidated, responseRequestId } from './client';
-import { parseTerminalSseError, readSseFrames } from './sse';
+import { consumeSseResult, parseTerminalSseErrorFromData } from './sse';
 
 export function isInferDimensionsResponse(value: unknown): value is InferDimensionsResponse {
   return InferDimensionsResponseSchema.safeParse(value).success;
@@ -71,43 +71,27 @@ export async function inferDimensions(opts: InferDimensionsOpts = {}): Promise<I
   }
   if (!res.body) throw new ApiError(res.status, 'infer response did not include a stream', undefined, reqId);
   let currentPhase: InferPhaseEvent['phase'] | null = null;
-  for await (const frame of readSseFrames(res.body)) {
-    if (frame.event === 'infer-phase') {
-      let payload: unknown;
-      try {
-        payload = JSON.parse(frame.data) as unknown;
-      } catch {
-        continue;
-      }
+  return consumeSseResult<InferDimensionsResponse>(res.body, res.status, reqId, {
+    done: (payload) => {
+      if (isInferDimensionsResponse(payload)) return payload;
+      throw new ApiError(res.status, 'invalid done SSE payload', undefined, reqId);
+    },
+    error: (data) => {
+      throw parseTerminalSseErrorFromData(data);
+    },
+  }, 'infer stream ended without a terminal event', {
+    'infer-phase': (payload) => {
       if (isInferPhaseEvent(payload)) {
         currentPhase = payload.phase;
         onProgress?.({ phase: currentPhase });
       }
-      continue;
-    }
-    if (frame.event === 'infer-progress') {
-      if (currentPhase === null) continue;
-      let payload: unknown;
-      try {
-        payload = JSON.parse(frame.data) as unknown;
-      } catch {
-        continue;
-      }
-      if (isInferProgressEvent(payload)) {
+    },
+    'infer-progress': (payload) => {
+      if (currentPhase !== null && isInferProgressEvent(payload)) {
         onProgress?.({ phase: currentPhase, progress: payload });
       }
-      continue;
-    }
-    if (frame.event === 'done') {
-      const payload = JSON.parse(frame.data) as unknown;
-      if (isInferDimensionsResponse(payload)) return payload;
-      throw new ApiError(res.status, 'invalid done SSE payload', undefined, reqId);
-    }
-    if (frame.event === 'error') {
-      throw parseTerminalSseError(frame.data);
-    }
-  }
-  throw new ApiError(res.status, 'infer stream ended without a terminal event', undefined, reqId);
+    },
+  });
 }
 
 export async function applyDimensions(

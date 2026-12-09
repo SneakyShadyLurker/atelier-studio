@@ -1,8 +1,13 @@
-import { useEffect, useEffectEvent, useId, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { WordRun } from '@atelier/shared/template-rework';
+import { isReducedMotionPreferred } from '../../hooks/useReducedMotion';
+import { runWhenReachable } from '../../lib/focus';
 import { isImeComposing } from '../../lib/ime';
+import { useAtelierStore } from '../../store/atelier';
 import btn from '../../styles/buttons.module.css';
 import { Disclosure } from '../Disclosure';
 import { I } from '../icons/I';
+import { acceptedIds, setAllDecisions, setDecision, type Decidable, type Decision } from './reviewDecisions';
 import styles from './TemplateReview/index.module.css';
 
 /*
@@ -126,6 +131,19 @@ export function Mark({ kind, accepted, text }: { kind: 'del' | 'ins'; accepted: 
       {accepted ? <ins><span className="srOnly">inserted: </span>{text}</ins> : text}
     </span>
   );
+}
+
+/** A hair of space where a struck word meets its replacement. Its own
+ *  element: a margin on the insertion would repeat on every wrapped line. */
+export function WordRuns({ runs, accepted }: { runs: readonly WordRun[]; accepted: boolean }) {
+  return runs.map((run, index) => (run.kind === 'same'
+    ? <Fragment key={index}>{run.text}</Fragment>
+    : (
+      <Fragment key={index}>
+        {run.kind === 'ins' && runs[index - 1]?.kind === 'del' && <span className={styles.gap} aria-hidden="true" />}
+        <Mark kind={run.kind} accepted={accepted} text={run.text} />
+      </Fragment>
+    )));
 }
 
 /** The fields a note row reads from a change. */
@@ -261,4 +279,169 @@ export function useReviewShortcuts({
     scope.addEventListener('keydown', listener);
     return () => { scope.removeEventListener('keydown', listener); };
   }, [scopeRef]);
+}
+
+interface ReviewControllerOptions<R extends Decidable> {
+  readonly review: R;
+  readonly onChange: (next: R) => void;
+  readonly onApply: () => void;
+  readonly scopeRef: RefObject<HTMLElement | null>;
+  readonly shortcutsEnabled?: boolean | undefined;
+}
+
+/**
+ * Shared state, focus management, decision handlers and keyboard shortcuts for
+ * TemplateReview and ListReview.
+ */
+export function useReviewController<R extends Decidable>({
+  review,
+  onChange,
+  onApply,
+  scopeRef,
+  shortcutsEnabled = true,
+}: ReviewControllerOptions<R>) {
+  const rejected = new Set(review.rejected);
+  const total = review.changes.length;
+  const acceptedCount = total - review.changes.filter((change) => rejected.has(change.id)).length;
+  const [current, setCurrent] = useState(0);
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<number>>(() => new Set());
+  const [announcement, setAnnouncement] = useState('');
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const acceptAllRef = useRef<HTMLButtonElement | null>(null);
+  const rejectAllRef = useRef<HTMLButtonElement | null>(null);
+  const idBase = useId();
+  const reasonId = (id: number) => `${idBase}-why-${String(id)}`;
+  const currentId = review.changes[current]?.id;
+
+  const announce = (next: R) => countAnnouncement(acceptedIds(next).length, next.rejected.length);
+
+  const focusChange = (index: number, scroll: boolean) => {
+    const change = review.changes[index];
+    if (change === undefined) return;
+    runWhenReachable(() => {
+      const group = sheetRef.current?.querySelector<HTMLElement>(`[data-change-id="${String(change.id)}"]`) ?? null;
+      if (group === null) return;
+      if (scroll) group.scrollIntoView({ block: 'center', behavior: isReducedMotionPreferred() ? 'instant' : 'smooth' });
+      group.focus({ preventScroll: scroll });
+    });
+  };
+
+  const focusFirst = useEffectEvent(() => { focusChange(0, false); });
+  // After the dialog's own focus restore, so the review keeps focus.
+  useEffect(() => { focusFirst(); }, []);
+
+  const navigate = (index: number, lead = '') => {
+    if (index < 0 || index >= total) return;
+    setCurrent(index);
+    setAnnouncement(`${lead}Change ${String(index + 1)} of ${String(total)}`);
+    focusChange(index, true);
+  };
+
+  const decide = (id: number, decision: Decision) => {
+    const next = setDecision(review, id, decision);
+    onChange(next);
+    setAnnouncement(announce(next));
+    return next;
+  };
+
+  const decideAll = (decision: Decision) => {
+    const next = setAllDecisions(review, decision);
+    onChange(next);
+    setAnnouncement(announce(next));
+    // The pressed action leaves with the state it changed; its opposite takes focus.
+    runWhenReachable(() => { (decision === 'rejected' ? acceptAllRef : rejectAllRef).current?.focus(); });
+  };
+
+  useReviewShortcuts({
+    scopeRef,
+    enabled: shortcutsEnabled,
+    onNext: () => { navigate(current + 1); },
+    onPrevious: () => { navigate(current - 1); },
+    onDecideCurrent: (decision) => {
+      if (currentId === undefined) return;
+      const next = decide(currentId, decision);
+      if (current + 1 < total) navigate(current + 1, `${announce(next)}. `);
+    },
+    onApply,
+    canApply: acceptedCount > 0,
+  });
+
+  const revealFold = (start: number) => {
+    setOpenFolds((open) => new Set(open).add(start));
+    runWhenReachable(() => {
+      sheetRef.current?.querySelector<HTMLElement>(`[data-fold-start="${String(start)}"]`)?.focus();
+    });
+  };
+
+  return {
+    rejected,
+    total,
+    acceptedCount,
+    current,
+    setCurrent,
+    openFolds,
+    announcement,
+    sheetRef,
+    acceptAllRef,
+    rejectAllRef,
+    idBase,
+    reasonId,
+    currentId,
+    navigate,
+    decide,
+    decideAll,
+    revealFold,
+  };
+}
+
+// Long enough to reach Undo, like the other undo toasts.
+const REVIEW_UNDO_TOAST_MS = 5000;
+
+/**
+ * Manages a single editor-scoped Undo toast: replaces any prior toast on show,
+ * guards Undo against double-click, and removes the toast on unmount so it
+ * never offers a dead action after the editor leaves.
+ */
+export function useUndoToast() {
+  const addToast = useAtelierStore((state) => state.addToast);
+  const dismissToast = useAtelierStore((state) => state.dismissToast);
+  const removeToast = useAtelierStore((state) => state.removeToast);
+  const toastRef = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    if (toastRef.current !== null) removeToast(toastRef.current);
+  }, [removeToast]);
+
+  const clear = () => {
+    if (toastRef.current !== null) {
+      removeToast(toastRef.current);
+      toastRef.current = null;
+    }
+  };
+
+  const show = (message: string, tone: 'success' | 'error' | 'soft', onUndo: () => void) => {
+    if (toastRef.current !== null) removeToast(toastRef.current);
+    let undone = false;
+    const toastId = addToast(
+      message,
+      tone,
+      REVIEW_UNDO_TOAST_MS,
+      {
+        label: 'Undo',
+        onClick: () => {
+          if (undone) return;
+          undone = true;
+          toastRef.current = null;
+          dismissToast(toastId);
+          onUndo();
+        },
+      },
+      () => {
+        if (toastRef.current === toastId) toastRef.current = null;
+      },
+    );
+    toastRef.current = toastId;
+  };
+
+  return { clear, show };
 }

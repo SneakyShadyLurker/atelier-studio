@@ -1,7 +1,7 @@
 import { isVideoMime, type ArchivedTile } from '@atelier/shared';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
-import { useCachedThumb } from '../../hooks/useCachedMedia';
+import { useCachedMedia, useCachedThumb } from '../../hooks/useCachedMedia';
 import { getRatioDefinition } from '../../lib/ratios';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
 import { InfiniteStatus } from '../InfiniteStatus';
@@ -66,7 +66,7 @@ function ArchiveTileCard({ tile, archivedDate, onOpen, onRestore, onDelete }: Ar
           onClick={onOpen}
         >
           {isVideoMime(tile.mime) ? (
-            <ClipFrame src={tile.url} poster={tile.thumbUrl} />
+            <ArchiveVideo tile={tile} />
           ) : (
             <ArchiveImage tile={tile} />
           )}
@@ -156,6 +156,13 @@ const ARCHIVE_MIN_TILE_WIDTH = 260;
 const ARCHIVE_ROW_ESTIMATE = 390;
 const ARCHIVE_FALLBACK_ROWS = 6;
 const archiveDateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+function ArchiveVideo({ tile }: { tile: ArchivedTile }) {
+  // Read the clip poster through the session media cache so virtualized
+  // remounts repaint from memory instead of re-fetching a no-store thumbnail.
+  const poster = useCachedMedia(tile.thumbUrl);
+  return <ClipFrame src={tile.url} poster={poster.status === 'ready' ? poster.src : undefined} />;
+}
 
 function ArchiveImage({ tile }: { tile: ArchivedTile }) {
   const [loaded, setLoaded] = useState(false);

@@ -1,15 +1,13 @@
 import type { Database } from 'bun:sqlite';
 import type { Config } from '../config';
-import { reportIfCorruption } from '../db/integrity';
+import { reportOrLogError } from '../db/integrity';
 import type { AppLogger } from '../observability/logger';
 import type { TextServices } from '../routing/textServices';
 import { findModel } from '../providers/registry';
 import { readCondensePrompts } from '../routing/promptCondensePreference';
 import {
-  countPromptWords,
-  KREA_PROMPT_CONDENSE_TRIGGER_WORDS,
+  promptNeedsCondensationForModel,
   promptNeedsExpansionForModel,
-  promptWordBudgetForModel,
 } from '../prompts/promptBudget';
 import { condenseBatchPrompt } from './condenseBatchPrompt';
 import { expandBatchPrompt, promptExpansionEnabled } from './expandBatchPrompt';
@@ -42,8 +40,7 @@ const jobs = new Set<PreparationJob>();
 
 /** Whether this prompt is over a Krea row's condense trigger. */
 export function promptNeedsCondensation(modelId: string, prompt: string): boolean {
-  return promptWordBudgetForModel(modelId) !== null
-    && countPromptWords(prompt) > KREA_PROMPT_CONDENSE_TRIGGER_WORDS;
+  return promptNeedsCondensationForModel(modelId, prompt);
 }
 
 // Krea condensation and H3 Image or MOSS expansion are exclusive by target.
@@ -87,9 +84,7 @@ function livePrompt(configured: PreparationRuntime, entry: queue.QueueEntry): st
 }
 
 function logFailure(configured: PreparationRuntime, error: unknown): void {
-  if (!reportIfCorruption(error, configured.logger, { phase: 'queued_prompt_preparation' })) {
-    configured.logger.error({ err: error }, 'queued prompt preparation failed');
-  }
+  reportOrLogError(error, configured.logger, { phase: 'queued_prompt_preparation' }, 'queued prompt preparation failed');
 }
 
 export function configureQueuedPromptPreparation(next: PreparationRuntime): void {

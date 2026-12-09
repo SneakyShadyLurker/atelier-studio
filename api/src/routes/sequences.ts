@@ -1,18 +1,18 @@
 import { Hono } from 'hono';
 import type { MediaExt } from '@atelier/shared';
 import type { AppEnv } from '../server-env';
+import { DONE_VIDEO_TILE_PREDICATE } from '../db/doneTile';
 import { reportIfCorruption } from '../db/integrity';
-import { dissolveSequence, getSequenceTail, unlinkBatch } from '../db/sequences';
+import { getSequenceTail } from '../db/sequences';
 import { isAbortError } from '../lifecycle/abort';
 import {
   applySequenceMutationEffect,
+  unlinkTailOrDissolve,
   type SequenceMutationEffect,
 } from '../orchestrator/sequenceLifecycle';
-import { streamArtifact } from '../storage/files';
 import { StorageSealedError } from '../storage/crypto';
 import { withDecryptedArtifactFiles } from '../storage/decryptedTemp';
-import { acquireDecryptedVideo } from '../storage/decryptedVideoCache';
-import { videoResponse } from './_video-response';
+import { serveVideoArtifact } from './_video-response';
 import { extractLastFramePng } from '../storage/lastFrame';
 import {
   InvalidUploadSizeError,
@@ -20,8 +20,7 @@ import {
 } from '../storage/uploadStore';
 import { ImageTooLargeError, UnsupportedImageError } from '../storage/normalizeUpload';
 import { TranscodeTimeoutError } from '../storage/heicDecode';
-import { artifactResponseHeaders, artifactStreamResponse } from './_artifact-response';
-import { parseParams, storageSealedResponse } from './_http';
+import { clientClosedResponse, parseParams, storageSealedResponse } from './_http';
 import { HandoffTileParamSchema, SequenceParamSchema } from './sequences.schema';
 import { videoSequencesGate } from './sequences.gate';
 import { UploadQueueFullError, withUploadSlot } from './uploads-runtime';
@@ -55,10 +54,7 @@ export const sequencesRoutes = new Hono<AppEnv>()
          JOIN batches b ON b.id = t.batch_id AND b.user_id = t.user_id
         WHERE t.id = ?
           AND t.user_id = ?
-          AND t.status = 'done'
-          AND t.ext = 'mp4'
-          AND t.mime = 'video/mp4'
-          AND b.status = 'done'`,
+          AND ${DONE_VIDEO_TILE_PREDICATE}`,
     ).get(params.value.tileId, c.var.userId);
     if (!tile) return c.body(null, 404);
 
@@ -90,7 +86,7 @@ export const sequencesRoutes = new Hono<AppEnv>()
     } catch (error) {
       if (error instanceof UploadQueueFullError) return c.body(null, 503, { 'Retry-After': '5' });
       if (isAbortError(error) || c.req.raw.signal.aborted) {
-        return new Response(null, { status: 499 });
+        return clientClosedResponse();
       }
       if (error instanceof StorageSealedError) return storageSealedResponse(c);
       if (
@@ -127,35 +123,13 @@ export const sequencesRoutes = new Hono<AppEnv>()
       `SELECT user_id, master_updated_at FROM video_sequences
         WHERE id = ? AND user_id = ? AND master_status = 'ready'`,
     ).get(params.value.id, c.var.userId)?.master_updated_at === row.master_updated_at;
-    const video = await acquireDecryptedVideo(
-      c.var.config.DATA_DIR,
-      row.user_id,
-      params.value.id,
-      'mp4',
-      String(row.master_updated_at),
-      isCurrentPublication,
-    );
-    if (!isCurrentPublication()) {
-      video?.release();
-      return c.body(null, 503, { 'Retry-After': '2' });
-    }
-    if (video) return videoResponse(video, c.req.raw);
-    if (c.req.header('Range')) return c.body(null, 503, { 'Retry-After': '2' });
-    const artifact = await streamArtifact(
-      c.var.config.DATA_DIR,
-      'images',
-      row.user_id,
-      params.value.id,
-      'mp4',
-      { signal: c.req.raw.signal },
-    );
-    if (!isCurrentPublication()) {
-      await artifact?.stream.cancel().catch(() => undefined);
-      return c.body(null, 503, { 'Retry-After': '2' });
-    }
-    if (!artifact) return c.body(null, 404);
-    return artifactStreamResponse(artifact, artifactResponseHeaders('video/mp4'), (error) => {
-      c.var.logger.error({ err: error, sequenceId: params.value.id }, 'artifact_decrypt_failed');
+    return serveVideoArtifact(c, {
+      userId: row.user_id,
+      artifactId: params.value.id,
+      ext: 'mp4',
+      logKey: 'sequenceId',
+      publicationKey: String(row.master_updated_at),
+      isCurrent: isCurrentPublication,
     });
   })
   .delete('/sequences/:id/tail', (c) => {
@@ -174,28 +148,9 @@ export const sequencesRoutes = new Hono<AppEnv>()
       if (inFlight) return { status: 'in-flight' as const };
       const tail = getSequenceTail(c.var.db, c.var.userId, params.value.id);
       if (!tail) return { status: 'not-found' as const };
-      const unlinked = unlinkBatch(c.var.db, c.var.userId, params.value.id, tail.batch.id);
-      if (unlinked.status === 'not-found') return { status: 'not-found' as const };
-      if (unlinked.remainingSegmentCount >= 2) {
-        return {
-          status: 'ok' as const,
-          effect: {
-            kind: 'restitch' as const,
-            sequenceId: params.value.id,
-            batchId: tail.batch.id,
-          },
-        };
-      }
-      const dissolved = dissolveSequence(c.var.db, c.var.userId, params.value.id);
-      if (dissolved.status === 'not-found') return { status: 'not-found' as const };
-      return {
-        status: 'ok' as const,
-        effect: {
-          kind: 'delete-master' as const,
-          sequenceId: dissolved.sequence.id,
-          userId: dissolved.sequence.userId,
-        },
-      };
+      const effect = unlinkTailOrDissolve(c.var.db, c.var.userId, params.value.id, tail.batch.id);
+      if (effect.kind === 'none') return { status: 'not-found' as const };
+      return { status: 'ok' as const, effect };
     }).immediate();
     if (result.status === 'not-found') return c.body(null, 404);
     if (result.status === 'in-flight') {

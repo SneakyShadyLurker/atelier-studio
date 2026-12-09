@@ -15,9 +15,9 @@ import { copyFileSync, existsSync, fsyncSync, mkdtempSync, openSync, closeSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MEDIA_EXT_MIME, type MediaExt, type TileExt } from '@atelier/shared';
-import { openDb } from '../src/db/client';
+import { dbPath, openDb } from '../src/db/client';
+import { checkDbIntegrity } from '../src/db/integrity';
 import { migrate } from '../src/db/migrate';
-import { USER_ID_PATTERN } from '../src/user-id';
 import {
   DbUserKeyStore,
   StorageKeyring,
@@ -26,7 +26,15 @@ import {
   verifyOrSeedStorageRoot,
 } from '../src/storage/crypto';
 import { DATA_VOLUME_MARKER } from '../src/storage/encryptionBoot';
-import { ARTIFACT_NAME_RE, readArtifactBytes, writeAtomic, type ArtifactRoot } from '../src/storage/files';
+import {
+  ARTIFACT_NAME_RE,
+  ARTIFACT_ROOT_LIST,
+  readArtifactBytes,
+  walkArtifactFiles,
+  writeAtomic,
+  type ArtifactRoot,
+} from '../src/storage/files';
+import { findMissingReferencedArtifacts } from '../src/storage/verify';
 
 export class EncryptMigrationError extends Error {
   constructor(message: string) {
@@ -50,9 +58,7 @@ export interface EncryptMigrationSummary {
   readonly tiles: number;
 }
 
-const ROOTS: readonly ArtifactRoot[] = ['images', 'uploads', 'thumbs'];
 const NO_ABORT = new AbortController().signal;
-const DB_FILE = 'atelier.sqlite';
 
 function sha256(bytes: Uint8Array): string {
   return new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
@@ -70,18 +76,19 @@ function fsyncPath(path: string): void {
 // VACUUM INTO from a private copy of the (stopped) source database: the
 // source mount is read-only and SQLite cannot open a WAL database there.
 function snapshotDatabase(source: string, dest: string, log: (line: string) => void): void {
-  const sourceDb = join(source, DB_FILE);
+  const sourceDb = dbPath(source);
   if (!existsSync(sourceDb)) throw new EncryptMigrationError(`${sourceDb} not found`);
   const scratch = mkdtempSync(join(tmpdir(), 'atelier-migrate-db-'));
   try {
+    const scratchDb = dbPath(scratch);
     for (const suffix of ['', '-wal', '-shm']) {
-      if (existsSync(sourceDb + suffix)) copyFileSync(sourceDb + suffix, join(scratch, DB_FILE + suffix));
+      if (existsSync(sourceDb + suffix)) copyFileSync(sourceDb + suffix, scratchDb + suffix);
     }
-    const copy = new Database(join(scratch, DB_FILE));
+    const copy = new Database(scratchDb);
     try {
-      const integrity = copy.query<{ integrity_check: string }, []>('PRAGMA integrity_check').get()?.integrity_check;
-      if (integrity !== 'ok') throw new EncryptMigrationError(`source database integrity_check: ${integrity}`);
-      copy.query('VACUUM INTO ?').run(join(dest, DB_FILE));
+      const integrity = checkDbIntegrity(copy);
+      if (!integrity.ok) throw new EncryptMigrationError(`source database integrity_check: ${integrity.problems.join('; ')}`);
+      copy.query('VACUUM INTO ?').run(dbPath(dest));
     } finally {
       copy.close();
     }
@@ -114,21 +121,17 @@ function resyncPromptIndex(db: Database): void {
 }
 
 function sourceFiles(source: string, root: ArtifactRoot): { userId: string; name: string; id: string; ext: MediaExt }[] {
-  const rootDir = join(source, root);
-  if (!existsSync(rootDir)) return [];
   const files: { userId: string; name: string; id: string; ext: MediaExt }[] = [];
-  for (const userEntry of readdirSync(rootDir, { withFileTypes: true })) {
-    if (!userEntry.isDirectory()) continue;
-    if (!USER_ID_PATTERN.test(userEntry.name)) {
-      throw new EncryptMigrationError(`unexpected directory ${root}/${userEntry.name}`);
-    }
-    for (const entry of readdirSync(join(rootDir, userEntry.name), { withFileTypes: true })) {
-      const match = entry.isFile() ? ARTIFACT_NAME_RE.exec(entry.name) : null;
+  try {
+    for (const entry of walkArtifactFiles(source, root, { onInvalidUserDir: 'throw' })) {
+      const match = ARTIFACT_NAME_RE.exec(entry.fileName);
       const id = match?.groups?.artifactId;
       const ext = match?.groups?.ext as MediaExt | undefined;
       if (!match || match.groups?.tmp || !id || !ext) continue;
-      files.push({ userId: userEntry.name, name: entry.name, id, ext });
+      files.push({ userId: entry.userId, name: entry.fileName, id, ext });
     }
+  } catch (error) {
+    throw new EncryptMigrationError(error instanceof Error ? error.message : String(error));
   }
   return files;
 }
@@ -162,21 +165,10 @@ async function migrateArtifact(
 }
 
 function assertReferencedArtifactsPresent(db: Database, dest: string): void {
-  const missing: string[] = [];
-  const has = (root: ArtifactRoot, userId: string, name: string) => existsSync(join(dest, root, userId, name));
-  for (const tile of db
-    .query<{ id: string; user_id: string; ext: string }, []>("SELECT id, user_id, ext FROM tiles WHERE status = 'done' AND ext IS NOT NULL")
-    .all()) {
-    if (!has('images', tile.user_id, `${tile.id}.${tile.ext}`)) missing.push(`tile ${tile.id}`);
-  }
-  for (const upload of db.query<{ id: string; user_id: string; ext: string }, []>('SELECT id, user_id, ext FROM uploads').all()) {
-    if (!has('uploads', upload.user_id, `${upload.id}.${upload.ext}`)) missing.push(`upload ${upload.id}`);
-  }
-  for (const master of db
-    .query<{ id: string; user_id: string }, []>("SELECT id, user_id FROM video_sequences WHERE master_status = 'ready'")
-    .all()) {
-    if (!has('images', master.user_id, `${master.id}.mp4`)) missing.push(`sequence master ${master.id}`);
-  }
+  const missing = findMissingReferencedArtifacts(db, dest).map((item) => {
+    const label = item.kind === 'sequence-master' ? 'sequence master' : item.kind;
+    return `${label} ${item.id}`;
+  });
   if (missing.length > 0) {
     throw new EncryptMigrationError(`database references ${missing.length} missing artifact(s): ${missing.slice(0, 10).join(', ')}`);
   }
@@ -196,8 +188,8 @@ export async function runEncryptMigration(options: EncryptMigrationOptions): Pro
   try {
     migrate(db, dest);
     resyncPromptIndex(db);
-    const integrity = db.query<{ integrity_check: string }, []>('PRAGMA integrity_check').get()?.integrity_check;
-    if (integrity !== 'ok') throw new EncryptMigrationError(`destination integrity_check: ${integrity}`);
+    const integrity = checkDbIntegrity(db);
+    if (!integrity.ok) throw new EncryptMigrationError(`destination integrity_check: ${integrity.problems.join('; ')}`);
     if (db.query('PRAGMA foreign_key_check').all().length > 0) {
       throw new EncryptMigrationError('destination foreign_key_check reported violations');
     }
@@ -208,7 +200,7 @@ export async function runEncryptMigration(options: EncryptMigrationOptions): Pro
 
     const files: Record<ArtifactRoot, number> = { images: 0, uploads: 0, thumbs: 0 };
     let bytes = 0;
-    for (const root of ROOTS) {
+    for (const root of ARTIFACT_ROOT_LIST) {
       for (const file of sourceFiles(source, root)) {
         bytes += await migrateArtifact(source, dest, root, file);
         files[root]++;

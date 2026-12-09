@@ -16,21 +16,16 @@
  * offset by its own distance, so the rows never jump back.
  */
 
+import { parseCssDurationMs } from './overlayDuration';
+
 /** Longer than any single follow: past this the list would fly in from off screen. */
 const MAX_EASED_DISTANCE_PX = 1600;
-
-function milliseconds(value: string): number {
-  const trimmed = value.trim();
-  if (trimmed.endsWith('ms')) return Number.parseFloat(trimmed);
-  if (trimmed.endsWith('s')) return Number.parseFloat(trimmed) * 1000;
-  return Number.NaN;
-}
 
 /** Ease `list` over the `distance` its scroller just moved (down is positive). */
 export function easeFeedFollow(list: HTMLElement | null, distance: number): void {
   if (!list || typeof list.animate !== 'function' || Math.abs(distance) < 1 || Math.abs(distance) > MAX_EASED_DISTANCE_PX) return;
   const style = getComputedStyle(list);
-  const duration = milliseconds(style.getPropertyValue('--dur-view'));
+  const duration = parseCssDurationMs(style.getPropertyValue('--dur-view'));
   if (!(duration > 0)) return;
   // Firefox places anchored popovers without ancestor transforms, so while this
   // animation runs an open anchored surface in the feed sits offset by the

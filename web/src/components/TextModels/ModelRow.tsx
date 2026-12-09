@@ -4,6 +4,7 @@ import type { AdminModel, TextModelStatus, TextModelUsage } from '@atelier/share
 import { TEXT_REASONING_EFFORT_LABELS, TEXT_TASK_LABELS } from '@atelier/shared';
 import { I } from '../icons/I';
 import OverflowMenu, { type OverflowMenuGroup } from '../OverflowMenu';
+import { Switch } from '../Switch';
 import styles from './index.module.css';
 
 export type ModelAction = 'edit' | 'test' | 'remove';
@@ -139,18 +140,13 @@ export default function ModelRow({ model, checking, toggling, imageLabel, onTogg
         </span>
       </div>
       <div className={styles.modelControls}>
-        <button
-          className={styles.switch}
-          type="button"
-          role="switch"
-          aria-checked={model.enabled}
-          aria-label={`Use ${model.displayName}`}
-          data-tip={model.enabled ? 'On' : 'Off'}
+        <Switch
+          checked={model.enabled}
+          ariaLabel={`Use ${model.displayName}`}
+          tip={model.enabled ? 'On' : 'Off'}
           disabled={toggling}
-          onClick={() => { onToggle(!model.enabled); }}
-        >
-          <span className={styles.switchThumb} aria-hidden="true" />
-        </button>
+          onChange={onToggle}
+        />
         <button
           ref={moreRef}
           className={styles.iconButton}

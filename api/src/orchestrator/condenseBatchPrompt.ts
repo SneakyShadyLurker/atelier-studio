@@ -1,7 +1,6 @@
 import { buildCondensePromptSystemPrompt } from '../prompts/condensePromptSystemPrompt';
 import {
-  countPromptWords,
-  KREA_PROMPT_CONDENSE_TRIGGER_WORDS,
+  promptNeedsCondensationForModel,
   promptWordBudgetForModel,
 } from '../prompts/promptBudget';
 import { promptRewriteTimeoutMs } from '../providers/text/textBudgets';
@@ -34,7 +33,7 @@ export function condenseBatchPrompt(
   deps: CondenseDeps,
 ): Promise<string> {
   const wordBudget = promptWordBudgetForModel(modelId);
-  if (wordBudget === null || countPromptWords(prompt) <= KREA_PROMPT_CONDENSE_TRIGGER_WORDS) {
+  if (wordBudget === null || !promptNeedsCondensationForModel(modelId, prompt)) {
     return Promise.resolve(prompt);
   }
   // Condensation runs only for Krea rows, on the `condense` task's model.

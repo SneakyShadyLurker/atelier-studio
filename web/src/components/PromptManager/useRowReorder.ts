@@ -1,6 +1,15 @@
 import { useRef } from 'react';
 import { useVerticalDragReorder, type UseVerticalDragReorderResult } from '../../hooks/useVerticalDragReorder';
 
+/** Returns a shallow copy with the item at `from` moved to `to`, or the original array if out of range. */
+export function moveItem<T>(items: readonly T[], from: number, to: number): readonly T[] {
+  const next = items.slice();
+  const [moved] = next.splice(from, 1);
+  if (moved === undefined) return items;
+  next.splice(to, 0, moved);
+  return next;
+}
+
 export interface RowReorder {
   readonly draggingKey: string | null;
   readonly registerRow: (key: string) => (node: HTMLElement | null) => void;

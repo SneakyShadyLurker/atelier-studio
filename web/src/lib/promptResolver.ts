@@ -1,7 +1,14 @@
 import { parseVarToken, type PromptTemplate, type TagDimension, type VariableList, type VariableOption } from '@atelier/shared';
 import type { ResolveOpts, ResolveResult } from '@atelier/shared/prompt-resolver';
-import { conflictingDimensions, groupTagsByDimension, type TagsByDimension } from '@atelier/shared/tag-coherence';
-import { findClose, splitDepth0, stripTemplateComments } from '@atelier/shared/template-tokens';
+import {
+  buildAncestorClosure,
+  conflictingDimensions,
+  expandTagsWithAncestors,
+  groupTagsByDimension,
+  subjectsCohere,
+  type TagsByDimension,
+} from '@atelier/shared/tag-coherence';
+import { findClose, scanVarOccurrences, splitDepth0, stripTemplateComments } from '@atelier/shared/template-tokens';
 import { occurrencePin, pinsFromEntries } from './promptPins';
 import { occurrenceKeyOf } from './subjectKey';
 
@@ -89,14 +96,6 @@ export function firstConflictDimension(
   return null;
 }
 
-// Cross-subject pairs are unconstrained: two occurrences with DIFFERING
-// non-null subjects never coerce coherence. A null subject (scene-level)
-// bridges to every subject, so it is always checked.
-function subjectsCohere(a: number | null, b: number | null): boolean {
-  if (a === null || b === null) return true;
-  return a === b;
-}
-
 function findList(listName: string, lists: readonly VariableList[]): VariableList | undefined {
   return lists.find((list) => list.name === listName);
 }
@@ -108,22 +107,12 @@ function findOption(list: VariableList, optionId: string): VariableOption | unde
 export function collectVarOccurrences(text: string): VarOccurrence[] {
   const occurrences: VarOccurrence[] = [];
   const countByKey = new Map<string, number>();
-  let i = 0;
 
-  while (i < text.length) {
-    const start = text.indexOf('{{var::', i);
-    if (start === -1) break;
-    const close = findClose(text, start + 2);
-    if (close === -1) break;
-    const inner = text.slice(start + '{{var::'.length, close).trim();
-    const { listName, subject } = parseVarToken(inner);
-    if (listName.length > 0) {
-      const groupKey = subject === null ? listName : `${listName}@${subject}`;
-      const n = countByKey.get(groupKey) ?? 0;
-      occurrences.push({ key: occurrenceKeyOf(listName, subject, n), listName, subject });
-      countByKey.set(groupKey, n + 1);
-    }
-    i = close + 2;
+  for (const { listName, subject } of scanVarOccurrences(text, { stripComments: false })) {
+    const groupKey = subject === null ? listName : `${listName}@${subject}`;
+    const n = countByKey.get(groupKey) ?? 0;
+    occurrences.push({ key: occurrenceKeyOf(listName, subject, n), listName, subject });
+    countByKey.set(groupKey, n + 1);
   }
 
   return occurrences;
@@ -233,21 +222,8 @@ export function buildResolveIndex(
         }
       }
     }
-    const closureByTagId = new Map<string, readonly string[]>();
-    for (const tagId of tagToDim.keys()) {
-      const closure: string[] = [];
-      const seen = new Set<string>();
-      let current: string | undefined = tagId;
-      while (current !== undefined && !seen.has(current)) {
-        seen.add(current);
-        closure.push(current);
-        current = parentByTagId.get(current);
-      }
-      closureByTagId.set(tagId, closure);
-    }
-    const expand = (tagIds: readonly string[]): string[] => [
-      ...new Set(tagIds.flatMap((tagId) => closureByTagId.get(tagId) ?? [tagId])),
-    ];
+    const closureByTagId = buildAncestorClosure(tagToDim.keys(), parentByTagId);
+    const expand = (tagIds: readonly string[]): string[] => expandTagsWithAncestors(tagIds, closureByTagId);
     const optionTagsById = new Map<string, TagsByDimension<string>>();
     for (const list of lists) {
       for (const option of list.options) {

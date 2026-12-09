@@ -131,10 +131,21 @@ export type ProviderErrorReason =
   | Readonly<{ kind: 'http'; status: number; raw?: string }>;
 
 /** Internal, closed probe categories. Never project provider error text to logs or wire. */
-export type HealthProbeCode =
-  | 'privacy_transport' | 'privacy_not_ready' | 'host_transport'
-  | 'inventory_transport' | 'inventory_invalid' | 'missing_file'
-  | 'missing_clip_type' | 'missing_node_class' | 'privacy_row_incompatible';
+export const HEALTH_PROBE_CODES = [
+  'privacy_transport', 'privacy_not_ready', 'host_transport',
+  'inventory_transport', 'inventory_invalid', 'missing_file',
+  'missing_clip_type', 'missing_node_class', 'privacy_row_incompatible',
+] as const;
+
+export type HealthProbeCode = (typeof HEALTH_PROBE_CODES)[number];
+
+const HEALTH_PROBE_CODE_SET: ReadonlySet<string> = new Set(HEALTH_PROBE_CODES);
+
+export function safeProbeCode(code: unknown): HealthProbeCode | 'unknown' {
+  return typeof code === 'string' && HEALTH_PROBE_CODE_SET.has(code)
+    ? code as HealthProbeCode
+    : 'unknown';
+}
 
 const HOST_LEVEL_PROBE_CODES: ReadonlySet<HealthProbeCode> = new Set<HealthProbeCode>([
   'privacy_transport', 'privacy_not_ready', 'host_transport', 'inventory_transport', 'inventory_invalid',

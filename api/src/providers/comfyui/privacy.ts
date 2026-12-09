@@ -1,5 +1,7 @@
 import { ResponseLengthMismatchError, readBodyBounded, readBytesBounded } from '../_http';
-import { abortableDelay, abortReason } from '../../lifecycle/abort';
+import { abortableDelay, abortReason, raceWithAbort } from '../../lifecycle/abort';
+import { COMFYUI_MAX_BATCH_IMAGES } from '../comfyui.config';
+import { parseClampedNumericRetryAfterMs } from '../retryAfter';
 import { NOOP_PROVIDER_LOGGER, type ProviderLogger } from '../types';
 
 export interface PrivacyConfig {
@@ -40,19 +42,7 @@ export async function drainPrivacyLeases(): Promise<void> {
 }
 
 function waitForCleanup(promise: Promise<unknown>, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.reject(abortReason(signal));
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = () => { finish(() => { reject(abortReason(signal)); }); };
-    let settled = false;
-    const finish = (callback: () => void) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      callback();
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(() => { finish(resolve); }, () => { finish(resolve); });
-  });
+  return raceWithAbort(promise.then(() => undefined, () => undefined), signal);
 }
 
 async function recoverExhaustedLeases(signal: AbortSignal): Promise<void> {
@@ -113,11 +103,32 @@ function capabilities(status: unknown) {
   };
 }
 
+/** True for HTTP statuses where a ComfyUI private-worker attempt is transiently ambiguous/retriable. */
+export function isTransientPrivacyStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+/** True when a ComfyUI private-worker error may succeed on retry (excludes permanent 4xx and parse errors). */
+export function isRetriablePrivacyError(error: unknown): boolean {
+  if (error instanceof SyntaxError || error instanceof PrivacyInvalidResponseError) return false;
+  if (error instanceof PrivacyRequestError && !isTransientPrivacyStatus(error.status)) return false;
+  return true;
+}
+
+async function retryPrivacyAttempt<T>(signal: AbortSignal, fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (signal.aborted) throw abortReason(signal);
+      if (attempt >= 2 || !isRetriablePrivacyError(error)) throw error;
+      await abortableDelay(250, signal);
+    }
+  }
+}
+
 function retryAfter(value: string | null): number {
-  const numeric = value?.trim();
-  const seconds = numeric && /^\d+(?:\.\d+)?$/.test(numeric) ? Number(numeric) : NaN;
-  const delay = seconds * 1_000;
-  return Number.isFinite(delay) ? Math.max(250, Math.min(5_000, delay)) : 1_000;
+  return parseClampedNumericRetryAfterMs(value, { minMs: 250, maxMs: 5_000, defaultMs: 1_000 });
 }
 
 export function submissionNodeClass(classType: string, memoryImages: boolean): string {
@@ -319,22 +330,11 @@ export function createPrivacyTransport(baseUrl: string, config: PrivacyConfig, l
       }
       signal.addEventListener('abort', onLeaseAbort, { once: true });
       if (signal.aborted) { void release(); throw abortReason(signal); }
-      const renew = async (renewSignal: AbortSignal) => {
-        for (let attempt = 0; ; attempt += 1) {
-          try {
-            const response = await json(`/jobs/${id}/renew`, { method: 'POST' },
-              AbortSignal.any([renewSignal, AbortSignal.timeout(4_000)]));
-            if (!object(response) || response.ok !== true) throw new PrivacyRequestError(400);
-            return;
-          } catch (error) {
-            if (renewSignal.aborted) throw abortReason(renewSignal);
-            if (attempt >= 2 || error instanceof SyntaxError
-              || error instanceof PrivacyInvalidResponseError
-              || (error instanceof PrivacyRequestError && error.status < 500 && error.status !== 429 && error.status !== 408)) throw error;
-            await abortableDelay(250, renewSignal);
-          }
-        }
-      };
+      const renew = (renewSignal: AbortSignal) => retryPrivacyAttempt(renewSignal, async () => {
+        const response = await json(`/jobs/${id}/renew`, { method: 'POST' },
+          AbortSignal.any([renewSignal, AbortSignal.timeout(4_000)]));
+        if (!object(response) || response.ok !== true) throw new PrivacyRequestError(400);
+      });
       return {
         id,
         previousPromptId,
@@ -347,7 +347,7 @@ export function createPrivacyTransport(baseUrl: string, config: PrivacyConfig, l
         },
         validateRequest(classes: Iterable<string>, count: number, inputs: { bytes: Uint8Array; image: boolean }[]) {
           assertOwned();
-          if (!Number.isSafeInteger(count) || count < 1 || count > (outputKind === 'image' ? Math.min(4, caps.limits.max_images) : 1)) {
+          if (!Number.isSafeInteger(count) || count < 1 || count > (outputKind === 'image' ? Math.min(COMFYUI_MAX_BATCH_IMAGES, caps.limits.max_images) : 1)) {
             throw new PrivacyNotReadyError('comfyui output count exceeds supported limit');
           }
           if ([...classes].some((kind) => !caps.allowedNodes.includes(submissionNodeClass(kind, outputKind === 'image')))) {
@@ -401,7 +401,7 @@ export function createPrivacyTransport(baseUrl: string, config: PrivacyConfig, l
           assertOwned();
           if (!object(status) || typeof status.state !== 'string'
             || !['leased', 'queued', 'running', 'completed', 'failed', 'released'].includes(status.state)
-            || !Array.isArray(status.outputs) || status.outputs.length > 4) throw new PrivacyInvalidResponseError('comfyui invalid job status');
+            || !Array.isArray(status.outputs) || status.outputs.length > COMFYUI_MAX_BATCH_IMAGES) throw new PrivacyInvalidResponseError('comfyui invalid job status');
           const outputs: MemoryOutput[] = [];
           for (const item of status.outputs) {
             if (!object(item) || typeof item.id !== 'string' || !UUID.test(item.id)
@@ -450,36 +450,29 @@ export function createPrivacyTransport(baseUrl: string, config: PrivacyConfig, l
           const remaining = retrievalDeadline - performance.now();
           if (remaining <= 0) throw new Error('comfyui memory retrieval expired');
           const retrievalSignal = AbortSignal.any([downloadSignal, owner.signal, AbortSignal.timeout(Math.ceil(remaining))]);
-          for (let attempt = 0; ; attempt += 1) {
+          return retryPrivacyAttempt(retrievalSignal, async () => {
             const readSignal = AbortSignal.any([retrievalSignal, AbortSignal.timeout(60_000)]);
-            try {
-              const response = await request(`${baseUrl}/atelier/v1/jobs/${id}/outputs/${ref.filename}`, { signal: readSignal });
-              if (!response.ok) {
-                await response.body?.cancel();
-                throw new PrivacyRequestError(response.status);
-              }
-              if (!response.body) throw new PrivacyInvalidResponseError('comfyui memory output missing body');
-              if (ref.mediaType && response.headers.get('Content-Type')?.split(';')[0] !== ref.mediaType) {
-                await response.body.cancel();
-                throw new PrivacyInvalidResponseError('comfyui output media type mismatch');
-              }
-              // The status-reported length sizes one allocation; a body that
-              // runs past it fails through `oversize`, one that ends short here.
-              const bytes = await readBytesBounded(response.body, limit, {
-                onOversize: oversize, signal: readSignal, ...(ref.bytes !== undefined ? { expectedBytes: ref.bytes } : {}),
-              }).catch((error: unknown) => {
-                throw error instanceof ResponseLengthMismatchError ? new PrivacyInvalidResponseError('comfyui output byte count mismatch') : error;
-              });
-              const renewalError = getOwnerError();
-              if (renewalError) throw renewalError;
-              return bytes;
-            } catch (error) {
-              if (retrievalSignal.aborted) throw abortReason(retrievalSignal);
-              if (attempt >= 2 || error instanceof PrivacyInvalidResponseError
-                || (error instanceof PrivacyRequestError && error.status < 500 && error.status !== 408 && error.status !== 429)) throw error;
-              await abortableDelay(250, retrievalSignal);
+            const response = await request(`${baseUrl}/atelier/v1/jobs/${id}/outputs/${ref.filename}`, { signal: readSignal });
+            if (!response.ok) {
+              await response.body?.cancel();
+              throw new PrivacyRequestError(response.status);
             }
-          }
+            if (!response.body) throw new PrivacyInvalidResponseError('comfyui memory output missing body');
+            if (ref.mediaType && response.headers.get('Content-Type')?.split(';')[0] !== ref.mediaType) {
+              await response.body.cancel();
+              throw new PrivacyInvalidResponseError('comfyui output media type mismatch');
+            }
+            // The status-reported length sizes one allocation; a body that
+            // runs past it fails through `oversize`, one that ends short here.
+            const bytes = await readBytesBounded(response.body, limit, {
+              onOversize: oversize, signal: readSignal, ...(ref.bytes !== undefined ? { expectedBytes: ref.bytes } : {}),
+            }).catch((error: unknown) => {
+              throw error instanceof ResponseLengthMismatchError ? new PrivacyInvalidResponseError('comfyui output byte count mismatch') : error;
+            });
+            const renewalError = getOwnerError();
+            if (renewalError) throw renewalError;
+            return bytes;
+          });
         },
       };
     },

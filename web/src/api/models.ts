@@ -1,6 +1,6 @@
 import type { Model } from '@atelier/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { ApiError, isModelList, requestJsonValidated } from './client';
+import { apiPath, isModelList, requestJsonValidated, retryQuery } from './client';
 
 export const modelKeys = {
   all: () => ['models'] as const,
@@ -92,10 +92,7 @@ export const modelsOpts = () =>
     // probe round + one client refetch.
     staleTime: 30_000,
     refetchInterval: 30_000,
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && !error.retryable) return false;
-      return failureCount < 2;
-    },
+    retry: retryQuery,
   });
 
 export function fetchModels(): Promise<readonly Model[]> {
@@ -132,7 +129,7 @@ export function mergeModelsByAvailabilityFreshness(
 
 export function probeModel(modelId: string): Promise<readonly Model[]> {
   return requestJsonValidated(
-    `/models/${encodeURIComponent(modelId)}/probe`,
+    apiPath('/models/:modelId/probe', { modelId }),
     { method: 'POST' },
     isModelList,
   );

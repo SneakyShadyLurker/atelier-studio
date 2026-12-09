@@ -2,9 +2,10 @@ import type { Database } from 'bun:sqlite';
 import { unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Config } from '../config';
+import { DONE_VIDEO_TILE_PREDICATE } from '../db/doneTile';
 import { markFailed, markReady, markStitchQueued, markStitching, restorePreviousReadyPublication } from '../db/sequences';
 import { reportIfCorruption } from '../db/integrity';
-import type { AppLogger } from '../observability/logger';
+import { errorCodeOf, type AppLogger } from '../observability/logger';
 import { artifactFilePath, deleteArtifact, namedArtifactDir, writeAtomicPublishThenCommit } from '../storage/files';
 import { stitchSequence, type SequenceStitchSegment } from '../storage/stitchSequence';
 import { storageKeyring } from '../storage/crypto';
@@ -116,7 +117,7 @@ export function deleteSequenceMaster(
   try {
     deleteArtifact(dataDir, 'images', userId, sequenceId, 'mp4');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+    if (errorCodeOf(error) !== 'ENOENT') {
       logger.warn(
         { err: error, sequenceId, userId },
         'sequence master unlink failed; will be reaped at next boot',
@@ -290,7 +291,7 @@ async function runStitch(
       try {
         unlinkSync(tmp);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (errorCodeOf(error) !== 'ENOENT') {
           configured.logger.warn(
             { err: error, sequenceId, stitchRevision: snapshot.revision, batchId },
             'sequence stitch temporary artifact cleanup failed',
@@ -318,10 +319,7 @@ function snapshotSequence(configured: StitchQueueRuntime, sequenceId: string): S
         AND b.user_id = ?
         AND b.sequence_index IS NOT NULL
         AND b.duration_frames IS NOT NULL
-        AND b.status = 'done'
-        AND t.status = 'done'
-        AND t.mime = 'video/mp4'
-        AND t.ext = 'mp4'
+        AND ${DONE_VIDEO_TILE_PREDICATE}
       ORDER BY b.sequence_index ASC`,
   ).all(sequenceId, sequence.user_id);
   const linked = configured.db.query<LinkedSegmentRow, [string, string]>(

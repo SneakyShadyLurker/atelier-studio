@@ -15,7 +15,7 @@ import type {
   TextWriterPutRequest,
 } from '@atelier/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { ApiError, apiPath, requestJson } from './client';
+import { apiPath, requestJson, retryGatedQuery } from './client';
 
 // Admin text-provider API (spec § 10.2). Every route answers 404 to anyone
 // outside TEXT_PROVIDER_ADMINS, which the hook reads as "gated". Not
@@ -33,11 +33,6 @@ export const textAdminKeys = {
   available: (providerId: string) => ['text-admin-available', providerId] as const,
 };
 
-const adminRetry = (failureCount: number, error: Error): boolean => {
-  if (error instanceof ApiError && (error.status === 404 || !error.retryable)) return false;
-  return failureCount < 2;
-};
-
 export const textProvidersOpts = () =>
   queryOptions({
     queryKey: textAdminKeys.providers(),
@@ -45,14 +40,14 @@ export const textProvidersOpts = () =>
     // Availability comes from the server's 60s poller; follow its cadence.
     staleTime: 60_000,
     refetchInterval: 60_000,
-    retry: adminRetry,
+    retry: retryGatedQuery,
   });
 
 export const textRoutingOpts = () =>
   queryOptions({
     queryKey: textAdminKeys.routing(),
     queryFn: () => requestJson<TextRoutingResponse>('/text-routing'),
-    retry: adminRetry,
+    retry: retryGatedQuery,
   });
 
 function jsonInit(method: string, body?: unknown): RequestInit {

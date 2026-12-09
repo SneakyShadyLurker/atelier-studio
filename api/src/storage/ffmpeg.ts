@@ -1,3 +1,7 @@
+import { abortReason, raceWithAbort } from '../lifecycle/abort';
+
+export { abortReason };
+
 const MAX_STDERR_TAIL_BYTES = 4096;
 
 export class FfmpegOutputTooLargeError extends Error {
@@ -22,24 +26,22 @@ export type FfmpegRunner = (
   maxOutputBytes: number,
 ) => Promise<Uint8Array>;
 
-export async function runFfmpeg(
+async function withFfmpegProcess<T>(
   args: readonly string[],
   signal: AbortSignal,
-  maxOutputBytes: number,
-  stdin?: Uint8Array,
-): Promise<Uint8Array> {
+  spawnOptions: { readonly stdin?: Uint8Array | 'ignore'; readonly stdout: 'pipe' | 'ignore' },
+  run: (proc: ReturnType<typeof Bun.spawn>) => Promise<T>,
+): Promise<T> {
   if (signal.aborted) throw abortReason(signal);
-  const proc = Bun.spawn([...args], { ...(stdin ? { stdin } : {}), stdout: 'pipe', stderr: 'pipe' });
+  const proc = Bun.spawn([...args], {
+    ...(spawnOptions.stdin !== undefined ? { stdin: spawnOptions.stdin } : {}),
+    stdout: spawnOptions.stdout,
+    stderr: 'pipe',
+  });
   const onAbort = (): void => { proc.kill('SIGKILL'); };
   signal.addEventListener('abort', onAbort, { once: true });
   try {
-    const [stdout, stderr, code] = await Promise.all([
-      readStreamWithCap(proc.stdout, maxOutputBytes),
-      readStreamTail(proc.stderr, MAX_STDERR_TAIL_BYTES),
-      proc.exited,
-    ]);
-    if (code !== 0) throw new FfmpegCommandError(`ffmpeg failed: ${stderr.slice(-200)}`);
-    return stdout;
+    return await run(proc);
   } catch (error) {
     proc.kill('SIGKILL');
     throw error;
@@ -48,24 +50,35 @@ export async function runFfmpeg(
   }
 }
 
+export function runFfmpeg(
+  args: readonly string[],
+  signal: AbortSignal,
+  maxOutputBytes: number,
+  stdin?: Uint8Array,
+): Promise<Uint8Array> {
+  return withFfmpegProcess(args, signal, { ...(stdin ? { stdin } : {}), stdout: 'pipe' }, async (proc) => {
+    const [stdout, stderr, code] = await Promise.all([
+      readStreamWithCap(proc.stdout as ReadableStream<Uint8Array>, maxOutputBytes),
+      readStreamTail(proc.stderr as ReadableStream<Uint8Array>, MAX_STDERR_TAIL_BYTES),
+      proc.exited,
+    ]);
+    if (code !== 0) throw new FfmpegCommandError(`ffmpeg failed: ${stderr.slice(-200)}`);
+    return stdout;
+  });
+}
+
 /** Runs an ffmpeg argv that writes its output to a file named in `args`
  * (a seekable output, which `-movflags +faststart` needs). Nothing is read
  * from stdout; a non-zero exit is an FfmpegCommandError. */
-export async function runFfmpegToFile(args: readonly string[], signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  const proc = Bun.spawn([...args], { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe' });
-  const onAbort = (): void => { proc.kill('SIGKILL'); };
-  signal.addEventListener('abort', onAbort, { once: true });
-  try {
-    const [stderr, code] = await Promise.all([readStreamTail(proc.stderr, MAX_STDERR_TAIL_BYTES), proc.exited]);
+export function runFfmpegToFile(args: readonly string[], signal: AbortSignal): Promise<void> {
+  return withFfmpegProcess(args, signal, { stdin: 'ignore', stdout: 'ignore' }, async (proc) => {
+    const [stderr, code] = await Promise.all([
+      readStreamTail(proc.stderr as ReadableStream<Uint8Array>, MAX_STDERR_TAIL_BYTES),
+      proc.exited,
+    ]);
     if (signal.aborted) throw abortReason(signal);
     if (code !== 0) throw new FfmpegCommandError(`ffmpeg failed: ${stderr.slice(-200)}`);
-  } catch (error) {
-    proc.kill('SIGKILL');
-    throw error;
-  } finally {
-    signal.removeEventListener('abort', onAbort);
-  }
+  });
 }
 
 export function withTimeout(
@@ -93,15 +106,30 @@ export function withTimeout(
   return { signal: controller.signal, cleanup };
 }
 
+export async function runWithTimedBudget<T>(
+  externalSignal: AbortSignal | undefined,
+  durationMs: number,
+  timeoutError: () => Error,
+  fn: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const timed = withTimeout(externalSignal, durationMs, timeoutError);
+  try {
+    return await fn(timed.signal);
+  } finally {
+    timed.cleanup();
+  }
+}
+
+export function raceFfmpegAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  void promise.catch(() => undefined);
+  return raceWithAbort(promise, signal);
+}
+
 export function rejectOnAbort(signal: AbortSignal): Promise<never> {
   if (signal.aborted) return Promise.reject(abortReason(signal));
   return new Promise((_resolve, reject) => {
     signal.addEventListener('abort', () => { reject(abortReason(signal)); }, { once: true });
   });
-}
-
-export function abortReason(signal: AbortSignal): Error {
-  return signal.reason instanceof Error ? signal.reason : new DOMException('aborted', 'AbortError');
 }
 
 // Accumulates stdout in place inside one resizable buffer whose capacity is

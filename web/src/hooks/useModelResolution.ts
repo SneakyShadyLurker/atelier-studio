@@ -1,4 +1,4 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type {
   ModelResolutionPutRequest,
   ModelResolutionSetting,
@@ -6,6 +6,7 @@ import type {
   RenderResolution,
 } from '@atelier/shared';
 import { modelResolutionKeys, modelResolutionOpts, putModelResolution } from '../api/modelResolution';
+import { useOptimisticSettingsMutation, usePendingMutationKeys } from './useOptimisticMutation';
 
 export function useModelResolution() {
   return useQuery(modelResolutionOpts());
@@ -17,10 +18,6 @@ interface SetModelResolutionVars {
   readonly update: ModelResolutionPutRequest;
 }
 
-interface SetModelResolutionContext {
-  readonly prev: ModelResolutionSettingsResponse | undefined;
-}
-
 const setModelResolutionMutationKey = ['model-resolution', 'set'] as const;
 
 /**
@@ -28,11 +25,7 @@ const setModelResolutionMutationKey = ['model-resolution', 'set'] as const;
  * a slower earlier write cannot land last and restore a value already changed.
  */
 export function usePendingModelResolution(): ReadonlySet<string> {
-  const modelIds = useMutationState<string | undefined>({
-    filters: { mutationKey: setModelResolutionMutationKey, status: 'pending' },
-    select: (mutation) => (mutation.state.variables as SetModelResolutionVars | undefined)?.modelId,
-  });
-  return new Set(modelIds.filter((modelId) => modelId !== undefined));
+  return usePendingMutationKeys(setModelResolutionMutationKey, 'modelId');
 }
 
 // Mirrors the server: the default value is stored as no override.
@@ -55,29 +48,13 @@ function optimistic(model: ModelResolutionSetting, update: ModelResolutionPutReq
 }
 
 export function useSetModelResolution() {
-  const queryClient = useQueryClient();
-  return useMutation<ModelResolutionSettingsResponse, Error, SetModelResolutionVars, SetModelResolutionContext>({
+  return useOptimisticSettingsMutation<ModelResolutionSettingsResponse, SetModelResolutionVars>({
+    queryKey: modelResolutionKeys.all(),
     mutationKey: setModelResolutionMutationKey,
     mutationFn: ({ modelId, update }) => putModelResolution(modelId, update),
-    onMutate: async ({ modelId, update }) => {
-      await queryClient.cancelQueries({ queryKey: modelResolutionKeys.all() });
-      const prev = queryClient.getQueryData<ModelResolutionSettingsResponse>(modelResolutionKeys.all());
-      if (prev) {
-        queryClient.setQueryData<ModelResolutionSettingsResponse>(modelResolutionKeys.all(), {
-          ...prev,
-          models: prev.models.map((model) => (model.modelId === modelId ? optimistic(model, update) : model)),
-        });
-      }
-      return { prev };
-    },
-    onSuccess: (response) => {
-      queryClient.setQueryData(modelResolutionKeys.all(), response);
-    },
-    onError: (_error, _vars, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(modelResolutionKeys.all(), ctx.prev);
-    },
-    onSettled: () => {
-      return queryClient.invalidateQueries({ queryKey: modelResolutionKeys.all() });
-    },
+    optimisticUpdate: (prev, { modelId, update }) => ({
+      ...prev,
+      models: prev.models.map((model) => (model.modelId === modelId ? optimistic(model, update) : model)),
+    }),
   });
 }

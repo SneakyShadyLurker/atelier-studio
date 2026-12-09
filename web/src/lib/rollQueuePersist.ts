@@ -1,14 +1,8 @@
-import {
-  MAX_TILE_COUNT,
-  RATIO_VALUES,
-  isVideoDurationFrames,
-  type MotionEnhanceExtendContext,
-  type Ratio,
-  type VideoDurationFrames,
-} from '@atelier/shared';
+import type { MotionEnhanceExtendContext } from '@atelier/shared';
 import type { QueuedRoll, RollSubmission, RollSubmissionRequest } from '../store/atelier';
-import { isRecord } from './guards';
+import { isDurationFrames, isNonEmptyString, isRatio, isRecord, isTileCount } from './guards';
 import { pinsFromEntries } from './promptPins';
+import { sessionStorageOrUndefined, storageGet, storageSet } from './safeStorage';
 import { isSessionLocked } from './sessionScope';
 
 export const ROLL_QUEUE_STORAGE_KEY_PREFIX = 'atelier.rollQueue.v1';
@@ -55,22 +49,13 @@ function parseProvenance(value: unknown): QueuedRoll['provenance'] | undefined {
   return { templateId: value.templateId, rollSeed: value.rollSeed, pins: pinsFromEntries(entries) };
 }
 
-const RATIOS: ReadonlySet<string> = new Set(RATIO_VALUES);
 const INVALID = Symbol('invalid');
 
 const isString = (value: unknown): value is string => typeof value === 'string';
-const isId = (value: unknown): value is string => isString(value) && value.length > 0;
-const isIdList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isId);
-const isRatio = (value: unknown): value is Ratio => isString(value) && RATIOS.has(value);
-const isTileCount = (value: unknown): value is number => (
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_TILE_COUNT
-);
+const isIdList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isNonEmptyString);
 const isSeed = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
-const isDurationFrames = (value: unknown): value is VideoDurationFrames => (
-  typeof value === 'number' && isVideoDurationFrames(value)
-);
 const isExtendContext = (value: unknown): value is MotionEnhanceExtendContext => (
-  isRecord(value) && isString(value.previousMotionPrompt) && isId(value.handoffUploadId)
+  isRecord(value) && isString(value.previousMotionPrompt) && isNonEmptyString(value.handoffUploadId)
 );
 
 /** An optional field: absent, valid, or INVALID, which rejects its whole record. */
@@ -82,10 +67,10 @@ function optionalField<T>(value: unknown, valid: (candidate: unknown) => candida
 function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefined {
   if (!isRecord(value)) return undefined;
   const { modelId, ratio, count } = value;
-  if (!isId(modelId) || !isRatio(ratio) || !isTileCount(count)) return undefined;
+  if (!isNonEmptyString(modelId) || !isRatio(ratio) || !isTileCount(count)) return undefined;
   const refImageIds = optionalField(value.refImageIds, isIdList);
-  const i2vSourceUploadId = optionalField(value.i2vSourceUploadId, isId);
-  const extendsTileId = optionalField(value.extendsTileId, isId);
+  const i2vSourceUploadId = optionalField(value.i2vSourceUploadId, isNonEmptyString);
+  const extendsTileId = optionalField(value.extendsTileId, isNonEmptyString);
   const motionPrompt = optionalField(value.motionPrompt, isString);
   const durationFrames = optionalField(value.durationFrames, isDurationFrames);
   if (
@@ -187,9 +172,9 @@ export function loadRollQueue(): readonly QueuedRoll[] {
   if (isSessionLocked()) return [];
   const key = activeStorageKey;
   if (!key) return [];
+  const raw = storageGet(sessionStorageOrUndefined(), key);
+  if (!raw) return [];
   try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed) || !Array.isArray(parsed.rolls)) return [];
     const rolls: QueuedRoll[] = [];
@@ -216,16 +201,13 @@ function writeRollQueue(): void {
     if (!storeIds.has(roll.id)) combined.push(roll);
   }
   combined.push(...latestStoreRolls);
-  try {
-    sessionStorage.setItem(
-      key,
-      // Admission owns the cap and counts in-flight rolls; this slice only
-      // protects against corrupt callers and never truncates a legitimate queue.
-      JSON.stringify({ rolls: combined.slice(0, MAX_STORED_ROLL_ENTRIES) }),
-    );
-  } catch {
-    // sessionStorage can be unavailable or full; the in-memory queue remains authoritative.
-  }
+  // Admission owns the cap and counts in-flight rolls; this slice only
+  // protects against corrupt callers and never truncates a legitimate queue.
+  storageSet(
+    sessionStorageOrUndefined(),
+    key,
+    JSON.stringify({ rolls: combined.slice(0, MAX_STORED_ROLL_ENTRIES) }),
+  );
 }
 
 export function persistRollQueue(rolls: readonly QueuedRoll[]): void {

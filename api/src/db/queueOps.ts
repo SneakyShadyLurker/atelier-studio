@@ -1,9 +1,8 @@
 import type { Database } from 'bun:sqlite';
+import type { StructuredLogger } from '../observability/logger';
 import { hotStatements } from './preparedStatements';
 
-interface TransitionLogger {
-  warn(messageOrObject: unknown, message?: string): void;
-}
+type TransitionLogger = Pick<StructuredLogger, 'warn'>;
 
 // The single queued→running transition. Returns the dispatch time when this
 // call claimed the batch, null otherwise; with a logger, a skipped transition

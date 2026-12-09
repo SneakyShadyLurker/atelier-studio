@@ -9,9 +9,11 @@ import {
   archiveCollectionView,
   archivePinnedView,
   archiveUnsortedView,
+  collectionFallbackView,
   collectionView,
   type AppView,
   useAtelierStore,
+  viewCollectionId,
 } from './atelier';
 import { useCollections } from '../hooks/useCollections';
 import { MAX_HISTORY_Q_LEN } from '@atelier/shared';
@@ -78,12 +80,6 @@ function applyUrlToStore(): void {
   replaceUrlState(next.view, next.q);
 }
 
-function viewCollectionId(view: AppView): string | null {
-  if (view.kind === 'collection') return view.id;
-  if (view.kind === 'archive' && view.scope.kind === 'collection') return view.scope.id;
-  return null;
-}
-
 /**
  * `promptsGated`: the server answered 404 for the Prompt Library, so its URL
  * falls back to Unsorted. Text models opens for every signed-in person.
@@ -142,8 +138,7 @@ export function useUrlState(promptsGated = false): void {
     // already moved the batches to archive-unsorted, but archive-all is the
     // safer "home" landing). Non-archive collection routes fall back to
     // Unsorted, the global home view.
-    const fallback: AppView = view.kind === 'archive' ? APP_VIEW_ARCHIVE : APP_VIEW_UNSORTED;
-    replaceUrlState(fallback, '');
+    replaceUrlState(collectionFallbackView(view), '');
   }, [
     collectionsData,
     collectionsLoaded,

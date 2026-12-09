@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { MODEL_STEPS_MAX, MODEL_STEPS_MIN, type ModelStepsPutRequest } from '@atelier/shared';
 import type { AssertWire, MatchesWire } from '../validation/wireBinding';
+import { ModelIdParam } from './_schema';
 
-export const ModelStepsModelParam = z.object({
-  modelId: z.string().min(1).max(200),
-});
+export const ModelStepsModelParam = ModelIdParam;
 
 // null resets to the model default; so does a value equal to it.
 export const ModelStepsPutBody = z.object({

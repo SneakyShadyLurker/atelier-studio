@@ -6,7 +6,7 @@ import type {
 import { DIAGNOSIS_VERSION, DIAGNOSIS_VERSION_HEADER } from '@atelier/shared';
 import { ConflictingPairSchema, LibraryDiagnosisEntrySchema, LibraryDiagnosisResponseSchema } from '@atelier/shared/wire-schemas';
 import { queryOptions } from '@tanstack/react-query';
-import { ApiError, apiFetch, extractApiError, responseRequestId } from './client';
+import { requestJsonValidated, retryQuery } from './client';
 
 export const libraryDiagnosisKeys = {
   all: () => ['libraryDiagnosis'] as const,
@@ -19,29 +19,20 @@ export const libraryDiagnosisOpts = (enabled = true) =>
     queryFn: ({ signal }) => fetchLibraryDiagnosis(signal),
     enabled,
     staleTime: 30_000,
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && !error.retryable) return false;
-      return failureCount < 2;
-    },
+    retry: retryQuery,
   });
 
-async function fetchLibraryDiagnosis(signal?: AbortSignal): Promise<LibraryDiagnosisResponse> {
-  const init: RequestInit = {
-    method: 'POST',
-    headers: { Accept: 'application/json', [DIAGNOSIS_VERSION_HEADER]: DIAGNOSIS_VERSION },
-  };
-  if (signal) init.signal = signal;
-  const res = await apiFetch('/prompts/library-diagnosis', init);
-  const reqId = responseRequestId(res);
-  if (!res.ok) {
-    const details = await extractApiError(res, 'library-diagnosis failed');
-    throw new ApiError(res.status, details.message, details.body, reqId);
-  }
-  const payload = (await res.json()) as unknown;
-  if (!isLibraryDiagnosisResponse(payload)) {
-    throw new ApiError(res.status, 'invalid library-diagnosis response shape', undefined, reqId);
-  }
-  return payload;
+function fetchLibraryDiagnosis(signal?: AbortSignal): Promise<LibraryDiagnosisResponse> {
+  return requestJsonValidated(
+    '/prompts/library-diagnosis',
+    {
+      method: 'POST',
+      headers: { [DIAGNOSIS_VERSION_HEADER]: DIAGNOSIS_VERSION },
+      ...(signal ? { signal } : {}),
+    },
+    isLibraryDiagnosisResponse,
+    'invalid library-diagnosis response shape',
+  );
 }
 
 export function isConflictingPair(value: unknown): value is ConflictingPair {

@@ -1,3 +1,17 @@
+import { z } from 'zod';
+
+/**
+ * Builds a strict OpenAI/Anthropic `json_schema` response_format from a Zod
+ * schema, targeting draft-7 output JSON Schema without the `$schema` dialect key.
+ */
+export function strictJsonResponseFormat(name: string, schema: z.ZodType) {
+  const { $schema: _dialect, ...jsonSchema } = z.toJSONSchema(schema, { target: 'draft-7', io: 'output' });
+  return {
+    type: 'json_schema',
+    json_schema: { name, strict: true, schema: jsonSchema },
+  } as const;
+}
+
 // Safety belt retained now that every schema-capable backend forwards strict json_schema.
 // Historical DeepSeek json_object calls emitted structurally invalid JSON on heavy ai-fill
 // prompts (4 of 6 live calls against a DeepSeek V4 Flash build), in two

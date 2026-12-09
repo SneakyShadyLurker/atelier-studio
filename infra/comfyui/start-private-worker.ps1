@@ -76,44 +76,15 @@ try {
         }
         Write-Host 'Starting private ComfyUI in the background...'
     }
-    # Verified TLS; credentials never enter arguments, output or log files.
-    $probe = @'
-import json, ssl, sys, urllib.request
-from pathlib import Path
-try:
-    p = Path(sys.argv[1]) / 'atelier-private-secrets'
-    context = ssl.create_default_context(cafile=str(p / 'cert.pem'))
-    host = sys.argv[2] if ':' not in sys.argv[2] else '[' + sys.argv[2] + ']'
-    request = urllib.request.Request('https://' + host + ':' + sys.argv[3] + '/atelier/v1/privacy',
-        headers={'Authorization': 'Bearer ' + (p / 'token').read_text().strip()})
-    with urllib.request.urlopen(request, context=context, timeout=2) as response:
-        data = json.load(response)
-        caps = data.get('capabilities', {})
-        limits = data.get('limits', {})
-        import re
-        ready = (data.get('protocol') == 2 and data.get('ready') is True
-                 and all(caps.get(key) is True for key in (
-                     'job_status', 'image_outputs', 'preview_control', 'lease_renewal',
-                     'job_admission', 'video_outputs', 'execution_budget', 'residency_tracking'))
-                 and isinstance(data.get('worker_build'), str)
-                 and re.fullmatch('[a-f0-9]{64}', data['worker_build']) is not None
-                 and isinstance(data.get('allowed_nodes'), list) and bool(data['allowed_nodes'])
-                 and all(isinstance(node, str) and node for node in data['allowed_nodes'])
-                 and all(type(limits.get(key)) is int and limits[key] > 0 for key in (
-                     'max_jobs', 'max_payload_bytes', 'max_image_bytes', 'max_images',
-                     'pre_submit_seconds', 'terminal_idle_seconds', 'terminal_max_seconds',
-                     'max_execution_seconds')))
-        sys.exit(0 if ready else 1)
-except Exception:
-    sys.exit(1)
-'@
+    # Verified TLS without proxy; credentials never enter arguments, output or log files.
+    # Readiness contract lives once in private-worker.py (--probe-ready).
     $deadline = [DateTime]::UtcNow.AddSeconds(120)
     do {
         $probeStatus = & {
             # Windows PowerShell 5.1 promotes native stderr under Stop. Probe
             # warnings must not bypass the bounded readiness retry.
             $ErrorActionPreference = 'Continue'
-            & $python -B -c $probe $root $address $port 2>$null
+            & $python -B $supervisor --probe-ready $address $port 2>$null
             $LASTEXITCODE
         }
         if ($probeStatus -eq 0) {

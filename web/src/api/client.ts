@@ -301,15 +301,26 @@ export async function requestJson<T>(path: string, init: RequestInit = {}): Prom
   return response.json() as Promise<T>;
 }
 
+export function retryQuery(failureCount: number, error: Error): boolean {
+  if (error instanceof ApiError && !error.retryable) return false;
+  return failureCount < 2;
+}
+
+export function retryGatedQuery(failureCount: number, error: Error): boolean {
+  if (error instanceof ApiError && (error.status === 404 || !error.retryable)) return false;
+  return failureCount < 2;
+}
+
 export async function requestJsonValidated<T>(
   path: string,
   init: RequestInit = {},
   guard: (value: unknown) => value is T,
+  invalidShapeMessage = 'invalid response shape',
 ): Promise<T> {
   const response = await request(path, withJsonAccept(init));
   const value = await response.json() as unknown;
   if (guard(value)) return value;
-  throw new ApiError(response.status, 'invalid response shape', { code: 'invalid-response-shape' }, responseRequestId(response));
+  throw new ApiError(response.status, invalidShapeMessage, { code: 'invalid-response-shape' }, responseRequestId(response));
 }
 
 export async function requestNoContent(path: string, init: RequestInit = {}): Promise<void> {

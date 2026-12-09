@@ -27,7 +27,14 @@
 // Replace quoted tokens in one pass with a callback. Inserted strings stay
 // opaque, including literal placeholders and String.replace dollar tokens.
 
-import { REFERENCE_IMAGE_PLACEHOLDERS, SEEDVR2_UPSCALE_FACTOR } from '../comfyui.config';
+import {
+  KNOWN_PLACEHOLDERS,
+  PLACEHOLDER_TOKEN_RE,
+  REFERENCE_IMAGE_PLACEHOLDERS,
+  SEEDVR2_UPSCALE_FACTOR,
+  type Placeholder,
+} from '../comfyui.config';
+import { nodeInputs } from './graph';
 
 export interface ComfyuiTemplateParams {
   prompt: string;
@@ -64,7 +71,6 @@ export interface ComfyuiTemplateParams {
   outputScale?: number;
 }
 
-const KNOWN_PLACEHOLDERS = ['{{prompt}}', '{{seed}}', '{{width}}', '{{height}}', '{{upscaleShort}}', '{{count}}', '{{motionPrompt}}', '{{sourceImage}}', ...REFERENCE_IMAGE_PLACEHOLDERS, '{{contextVideo}}', '{{videoFrames}}', '{{steps}}', '{{outputScale}}'] as const;
 const DEFAULT_REQUIRED_PLACEHOLDERS = ['{{prompt}}', '{{seed}}', '{{width}}', '{{height}}', '{{upscaleShort}}', '{{count}}'] as const;
 
 export function buildWorkflow(
@@ -84,9 +90,9 @@ export function buildWorkflow(
   // Pre-substitution validation also avoids false positives: a user prompt
   // containing literal `{{name}}` text would otherwise trip a post-
   // substitution stray-token check.
-  const present = new Set<string>(templateText.match(/\{\{[a-zA-Z_][a-zA-Z0-9_]*\}\}/g) ?? []);
+  const present = new Set<string>(templateText.match(PLACEHOLDER_TOKEN_RE) ?? []);
   for (const token of present) {
-    if (!(KNOWN_PLACEHOLDERS as readonly string[]).includes(token)) {
+    if (!KNOWN_PLACEHOLDERS.has(token)) {
       throw new Error(`comfyui workflow template: unknown placeholder ${token}`);
     }
   }
@@ -135,7 +141,7 @@ export function buildWorkflow(
   const sourceImage = params.sourceImage === undefined ? '"{{sourceImage}}"' : JSON.stringify(params.sourceImage);
   const contextVideo = params.contextVideo === undefined ? '"{{contextVideo}}"' : JSON.stringify(params.contextVideo);
   const upscaleShort = SEEDVR2_UPSCALE_FACTOR * Math.min(width, height);
-  const replacements: Record<(typeof KNOWN_PLACEHOLDERS)[number], string> = {
+  const replacements: Record<Placeholder, string> = {
     '{{seed}}': String(integer(params.seed, 'seed')),
     '{{width}}': String(width),
     '{{height}}': String(height),
@@ -158,8 +164,12 @@ export function buildWorkflow(
     throw new Error('comfyui workflow template did not parse to an object');
   }
   const workflow = parsed as Record<string, unknown>;
-  if (outputScale === 1) bypassNodes(workflow, outputScaleNodes(templateText));
-  pruneNodes(workflow, emptyReferenceSlotNodes(templateText, referenceImages.length));
+  const templateGraph = (outputScale === 1 && templateText.includes('{{outputScale}}'))
+    || REFERENCE_IMAGE_PLACEHOLDERS.slice(Math.max(1, referenceImages.length)).some((token) => templateText.includes(token))
+    ? (JSON.parse(templateText) as Record<string, unknown>)
+    : null;
+  if (outputScale === 1 && templateGraph) bypassNodes(workflow, outputScaleNodes(templateGraph));
+  if (templateGraph) pruneNodes(workflow, emptyReferenceSlotNodes(templateGraph, referenceImages.length));
   return workflow;
 }
 
@@ -167,10 +177,9 @@ export function buildWorkflow(
 // whole frame through a lanczos Pillow round trip on the host, so at scale 1
 // the node is bypassed instead. Found in the template, before user text is
 // substituted, so only the node that carries `{{outputScale}}` qualifies.
-function outputScaleNodes(templateText: string): Set<string> {
+function outputScaleNodes(templateGraph: Record<string, unknown>): Set<string> {
   const nodes = new Set<string>();
-  if (!templateText.includes('{{outputScale}}')) return nodes;
-  for (const [id, node] of Object.entries(JSON.parse(templateText) as Record<string, unknown>)) {
+  for (const [id, node] of Object.entries(templateGraph)) {
     if ((node as { class_type?: unknown }).class_type === 'ImageScaleBy' && nodeInputs(node)?.scale_by === '{{outputScale}}') nodes.add(id);
   }
   return nodes;
@@ -188,7 +197,7 @@ function bypassNodes(workflow: Record<string, unknown>, bypassed: ReadonlySet<st
   for (const id of sources.keys()) Reflect.deleteProperty(workflow, id);
   for (const node of Object.values(workflow)) {
     const inputs = nodeInputs(node);
-    if (inputs === undefined) continue;
+    if (inputs === null) continue;
     for (const [name, value] of Object.entries(inputs)) {
       const source = Array.isArray(value) && typeof value[0] === 'string' ? sources.get(value[0]) : undefined;
       if (source !== undefined) inputs[name] = structuredClone(source);
@@ -208,13 +217,13 @@ function referenceReplacements(images: readonly string[]): Record<(typeof REFERE
 // the request left empty is removed, along with each link that read from it,
 // so the consuming node sees fewer images instead of a dangling input. The
 // loaders are found in the template itself, before user text is substituted.
-function emptyReferenceSlotNodes(templateText: string, supplied: number): Set<string> {
+function emptyReferenceSlotNodes(templateGraph: Record<string, unknown>, supplied: number): Set<string> {
   const empty: readonly string[] = REFERENCE_IMAGE_PLACEHOLDERS.slice(Math.max(1, supplied));
   const nodes = new Set<string>();
-  if (!empty.some((token) => templateText.includes(token))) return nodes;
-  for (const [id, node] of Object.entries(JSON.parse(templateText) as Record<string, unknown>)) {
+  if (empty.length === 0) return nodes;
+  for (const [id, node] of Object.entries(templateGraph)) {
     const inputs = nodeInputs(node);
-    if (inputs !== undefined && Object.values(inputs).some((value) => typeof value === 'string' && empty.includes(value))) {
+    if (inputs !== null && Object.values(inputs).some((value) => typeof value === 'string' && empty.includes(value))) {
       nodes.add(id);
     }
   }
@@ -225,17 +234,11 @@ function pruneNodes(workflow: Record<string, unknown>, removed: ReadonlySet<stri
   for (const id of removed) Reflect.deleteProperty(workflow, id);
   for (const node of Object.values(workflow)) {
     const inputs = nodeInputs(node);
-    if (inputs === undefined) continue;
+    if (inputs === null) continue;
     for (const [name, value] of Object.entries(inputs)) {
       if (Array.isArray(value) && typeof value[0] === 'string' && removed.has(value[0])) Reflect.deleteProperty(inputs, name);
     }
   }
-}
-
-function nodeInputs(node: unknown): Record<string, unknown> | undefined {
-  if (node === null || typeof node !== 'object') return undefined;
-  const inputs = (node as { inputs?: unknown }).inputs;
-  return inputs !== null && typeof inputs === 'object' && !Array.isArray(inputs) ? inputs as Record<string, unknown> : undefined;
 }
 
 function stripLeadingJsonComments(text: string): string {

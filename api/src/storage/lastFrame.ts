@@ -2,9 +2,10 @@ import { MAX_UPLOAD_FILE_BYTES } from '@atelier/shared';
 import {
   FfmpegCommandError,
   FfmpegOutputTooLargeError,
-  rejectOnAbort,
+  raceFfmpegAbort,
   runFfmpeg,
-  withTimeout,
+  runWithTimedBudget,
+  type FfmpegRunner,
 } from './ffmpeg';
 
 const LAST_FRAME_TIMEOUT_MS = 30_000;
@@ -75,11 +76,7 @@ export interface LastFrameOptions {
   readonly maxOutputBytes?: number;
 }
 
-export type LastFrameRunner = (
-  args: readonly string[],
-  signal: AbortSignal,
-  maxOutputBytes: number,
-) => Promise<Uint8Array>;
+export type LastFrameRunner = FfmpegRunner;
 
 let currentRunner: LastFrameRunner = runFfmpeg;
 let timeoutMs = LAST_FRAME_TIMEOUT_MS;
@@ -92,29 +89,24 @@ export function setLastFrameTimeoutForTests(next: number | null): void {
   timeoutMs = next ?? LAST_FRAME_TIMEOUT_MS;
 }
 
-export async function extractLastFramePng(
+export function extractLastFramePng(
   inputPath: string,
   options: LastFrameOptions = {},
 ): Promise<Uint8Array> {
   const maxOutputBytes = options.maxOutputBytes ?? MAX_LAST_FRAME_BYTES;
-  const timed = withTimeout(options.signal, timeoutMs, () => new LastFrameTimeoutError());
-  try {
-    const run = currentRunner(FFMPEG_LAST_FRAME_ARGS(inputPath), timed.signal, maxOutputBytes);
-    void run.catch(() => undefined);
-    let png = await Promise.race([run, rejectOnAbort(timed.signal)]);
+  return runWithTimedBudget(options.signal, timeoutMs, () => new LastFrameTimeoutError(), async (signal) => {
+    let png = await raceFfmpegAbort(
+      currentRunner(FFMPEG_LAST_FRAME_ARGS(inputPath), signal, maxOutputBytes),
+      signal,
+    );
     if (png.byteLength === 0) {
-      const fallback = currentRunner(
-        FFMPEG_LAST_FRAME_FALLBACK_ARGS(inputPath),
-        timed.signal,
-        maxOutputBytes,
+      png = await raceFfmpegAbort(
+        currentRunner(FFMPEG_LAST_FRAME_FALLBACK_ARGS(inputPath), signal, maxOutputBytes),
+        signal,
       );
-      void fallback.catch(() => undefined);
-      png = await Promise.race([fallback, rejectOnAbort(timed.signal)]);
     }
     if (png.byteLength === 0) throw new LastFrameCommandError('ffmpeg produced no frame');
     if (png.byteLength > maxOutputBytes) throw new LastFrameTooLargeError();
     return png;
-  } finally {
-    timed.cleanup();
-  }
+  });
 }

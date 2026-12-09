@@ -1,7 +1,7 @@
-import type { CharacterCardKind, CharacterCardPhase, CharacterCardResult, EphemeraStatus } from '@atelier/shared';
+import type { CharacterCardKind, CharacterCardPhase, CharacterCardRequest, CharacterCardResult, EphemeraStatus } from '@atelier/shared';
 import { CharacterCardResultSchema, CharacterCardStatusSchema, EphemeraStatusSchema } from '@atelier/shared/wire-schemas';
 import { queryOptions } from '@tanstack/react-query';
-import { ApiError, apiPath, requestJsonValidated } from './client';
+import { ApiError, apiPath, requestJsonValidated, retryGatedQuery } from './client';
 import { consumeSseResult, openSseStream, parseTerminalSseErrorFromData } from './sse';
 
 export type { CharacterCardResult };
@@ -34,10 +34,7 @@ export const ephemeraStatusOpts = () =>
     queryKey: ephemeraKeys.status(),
     queryFn: () => requestJsonValidated('/ephemera', {}, isEphemeraStatus),
     staleTime: 300_000,
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && (error.status === 404 || !error.retryable)) return false;
-      return failureCount < 2;
-    },
+    retry: retryGatedQuery,
   });
 
 
@@ -65,9 +62,10 @@ export async function createCharacterCard(
   signal?: AbortSignal,
 ): Promise<CharacterCardResult> {
   const steer = direction.trim();
+  const payload: CharacterCardRequest = steer === '' ? { characterId, kind } : { characterId, direction: steer, kind };
   const body = await openSseStream(
     apiPath('/tiles/:tileId/character-card', { tileId }),
-    steer === '' ? { characterId, kind } : { characterId, direction: steer, kind },
+    payload,
     'character card',
     signal,
   );

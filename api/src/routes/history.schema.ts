@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { maxUtf16Length } from '../validation/stringLength';
-import { MAX_HISTORY_Q_LEN } from '@atelier/shared';
+import { MAX_HISTORY_Q_LEN, type PatchBatchRequest } from '@atelier/shared';
+import type { AssertWire, MatchesWire } from '../validation/wireBinding';
 import { collectionIdFilter, keepUploadsFilter, pinnedFilter, uuidParam } from './_schema';
 
 export const UuidParamSchema = uuidParam('batchId');
@@ -35,3 +36,13 @@ export const HistoryDeleteQuerySchema = z.strictObject({
 export const ThreadDeleteQuerySchema = z.strictObject({
   keepUploads: keepUploadsFilter,
 });
+
+export const PatchBatchBody = z.object({
+  collectionId: z.union([z.uuid(), z.null()]).optional(),
+  pinned: z.boolean().optional(),
+}).strict()
+  .refine((body) => body.collectionId !== undefined || body.pinned !== undefined, {
+    error: 'at least one of collectionId or pinned required',
+  });
+
+type _PatchBatchWire = AssertWire<MatchesWire<typeof PatchBatchBody, PatchBatchRequest>>;

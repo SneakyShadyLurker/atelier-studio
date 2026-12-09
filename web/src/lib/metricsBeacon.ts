@@ -1,9 +1,10 @@
+import type { MetricsBeaconPayload } from '@atelier/shared';
 import { API_BASE } from '../api/client';
 
 // Fire-and-forget POST to the api's `/_metrics` sink. Skipped under Bun (tests),
 // opaque origins and browsers without sendBeacon; never throws, because the
 // observability transport must not perturb the user session.
-export function sendMetricBeacon(payload: object): void {
+export function sendMetricBeacon(payload: MetricsBeaconPayload): void {
   if (
     typeof Bun !== 'undefined'
     || typeof window === 'undefined'

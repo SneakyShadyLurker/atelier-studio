@@ -1,3 +1,4 @@
+import { BYOK_NOT_CONFIGURED_ERROR } from '@atelier/shared';
 import { decrypt, encrypt, importMasterKey } from '../crypto/aes-gcm';
 import { fingerprint, importHmacKey } from '../crypto/fingerprint';
 
@@ -12,7 +13,7 @@ export const TEXT_SECRET_KEY_VERSION = 2;
 /** Saving a provider key needs `BYOK_ENCRYPTION_KEY`; routes answer 503 `byok-not-configured`. */
 export class ByokNotConfiguredError extends Error {
   override readonly name = 'ByokNotConfiguredError';
-  readonly code = 'byok-not-configured' as const;
+  readonly code = BYOK_NOT_CONFIGURED_ERROR;
 
   constructor() {
     super('BYOK_ENCRYPTION_KEY is not set, so provider API keys cannot be stored or read.');

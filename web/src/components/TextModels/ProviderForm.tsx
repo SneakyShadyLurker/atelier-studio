@@ -1,11 +1,17 @@
 import { useDeferredValue, useId, useMemo, useState, ViewTransition, type ReactNode } from 'react';
 import type { ConnectionReport, TextProtocol, TextTokenField } from '@atelier/shared';
-import { TEXT_DISPLAY_NAME_MAX_CHARS, TEXT_TOKEN_FIELDS, validateTextProviderBaseUrl } from '@atelier/shared';
+import {
+  BYOK_NOT_CONFIGURED_ERROR,
+  TEXT_DISPLAY_NAME_MAX_CHARS,
+  TEXT_TOKEN_FIELDS,
+  validateTextProviderBaseUrl,
+} from '@atelier/shared';
 import { ApiError } from '../../api/client';
-import { describeError } from '../../lib/errorCopy';
 import { isRecord } from '../../lib/guards';
+import { ApiKeyInput as SharedApiKeyInput } from '../ApiKeyInput';
 import { Disclosure } from '../Disclosure';
 import { I } from '../icons/I';
+import { probeFailureCopy } from './TestReport';
 import styles from './AddProviderDialog.module.css';
 
 // The provider form shared by "Add a provider" and "Edit provider": name,
@@ -50,8 +56,8 @@ export function normalizedUrl(baseUrl: string): string {
 export function isByokRefusal(error: unknown): boolean {
   if (!(error instanceof ApiError) || error.status !== 503) return false;
   const body = error.body;
-  return error.message === 'byok-not-configured'
-    || (typeof body === 'object' && body !== null && (body as { error?: unknown }).error === 'byok-not-configured');
+  return error.message === BYOK_NOT_CONFIGURED_ERROR
+    || (isRecord(body) && body.error === BYOK_NOT_CONFIGURED_ERROR);
 }
 
 export type ConnectionState =
@@ -61,15 +67,12 @@ export type ConnectionState =
   | { readonly kind: 'error'; readonly message: string; readonly signature: string };
 
 export function connectionFailure(error: unknown, signature: string): ConnectionState {
-  if (error instanceof ApiError && error.status === 429) return { kind: 'error', message: BUSY_COPY, signature };
-  // A 502 means the server could not run the test; its message says why (credentials redacted server-side).
-  if (error instanceof ApiError && error.status === 502) {
-    const serverMessage = isRecord(error.body) ? error.body.error : undefined;
-    if (typeof serverMessage === 'string' && serverMessage.trim().length > 0) {
-      return { kind: 'error', message: serverMessage, signature };
-    }
-  }
-  return { kind: 'error', message: describeError(error, 'The test could not run. Try again.'), signature };
+  return { kind: 'error', message: probeFailureCopy(error, 'The test could not run. Try again.', BUSY_COPY), signature };
+}
+
+/** Last four characters of a stored key fingerprint, masked for display. */
+export function maskFingerprint(fingerprint: string | null | undefined): string {
+  return `••••${(fingerprint ?? '').slice(-4)}`;
 }
 
 function plural(count: number, word: string): string {
@@ -164,38 +167,40 @@ interface ApiKeyInputProps {
 
 /** Key entry, as ByokDialog: masked with show/hide, kept out of password managers. */
 export function ApiKeyInput({ id, value, disabled, describedBy, onChange }: ApiKeyInputProps) {
-  const [show, setShow] = useState(false);
   return (
-    <div className={styles.inputBox}>
-      <input
-        id={id}
-        className={styles.machineInput}
-        aria-describedby={describedBy}
-        type={show ? 'text' : 'password'}
-        inputMode="text"
-        // `new-password` is honored more reliably than `off` for
-        // credential-shaped fields; the data-* opt-outs stop 1Password and
-        // LastPass from capturing the provider key.
-        autoComplete="new-password"
-        data-1p-ignore
-        data-lpignore="true"
-        autoCorrect="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => { onChange(event.target.value); }}
-      />
-      <button
-        type="button"
-        className={styles.linkBtn}
-        aria-label={show ? 'Hide API key' : 'Show API key'}
-        disabled={disabled}
-        onClick={() => { setShow((current) => !current); }}
-      >
-        {show ? 'Hide' : 'Show'}
-      </button>
-    </div>
+    <SharedApiKeyInput
+      id={id}
+      value={value}
+      disabled={disabled}
+      describedBy={describedBy}
+      onChange={onChange}
+      boxClassName={styles.inputBox}
+      inputClassName={styles.machineInput}
+      toggleClassName={styles.linkBtn}
+    />
+  );
+}
+
+interface AdvancedSectionProps {
+  readonly open: boolean;
+  readonly onToggle: (open: boolean) => void;
+  readonly children: ReactNode;
+}
+
+/** Shared collapsible "Advanced" disclosure for provider and model dialogs. */
+export function AdvancedSection({ open, onToggle, children }: AdvancedSectionProps) {
+  return (
+    <details
+      className={styles.advanced}
+      open={open}
+      onToggle={(event) => { onToggle(event.currentTarget.open); }}
+    >
+      <summary className={styles.advancedSummary}>
+        <span>Advanced</span>
+        <I.caret className={styles.advancedCaret} aria-hidden="true" />
+      </summary>
+      <div className={styles.advancedBody}>{children}</div>
+    </details>
   );
 }
 
@@ -223,9 +228,14 @@ interface ProviderFieldsProps {
   readonly onBlurUrl: () => void;
 }
 
+export const PROTOCOL_LABEL: Record<TextProtocol, string> = {
+  'openai-compatible': 'OpenAI-compatible',
+  anthropic: 'Anthropic',
+};
+
 const PROTOCOLS: readonly { readonly value: TextProtocol; readonly label: string }[] = [
-  { value: 'openai-compatible', label: 'OpenAI-compatible' },
-  { value: 'anthropic', label: 'Anthropic' },
+  { value: 'openai-compatible', label: PROTOCOL_LABEL['openai-compatible'] },
+  { value: 'anthropic', label: PROTOCOL_LABEL.anthropic },
 ];
 
 export function ProviderFields({ draft, errors, urlHint, urlHints, keySlot, disabled, onChange, onBlurUrl }: ProviderFieldsProps) {
@@ -297,17 +307,8 @@ export function ProviderFields({ draft, errors, urlHint, urlHints, keySlot, disa
 
       {keySlot}
 
-      <details
-        className={styles.advanced}
-        open={advancedOpen}
-        onToggle={(event) => { setAdvancedOpen(event.currentTarget.open); }}
-      >
-        <summary className={styles.advancedSummary}>
-          <span>Advanced</span>
-          <I.caret className={styles.advancedCaret} aria-hidden="true" />
-        </summary>
-        <div className={styles.advancedBody}>
-          <fieldset className={styles.choiceGroup} disabled={disabled}>
+      <AdvancedSection open={advancedOpen} onToggle={setAdvancedOpen}>
+        <fieldset className={styles.choiceGroup} disabled={disabled}>
             <legend className={styles.fieldLabel}>Protocol</legend>
             <div className={styles.choices}>
               {PROTOCOLS.map(({ value, label }) => (
@@ -384,8 +385,7 @@ export function ProviderFields({ draft, errors, urlHint, urlHints, keySlot, disa
               {errors.probeModelId !== undefined && <p id={probeErrorId} className={styles.fieldError}>{errors.probeModelId}</p>}
             </div>
           )}
-        </div>
-      </details>
+      </AdvancedSection>
     </>
   );
 }

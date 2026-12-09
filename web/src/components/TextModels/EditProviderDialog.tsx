@@ -19,6 +19,7 @@ import {
   describedBy,
   draftErrors,
   isByokRefusal,
+  maskFingerprint,
   normalizedUrl,
   ProviderFields,
   type ConnectionState,
@@ -202,7 +203,7 @@ export default function EditProviderDialog({ provider, imageLabel, onClose }: Ed
             </>
           ) : (
             <>
-              <span className={styles.machine}>{`••••${(provider.fingerprint ?? '').slice(-4)}`}</span>
+              <span className={styles.machine}>{maskFingerprint(provider.fingerprint)}</span>
               <button type="button" className={styles.linkBtn} disabled={busy || noKeys} onClick={() => { setKey({ kind: 'replace', value: '' }); }}>
                 Replace key
               </button>

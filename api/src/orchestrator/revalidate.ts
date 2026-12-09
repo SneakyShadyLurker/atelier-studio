@@ -5,19 +5,14 @@ import type { ByokProvider, Model, ModelAvailability, ModelGate, TileErrorCatego
 import { isLocalModelGated } from '../providers/registry';
 import { artifactFilePath } from '../storage/files';
 import { failBatchTerminally, type FailBatchTerminallyOptions } from './failBatchTerminally';
+import type { StructuredLogger } from '../observability/logger';
 import type { QueueEntry } from './queue';
 import * as bus from './bus';
-
-interface LoggerLike {
-  error(messageOrObject: unknown, message?: string): void;
-  warn(messageOrObject: unknown, message?: string): void;
-  info(messageOrObject: unknown, message?: string): void;
-}
 
 export interface DequeueContext {
   readonly db: Database;
   readonly config: Config;
-  readonly logger: LoggerLike;
+  readonly logger: StructuredLogger;
   readonly registry: {
     findModel(modelId: string, config: Config): { model: Pick<Model, 'id' | 'pool' | 'maxCountPerBatch'> & ModelGate } | null;
     healthSnapshot(): ReadonlyMap<string, Pick<ModelAvailability, 'ok' | 'reason'>>;

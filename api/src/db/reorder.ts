@@ -1,16 +1,40 @@
 import type { Database } from 'bun:sqlite';
 
 export type ReorderableTable = 'prompt_templates' | 'variable_lists' | 'collections';
+export type CountableTable = ReorderableTable | 'tag_dimensions';
 
-// Runtime allowlist for the interpolated table name. The `ReorderableTable`
-// union is the compile-time guard; this Set makes the no-injection invariant
-// local and self-evident, so a future widening of the param type to `string`
-// fails loudly here instead of silently opening an injection hole.
-const REORDERABLE_TABLES: ReadonlySet<string> = new Set<ReorderableTable>([
+// Runtime allowlists for the interpolated table name. The TypeScript unions are
+// the compile-time guard; these Sets make the no-injection invariant local and
+// self-evident, so a future widening of the param type to `string` fails loudly
+// here instead of silently opening an injection hole.
+const REORDERABLE_TABLE_LIST: readonly ReorderableTable[] = [
   'prompt_templates',
   'variable_lists',
   'collections',
+];
+
+const REORDERABLE_TABLES: ReadonlySet<string> = new Set<ReorderableTable>(REORDERABLE_TABLE_LIST);
+
+const COUNTABLE_TABLES: ReadonlySet<string> = new Set<CountableTable>([
+  ...REORDERABLE_TABLE_LIST,
+  'tag_dimensions',
 ]);
+
+export function countOwnedRows(db: Database, userId: string, table: CountableTable): number {
+  if (!COUNTABLE_TABLES.has(table)) throw new Error(`invalid countable table: ${JSON.stringify(table)}`);
+  return db
+    .query<{ count: number }, [string]>(`SELECT COUNT(*) AS count FROM ${table} WHERE user_id = ?`)
+    .get(userId)?.count ?? 0;
+}
+
+export function nextOwnedSortOrder(db: Database, userId: string, table: ReorderableTable): number {
+  if (!REORDERABLE_TABLES.has(table)) throw new Error(`invalid reorder table: ${JSON.stringify(table)}`);
+  return db
+    .query<{ sort_order: number }, [string]>(
+      `SELECT COALESCE(MAX(sort_order), -1) + 1 AS sort_order FROM ${table} WHERE user_id = ?`,
+    )
+    .get(userId)?.sort_order ?? 0;
+}
 
 export function reorderOwned(
   db: Database,

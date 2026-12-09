@@ -1,12 +1,10 @@
-import { Fragment, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type RefObject } from 'react';
-import type { TemplateChange, UnplacedReason, WordRun } from '@atelier/shared/template-rework';
-import { isReducedMotionPreferred } from '../../../hooks/useReducedMotion';
-import { runWhenReachable } from '../../../lib/focus';
+import { Fragment, useMemo, useState, type RefObject } from 'react';
+import type { TemplateChange, UnplacedReason } from '@atelier/shared/template-rework';
 import { segmentTemplate, type Segment } from '../../../lib/trackedTemplate';
 import { Disclosure } from '../../Disclosure';
 import { I } from '../../icons/I';
-import { countAnnouncement as announceCounts, Mark, NoteRow, ReviewHead, ReviewHint, UnplacedList, useReviewShortcuts } from '../reviewParts';
-import { acceptedIds, setAllDecisions, setDecision, type TemplateReview as Review } from '../templateReview';
+import { Mark, NoteRow, ReviewHead, ReviewHint, UnplacedList, useReviewController, WordRuns } from '../reviewParts';
+import type { TemplateReview as Review } from '../templateReview';
 import styles from './index.module.css';
 
 /*
@@ -30,10 +28,6 @@ const CAUSES: Record<UnplacedReason, string> = {
   too_long: 'It would make the template too long',
 };
 
-function countAnnouncement(review: Review): string {
-  return announceCounts(acceptedIds(review).length, review.rejected.length);
-}
-
 interface TemplateReviewProps {
   review: Review;
   onChange: (next: Review) => void;
@@ -41,88 +35,38 @@ interface TemplateReviewProps {
   onApply: () => void;
   /** The editor: J, K, A, R and Cmd/Ctrl+Enter work while focus is inside it. */
   scopeRef: RefObject<HTMLElement | null>;
+  /** False while a dialog is open over the editor: its keys are its own. */
+  shortcutsEnabled?: boolean;
 }
 
-export default function TemplateReview({ review, onChange, onApply, scopeRef }: TemplateReviewProps) {
+export default function TemplateReview({ review, onChange, onApply, scopeRef, shortcutsEnabled = true }: TemplateReviewProps) {
   // Segmentation reads only the base and the changes, never the decisions.
   const segments = useMemo(
     () => segmentTemplate(review.base, review.changes, { collapseWords: COLLAPSE_WORDS }),
     [review.base, review.changes],
   );
   const changesById = new Map(review.changes.map((change) => [change.id, change]));
-  const rejected = new Set(review.rejected);
-  const total = review.changes.length;
-  const acceptedCount = total - review.changes.filter((change) => rejected.has(change.id)).length;
-  const [current, setCurrent] = useState(0);
-  const [openFolds, setOpenFolds] = useState<ReadonlySet<number>>(() => new Set());
+  const {
+    rejected,
+    total,
+    acceptedCount,
+    current,
+    setCurrent,
+    openFolds,
+    announcement,
+    sheetRef,
+    acceptAllRef,
+    rejectAllRef,
+    idBase,
+    reasonId,
+    currentId,
+    navigate,
+    decide,
+    decideAll,
+    revealFold,
+  } = useReviewController({ review, onChange, onApply, scopeRef, shortcutsEnabled });
   const [openRemoved, setOpenRemoved] = useState<ReadonlySet<number>>(() => new Set());
-  const [announcement, setAnnouncement] = useState('');
-  const sheetRef = useRef<HTMLDivElement | null>(null);
-  const acceptAllRef = useRef<HTMLButtonElement | null>(null);
-  const rejectAllRef = useRef<HTMLButtonElement | null>(null);
-  const idBase = useId();
-  const reasonId = (id: number) => `${idBase}-why-${String(id)}`;
   const removedId = (id: number) => `${idBase}-removed-${String(id)}`;
-  const currentId = review.changes[current]?.id;
-
-  const groupOf = (id: number) => sheetRef.current?.querySelector<HTMLElement>(`[data-change-id="${String(id)}"]`) ?? null;
-
-  const focusChange = (index: number, scroll: boolean) => {
-    const change = review.changes[index];
-    if (change === undefined) return;
-    runWhenReachable(() => {
-      const group = groupOf(change.id);
-      if (group === null) return;
-      if (scroll) group.scrollIntoView({ block: 'center', behavior: isReducedMotionPreferred() ? 'instant' : 'smooth' });
-      group.focus({ preventScroll: scroll });
-    });
-  };
-
-  const focusFirst = useEffectEvent(() => { focusChange(0, false); });
-  // After the dialog's own focus restore, so the review keeps focus.
-  useEffect(() => { focusFirst(); }, []);
-
-  const navigate = (index: number, lead = '') => {
-    if (index < 0 || index >= total) return;
-    setCurrent(index);
-    setAnnouncement(`${lead}Change ${String(index + 1)} of ${String(total)}`);
-    focusChange(index, true);
-  };
-
-  const decide = (id: number, decision: 'accepted' | 'rejected') => {
-    const next = setDecision(review, id, decision);
-    onChange(next);
-    setAnnouncement(countAnnouncement(next));
-    return next;
-  };
-
-  const decideAll = (decision: 'accepted' | 'rejected') => {
-    const next = setAllDecisions(review, decision);
-    onChange(next);
-    setAnnouncement(countAnnouncement(next));
-    // The pressed action leaves with the state it changed; its opposite takes focus.
-    runWhenReachable(() => { (decision === 'rejected' ? acceptAllRef : rejectAllRef).current?.focus(); });
-  };
-
-  useReviewShortcuts({
-    scopeRef,
-    onNext: () => { navigate(current + 1); },
-    onPrevious: () => { navigate(current - 1); },
-    onDecideCurrent: (decision) => {
-      if (currentId === undefined) return;
-      const next = decide(currentId, decision);
-      if (current + 1 < total) navigate(current + 1, `${countAnnouncement(next)}. `);
-    },
-    onApply,
-    canApply: acceptedCount > 0,
-  });
-
-  const revealFold = (start: number) => {
-    setOpenFolds((open) => new Set(open).add(start));
-    runWhenReachable(() => {
-      sheetRef.current?.querySelector<HTMLElement>(`[data-fold-start="${String(start)}"]`)?.focus();
-    });
-  };
 
   const toggleRemoved = (id: number) => {
     setOpenRemoved((open) => {
@@ -159,17 +103,6 @@ export default function TemplateReview({ review, onChange, onApply, scopeRef }: 
     'data-decision': rejected.has(change.id) ? 'rejected' : 'accepted',
     'data-current': change.id === currentId ? 'true' : undefined,
   });
-
-  // A hair of space where a struck word meets its replacement. Its own
-  // element: a margin on the insertion would repeat on every wrapped line.
-  const renderRuns = (runs: readonly WordRun[], accepted: boolean) => runs.map((run, index) => (run.kind === 'same'
-    ? <Fragment key={index}>{run.text}</Fragment>
-    : (
-      <Fragment key={index}>
-        {run.kind === 'ins' && runs[index - 1]?.kind === 'del' && <span className={styles.gap} aria-hidden="true" />}
-        <Mark kind={run.kind} accepted={accepted} text={run.text} />
-      </Fragment>
-    )));
 
   // A note row, a fold and a block change each end the line themselves, so the
   // line break that follows one in the template would show as an empty line.
@@ -224,7 +157,7 @@ export default function TemplateReview({ review, onChange, onApply, scopeRef }: 
               if (segment.mode === 'inline') {
                 return (
                   <span key={index} className={styles.change} {...groupProps(change)}>
-                    {renderRuns(segment.runs, accepted)}
+                    <WordRuns runs={segment.runs} accepted={accepted} />
                     <sup className={styles.key} aria-hidden="true">{change.id + 1}</sup>
                   </span>
                 );

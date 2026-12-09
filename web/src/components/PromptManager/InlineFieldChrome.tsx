@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { ComponentPropsWithoutRef, Ref } from 'react';
+import { isImeComposing } from '../../lib/ime';
 import { I } from '../icons/I';
 import styles from './index.module.css';
 import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
@@ -26,6 +27,7 @@ function InlineFieldChrome({
   ariaLabel,
   id,
   ref,
+  onKeyDown,
   ...inputProps
 }: InlineFieldChromeProps) {
   const generatedId = useId();
@@ -46,6 +48,13 @@ function InlineFieldChrome({
           spellCheck={false}
           maxLength={PROMPT_LIBRARY_NAME_MAX_CHARS}
           {...inputProps}
+          onKeyDown={(event) => {
+            onKeyDown?.(event);
+            if (!event.defaultPrevented && !isImeComposing(event) && (event.key === 'Enter' || event.key === 'Escape')) {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
         />
         <span className={styles.inlineTitlePencil} aria-hidden="true"><I.pencil /></span>
       </span>

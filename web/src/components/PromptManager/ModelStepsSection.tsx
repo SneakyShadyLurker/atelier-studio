@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { ModelStepsSetting } from '@atelier/shared';
 import { describeError } from '../../lib/errorCopy';
+import { isImeComposing } from '../../lib/ime';
 import { useAtelierStore } from '../../store/atelier';
 import { useModelSteps, usePendingModelSteps, useSetModelSteps } from '../../hooks/useModelSteps';
 import { ErrorState } from '../StateView';
@@ -44,7 +45,7 @@ function StepsRow({ model, min, max, saving, onSave }: StepsRowProps) {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') event.currentTarget.blur();
+    if (!isImeComposing(event) && event.key === 'Enter') event.currentTarget.blur();
   };
 
   return (

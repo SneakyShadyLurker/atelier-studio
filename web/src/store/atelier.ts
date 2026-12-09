@@ -63,6 +63,18 @@ export function appViewEquals(a: AppView, b: AppView): boolean {
   return true;
 }
 
+/** Collection id referenced by `view` (either a live collection view or an archive collection scope). */
+export function viewCollectionId(view: AppView): string | null {
+  if (view.kind === 'collection') return view.id;
+  if (view.kind === 'archive' && view.scope.kind === 'collection') return view.scope.id;
+  return null;
+}
+
+/** Fallback view when a referenced collection is deleted or missing. */
+export function collectionFallbackView(view: AppView): AppView {
+  return view.kind === 'archive' ? APP_VIEW_ARCHIVE : APP_VIEW_UNSORTED;
+}
+
 export interface ComposerDraft {
   prompt: string;
   modelId: string;
@@ -1198,8 +1210,4 @@ export function canSubmitDraft(
   return model?.supportsReferenceImages === true;
 }
 
-export function quotaToastMessage(retryAfterSeconds: number | null): string {
-  if (retryAfterSeconds === null) return 'Codex quota exhausted — try again later';
-  const mins = Math.max(1, Math.round(retryAfterSeconds / 60));
-  return `Codex quota exhausted — retry in ~${String(mins)} min`;
-}
+export { quotaToastMessage } from '../lib/errorCopy';

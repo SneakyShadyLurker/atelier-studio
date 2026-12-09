@@ -173,6 +173,43 @@ export interface ReleaseUploadsOptions {
  * threads that used it. Call after the thread-delete transaction commits.
  * Unused uploads are not candidates; the boot TTL reaper owns those.
  */
+export interface OwnedUploadMedia {
+  readonly id: string;
+  readonly ext: TileExt;
+  readonly mime: TileMime;
+}
+
+export function selectUpload(db: Database, uploadId: string, userId: string): OwnedUploadMedia | null {
+  return db
+    .query<OwnedUploadMedia, [string, string]>(
+      'SELECT id, ext, mime FROM uploads WHERE id = ? AND user_id = ?',
+    )
+    .get(uploadId, userId);
+}
+
+export function uploadRowExists(db: Database, uploadId: string, userId: string): boolean {
+  return db
+    .query<{ id: string }, [string, string]>('SELECT id FROM uploads WHERE id = ? AND user_id = ?')
+    .get(uploadId, userId) !== null;
+}
+
+export function unlinkUploadArtifactsBestEffort(options: {
+  readonly dataDir: string;
+  readonly logger: AppLogger;
+  readonly userId: string;
+  readonly uploadId: string;
+  readonly ext: TileExt;
+  readonly warningMessage: string;
+}): void {
+  const { dataDir, logger, userId, uploadId, ext, warningMessage } = options;
+  try {
+    deleteArtifact(dataDir, 'uploads', userId, uploadId, ext);
+  } catch (error) {
+    logger.warn({ err: error, uploadId }, warningMessage);
+  }
+  deleteUploadThumbnail(dataDir, userId, uploadId, logger);
+}
+
 export function releaseUploads(options: ReleaseUploadsOptions): void {
   const { db, dataDir, logger, userId } = options;
   const keep = new Set(options.keep);
@@ -186,12 +223,14 @@ export function releaseUploads(options: ReleaseUploadsOptions): void {
     return row ? [row] : [];
   }))();
   for (const row of released) {
-    try {
-      deleteArtifact(dataDir, 'uploads', userId, row.id, row.ext);
-    } catch (error) {
-      logger.warn({ err: error, uploadId: row.id }, 'released upload unlink failed; will be reaped at next boot');
-    }
-    deleteUploadThumbnail(dataDir, userId, row.id, logger);
+    unlinkUploadArtifactsBestEffort({
+      dataDir,
+      logger,
+      userId,
+      uploadId: row.id,
+      ext: row.ext,
+      warningMessage: 'released upload unlink failed; will be reaped at next boot',
+    });
   }
   if (released.length > 0) logger.info({ userId, count: released.length }, 'released uploads of deleted threads');
 }

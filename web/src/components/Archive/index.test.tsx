@@ -1,13 +1,21 @@
 import type { ArchivedTile } from '@atelier/shared';
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { resetMediaCacheForTests } from '../../lib/mediaCache';
 import Archive from './index';
 
 const originalMatchMedia = window.matchMedia.bind(window);
+const originalFetch = globalThis.fetch;
+const originalCreateObjectURL = URL.createObjectURL.bind(URL);
+const originalRevokeObjectURL = URL.revokeObjectURL.bind(URL);
 
 afterEach(() => {
   cleanup();
+  resetMediaCacheForTests();
   window.matchMedia = originalMatchMedia;
+  globalThis.fetch = originalFetch;
+  URL.createObjectURL = originalCreateObjectURL;
+  URL.revokeObjectURL = originalRevokeObjectURL;
 });
 
 const noop = () => undefined;
@@ -149,7 +157,14 @@ describe('Archive tile semantics', () => {
     });
   }
 
-  test('renders archived video tiles as video with a play badge', () => {
+  test('renders archived video tiles as video with a cached poster and play badge', async () => {
+    globalThis.fetch = mock(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]), {
+      status: 200,
+      headers: { 'content-type': 'image/jpeg' },
+    }))) as unknown as typeof fetch;
+    URL.createObjectURL = () => 'blob:archive-poster/1';
+    URL.revokeObjectURL = () => undefined;
+
     renderArchive([{
       ...archivedTile,
       id: 'video-1',
@@ -162,7 +177,10 @@ describe('Archive tile semantics', () => {
     const frame = screen.getByRole('button', { name: `Open archived image: ${archivedTile.prompt}` });
     const video = frame.querySelector('video');
     expect(video).toBeTruthy();
-    expect(video?.getAttribute('poster')).toBe('/api/img/video-1/thumb');
+    expect(video?.hasAttribute('poster')).toBe(false);
+    await waitFor(() => {
+      expect(frame.querySelector('video')?.getAttribute('poster')).toBe('blob:archive-poster/1');
+    });
     expect(frame.querySelector('img')).toBeNull();
     expect(screen.getByTestId('play-badge')).toBeTruthy();
   });

@@ -8,6 +8,7 @@ import {
 } from '../../hooks/useModelResolution';
 import ChipSelect, { type ChipSelectOption } from '../Composer/ChipSelect';
 import { ErrorState } from '../StateView';
+import { Switch } from '../Switch';
 import buttons from '../../styles/buttons.module.css';
 import styles from './SettingsPanel.module.css';
 
@@ -76,17 +77,12 @@ function DownscaleControl({ modelName, outputLongEdge, checked, saving, onChange
   return (
     <label className={styles.modeControl}>
       <span className={styles.modeLabel} aria-hidden>Downsize to {size}</span>
-      <button
-        type="button"
-        role="switch"
-        className={styles.switch}
-        aria-checked={checked}
-        aria-label={`Downsize ${modelName} to ${size}`}
+      <Switch
+        checked={checked}
+        ariaLabel={`Downsize ${modelName} to ${size}`}
         disabled={saving}
-        onClick={() => { onChange(!checked); }}
-      >
-        <span className={styles.switchThumb} aria-hidden="true" />
-      </button>
+        onChange={onChange}
+      />
     </label>
   );
 }

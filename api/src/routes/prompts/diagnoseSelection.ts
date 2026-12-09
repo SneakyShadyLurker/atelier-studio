@@ -3,13 +3,10 @@ import type { DiagnoseSelectionResponse, TemplateConflict } from '@atelier/share
 import type { AppEnv } from '../../server-env';
 import { parseBody } from '../_http';
 import { DiagnoseSelection } from '../prompts.schema';
-import { snapshotHash, templatesDigest, toLibrarySnapshot } from '../../prompts/librarySnapshot';
-import { diagnoseTemplateConflicts } from '../../prompts/diagnoseTemplateConflicts';
-import { extractDistinctListNames } from '../../prompts/templateRefs';
+import { toLibrarySnapshot } from '../../prompts/librarySnapshot';
 import { takeProposalForUser } from '../../prompts/proposalStore';
 import { bundleClosure } from '../../prompts/closureWalk';
-import { promptLibrary } from './_shared';
-import { InvalidTagMutationError } from '../../prompts/tagHierarchy';
+import { checkProposalFreshness, diagnoseProposalSelection, promptLibrary } from './_shared';
 
 // Live SAT recheck for the user's CURRENT bundle selection.
 //
@@ -36,22 +33,12 @@ export const diagnoseSelectionRoutes = new Hono<AppEnv>()
 
     const lib = promptLibrary(c.var.db, c.var.userId);
     const liveSnap = toLibrarySnapshot(lib);
-    if (snapshotHash(liveSnap) !== stored.baseSnapshotHash) {
-      return c.json({ error: 'library changed since analysis -- re-run AI' }, 409);
-    }
-    if (templatesDigest(lib.templates) !== stored.baseTemplateHash) {
-      return c.json({ error: 'templates changed since analysis -- re-run AI' }, 409);
-    }
+    const staleError = checkProposalFreshness(lib, liveSnap, stored);
+    if (staleError !== null) return c.json({ error: staleError }, 409);
 
     const chosen = bundleClosure(stored.rawBundles, parsed.value.acceptedBundleKeys);
-    const templates = lib.templates.map((t) => ({ name: t.name, body: t.body, lists: extractDistinctListNames(t.body) }));
-    let raw: TemplateConflict[];
-    try {
-      raw = diagnoseTemplateConflicts(chosen, liveSnap, templates);
-    } catch (error) {
-      if (error instanceof InvalidTagMutationError) return c.json({ error: error.message }, 409);
-      throw error;
-    }
+    const diagnosed = diagnoseProposalSelection(chosen, liveSnap, lib.templates);
+    if (!diagnosed.ok) return c.json({ error: diagnosed.error }, 409);
 
     // Merge rescueAttempted state from the stored proposal so the
     // client's Rescue button correctly greys for templates whose cap has
@@ -62,7 +49,7 @@ export const diagnoseSelectionRoutes = new Hono<AppEnv>()
     for (const c2 of stored.conflicts) {
       if (c2.rescueAttempted) spentByTemplate.set(c2.templateName, true);
     }
-    const conflicts: TemplateConflict[] = raw.map((r) =>
+    const conflicts: TemplateConflict[] = diagnosed.conflicts.map((r) =>
       spentByTemplate.get(r.templateName) ? { ...r, rescueAttempted: true } : r,
     );
 

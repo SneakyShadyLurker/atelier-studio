@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import type { AppLogger } from '../observability/logger';
+import type { AppLogger, StructuredLogger } from '../observability/logger';
 
 // Corruption detection + reporting.
 //
@@ -111,10 +111,26 @@ export function logDbIntegrity(db: Database, logger: Pick<AppLogger, 'info' | 'e
 // handling intact.
 export function reportIfCorruption(
   error: unknown,
-  logger: Pick<AppLogger, 'error'>,
+  logger: Pick<StructuredLogger, 'error'>,
   context: Record<string, unknown> = {},
 ): boolean {
   if (!isDbCorruptionError(error)) return false;
   logger.error({ ...context, err: error, event: DB_CORRUPTION_EVENT }, REMEDIATION);
   return true;
+}
+
+/**
+ * Reports DB corruption if `error` matches, otherwise logs `fallbackMessage`
+ * with `{ err: error, ...fallbackFields }`. Returns `true` when corruption matched.
+ */
+export function reportOrLogError(
+  error: unknown,
+  logger: Pick<StructuredLogger, 'error'>,
+  corruptionContext: Record<string, unknown>,
+  fallbackMessage: string,
+  fallbackFields?: Record<string, unknown>,
+): boolean {
+  if (reportIfCorruption(error, logger, corruptionContext)) return true;
+  logger.error({ ...fallbackFields, err: error }, fallbackMessage);
+  return false;
 }

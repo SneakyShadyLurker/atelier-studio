@@ -2,8 +2,9 @@ import type { Database } from 'bun:sqlite';
 import type { Ratio, VideoDurationFrames } from '@atelier/shared';
 import { videoDurationSeconds } from '@atelier/shared';
 import type { Config } from '../config';
+import { DONE_VIDEO_TILE_PREDICATE } from '../db/doneTile';
 import { adoptStandaloneBatch, appendSegment } from '../db/sequences';
-import { reportIfCorruption } from '../db/integrity';
+import { reportIfCorruption, reportOrLogError } from '../db/integrity';
 import { countQueuedForUser } from '../db/queueOps';
 import type { AppLogger } from '../observability/logger';
 import { motionEnhanceSystemPrompt } from '../prompts/motionEnhanceSystemPrompt';
@@ -11,7 +12,7 @@ import { motionExtendEnhanceSystemPrompt } from '../prompts/motionExtendEnhanceS
 import { storyT2vSystemPrompt } from '../prompts/storyT2vSystemPrompt';
 import { MOTION_ENHANCE_MAX_OUTPUT_TOKENS, textStreamDrainMs } from '../providers/text/textBudgets';
 import type { EnhanceImageInput } from '../providers/text/featureHelpers';
-import { findModel, isLocalModelGated } from '../providers/registry';
+import { findModelForUser } from '../providers/registry';
 import type { TextServices } from '../routing/textServices';
 import { downscaleForVision } from '../storage/downscaleForVision';
 import { storageKeyring } from '../storage/crypto';
@@ -21,6 +22,7 @@ import { releaseUploads, storeUpload } from '../storage/uploadStore';
 import { createBatch } from './createBatch';
 import { validateExtension } from './extendValidation';
 import * as queue from './queue';
+import { deletePreparedBatchRows } from './refImages';
 import { runTextRewrite } from './rewriteBatchPrompt';
 
 export interface StoryDriverRuntime {
@@ -279,12 +281,13 @@ async function runAdvance(configured: StoryDriverRuntime, storyId: string): Prom
     if (result === 'deferred' && isCurrentRuntime(configured)) deferStory(storyId);
   } catch (error) {
     if (!isCurrentRuntime(configured) || work.controller.signal.aborted) return;
-    if (!reportIfCorruption(error, configured.logger, { phase: 'story_advance', storyId })) {
-      configured.logger.error(
-        { err: error, event: 'story_advance_failed', storyId },
-        'story advance failed',
-      );
-    }
+    reportOrLogError(
+      error,
+      configured.logger,
+      { phase: 'story_advance', storyId },
+      'story advance failed',
+      { event: 'story_advance_failed', storyId },
+    );
     try {
       markStoryFailed(configured.db, storyId, 'story failed');
     } catch (dbError) {
@@ -452,8 +455,8 @@ async function advanceStory(configured: StoryDriverRuntime, storyId: string, lif
     if (liveStory?.status !== 'rendering') return;
 
     const modelId = mode === 't2v' ? 'minimax-h3-t2v' : 'minimax-h3-i2v';
-    const registryEntry = findModel(modelId, configured.config);
-    if (!registryEntry || isLocalModelGated(configured.config, story.user_id, registryEntry)) {
+    const registryEntry = findModelForUser(modelId, configured.config, story.user_id);
+    if (!registryEntry) {
       markStoryFailed(configured.db, story.id, 'model unavailable');
       return;
     }
@@ -515,7 +518,7 @@ async function advanceStory(configured: StoryDriverRuntime, storyId: string, lif
         if (sequenceId === null) {
           const adopted = adoptStandaloneBatch(configured.db, story.user_id, extension.source.batch_id);
           if (adopted.status === 'conflict') {
-            deletePreparedBatch(configured.db, story.user_id, prepared.batch.id);
+            deletePreparedBatchRows(configured.db, story.user_id, prepared.batch.id);
             markStoryFailed(configured.db, story.id, 'not-tail');
             return { kind: 'failed' };
           }
@@ -530,7 +533,7 @@ async function advanceStory(configured: StoryDriverRuntime, storyId: string, lif
           prepared.batch.id,
         );
         if (appended.status !== 'ok') {
-          deletePreparedBatch(configured.db, story.user_id, prepared.batch.id);
+          deletePreparedBatchRows(configured.db, story.user_id, prepared.batch.id);
           markStoryFailed(configured.db, story.id, 'not-tail');
           return { kind: 'failed' };
         }
@@ -656,8 +659,7 @@ function loadPredecessorForPreviousSegment(
     `SELECT b.id, b.status, b.prompt, b.motion_prompt, t.id AS tile_id
        FROM batches b
        JOIN tiles t ON t.batch_id = b.id AND t.user_id = b.user_id
-      WHERE b.id = ? AND b.user_id = ? AND b.status = 'done'
-        AND t.status = 'done' AND t.ext = 'mp4' AND t.mime = 'video/mp4'`,
+      WHERE b.id = ? AND b.user_id = ? AND ${DONE_VIDEO_TILE_PREDICATE}`,
   ).get(previous.batch_id, userId);
 }
 
@@ -683,13 +685,6 @@ function recordSubmissionFailure(
     return next;
   }).immediate();
   if (attempts < 2) kickStory(story.id);
-}
-
-// The tiles go first explicitly; `tiles.batch_id ON DELETE CASCADE` (foreign
-// keys are ON for every connection, db/client.ts) would remove them as well.
-function deletePreparedBatch(db: Database, userId: string, batchId: string): void {
-  db.query('DELETE FROM tiles WHERE batch_id = ? AND user_id = ?').run(batchId, userId);
-  db.query('DELETE FROM batches WHERE id = ? AND user_id = ?').run(batchId, userId);
 }
 
 function markStoryFailed(db: Database, storyId: string, error: string): void {

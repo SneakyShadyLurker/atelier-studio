@@ -1,9 +1,8 @@
 import type { Database } from 'bun:sqlite';
-import type { Pool } from '@atelier/shared';
+import { POOL_VALUES, type Pool } from '@atelier/shared';
+import type { StructuredLogger } from '../observability/logger';
 
-interface RebuildLogger {
-  warn(messageOrObject: unknown, message?: string): void;
-}
+type RebuildLogger = Pick<StructuredLogger, 'warn'>;
 
 export interface QueueEntryInput {
   readonly batchId: string;
@@ -238,7 +237,7 @@ export function positionOf(pool: Pool, batchId: string, now = performance.now())
   return ordered.findIndex((entry) => entry.batchId === batchId);
 }
 
-const VALID_POOLS: ReadonlySet<string> = new Set(['shared', 'byok', 'local']);
+const VALID_POOLS: ReadonlySet<string> = new Set(POOL_VALUES);
 
 function validateRebuildRow(row: {
   id: string;
@@ -306,9 +305,7 @@ export function resetQueueForTests(): void {
   epoch += 1;
   lastLocalKey = undefined;
   passedOverSince.clear();
-  queues.shared.length = 0;
-  queues.byok.length = 0;
-  queues.local.length = 0;
+  for (const pool of POOL_VALUES) queues[pool].length = 0;
   changed();
 }
 

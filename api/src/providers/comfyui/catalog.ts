@@ -10,7 +10,12 @@ import {
 import type { Config } from '../../config';
 import { loggerForConfig } from '../../observability/logger';
 import { classifyImageModelTarget } from '../../prompts/gptImagePhrasing';
-import { PLACEHOLDER_VALUES, REFERENCE_IMAGE_PLACEHOLDERS, type Placeholder } from '../comfyui.config';
+import {
+  KNOWN_PLACEHOLDERS,
+  PLACEHOLDER_TOKEN_RE,
+  REFERENCE_IMAGE_PLACEHOLDERS,
+  type Placeholder,
+} from '../comfyui.config';
 import { localModelManifestSchema, type LocalModelManifest } from './manifest';
 import { RATIO_MAPS, isRatioMapName, type RatioDims, type RatioMapName } from './ratioMaps';
 
@@ -56,6 +61,8 @@ export interface LocalModelDef {
   extendRequiredPlaceholders?: readonly Placeholder[];
   /** Absolute path of the reference-image graph; absent means no reference image. */
   referenceWorkflowPath?: string;
+  /** Required placeholders of the reference-image graph; set whenever that graph is. */
+  referenceRequiredPlaceholders?: readonly Placeholder[];
   /** Reference images the reference graph accepts; set whenever that graph is. */
   maxReferenceImages?: number;
   /** Render sizes of the reference graph, when they differ from `ratioDims`. */
@@ -121,8 +128,15 @@ interface ManifestFile {
 
 const NOOP_LOGGER: CatalogLogger = { info: () => undefined };
 const GRAPH_NAMES = ['base', 'reference', 'extend'] as const;
-const PLACEHOLDER_TOKEN = /\{\{[a-zA-Z_][a-zA-Z0-9_]*\}\}/g;
-const KNOWN_PLACEHOLDERS: ReadonlySet<string> = new Set(PLACEHOLDER_VALUES);
+export type LocalModelGraphKind = (typeof GRAPH_NAMES)[number];
+
+/** Enumerates every configured graph path of `model` in canonical kind order. */
+export function modelGraphPaths(model: LocalModelDef): readonly { readonly kind: LocalModelGraphKind; readonly path: string }[] {
+  const out: { readonly kind: LocalModelGraphKind; readonly path: string }[] = [{ kind: 'base', path: model.workflowPath }];
+  if (model.referenceWorkflowPath !== undefined) out.push({ kind: 'reference', path: model.referenceWorkflowPath });
+  if (model.extendWorkflowPath !== undefined) out.push({ kind: 'extend', path: model.extendWorkflowPath });
+  return out;
+}
 // Any input naming a weight artifact marks a weight-bearing node, whatever its class.
 const WEIGHT_ARTIFACT = /\.(safetensors|gguf|ckpt|pt|pth|bin)$/i;
 
@@ -257,11 +271,9 @@ function resolveResolutions(m: LocalModelManifest, path: string): ResolutionFiel
     if (!isRatioMapName(name)) throw new LocalModelCatalogError('unknown resolution ratio map', path);
     return RATIO_MAPS[name];
   };
-  const dims: Record<RenderResolution, RatioDims> = {
-    '4mp': dimsFor('4mp'),
-    '8mp': dimsFor('8mp'),
-    '16mp': dimsFor('16mp'),
-  };
+  const dims = Object.fromEntries(
+    RENDER_RESOLUTIONS.map((res) => [res, dimsFor(res)]),
+  ) as Record<RenderResolution, RatioDims>;
   const defaultResolution = resolutionFor(maps, m.ratioMap);
   if (defaultResolution === undefined) {
     throw new LocalModelCatalogError('ratioMap is not one of the resolutionMaps', path);
@@ -331,7 +343,7 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
     const graphPath = join(dir, name);
     if (!files.has(name)) throw new LocalModelCatalogError('graph file is missing or unreadable', graphPath);
     const text = readGraph(graphPath);
-    if ([...text.matchAll(PLACEHOLDER_TOKEN)].some(([token]) => !KNOWN_PLACEHOLDERS.has(token))) {
+    if ([...text.matchAll(PLACEHOLDER_TOKEN_RE)].some(([token]) => !KNOWN_PLACEHOLDERS.has(token))) {
       throw new LocalModelCatalogError('graph contains an unknown placeholder', graphPath);
     }
     if (!required[kind].every((placeholder) => text.includes(placeholder))) {
@@ -383,7 +395,11 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
     ...(graphPaths.extend !== undefined ? { extendWorkflowPath: graphPaths.extend } : {}),
     ...(m.extendRequiredPlaceholders !== undefined ? { extendRequiredPlaceholders: m.extendRequiredPlaceholders } : {}),
     ...(graphPaths.reference !== undefined
-      ? { referenceWorkflowPath: graphPaths.reference, maxReferenceImages: referenceSlots.length }
+      ? {
+          referenceWorkflowPath: graphPaths.reference,
+          referenceRequiredPlaceholders: [...m.requiredPlaceholders, ...referenceSlots],
+          maxReferenceImages: referenceSlots.length,
+        }
       : {}),
     ...(referenceRatioMap !== undefined ? { referenceRatioDims: RATIO_MAPS[referenceRatioMap] } : {}),
     ...resolutions,

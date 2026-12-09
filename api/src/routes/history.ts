@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { invalidFieldResponse, parseBody, parseParams, parseQuery } from './_http';
+import { dispatchDepsFromContext, invalidFieldResponse, parseBody, parseParams, parseQuery } from './_http';
 import { decodeCursor, encodeCursor } from './_cursor';
 import { isVideoDurationFrames } from '@atelier/shared';
 import { HistoryRefreshRequestSchema } from '@atelier/shared/wire-schemas';
@@ -8,18 +8,18 @@ import type { Batch, HistoryPage, Pool, StorySummary, Tile, VideoSequenceSummary
 import type { BatchRow, TileRow } from '../db/types';
 import { BATCH_COLUMNS, TILE_COLUMNS } from '../db/columns';
 import { tileModeration } from '../db/moderation';
+import { batchScopeFilterClauses } from '../db/predicates';
 import type { AppEnv } from '../server-env';
 import { ClientDisconnectedError, UserCanceledError } from '../orchestrator/cancellation';
 import { refImageIdsByTile } from '../orchestrator/refImages';
 import * as registry from '../orchestrator/registry';
-import { PatchBatchBody } from './collections.schema';
-import { HistoryDeleteQuerySchema, HistoryQuerySchema, ThreadDeleteQuerySchema, TileDeleteParamSchema, UuidParamSchema } from './history.schema';
+import { HistoryDeleteQuerySchema, HistoryQuerySchema, PatchBatchBody, ThreadDeleteQuerySchema, TileDeleteParamSchema, UuidParamSchema } from './history.schema';
 import { uploadIdsForBatchScope } from '../storage/uploadStore';
 import { releaseRequestUploads } from './_uploads';
 import { unlinkTileArtifactsBestEffort } from './_tileArtifacts';
 import { runAllPostCommit } from './_postCommit';
 import { parseDeleteKeepUploads } from './_deleteUploads';
-import { tileArtifactUrls } from '../orchestrator/tileEvents';
+import { canceledTileEvent, tileArtifactUrls } from '../orchestrator/tileEvents';
 import {
   softArchiveOrDeleteBatch,
   softArchiveOrDeleteTile,
@@ -36,22 +36,14 @@ import { fetchSequenceSummaries } from '../db/sequences';
 import {
   applySequenceMutationEffect,
   autoUnlinkSequenceBatch,
+  dedupeSequenceMutationEffects,
   type SequenceMutationEffect,
 } from '../orchestrator/sequenceLifecycle';
 import { notifyStoryBatchTerminal } from '../orchestrator/storyDriver';
 import { queueSlotsFor } from '../providers/registry';
 
-const MAX_SQLITE_PARAMS_PER_QUERY = 500;
-
 function kickQueuesAfterQueuedCancellation(c: Context<AppEnv>): void {
-  kickQueues({
-    db: c.var.db,
-    config: c.var.config,
-    logger: c.var.logger,
-    keyStore: c.var.keyStore,
-    healthSnapshot: c.var.healthSnapshot,
-    text: c.var.text,
-  });
+  kickQueues(dispatchDepsFromContext(c));
 }
 
 interface HistoryCursor {
@@ -254,23 +246,18 @@ export const historyRoutes = new Hono<AppEnv>()
         `DELETE FROM tiles WHERE user_id = ? AND archived_at IS NULL AND ${SQL_TOMBSTONE_DELETE_STATUSES} AND ${tileScopeSql}`,
       ).run(c.var.userId, ...predicate.params);
       if (cancelIntentBatchIds.length > 0) {
-        for (let offset = 0; offset < cancelIntentBatchIds.length; offset += MAX_SQLITE_PARAMS_PER_QUERY) {
-          const chunk = cancelIntentBatchIds.slice(offset, offset + MAX_SQLITE_PARAMS_PER_QUERY);
-          const cancelIntentPlaceholders = chunk.map(() => '?').join(',');
-          const removed = c.var.db.query<{ id: string; ext: RemovedTileArtifact['ext'] | null }, (string | number)[]>(
-            // batch_id IN (cancelIntentPlaceholders) narrows the hard-delete
-            // to ONLY in-flight (cancel-intent) batches; `tileScopeSql`
-            // matches every batch in the bulk predicate (a superset). Without
-            // the narrow filter the DELETE would hard-delete `done` tiles for
-            // non-cancel-intent batches too, violating per-batch tombstone
-            // semantics (see softArchiveOrDeleteBatch). RETURNING feeds the
-            // post-commit unlink of the files these rows pointed at.
-            `DELETE FROM tiles WHERE user_id = ? AND archived_at IS NULL AND status = 'done' AND batch_id IN (${cancelIntentPlaceholders}) AND ${tileScopeSql}
-             RETURNING id, ext`,
-          ).all(c.var.userId, ...chunk, ...predicate.params);
-          for (const row of removed) {
-            if (row.ext !== null) removedArtifacts.push({ id: row.id, ext: row.ext });
-          }
+        const removed = c.var.db.query<{ id: string; ext: RemovedTileArtifact['ext'] | null }, (string | number)[]>(
+          // batch_id IN json_each(?) narrows the hard-delete to ONLY in-flight
+          // (cancel-intent) batches; `tileScopeSql` matches every batch in the
+          // bulk predicate (a superset). Without the narrow filter the DELETE
+          // would hard-delete `done` tiles for non-cancel-intent batches too,
+          // violating per-batch tombstone semantics (see softArchiveOrDeleteBatch).
+          // RETURNING feeds the post-commit unlink of the files these rows pointed at.
+          `DELETE FROM tiles WHERE user_id = ? AND archived_at IS NULL AND status = 'done' AND batch_id IN (SELECT value FROM json_each(?)) AND ${tileScopeSql}
+           RETURNING id, ext`,
+        ).all(c.var.userId, JSON.stringify(cancelIntentBatchIds), ...predicate.params);
+        for (const row of removed) {
+          if (row.ext !== null) removedArtifacts.push({ id: row.id, ext: row.ext });
         }
       }
       c.var.db.query(
@@ -288,7 +275,9 @@ export const historyRoutes = new Hono<AppEnv>()
     // abort-listener dispatch can no longer affect it. Every step runs even
     // if an earlier one throws; the aborts must never be skipped.
     runAllPostCommit([
-      ...sequenceEffects.map((effect) => () => { applySequenceMutationEffect(c.var.config, c.var.logger, effect); }),
+      ...dedupeSequenceMutationEffects(sequenceEffects).map(
+        (effect) => () => { applySequenceMutationEffect(c.var.config, c.var.logger, effect); },
+      ),
       () => { releaseRequestUploads(c, releasedUploadIds, keepUploads.value); },
       () => { unlinkRemovedArtifacts(c, removedArtifacts); },
       ...deletedBatchIds.map((batchId) => () => { notifyStoryBatchTerminal(batchId, false); }),
@@ -446,13 +435,9 @@ function historyPredicate(filters: HistoryFilters): { where: string; params: (st
     clauses.push('(created_at, id) < (?, ?)');
     params.push(filters.cursor.createdAt, filters.cursor.id);
   }
-  if (filters.collectionId === 'null') {
-    clauses.push('collection_id IS NULL');
-  } else if (filters.collectionId !== undefined) {
-    clauses.push('collection_id = ?');
-    params.push(filters.collectionId);
-  }
-  if (filters.pinned === true) clauses.push('pinned = 1');
+  const scope = batchScopeFilterClauses(filters);
+  clauses.push(...scope.clauses);
+  params.push(...scope.params);
   if (filters.q !== undefined && filters.q.length > 0) {
     // The trigram tokenizer counts characters (code points), not UTF-16 units.
     if (Array.from(filters.q.trim()).length >= 3) {
@@ -577,21 +562,24 @@ function queuedCancellationSnapshots(
   return snapshots;
 }
 
+function broadcastTileCanceled(
+  batchId: string,
+  tile: { readonly tileId: string; readonly tileIndex: number },
+  completedAt: number,
+): void {
+  bus.broadcastTerminal(
+    batchId,
+    terminalFrame('tile', canceledTileEvent({ id: tile.tileId, tile_index: tile.tileIndex }, completedAt)),
+  );
+}
+
 function cancelQueuedTile(cancellation: QueuedTileCancellation, remainingCount: number, completedAt: number): void {
   if (remainingCount > 0) {
     queue.updateCount(cancellation.pool, cancellation.batchId, remainingCount);
   } else {
     queue.removeById(cancellation.pool, cancellation.batchId);
   }
-  bus.broadcastTerminal(
-    cancellation.batchId,
-    terminalFrame('tile', {
-      tileId: cancellation.tileId,
-      tileIndex: cancellation.tileIndex,
-      status: 'canceled',
-      completedAt,
-    }),
-  );
+  broadcastTileCanceled(cancellation.batchId, cancellation, completedAt);
   if (remainingCount === 0) {
     bus.broadcastTerminal(cancellation.batchId, terminalFrame('done', { batchId: cancellation.batchId }));
     bus.closeBatch(cancellation.batchId);
@@ -601,15 +589,7 @@ function cancelQueuedTile(cancellation: QueuedTileCancellation, remainingCount: 
 function cancelQueuedBatch(cancellation: QueuedCancellation, completedAt: number): void {
   queue.removeById(cancellation.pool, cancellation.batchId);
   for (const tile of cancellation.tiles) {
-    bus.broadcastTerminal(
-      cancellation.batchId,
-      terminalFrame('tile', {
-        tileId: tile.tileId,
-        tileIndex: tile.tileIndex,
-        status: 'canceled',
-        completedAt,
-      }),
-    );
+    broadcastTileCanceled(cancellation.batchId, tile, completedAt);
   }
   bus.broadcastTerminal(cancellation.batchId, terminalFrame('done', { batchId: cancellation.batchId }));
   bus.closeBatch(cancellation.batchId);

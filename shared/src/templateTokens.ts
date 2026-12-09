@@ -1,4 +1,4 @@
-import { VAR_TOKEN_PATTERN, parseVarToken } from './index';
+import { VAR_TOKEN_PATTERN, parseVarToken, type ParsedVarToken } from './index';
 
 // Shared template-token grammar — the single source of truth for parsing
 // {{...}} tokens. Both the web prompt resolver and the api SAT / coherence
@@ -61,28 +61,46 @@ export function findTokens(body: string): readonly TokenSpan[] {
   return out;
 }
 
-export function referencedVarNames(body: string): readonly string[] {
-  // Mirrors the web resolver's var scan (collectVarOccurrences): every
-  // `{{var::` opener at any depth, closed by findClose, whole interior to
-  // parseVarToken. Comments are stripped until none remain, as the resolver's
-  // repeated macro passes do when stripping exposes a new `{{//`.
+const COMMENT_STRIP_MAX_PASSES = 8;
+
+/** Strips `{{// ...}}` comments repeatedly (up to 8 passes) when removal exposes new comments. */
+export function stripAllTemplateComments(body: string): string {
   let text = body;
-  for (let pass = 0; pass < 8; pass++) {
+  for (let pass = 0; pass < COMMENT_STRIP_MAX_PASSES; pass++) {
     const stripped = stripTemplateComments(text);
     text = stripped.text;
     if (!stripped.changed) break;
   }
-  const names = new Set<string>();
+  return text;
+}
+
+/**
+ * Canonical scanner for every `{{var::...}}` token at any depth, closed via
+ * `findClose` and split via `parseVarToken`. By default strips template
+ * comments first (matching multi-pass macro stripping).
+ */
+export function scanVarOccurrences(
+  body: string,
+  options?: { readonly stripComments?: boolean },
+): ParsedVarToken[] {
+  const text = options?.stripComments === false ? body : stripAllTemplateComments(body);
+  const out: ParsedVarToken[] = [];
   let i = 0;
   while (i < text.length) {
     const start = text.indexOf('{{var::', i);
     if (start === -1) break;
     const close = findClose(text, start + 2);
     if (close === -1) break;
-    const { listName } = parseVarToken(text.slice(start + '{{var::'.length, close));
-    if (listName) names.add(listName);
+    const parsed = parseVarToken(text.slice(start + '{{var::'.length, close));
+    if (parsed.listName.length > 0) out.push(parsed);
     i = close + 2;
   }
+  return out;
+}
+
+export function referencedVarNames(body: string): readonly string[] {
+  const names = new Set<string>();
+  for (const { listName } of scanVarOccurrences(body)) names.add(listName);
   return [...names].sort((a, b) => a.localeCompare(b));
 }
 

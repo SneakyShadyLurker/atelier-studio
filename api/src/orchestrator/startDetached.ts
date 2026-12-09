@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import type { Config } from '../config';
-import { reportIfCorruption } from '../db/integrity';
+import { reportOrLogError } from '../db/integrity';
 import type { GenerationContext, PreparedBatch } from '../orchestrator';
 import { RefImagesNotFoundError } from './refImages';
 import * as bus from './bus';
@@ -21,9 +21,13 @@ export async function startOrchestratorDetached(
   } catch (err) {
     // Background path — never reaches the request-scoped onError handler, so
     // tile finalize writes hitting a damaged DB would otherwise go untagged.
-    if (!reportIfCorruption(err, ctx.logger, { phase: 'detached_pipeline', batchId: prepared.batch.id })) {
-      ctx.logger.error({ err, batchId: prepared.batch.id }, 'detached pipeline failure');
-    }
+    reportOrLogError(
+      err,
+      ctx.logger,
+      { phase: 'detached_pipeline', batchId: prepared.batch.id },
+      'detached pipeline failure',
+      { batchId: prepared.batch.id },
+    );
     try {
       failBatchTerminally(
         ctx.db,

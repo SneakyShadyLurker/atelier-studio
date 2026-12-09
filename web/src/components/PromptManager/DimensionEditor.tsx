@@ -5,11 +5,12 @@ import type { ReplaceTagInput } from '../../api/prompts';
 import { useDimensionMetadataPending, useDimensionTagsPending, useReplaceTags } from '../../hooks/usePromptMutations';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import { useAtelierStore } from '../../store/atelier';
+import { isImeComposing } from '../../lib/ime';
 import { I } from '../icons/I';
-import { useRowReorder } from './useRowReorder';
+import { moveItem, useRowReorder } from './useRowReorder';
 import InlineFieldChrome from './InlineFieldChrome';
 import MoreMenu from './MoreMenu';
-import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
+import { DIMENSION_DESCRIPTION_MAX_CHARS, PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
 import styles from './index.module.css';
 import btn from '../../styles/buttons.module.css';
 import {
@@ -205,13 +206,7 @@ export default function DimensionEditor({ dimension, onRename, renamePending = f
 
   const draftKeys = drafts.map((draft) => draft.key);
   const reorder = useRowReorder(draftKeys, (from, to) => {
-    setDrafts((current) => {
-      const next = current.slice();
-      const [moved] = next.splice(from, 1);
-      if (!moved) return current;
-      next.splice(to, 0, moved);
-      return next;
-    });
+    setDrafts((current) => moveItem(current, from, to));
   });
 
   const addTag = () => {
@@ -307,12 +302,6 @@ export default function DimensionEditor({ dimension, onRename, renamePending = f
           ariaLabel="Dimension name"
           disabled={tagsPending || metadataPending}
           onChange={(event) => { setName(event.target.value); }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === 'Escape') {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
-          }}
         />
         <div className={styles.headActions}>
           <button className={btn.primary} type="submit" disabled={!dirty || tagsPending || metadataPending || trimmedName.length > PROMPT_LIBRARY_NAME_MAX_CHARS}>
@@ -335,6 +324,7 @@ export default function DimensionEditor({ dimension, onRename, renamePending = f
             id={meaningId}
             className={styles.optionInput}
             value={description}
+            maxLength={DIMENSION_DESCRIPTION_MAX_CHARS}
             placeholder="what this dimension asserts of an option, e.g. “the hour this reads as”"
             aria-label="Dimension description"
             disabled={tagsPending || metadataPending}
@@ -342,7 +332,7 @@ export default function DimensionEditor({ dimension, onRename, renamePending = f
             spellCheck={false}
             onChange={(event) => { setDescription(event.target.value); }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === 'Escape') {
+              if (!isImeComposing(event) && (event.key === 'Enter' || event.key === 'Escape')) {
                 event.preventDefault();
                 event.currentTarget.blur();
               }
@@ -400,7 +390,7 @@ export default function DimensionEditor({ dimension, onRename, renamePending = f
                   }}
                   onKeyDown={(event) => {
                     reorder.keyboardHandlers(draft.key)?.onKeyDown(event);
-                    if (event.key === 'Enter') {
+                    if (!isImeComposing(event) && event.key === 'Enter') {
                       event.preventDefault();
                       addTag();
                     }

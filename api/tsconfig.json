@@ -1,10 +1,7 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
-    "paths": {
-      "/app/api/src/*": ["./src/*"]
-    }
+    "allowImportingTsExtensions": true
   },
   "include": [
     "src/**/*",
@@ -20,11 +17,6 @@
     "scripts/comfyui-inventory.test.ts",
     "scripts/validate-models.ts",
     "scripts/validate-models.test.ts",
-    "scripts/media-cache-browser-fixture.ts",
-    "../infra/docker/rehearse-migrations.ts",
-    "../infra/docker/deploy-lock.test.ts",
-    "../infra/docker/bun-version.test.ts",
-    "../infra/docker/compose.test.ts",
-    "../infra/docker/dependency-pins.test.ts"
+    "scripts/media-cache-browser-fixture.ts"
   ]
 }

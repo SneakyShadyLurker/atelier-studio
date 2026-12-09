@@ -2,7 +2,7 @@ import type { LibrarySnapshot, RawBundle } from './inferTypes';
 import type { TemplateConflict } from '@atelier/shared';
 import type { TemplateRefs } from './dimensionCoherence';
 import { templateSatisfiableByOccurrences } from './dimensionCoherence';
-import { extractOccurrences, type VarOccurrenceRef } from './varOccurrences';
+import { distinctListNames, extractOccurrences, type VarOccurrenceRef } from './varOccurrences';
 import { applyBundlesToSnapshot } from './dimensionResolver';
 import { InvalidTagMutationError } from './tagHierarchy';
 import { enumerateRandomBranches } from '@atelier/shared/template-tokens';
@@ -57,7 +57,7 @@ function diagnoseOneTemplate(
   previewCost: number,
 ): Omit<TemplateConflict, 'inBranch' | 'totalBranches'> | null {
   if (occurrences.length < 2) return null;
-  const lists = [...new Set(occurrences.map((o) => o.listName))];
+  const lists = distinctListNames(occurrences);
   // Full-proposal verdicts and culprit search have separately capped GLOBAL
   // budgets. Structural search exhaustion must not contaminate later verdicts.
   if (verdictBudgetRef.nodes >= totalBudget) return budgetExceededConflict(templateName);

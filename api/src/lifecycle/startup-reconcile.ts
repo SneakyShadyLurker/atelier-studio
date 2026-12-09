@@ -1,24 +1,34 @@
 import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 import type { Database } from 'bun:sqlite';
 import type { TileExt } from '@atelier/shared';
-import { type ArtifactFile, deleteArtifact, findOrphans, namedArtifactRoot } from '../storage/files';
-import { releaseUploads, SQL_UPLOAD_UNREFERENCED } from '../storage/uploadStore';
-import { deleteUploadThumbnail, uploadThumbnailKey } from '../storage/thumbnail';
-import type { AppLogger } from '../observability/logger';
+import {
+  type ArtifactFile,
+  type ArtifactRoot,
+  findOrphans,
+  namedArtifactRoot,
+  unlinkTileArtifactsBestEffort,
+} from '../storage/files';
+import {
+  releaseUploads,
+  SQL_UPLOAD_UNREFERENCED,
+  unlinkUploadArtifactsBestEffort,
+} from '../storage/uploadStore';
+import { uploadThumbnailKey } from '../storage/thumbnail';
+import { errorCodeOf, type AppLogger } from '../observability/logger';
 import * as queue from '../orchestrator/queue';
 import { finalizeBatch } from '../orchestrator/finalize';
 import { autoUnlinkBatch, markStitchQueued } from '../db/sequences';
 import { pruneStoriesWithoutBatches } from '../db/stories';
 import {
   applySequenceMutationEffect,
+  applySequenceMutationEffects,
+  dedupeSequenceMutationEffects,
   preparePermanentBatchDeletion,
   type SequenceMutationEffect,
 } from '../orchestrator/sequenceLifecycle';
 import { deleteSequenceMaster, enqueueSequenceStitch } from '../orchestrator/stitchQueue';
 import { runDbMaintenance } from '../db/client';
 import { DB_CORRUPTION_EVENT } from '../db/integrity';
-
-const MAX_SQLITE_PARAMS_PER_QUERY = 500;
 
 // One-shot directory scan that bundles every artifact filename present
 // under `<dataDir>/<rootName>/<userId>/` into a `Set<filename>` per user.
@@ -35,7 +45,7 @@ function indexArtifactRoot(dataDir: string, rootName: 'images' | 'uploads'): Map
   try {
     userDirs = readdirSync(root, { withFileTypes: true });
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return byUser;
+    if (errorCodeOf(error) === 'ENOENT') return byUser;
     throw error;
   }
   for (const entry of userDirs) {
@@ -46,7 +56,7 @@ function indexArtifactRoot(dataDir: string, rootName: 'images' | 'uploads'): Map
     try {
       names = readdirSync(userDir, { withFileTypes: true });
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      if (errorCodeOf(error) === 'ENOENT') continue;
       throw error;
     }
     const set = new Set<string>();
@@ -133,6 +143,98 @@ function gateOrphans(
   return [];
 }
 
+function unlinkGatedOrphans(
+  dataDir: string,
+  rootName: ArtifactRoot,
+  known: ReadonlySet<string>,
+  logger: AppLogger,
+  options: ReconcileOptions,
+  idField: 'tileId' | 'uploadId',
+  logMessage: string,
+): void {
+  for (const file of gateOrphans(findOrphans(dataDir, rootName, known), known.size, logger, rootName, options)) {
+    try {
+      unlinkSync(file.path);
+      logger.warn({ path: file.path, userId: file.userId, [idField]: file.artifactId, temporary: file.temporary }, logMessage);
+    } catch (error) {
+      if (errorCodeOf(error) !== 'ENOENT') throw error;
+    }
+  }
+}
+
+interface MissingArtifactPolicy {
+  readonly rootName: 'images' | 'uploads';
+  readonly rootMissingCountKey: 'doneCount' | 'uploadCount';
+  readonly rootMissingLog: string;
+  readonly rootMissingError: (count: number, rootPath: string) => string;
+  readonly ratioRefusedLog: string;
+  readonly ratioForceLog: string;
+  readonly absentDirForceLog: string;
+  readonly absentDirRefusedLog: string;
+}
+
+/**
+ * Indexes `<dataDir>/<rootName>/` once and determines which DB rows have
+ * missing files while enforcing the whole-root, per-user-dir, and ratio guards.
+ */
+function resolveMissingArtifacts<TRow extends { readonly id: string; readonly ext: string; readonly user_id: string }>(
+  dataDir: string,
+  rows: readonly TRow[],
+  logger: AppLogger,
+  options: ReconcileOptions,
+  policy: MissingArtifactPolicy,
+): { index: Map<string, Set<string>>; toReconcile: TRow[] } {
+  const rootPath = namedArtifactRoot(dataDir, policy.rootName);
+  if (rows.length > 0 && !existsSync(rootPath)) {
+    logger.error({ dataDir, [policy.rootMissingCountKey]: rows.length }, policy.rootMissingLog);
+    throw new Error(policy.rootMissingError(rows.length, rootPath));
+  }
+  const index = indexArtifactRoot(dataDir, policy.rootName);
+  // Partition rows by whether their per-user dir exists: an absent dir is a
+  // per-user mount anomaly, not genuine per-row loss, and must not dilute the
+  // missing ratio of users whose dir is present.
+  const eligible: TRow[] = [];
+  const absentDirRows: TRow[] = [];
+  const usersMissingDir = new Set<string>();
+  for (const row of rows) {
+    if (index.has(row.user_id)) {
+      eligible.push(row);
+    } else {
+      absentDirRows.push(row);
+      usersMissingDir.add(row.user_id);
+    }
+  }
+  const missing = eligible.filter((row) => !artifactPresent(index, row.user_id, `${row.id}.${row.ext}`));
+  const missingRatio = eligible.length > 0 ? missing.length / eligible.length : 0;
+  const ratioTripped = missing.length > 0 && missingRatio > options.orphanThreshold;
+  const toReconcile: TRow[] = [];
+  if (missing.length > 0) {
+    if (ratioTripped && !options.force) {
+      logger.error(
+        { ratio: missingRatio, threshold: options.orphanThreshold, missing: missing.length, eligible: eligible.length },
+        policy.ratioRefusedLog,
+      );
+    } else {
+      if (ratioTripped) {
+        logger.warn(
+          { ratio: missingRatio, missing: missing.length, eligible: eligible.length },
+          policy.ratioForceLog,
+        );
+      }
+      toReconcile.push(...missing);
+    }
+  }
+  if (absentDirRows.length > 0) {
+    if (options.force) {
+      logger.warn({ users: usersMissingDir.size, rows: absentDirRows.length }, policy.absentDirForceLog);
+      toReconcile.push(...absentDirRows);
+    } else {
+      logger.error({ users: usersMissingDir.size }, policy.absentDirRefusedLog);
+    }
+  }
+  return { index, toReconcile };
+}
+
 export function startupReconcile(
   db: Database,
   dataDir: string,
@@ -210,89 +312,20 @@ export function startupReconcile(
       "SELECT id, batch_id, ext, user_id FROM tiles WHERE status = 'done' AND ext IS NOT NULL AND archived_at IS NULL",
     )
     .all();
-  // Threshold guard. If `images/` is missing entirely
-  // (volume restore brought the SQLite back without the artifact mount,
-  // bind mount renamed, etc.), every done row would falsely tombstone.
-  // Bail loudly before mutating anything user-visible. The operator can
-  // either restore the mount or accept the data loss explicitly.
-  const imagesRoot = namedArtifactRoot(dataDir, 'images');
-  if (doneRows.length > 0 && !existsSync(imagesRoot)) {
-    logger.error(
-      { dataDir, doneCount: doneRows.length },
+  const { index: imagesIndex, toReconcile: toFlip } = resolveMissingArtifacts(dataDir, doneRows, logger, options, {
+    rootName: 'images',
+    rootMissingCountKey: 'doneCount',
+    rootMissingLog:
       'images/ directory missing on boot but `done` tiles exist; refusing to bulk-tombstone — restore the mount or rerun after wiping atelier.sqlite',
-    );
-    throw new Error(
-      `startup reconciliation refused: ${doneRows.length} done tiles but images/ is missing at ${imagesRoot}`,
-    );
-  }
-  // Index every artifact filename under images/ in one readdirSync pass per
-  // user-dir, then check presence in O(1) per row — replaces N blocking
-  // existsSync syscalls under a bind-mount with stat latency.
-  const imagesIndex = indexArtifactRoot(dataDir, 'images');
-  // A user with live `done` tiles always has an images/<userId>/ dir (writeAtomic
-  // creates it on first write). Partition rows by whether that dir exists at all:
-  // an absent dir is a per-user mount anomaly (the per-user analogue of the
-  // whole-`images/` guard above), NOT genuine per-tile loss — so it is handled
-  // separately from, and crucially must NOT dilute the ratio of, real missing
-  // files. (A 1000-row absent-dir user could otherwise average away a different
-  // user's genuine 60%-loss and let it tombstone.)
-  const eligible: typeof doneRows = [];
-  const absentDirRows: typeof doneRows = [];
-  const usersMissingDir = new Set<string>();
-  for (const row of doneRows) {
-    if (imagesIndex.has(row.user_id)) {
-      eligible.push(row);
-    } else {
-      absentDirRows.push(row);
-      usersMissingDir.add(row.user_id);
-    }
-  }
-  const missing = eligible.filter((row) => !artifactPresent(imagesIndex, row.user_id, `${row.id}.${row.ext}`));
-
-  // Ratio guard, mirroring gateOrphans on the unlink path. A fail-flip is equally
-  // irreversible (a failed tile can never be restored; a reappearing artifact
-  // becomes an orphan), so refuse a bulk tombstone when an implausible fraction
-  // of ELIGIBLE rows are missing — the signature of a partial/empty mount. The
-  // denominator is `eligible`, never all done rows, so an excluded absent-dir
-  // user cannot dilute the ratio. RECONCILE_FORCE=true overrides for one boot.
-  const flipRatio = eligible.length > 0 ? missing.length / eligible.length : 0;
-  const ratioTripped = missing.length > 0 && flipRatio > options.orphanThreshold;
-  const toFlip: typeof doneRows = [];
-  if (missing.length > 0) {
-    if (ratioTripped && !options.force) {
-      logger.error(
-        { ratio: flipRatio, threshold: options.orphanThreshold, missing: missing.length, eligible: eligible.length },
-        'missing-artifact ratio above threshold; refusing to bulk-tombstone done tiles. Set RECONCILE_FORCE=true after verifying the artifact mount.',
-      );
-    } else {
-      if (ratioTripped) {
-        logger.warn(
-          { ratio: flipRatio, missing: missing.length, eligible: eligible.length },
-          'RECONCILE_FORCE=true: bypassing missing-artifact ratio guard',
-        );
-      }
-      toFlip.push(...missing);
-    }
-  }
-  // Absent whole-user-dir rows: by default a mount anomaly — leave them `done`
-  // (they 404 at view time until the mount is restored, no irreversible change).
-  // Under RECONCILE_FORCE the operator has verified the loss is genuine, so
-  // tombstone them too — uniform force semantics with the ratio override above
-  // (and parity with the pre-guard behavior, which flipped these unconditionally).
-  if (absentDirRows.length > 0) {
-    if (options.force) {
-      logger.warn(
-        { users: usersMissingDir.size, rows: absentDirRows.length },
-        'RECONCILE_FORCE=true: tombstoning done tiles whose per-user images dir is absent',
-      );
-      toFlip.push(...absentDirRows);
-    } else {
-      logger.error(
-        { users: usersMissingDir.size },
-        'per-user images dir absent for users with done tiles; skipping fail-flip for their rows (set RECONCILE_FORCE=true to tombstone) — restore the artifact mount',
-      );
-    }
-  }
+    rootMissingError: (count, root) =>
+      `startup reconciliation refused: ${count} done tiles but images/ is missing at ${root}`,
+    ratioRefusedLog:
+      'missing-artifact ratio above threshold; refusing to bulk-tombstone done tiles. Set RECONCILE_FORCE=true after verifying the artifact mount.',
+    ratioForceLog: 'RECONCILE_FORCE=true: bypassing missing-artifact ratio guard',
+    absentDirForceLog: 'RECONCILE_FORCE=true: tombstoning done tiles whose per-user images dir is absent',
+    absentDirRefusedLog:
+      'per-user images dir absent for users with done tiles; skipping fail-flip for their rows (set RECONCILE_FORCE=true to tombstone) — restore the artifact mount',
+  });
   const stitchesAlreadyEnqueued = new Set<string>();
   if (toFlip.length > 0) {
     const markMissing = db.query(
@@ -309,13 +342,7 @@ export function startupReconcile(
         missingArtifactEffects.push(preparePermanentBatchDeletion(db, userId, batchId));
       }
     })();
-    const dissolvedSequences = new Set(
-      missingArtifactEffects.flatMap(
-        (effect) => effect.kind === 'delete-master' ? [effect.sequenceId] : [],
-      ),
-    );
-    for (const effect of missingArtifactEffects) {
-      if (effect.kind === 'restitch' && dissolvedSequences.has(effect.sequenceId)) continue;
+    for (const effect of dedupeSequenceMutationEffects(missingArtifactEffects)) {
       if (effect.kind === 'restitch' && options.enqueueSequenceStitch) {
         markStitchQueued(db, effect.sequenceId);
         options.enqueueSequenceStitch(effect.sequenceId);
@@ -371,14 +398,7 @@ export function startupReconcile(
     }),
   );
 
-  for (const file of gateOrphans(findOrphans(dataDir, 'images', known), known.size, logger, 'images', options)) {
-    try {
-      unlinkSync(file.path);
-      logger.warn({ path: file.path, userId: file.userId, tileId: file.artifactId, temporary: file.temporary }, 'removed orphan artifact');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
+  unlinkGatedOrphans(dataDir, 'images', known, logger, options, 'tileId', 'removed orphan artifact');
 
   // Tile thumbnails and upload thumbnails share this root; an upload's key
   // carries the `u-` prefix (`uploadThumbnailKey`). Leaving uploads out would
@@ -396,74 +416,25 @@ export function startupReconcile(
       .all()
       .map((row) => `${row.user_id}/${uploadThumbnailKey(row.id)}.webp`),
   ]);
-  for (const file of gateOrphans(findOrphans(dataDir, 'thumbs', knownThumbs), knownThumbs.size, logger, 'thumbs', options)) {
-    try {
-      unlinkSync(file.path);
-      logger.warn({ path: file.path, userId: file.userId, tileId: file.artifactId, temporary: file.temporary }, 'removed orphan thumb');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
+  unlinkGatedOrphans(dataDir, 'thumbs', knownThumbs, logger, options, 'tileId', 'removed orphan thumb');
 
   const uploadRows = db
     .query<{ id: string; ext: TileExt; user_id: string }, []>('SELECT id, ext, user_id FROM uploads')
     .all();
-  const uploadsRoot = namedArtifactRoot(dataDir, 'uploads');
-  if (uploadRows.length > 0 && !existsSync(uploadsRoot)) {
-    logger.error(
-      { dataDir, uploadCount: uploadRows.length },
+  const { toReconcile: uploadsToDelete } = resolveMissingArtifacts(dataDir, uploadRows, logger, options, {
+    rootName: 'uploads',
+    rootMissingCountKey: 'uploadCount',
+    rootMissingLog:
       'uploads/ directory missing on boot but upload rows exist; refusing to bulk-delete — restore the mount or rerun after wiping stale upload rows',
-    );
-    throw new Error(
-      `startup reconciliation refused: ${uploadRows.length} upload rows but uploads/ is missing at ${uploadsRoot}`,
-    );
-  }
-  const uploadsIndex = indexArtifactRoot(dataDir, 'uploads');
-  const eligibleUploads: typeof uploadRows = [];
-  const absentDirUploads: typeof uploadRows = [];
-  const uploadsUsersMissingDir = new Set<string>();
-  for (const row of uploadRows) {
-    if (uploadsIndex.has(row.user_id)) {
-      eligibleUploads.push(row);
-    } else {
-      absentDirUploads.push(row);
-      uploadsUsersMissingDir.add(row.user_id);
-    }
-  }
-  const missingUploads = eligibleUploads.filter((row) => !artifactPresent(uploadsIndex, row.user_id, `${row.id}.${row.ext}`));
-  const uploadMissingRatio = eligibleUploads.length > 0 ? missingUploads.length / eligibleUploads.length : 0;
-  const uploadRatioTripped = missingUploads.length > 0 && uploadMissingRatio > options.orphanThreshold;
-  const uploadsToDelete: typeof uploadRows = [];
-  if (missingUploads.length > 0) {
-    if (uploadRatioTripped && !options.force) {
-      logger.error(
-        { ratio: uploadMissingRatio, threshold: options.orphanThreshold, missing: missingUploads.length, eligible: eligibleUploads.length },
-        'missing-upload ratio above threshold; refusing to bulk-delete upload rows. Set RECONCILE_FORCE=true after verifying the artifact mount.',
-      );
-    } else {
-      if (uploadRatioTripped) {
-        logger.warn(
-          { ratio: uploadMissingRatio, missing: missingUploads.length, eligible: eligibleUploads.length },
-          'RECONCILE_FORCE=true: bypassing missing-upload ratio guard',
-        );
-      }
-      uploadsToDelete.push(...missingUploads);
-    }
-  }
-  if (absentDirUploads.length > 0) {
-    if (options.force) {
-      logger.warn(
-        { users: uploadsUsersMissingDir.size, rows: absentDirUploads.length },
-        'RECONCILE_FORCE=true: deleting upload rows whose per-user uploads dir is absent',
-      );
-      uploadsToDelete.push(...absentDirUploads);
-    } else {
-      logger.error(
-        { users: uploadsUsersMissingDir.size },
-        'per-user uploads dir absent for users with upload rows; skipping destructive upload reconciliation for their rows (set RECONCILE_FORCE=true to delete) — restore the artifact mount',
-      );
-    }
-  }
+    rootMissingError: (count, root) =>
+      `startup reconciliation refused: ${count} upload rows but uploads/ is missing at ${root}`,
+    ratioRefusedLog:
+      'missing-upload ratio above threshold; refusing to bulk-delete upload rows. Set RECONCILE_FORCE=true after verifying the artifact mount.',
+    ratioForceLog: 'RECONCILE_FORCE=true: bypassing missing-upload ratio guard',
+    absentDirForceLog: 'RECONCILE_FORCE=true: deleting upload rows whose per-user uploads dir is absent',
+    absentDirRefusedLog:
+      'per-user uploads dir absent for users with upload rows; skipping destructive upload reconciliation for their rows (set RECONCILE_FORCE=true to delete) — restore the artifact mount',
+  });
   if (uploadsToDelete.length > 0) {
     const deleteUploadRefs = db.query('DELETE FROM tile_ref_images WHERE upload_id = ?');
     const deleteUpload = db.query('DELETE FROM uploads WHERE id = ?');
@@ -509,14 +480,7 @@ export function startupReconcile(
   }
 
   const knownUploads = new Set(uploadRows.map((row) => `${row.user_id}/${row.id}.${row.ext}`));
-  for (const file of gateOrphans(findOrphans(dataDir, 'uploads', knownUploads), knownUploads.size, logger, 'uploads', options)) {
-    try {
-      unlinkSync(file.path);
-      logger.warn({ path: file.path, userId: file.userId, uploadId: file.artifactId, temporary: file.temporary }, 'removed orphan upload artifact');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
+  unlinkGatedOrphans(dataDir, 'uploads', knownUploads, logger, options, 'uploadId', 'removed orphan upload artifact');
 
   const uploadCutoff = now - uploadTtlMs;
   const expiredUploads = db
@@ -538,12 +502,14 @@ export function startupReconcile(
       for (const row of expiredUploads) deleteExpired.run(row.id, uploadCutoff);
     })();
     for (const row of expiredUploads) {
-      try {
-        deleteArtifact(dataDir, 'uploads', row.user_id, row.id, row.ext);
-      } catch (error) {
-        logger.warn({ err: error, uploadId: row.id, ext: row.ext }, 'upload TTL reaper: artifact unlink failed');
-      }
-      deleteUploadThumbnail(dataDir, row.user_id, row.id, logger);
+      unlinkUploadArtifactsBestEffort({
+        dataDir,
+        logger,
+        userId: row.user_id,
+        uploadId: row.id,
+        ext: row.ext,
+        warningMessage: 'upload TTL reaper: artifact unlink failed',
+      });
     }
     logger.info({ count: expiredUploads.length }, 'reaped expired unreferenced uploads');
   }
@@ -600,25 +566,17 @@ export function startupReconcile(
   for (const [userId, uploadIds] of purgedUploads) {
     releaseUploads({ db, dataDir, logger, userId, uploadIds });
   }
-  const dissolvedSequences = new Set(
-    sequenceEffects.flatMap((effect) => effect.kind === 'delete-master' ? [effect.sequenceId] : []),
-  );
-  for (const effect of sequenceEffects) {
-    if (effect.kind === 'restitch' && dissolvedSequences.has(effect.sequenceId)) continue;
-    applySequenceMutationEffect({ DATA_DIR: dataDir }, logger, effect);
-  }
+  applySequenceMutationEffects({ DATA_DIR: dataDir }, logger, sequenceEffects);
   for (const tile of deletedTiles) {
     if (!tile.ext) continue;
-    try {
-      deleteArtifact(dataDir, 'images', tile.user_id, tile.id, tile.ext);
-    } catch (error) {
-      logger.warn({ err: error, tileId: tile.id, ext: tile.ext }, 'archive purge: artifact unlink failed; will be reaped at next boot');
-    }
-    try {
-      deleteArtifact(dataDir, 'thumbs', tile.user_id, tile.id, 'webp');
-    } catch (error) {
-      logger.warn({ err: error, tileId: tile.id }, 'archive purge: thumb unlink failed; will be reaped at next boot');
-    }
+    unlinkTileArtifactsBestEffort({
+      dataDir,
+      logger,
+      userId: tile.user_id,
+      tileId: tile.id,
+      ext: tile.ext,
+      reason: 'archive purge:',
+    });
   }
   if (deletedTiles.length > 0 || batchesPurged > 0 || storiesPurged > 0) {
     logger.info({ tilesPurged: deletedTiles.length, batchesPurged, storiesPurged }, 'archive purge complete');
@@ -651,26 +609,21 @@ export function rebuildQueueFromDb(
 
 function queuedBatchesReferencingUploads(db: Database, uploadIds: readonly string[]): string[] {
   if (uploadIds.length === 0) return [];
-  const batchIds = new Set<string>();
-  for (let start = 0; start < uploadIds.length; start += MAX_SQLITE_PARAMS_PER_QUERY) {
-    const chunk = uploadIds.slice(start, start + MAX_SQLITE_PARAMS_PER_QUERY);
-    const placeholders = chunk.map(() => '?').join(',');
-    const rows = db
-      .query<{ batch_id: string }, string[]>(
-        `SELECT DISTINCT t.batch_id
-           FROM tile_ref_images tri
-           JOIN tiles t ON t.id = tri.tile_id
-           JOIN batches b ON b.id = t.batch_id AND b.user_id = t.user_id
-          WHERE tri.upload_id IN (${placeholders})
-            AND b.status = 'queued'
-          UNION
-          SELECT DISTINCT id AS batch_id
-            FROM batches
-           WHERE i2v_source_upload_id IN (${placeholders})
-             AND status = 'queued'`,
-      )
-      .all(...chunk, ...chunk);
-    for (const row of rows) batchIds.add(row.batch_id);
-  }
-  return [...batchIds];
+  const idsJson = JSON.stringify(uploadIds);
+  const rows = db
+    .query<{ batch_id: string }, [string, string]>(
+      `SELECT DISTINCT t.batch_id
+         FROM tile_ref_images tri
+         JOIN tiles t ON t.id = tri.tile_id
+         JOIN batches b ON b.id = t.batch_id AND b.user_id = t.user_id
+        WHERE tri.upload_id IN (SELECT value FROM json_each(?))
+          AND b.status = 'queued'
+        UNION
+        SELECT DISTINCT id AS batch_id
+          FROM batches
+         WHERE i2v_source_upload_id IN (SELECT value FROM json_each(?))
+           AND status = 'queued'`,
+    )
+    .all(idsJson, idsJson);
+  return rows.map((row) => row.batch_id);
 }

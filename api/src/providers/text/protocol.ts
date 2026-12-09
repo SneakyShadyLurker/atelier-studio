@@ -7,6 +7,12 @@ import type { TextModelRecord, TextProviderRecord } from '../../db/textProviders
 // installed packages implement provider spec v4 (`LanguageModelV4`), not the
 // v3 the spec text names; see the header of openaiCompatible.ts.
 
+/** Version header Anthropic expects; shared by the SDK adapter and GET /v1/models. */
+export const ANTHROPIC_VERSION = '2023-06-01';
+
+/** Effort levels Anthropic supports, in display/capability order (no 'none' or 'minimal'). */
+export const ANTHROPIC_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly TextReasoningEffort[];
+
 /** A stored provider plus its plaintext credential, resolved at use time. */
 export interface ResolvedProvider extends TextProviderRecord {
   /** Decrypted stored key or the env value; null when auth is 'none'. Never cached beyond the adapter instance. */

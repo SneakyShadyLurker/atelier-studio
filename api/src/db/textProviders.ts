@@ -23,11 +23,13 @@ import {
   TEXT_TASKS,
   validateTextProviderBaseUrl,
 } from '@atelier/shared';
+import { copyBytes } from '../crypto/aes-gcm';
 import {
   ByokNotConfiguredError,
   type SealedTextSecret,
   type TextSecrets,
 } from '../keystore/instanceSecrets';
+import { errorCodeOf } from '../observability/logger';
 import { ensureUser } from './users';
 
 // Typed store over the admin-managed text tables (migration 58). Records map
@@ -53,6 +55,9 @@ export function bumpTextConfigRevisionForTests(): void {
 export class TextConfigValidationError extends Error {
   override readonly name = 'TextConfigValidationError';
 }
+
+export const EFFORT_NEEDS_MODEL_ERROR = 'A reasoning level needs a text model';
+export const EFFORT_NOT_OFFERED_ERROR = 'This text model does not offer that reasoning level';
 
 /** Duplicate provider name or upstream model id; routes answer 409. */
 export class TextConfigConflictError extends Error {
@@ -401,14 +406,9 @@ function checkModel(model: TextModelCapabilities & { modelId: string; displayNam
   if (model.maxImages !== null && !model.vision) invalid('An image limit needs image input turned on.');
 }
 
-function sqliteCode(error: unknown): string | undefined {
-  return typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
-    ? error.code
-    : undefined;
-}
-
 function rethrowUnique(error: unknown, message: string): never {
-  if (sqliteCode(error) === 'SQLITE_CONSTRAINT_UNIQUE' || sqliteCode(error) === 'SQLITE_CONSTRAINT_PRIMARYKEY') {
+  const code = errorCodeOf(error);
+  if (code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT_PRIMARYKEY') {
     throw new TextConfigConflictError(message);
   }
   throw error;
@@ -418,12 +418,6 @@ function rethrowUnique(error: unknown, message: string): never {
 function mustRead<T>(row: T | null): T {
   if (row === null) throw new Error('text config row vanished after write');
   return row;
-}
-
-function copyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy;
 }
 
 export function createTextProviderStore(deps: TextProviderStoreDeps): TextProviderStore {
@@ -450,7 +444,7 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
   /** A routing write's explicit effort must be one the model offers. */
   const checkEffort = (model: TextModelRecord, effort: TextReasoningEffort | null | undefined): void => {
     if (effort !== undefined && effort !== null && !model.reasoningLevels.includes(effort)) {
-      invalid('This text model does not offer that reasoning level');
+      invalid(EFFORT_NOT_OFFERED_ERROR);
     }
   };
   /** The effort a routing write stores: omitted keeps `stored` (the persisted row's, read in the same write) while the model offers it. */
@@ -778,7 +772,7 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
 
     setDefault(scope, modelId, effort) {
       if (modelId === null) {
-        if (effort !== undefined && effort !== null) invalid('A reasoning level needs a text model');
+        if (effort !== undefined && effort !== null) invalid(EFFORT_NEEDS_MODEL_ERROR);
         write(() => db.run('DELETE FROM text_defaults WHERE scope = ?', [scope]));
         return;
       }
@@ -853,9 +847,7 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
         return;
       }
       const model = requireEnabledModel(pick.modelId);
-      if (pick.effort !== null && !model.reasoningLevels.includes(pick.effort)) {
-        invalid('This text model does not offer that reasoning level.');
-      }
+      checkEffort(model, pick.effort);
       const now = Date.now();
       db.transaction(() => {
         ensureUser(db, userId, now);

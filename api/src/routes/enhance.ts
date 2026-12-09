@@ -9,7 +9,7 @@ import { ENHANCE_MAX_OUTPUT_TOKENS, MOTION_ENHANCE_MAX_OUTPUT_TOKENS, textStream
 import { videoDurationSeconds } from '@atelier/shared';
 import { motionEnhanceSystemPrompt } from '../prompts/motionEnhanceSystemPrompt';
 import { motionExtendEnhanceSystemPrompt } from '../prompts/motionExtendEnhanceSystemPrompt';
-import { textFailureToSseError } from '../lifecycle/llm-error';
+import { textFailureToSseError, WRITER_REFUSAL_SSE_ERROR } from '../lifecycle/llm-error';
 import { validateRewrite } from '../orchestrator/rewriteBatchPrompt';
 import { EnhancePromptRequestSchema } from './enhance.schema';
 import { parseBody } from './_http';
@@ -27,7 +27,6 @@ import { classifyImageModelTarget, isLocalOpenWeightsTarget, type ImageModelTarg
 import { StorageSealedError } from '../storage/crypto';
 
 const SAFE_ERROR_MESSAGE = 'Couldn’t enhance the prompt. Please try again.';
-const REFUSAL_ERROR_MESSAGE = 'The writer refused this prompt. Nothing was sent to the image model.';
 
 const LOCAL_ENHANCE_SYSTEM_PROMPTS: Record<Extract<ImageModelTarget, 'krea' | 'moss' | 'h3image'>, string> = {
   krea: KREA_ENHANCE_SYSTEM_PROMPT,
@@ -211,7 +210,7 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
               const checked = validateRewrite(rewritten);
               if (!checked.ok && checked.reason === 'refusal') {
                 logger.warn({ event: 'enhance_refusal', userId }, 'prompt enhance returned a refusal');
-                send('error', { message: REFUSAL_ERROR_MESSAGE, code: 'refusal' });
+                send('error', WRITER_REFUSAL_SSE_ERROR);
               } else {
                 send('done', {});
               }

@@ -14,6 +14,16 @@ export interface Ciphertext {
   nonce: Uint8Array<ArrayBuffer>; // 12 bytes
 }
 
+/**
+ * Copies a Uint8Array (such as a SQLite BLOB view) into an owned ArrayBuffer-backed
+ * Uint8Array so Web Crypto APIs accept it cleanly without SharedArrayBuffer type widening.
+ */
+export function copyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy;
+}
+
 export async function encrypt(
   key: CryptoKey,
   plaintext: string,

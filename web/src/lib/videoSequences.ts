@@ -1,4 +1,5 @@
 import { isVideoMime, VIDEO_FPS, type Batch, type Tile, type VideoSequenceMasterStatus, type DoneTile } from '@atelier/shared';
+import { formatClock } from './clock';
 
 export interface SequenceActionAvailability {
   readonly playMaster: boolean;
@@ -8,10 +9,7 @@ export interface SequenceActionAvailability {
 }
 
 export function formatSequenceDuration(totalDurationFrames: number): string {
-  const totalSeconds = Math.max(0, Math.floor(totalDurationFrames / VIDEO_FPS));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes)}:${String(seconds).padStart(2, '0')}`;
+  return formatClock(totalDurationFrames / VIDEO_FPS);
 }
 
 export function isSequenceTail(batch: Pick<Batch, 'sequence' | 'sequenceIndex'>): boolean {

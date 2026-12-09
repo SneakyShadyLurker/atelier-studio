@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import type { TileErrorCategory } from '@atelier/shared';
 import type { Config } from '../config';
 import { SQL_LOADING_GUARD } from '../db/tombstone';
+import { failedTileEvent } from './tileEvents';
 import { terminalFrame, type TerminalFrame } from '../lifecycle/sse';
 import { finalizeBatch } from './finalize';
 import { settleSequenceAfterBatchTerminal, type SequenceLogger } from './sequenceLifecycle';
@@ -64,13 +65,7 @@ function failLoadingTiles(
   if (emitTerminal) {
     // RETURNING order is unspecified; the wire contract is tile order.
     for (const tile of flipped.toSorted((a, b) => a.tile_index - b.tile_index)) {
-      emitTerminal(terminalFrame('tile', {
-        tileId: tile.id,
-        tileIndex: tile.tile_index,
-        status: 'failed',
-        error,
-        completedAt,
-      }));
+      emitTerminal(terminalFrame('tile', failedTileEvent(tile, error, completedAt)));
     }
   }
   return flipped.length;

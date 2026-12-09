@@ -9,14 +9,14 @@ import {
 } from './google.config';
 import { sniffImage } from '../storage/imageSniff';
 import { downscaleRefForGemini, RefDownscaleError } from '../storage/refDownscale';
-import { readBytesBounded } from './_http';
+import { readBytesBounded, ResponseTooLargeError } from './_http';
 import { errorTypeOf } from '../observability/logger';
 import type { Provider, ProviderRequest, ProviderResult } from './types';
 import type { ProviderErrorReason } from './types';
 
-class GoogleResponseTooLargeError extends Error {
-  constructor(readonly limit: number, readonly seenBytes: number) {
-    super(`Google response exceeded ${limit} bytes (saw ${seenBytes})`);
+class GoogleResponseTooLargeError extends ResponseTooLargeError {
+  constructor(limit: number, seenBytes: number) {
+    super(`Google response exceeded ${limit} bytes (saw ${seenBytes})`, limit, seenBytes);
     this.name = 'GoogleResponseTooLargeError';
   }
 }

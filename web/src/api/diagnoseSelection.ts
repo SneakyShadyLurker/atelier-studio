@@ -1,7 +1,7 @@
 import type { DiagnoseSelectionRequest, DiagnoseSelectionResponse } from '@atelier/shared';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { DiagnoseSelectionResponseSchema } from '@atelier/shared/prompt-tool-schemas';
-import { ApiError, apiFetch, extractApiError, responseRequestId } from './client';
+import { requestJsonValidated } from './client';
 
 function isDiagnoseSelectionResponse(value: unknown): value is DiagnoseSelectionResponse {
   return DiagnoseSelectionResponseSchema.safeParse(value).success;
@@ -9,32 +9,22 @@ function isDiagnoseSelectionResponse(value: unknown): value is DiagnoseSelection
 
 // Live SAT recheck against the user's current bundle selection.
 // Server-side counterpart: api/src/routes/prompts/diagnoseSelection.ts.
-//
 // Plain JSON, no SSE — the SAT walk is in-process and fast (no LLM call).
-// We bypass the shared `requestJson` helper so we can validate the response
-// shape against the shared schema (the same TemplateConflict rule the
-// infer-time response uses) rather than trusting an opaque cast).
 export async function diagnoseSelection(
   body: DiagnoseSelectionRequest,
   signal?: AbortSignal,
 ): Promise<DiagnoseSelectionResponse> {
-  const init: RequestInit = {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(body),
-  };
-  if (signal) init.signal = signal;
-  const res = await apiFetch('/prompts/dimensions/diagnose-selection', init);
-  const reqId = responseRequestId(res);
-  if (!res.ok) {
-    const details = await extractApiError(res, 'diagnose-selection failed');
-    throw new ApiError(res.status, details.message, details.body, reqId);
-  }
-  const payload = await res.json() as unknown;
-  if (!isDiagnoseSelectionResponse(payload)) {
-    throw new ApiError(res.status, 'invalid diagnose-selection response shape', undefined, reqId);
-  }
-  return payload;
+  return requestJsonValidated(
+    '/prompts/dimensions/diagnose-selection',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
+    },
+    isDiagnoseSelectionResponse,
+    'invalid diagnose-selection response shape',
+  );
 }
 
 const diagnoseSelectionKeys = {

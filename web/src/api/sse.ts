@@ -1,4 +1,9 @@
-import { SseTerminalErrorSchema } from '@atelier/shared';
+import {
+  GptModerationNoticeSchema,
+  RESCUE_UPSTREAM_ERROR_REASON,
+  SSE_QUOTA_EXHAUSTED_CODE,
+  SseTerminalErrorSchema,
+} from '@atelier/shared';
 import { createSseFrameAssembler, parseSseFrame } from '@atelier/shared/sse';
 import type { BatchEvent, BrainstormSseEvent, DoneEvent, EnhanceSseEvent, QueueEvent, TileEvent } from '@atelier/shared';
 import type { SseFrame } from '@atelier/shared/sse';
@@ -12,8 +17,8 @@ import {
   TileEventSchema,
 } from '@atelier/shared/wire-schemas';
 import { ApiError, apiFetch, extractApiError, request, responseRequestId } from './client';
+import { classifyQueueFull, delay, jitterRetryDelayMs, MAX_QUEUE_FULL_RETRIES, QueueFullError } from './queueFullRetry';
 import { isRecord } from '../lib/guards';
-import { GptModerationNoticeSchema } from '@atelier/shared';
 import { ModerationError, useModerationNotice } from '../lib/moderationNotice';
 
 export class QuotaExhaustedError extends Error {
@@ -28,7 +33,7 @@ export class QuotaExhaustedError extends Error {
 export function parseTerminalSseErrorFromData(data: unknown): Error {
   const parsed = SseTerminalErrorSchema.safeParse(data);
   if (parsed.success && parsed.data.moderation) return new ModerationError(parsed.data.moderation);
-  if (parsed.success && parsed.data.code === 'quota-exhausted') {
+  if (parsed.success && parsed.data.code === SSE_QUOTA_EXHAUSTED_CODE) {
     return new QuotaExhaustedError(parsed.data.retryAfterSeconds ?? null);
   }
   return new Error(parsed.success ? parsed.data.message : 'request failed');
@@ -138,7 +143,7 @@ export async function* readSseFrames(
                 ? isTileEvent(data) && data.status === 'failed'
                 : frame.event === 'error'
                   ? SseTerminalErrorSchema.safeParse(data).success
-                  : isRecord(data) && data.reason === 'upstream-error';
+                  : isRecord(data) && data.reason === RESCUE_UPSTREAM_ERROR_REASON;
               if (terminal && notice.success) {
                 const key = `${notice.data.target}:${notice.data.reason}:${notice.data.categories?.slice().sort().join(',') ?? ''}`;
                 if (!shownModeration.has(key)) {
@@ -237,6 +242,60 @@ export async function openSseStream(
   }
   if (!response.body) throw new Error(`${label} response did not include a stream`);
   return response.body;
+}
+
+export interface OpenedSseStream {
+  readonly body: ReadableStream<Uint8Array>;
+  readonly status: number;
+  readonly reqId: string | undefined;
+}
+
+/**
+ * Opens a POST SSE stream with bounded retry on 429 `QUEUE_FULL` admission
+ * rejections (before any pool slot or upstream LLM call is acquired).
+ */
+export async function openRetryingSseStream(
+  path: string,
+  body: unknown,
+  options: {
+    readonly errorFallback: string;
+    readonly noBodyMessage: string;
+    readonly signal?: AbortSignal;
+    readonly jitter?: boolean;
+  },
+): Promise<OpenedSseStream> {
+  const { errorFallback, noBodyMessage, signal, jitter = true } = options;
+  const init: RequestInit = {
+    method: 'POST',
+    headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+  if (signal) init.signal = signal;
+
+  for (let attempt = 0; ; attempt++) {
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    const res = await apiFetch(path, init);
+
+    if (res.status === 429) {
+      const backoffMs = await classifyQueueFull(res);
+      if (backoffMs !== null) {
+        if (attempt < MAX_QUEUE_FULL_RETRIES) {
+          await delay(jitter ? jitterRetryDelayMs(backoffMs) : backoffMs, signal);
+          continue;
+        }
+        throw new QueueFullError(backoffMs);
+      }
+      throw new ApiError(429, errorFallback, undefined, responseRequestId(res));
+    }
+
+    const reqId = responseRequestId(res);
+    if (!res.ok) {
+      const details = await extractApiError(res, errorFallback);
+      throw new ApiError(res.status, details.message, details.body, reqId);
+    }
+    if (!res.body) throw new ApiError(res.status, noBodyMessage, undefined, reqId);
+    return { body: res.body, status: res.status, reqId };
+  }
 }
 
 // A resolver for a single SSE terminal frame: it either returns the result

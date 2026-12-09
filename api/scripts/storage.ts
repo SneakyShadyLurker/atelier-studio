@@ -11,6 +11,7 @@
 // Exit codes: 0 ok, 1 usage/transport error, 2 rejected identity, 3 sealed
 // (verify) or integrity failures found.
 import { DEFAULT_UNSEAL_SOCKET } from '../src/storage/encryptionBoot';
+import type { StorageVerifyReport } from '../src/storage/verify';
 import { abortableDelay } from '../src/lifecycle/abort';
 
 const socket = process.env.STORAGE_UNSEAL_SOCKET ?? DEFAULT_UNSEAL_SOCKET;
@@ -74,7 +75,7 @@ async function main(command: string | undefined): Promise<number> {
     console.log(body);
     if (response.status === 409) return 3;
     if (!response.ok) return 1;
-    const report = JSON.parse(body) as { summary: { userKeyFailures: number; failures: number; missing: number } };
+    const report = JSON.parse(body) as StorageVerifyReport;
     const { userKeyFailures, failures, missing } = report.summary;
     return userKeyFailures + failures + missing === 0 ? 0 : 3;
   }

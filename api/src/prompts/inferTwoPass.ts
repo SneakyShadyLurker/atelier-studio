@@ -1,4 +1,5 @@
 import type { LibrarySnapshot, RawInferOp, SnapList } from './inferTypes';
+import { syntheticDimensionId } from './bundleOperations';
 import { resolveProposal } from './dimensionResolver';
 
 // Each fully-formed assignOptionTags op (op verb + listIdx + optionIdx + 1-2
@@ -94,11 +95,9 @@ export function chunkListBatches(
 //
 // `originalListIdx` is the global list idx (chunks share it). Out-of-range
 // (sliceLen-overflow) optionIdxs are dropped rather than corrupting list[0].
-export function remapChunkOps(
+function remapAssignOptionOps(
   ops: readonly RawInferOp[],
-  originalListIdx: number,
-  optionOffset: number,
-  sliceLen: number,
+  remap: (op: Extract<RawInferOp, { op: 'assignOptionTags' }>) => RawInferOp | null,
 ): RawInferOp[] {
   const out: RawInferOp[] = [];
   for (const op of ops) {
@@ -106,14 +105,23 @@ export function remapChunkOps(
       out.push(op);
       continue;
     }
-    if (op.optionIdx < 0 || op.optionIdx >= sliceLen) continue;
-    out.push({
-      ...op,
-      listIdx: originalListIdx,
-      optionIdx: op.optionIdx + optionOffset,
-    });
+    const mapped = remap(op);
+    if (mapped !== null) out.push(mapped);
   }
   return out;
+}
+
+export function remapChunkOps(
+  ops: readonly RawInferOp[],
+  originalListIdx: number,
+  optionOffset: number,
+  sliceLen: number,
+): RawInferOp[] {
+  return remapAssignOptionOps(ops, (op) =>
+    op.optionIdx < 0 || op.optionIdx >= sliceLen
+      ? null
+      : { ...op, listIdx: originalListIdx, optionIdx: op.optionIdx + optionOffset },
+  );
 }
 
 // Pass 2 addresses the actual accepted taxonomy, whose indices can shift
@@ -133,7 +141,7 @@ export function reconcilePass2AddTags(
       if (op.op !== 'createDimension') continue;
       const ordinal = bundle.opOrder?.[index];
       const originalOp = ordinal === undefined ? undefined : pass1Ops[ordinal];
-      if (originalOp?.op === 'createDimension') acceptedCreationById.set(`new:${op.name}`, originalOp);
+      if (originalOp?.op === 'createDimension') acceptedCreationById.set(syntheticDimensionId(op.name), originalOp);
     }
   }
   const originalIdxById = new Map(original.dimensions.map((dim) => [dim.id, dim.idx]));
@@ -190,17 +198,10 @@ export function remapBatchOps(
   ops: readonly RawInferOp[],
   batch: readonly SnapList[],
 ): RawInferOp[] {
-  const out: RawInferOp[] = [];
-  for (const op of ops) {
-    if (op.op !== 'assignOptionTags') {
-      out.push(op);
-      continue;
-    }
+  return remapAssignOptionOps(ops, (op) => {
     const original = batch[op.listIdx];
-    if (!original) continue;
-    out.push({ ...op, listIdx: original.idx });
-  }
-  return out;
+    return original ? { ...op, listIdx: original.idx } : null;
+  });
 }
 
 // Runs N task thunks with at most `concurrency` in flight, preserving result

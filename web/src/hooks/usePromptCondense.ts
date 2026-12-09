@@ -1,13 +1,10 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutationState, useQuery } from '@tanstack/react-query';
 import type { PromptCondenseSettingsResponse } from '@atelier/shared';
 import { promptCondenseKeys, promptCondenseOpts, putPromptCondense } from '../api/promptCondense';
+import { useOptimisticSettingsMutation } from './useOptimisticMutation';
 
 export function usePromptCondense() {
   return useQuery(promptCondenseOpts());
-}
-
-interface SetPromptCondenseContext {
-  readonly prev: PromptCondenseSettingsResponse | undefined;
 }
 
 const setPromptCondenseMutationKey = ['prompt-condense', 'set'] as const;
@@ -23,24 +20,10 @@ export function usePendingPromptCondense(): boolean {
 }
 
 export function useSetPromptCondense() {
-  const queryClient = useQueryClient();
-  return useMutation<PromptCondenseSettingsResponse, Error, boolean, SetPromptCondenseContext>({
+  return useOptimisticSettingsMutation<PromptCondenseSettingsResponse, boolean>({
+    queryKey: promptCondenseKeys.all(),
     mutationKey: setPromptCondenseMutationKey,
     mutationFn: (enabled) => putPromptCondense(enabled),
-    onMutate: async (enabled) => {
-      await queryClient.cancelQueries({ queryKey: promptCondenseKeys.all() });
-      const prev = queryClient.getQueryData<PromptCondenseSettingsResponse>(promptCondenseKeys.all());
-      if (prev) queryClient.setQueryData<PromptCondenseSettingsResponse>(promptCondenseKeys.all(), { ...prev, enabled });
-      return { prev };
-    },
-    onSuccess: (response) => {
-      queryClient.setQueryData(promptCondenseKeys.all(), response);
-    },
-    onError: (_error, _enabled, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(promptCondenseKeys.all(), ctx.prev);
-    },
-    onSettled: () => {
-      return queryClient.invalidateQueries({ queryKey: promptCondenseKeys.all() });
-    },
+    optimisticUpdate: (prev, enabled) => ({ ...prev, enabled }),
   });
 }

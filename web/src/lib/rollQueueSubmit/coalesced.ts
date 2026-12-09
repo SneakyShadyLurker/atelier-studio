@@ -1,13 +1,19 @@
-import { MAX_PROMPT_CHARS, type AiFillBatchItem } from '@atelier/shared';
-import { resolveAiFillBatch } from '../../api/aiFill';
+import { MAX_PROMPT_CHARS } from '@atelier/shared';
+import type { AiFillBatchResolved } from '../../api/aiFill';
 import { QueueFullError } from '../../api/queueFullRetry';
 import { QuotaExhaustedError } from '../../api/sse';
 import { quotaToastMessage, useAtelierStore } from '../../store/atelier';
 import { isAbortError } from '../abort';
-import { buildAiFillRequest, type AiFillRequestBuild } from '../resolveAiFillItem';
-import { nextSeed } from '../seed';
+import type { AiFillRequestBuild } from '../resolveAiFillItem';
 import { admitPrepared, turnOrAbort, type AdmissionContext } from './orderedSubmission';
-import { finishItem, groupAiFillEntriesByModel, itemModelId, prepareItem } from './prepare';
+import {
+  buildAiFillWithWarnings,
+  executeAiFillBatch,
+  finishItem,
+  groupAiFillEntriesByModel,
+  itemModelId,
+  prepareItem,
+} from './prepare';
 import type { BufferedFireItem, PrepareContext, SingleFillOutcome } from './types';
 
 export interface CoalescedFlushContext {
@@ -111,26 +117,13 @@ export async function runCoalescedFlush(
       complete(buffered, isAbortError(error) ? undefined : null);
     }
   };
-  const resolveFastBatch = async (entries: readonly FastBatchReadyItem[]) => {
-    const announced = new Set<string>();
+  const resolveFastBatch = (entries: readonly FastBatchReadyItem[]): Promise<AiFillBatchResolved> => {
     const [first] = entries;
-    try {
-      const requestItems: AiFillBatchItem[] = entries.map(({ build }) => ({
-        staticSegments: build.request.staticSegments,
-        instructions: build.request.instructions,
-      }));
-      return await resolveAiFillBatch(
-        { items: requestItems, modelId: first ? itemModelId(flushCtx, first.buffered.item) : flushCtx.effectiveModelId },
-        flushSignal,
-        ({ modelId, label }) => {
-          if (announced.has(modelId)) return;
-          announced.add(modelId);
-          useAtelierStore.getState().beginAiFill(modelId, label);
-        },
-      );
-    } finally {
-      for (const modelId of announced) useAtelierStore.getState().endAiFill(modelId);
-    }
+    return executeAiFillBatch(
+      entries,
+      first ? itemModelId(flushCtx, first.buffered.item) : flushCtx.effectiveModelId,
+      flushSignal,
+    );
   };
 
   const prepareAll = async () => {
@@ -145,12 +138,14 @@ export async function runCoalescedFlush(
       const singles: BufferedFireItem[] = [];
       for (const buffered of items) {
         const build = ctx.library !== undefined
-          ? buildAiFillRequest(buffered.item.text, ctx.library, nextSeed(), itemModelId(flushCtx, buffered.item))
+          ? buildAiFillWithWarnings(
+            buffered.item.text,
+            ctx.library,
+            itemModelId(flushCtx, buffered.item),
+            ctx.addToast,
+          )
           : null;
         if (build) {
-          if (build.warnings.length > 0) {
-            ctx.addToast(build.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
-          }
           batchReady.push({ buffered, build });
         } else {
           singles.push(buffered);
@@ -159,7 +154,7 @@ export async function runCoalescedFlush(
 
       for (const entries of groupAiFillEntriesByModel(batchReady, ({ buffered }) => itemModelId(flushCtx, buffered.item))) {
         if (flushSignal.aborted) break;
-        let resolved: Awaited<ReturnType<typeof resolveAiFillBatch>>;
+        let resolved: AiFillBatchResolved;
         try {
           resolved = await resolveFastBatch(entries);
         } catch (error) {

@@ -62,7 +62,12 @@ import { failBatchTerminally } from './orchestrator/failBatchTerminally';
 import { finalizeBatch } from './orchestrator/finalize';
 import { settleSequenceAfterBatchTerminal } from './orchestrator/sequenceLifecycle';
 import { RefImagesNotFoundError, resolveRefImagesAfterReservation } from './orchestrator/refImages';
-import { doneTileEvent } from './orchestrator/tileEvents';
+import {
+  canceledTileEvent,
+  doneTileEvent,
+  failedTileEvent,
+  partialTileEvent,
+} from './orchestrator/tileEvents';
 import { readModelStepsOverride } from './routing/modelStepsPreference';
 import { readModelResolutionOverride } from './routing/modelResolutionPreference';
 
@@ -845,13 +850,7 @@ async function runTile(
       // signal aborts so we don't push frames into a closed stream.
       (partial) => {
         if (parentSignal.aborted || tileSignal.signal.aborted) return;
-        const event: TileEvent = {
-          tileId: tile.id,
-          tileIndex: tile.tile_index,
-          status: 'partial',
-          preview: partial.preview,
-          index: partial.index,
-        };
+        const event: TileEvent = partialTileEvent(tile, partial.preview, partial.index);
         // Drop on backpressure — partials are optional progress signals;
         // a stalled consumer can't keep up with 1 MB base64 frames. Pass a
         // factory: the megabyte JSON.stringify+encode runs only after the bus
@@ -991,13 +990,7 @@ async function runBatch(
         // second/third sampler preview cannot leak onto the second/third tile.
         const tile = tiles[result.batchIndex];
         if (tile && !parentSignal.aborted && !tileSignal.signal.aborted) {
-          const event: TileEvent = {
-            tileId: tile.id,
-            tileIndex: tile.tile_index,
-            status: 'partial',
-            preview: result.preview,
-            index: result.index,
-          };
+          const event: TileEvent = partialTileEvent(tile, result.preview, result.index);
           emitOptional(() => encodeSseFrame('tile', event));
         }
         continue;
@@ -1172,14 +1165,7 @@ function emitFailed(
     };
   })();
   if (persisted === null) return;
-  const event: TerminalTileEvent = {
-    tileId: tile.id,
-    tileIndex: tile.tile_index,
-    status: 'failed',
-    error: persisted.error,
-    ...(persisted.moderation ? { moderation: persisted.moderation } : {}),
-    completedAt: persisted.completedAt,
-  };
+  const event: TerminalTileEvent = failedTileEvent(tile, persisted.error, persisted.completedAt, persisted.moderation);
   emitTerminal(terminalFrame('tile', event));
 }
 
@@ -1192,12 +1178,7 @@ function emitCanceled(
   // only emits the wire-level terminal so the originating client's
   // useGenerate consumer can remove the tile from cache and so any
   // tab subscribed via BroadcastChannel can converge silently.
-  const event: TerminalTileEvent = {
-    tileId: tile.id,
-    tileIndex: tile.tile_index,
-    status: 'canceled',
-    completedAt: Date.now(),
-  };
+  const event: TerminalTileEvent = canceledTileEvent(tile, Date.now());
   emitTerminal(terminalFrame('tile', event));
 }
 

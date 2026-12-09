@@ -1,3 +1,4 @@
+import { abortReason } from '../lifecycle/abort';
 import sharp from 'sharp';
 import { MAX_IMAGE_PIXELS } from './imageSniff';
 
@@ -27,7 +28,7 @@ export async function downscaleForVision(
   bytes: Uint8Array,
   signal?: AbortSignal,
 ): Promise<DownscaledImage> {
-  if (signal?.aborted) throw signal.reason ?? new DOMException('aborted', 'AbortError');
+  if (signal?.aborted) throw abortReason(signal);
   const { data } = await sharp(bytes, { limitInputPixels: MAX_IMAGE_PIXELS })
     .rotate()
     .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true })

@@ -1,24 +1,20 @@
-import type { UnplacedReason } from '@atelier/shared/template-rework';
 import { Hono } from 'hono';
 import type { AppEnv } from '../../server-env';
 import { ensureUser } from '../../db/users';
 import { reorderOwned } from '../../db/reorder';
-import type { DraftTemplateResult } from '../../providers/text/featureHelpers';
-import { imageModelRouting, textModelFailureBody, textProviderForResolved } from '../../providers/textRouting';
-import { draftRouteTimeoutMs } from '../../providers/text/textBudgets';
-import { textFailureToSseError } from '../../lifecycle/llm-error';
+import { imageModelRouting, textModelFailureBody } from '../../providers/textRouting';
 import { libraryOverviewForUser } from './libraryOverviewDb';
-import { draftPool } from '../../orchestrator/llmAdmission';
-import { withLlmSlot } from '../../lifecycle/withLlmSlot';
-import { parseBody, parseParams } from '../_http';
+import { parseBody, parseParams, reorderErrorResponse } from '../_http';
 import { DraftTemplateRequestSchema, IdParam, TemplateCreate, TemplatePatch } from '../prompts.schema';
 import {
   countRows,
+  countUnplacedReasons,
   isUniqueConstraintError,
   nextSortOrder,
   parseOrder,
   PromptLimitError,
   promptLibrary,
+  runDraftSse,
   templateById,
 } from './_shared';
 
@@ -111,8 +107,7 @@ export const templatesRoutes = new Hono<AppEnv>()
     const parsed = await parseOrder(c);
     if (!parsed.ok) return parsed.response;
     const result = reorderOwned(c.var.db, c.var.userId, 'prompt_templates', parsed.value.orderedIds);
-    if (result === 'duplicate') return c.json({ error: 'orderedIds contains duplicates' }, 400);
-    if (result === 'mismatch') return c.json({ error: 'orderedIds must match current templates' }, 409);
+    if (result !== 'ok') return reorderErrorResponse(c, result, 'templates');
     return c.json(promptLibrary(c.var.db, c.var.userId));
   })
   .post('/prompts/templates/draft', async (c) => {
@@ -131,55 +126,28 @@ export const templatesRoutes = new Hono<AppEnv>()
     const userId = c.var.userId;
     const resolved = c.var.text.resolve({ userId, task: 'template-draft', ...imageModelRouting(c.var.config, parsed.value.modelId, userId) });
     if (!resolved.ok) return c.json(textModelFailureBody(resolved.reason), 409);
-    const provider = textProviderForResolved(c.var.config, c.var.text, resolved.model);
     // SSE (not single-shot JSON): the upstream LLM call can outlive the
     // Cloudflare edge's ~100s idle cutoff, which would sever a plain-JSON
-    // response with a silent 502. The shared helper emits a 15s :keepalive
-    // and exactly one terminal `done`/`error` frame. Mirrors enhance.ts /
-    // infer.ts. The provider accumulates the whole answer; we relay its
-    // single result as one terminal frame.
-    // Covers every attempt of the draft policy, which is longer on a slow row.
-    const timeoutMs = draftRouteTimeoutMs(resolved.model.latencyProfile, c.var.config);
-    return withLlmSlot(c, draftPool, userId, 30, () => ({
-      timeoutMs,
-      disconnect: c.req.raw.signal,
-      run: async ({ send, signal, timedOut, clientDisconnected }) => {
-        let result: DraftTemplateResult;
-        try {
-          result = await provider.draftTemplate(
-            {
-              name,
-              existingBody,
-              ...(description !== undefined ? { description } : {}),
-              library: overview,
-              maxBodyBytes: c.var.config.MAX_TEMPLATE_BODY_BYTES,
-              ...(parsed.value.modelId ? { modelId: parsed.value.modelId } : {}),
-              ...(resolved.effort === undefined ? {} : { reasoningEffort: resolved.effort }),
-            },
-            signal,
-          );
-        } catch (error) {
-          // Deliberate client disconnect — silent, mirrors enhance.ts.
-          if (clientDisconnected()) return;
-          if (timedOut()) {
-            logger.warn({ event: 'draft_template_timeout', timeoutMs, userId }, 'draft template timed out');
-          } else {
-            logger.error({ err: error, event: 'draft_template_crash', userId }, 'draft template crashed');
-          }
-          send('error', textFailureToSseError(null, SAFE));
-          return;
-        }
-
-        if (result.type === 'failed') {
-          logger.warn(
-            { event: 'draft_template_upstream_error', textModelId: resolved.model.id, failureKind: result.kind, status: result.status, userId },
-            'draft template failed',
-          );
-          send('error', textFailureToSseError(result, SAFE));
-          return;
-        }
-
-        if (description !== undefined && result.payload.kind === 'clarify') {
+    // response with a silent 502.
+    return runDraftSse(c, {
+      resolved,
+      eventPrefix: 'draft_template',
+      label: 'draft template',
+      safeError: SAFE,
+      call: (provider, signal) => provider.draftTemplate(
+        {
+          name,
+          existingBody,
+          ...(description !== undefined ? { description } : {}),
+          library: overview,
+          maxBodyBytes: c.var.config.MAX_TEMPLATE_BODY_BYTES,
+          ...(parsed.value.modelId ? { modelId: parsed.value.modelId } : {}),
+          ...(resolved.effort === undefined ? {} : { reasoningEffort: resolved.effort }),
+        },
+        signal,
+      ),
+      onPayload: (payload, send) => {
+        if (description !== undefined && payload.kind === 'clarify') {
           logger.warn(
             { event: 'draft_template_clarify_after_description', userId },
             'model re-asked for clarification despite a description',
@@ -188,23 +156,21 @@ export const templatesRoutes = new Hono<AppEnv>()
           return;
         }
 
-        if (result.payload.kind === 'changes') {
-          const unplacedReasons: Partial<Record<UnplacedReason, number>> = {};
-          for (const { reason } of result.payload.unplaced) unplacedReasons[reason] = (unplacedReasons[reason] ?? 0) + 1;
+        if (payload.kind === 'changes') {
           logger.info(
             {
               event: 'draft_template_rework',
               textModelId: resolved.model.id,
               userId,
-              placed: result.payload.changes.length,
-              unplaced: result.payload.unplaced.length,
-              unplacedReasons,
+              placed: payload.changes.length,
+              unplaced: payload.unplaced.length,
+              unplacedReasons: countUnplacedReasons(payload.unplaced),
             },
             'draft template rework placed',
           );
         }
 
-        send('done', result.payload);
+        send('done', payload);
       },
-    }));
+    });
   });

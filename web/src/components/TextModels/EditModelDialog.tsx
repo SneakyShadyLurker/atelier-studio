@@ -10,6 +10,7 @@ import type {
 } from '@atelier/shared';
 import {
   TEXT_DISPLAY_NAME_MAX_CHARS,
+  TEXT_MODEL_LIMITS,
   TEXT_REASONING_EFFORT_LABELS,
   TEXT_REASONING_EFFORT_VALUES,
   TEXT_STRUCTURED_OUTPUT_MODES,
@@ -21,11 +22,10 @@ import { useAtelierStore } from '../../store/atelier';
 import { RelativeTime } from '../Batch/RelativeTime';
 import ConfirmDialog from '../ConfirmDialog';
 import { DialogShell } from '../DialogShell';
-import { I } from '../icons/I';
 import btn from '../../styles/buttons.module.css';
 import dialogStyles from '../../styles/dialog.module.css';
 import { joinWords, removeModelCopy } from './ModelRow';
-import { describedBy } from './ProviderForm';
+import { AdvancedSection, describedBy } from './ProviderForm';
 import TestReport, {
   CAPABILITY_LABEL,
   JSON_MODE_LABEL,
@@ -111,17 +111,24 @@ function errorsOf(draft: ModelDraft): DraftErrors {
   const errors: { -readonly [K in keyof DraftErrors]: DraftErrors[K] } = {};
   const name = draft.displayName.trim();
   if (name.length < 1 || name.length > TEXT_DISPLAY_NAME_MAX_CHARS) errors.displayName = `Display name must be 1 to ${TEXT_DISPLAY_NAME_MAX_CHARS} characters.`;
-  const maxImages = parseNumber(draft.maxImages, true, 1, 1000);
-  if (maxImages === undefined) errors.maxImages = 'Max images must be a whole number from 1 to 1000.';
-  else if (maxImages !== null && !draft.vision) errors.maxImages = 'An image limit needs image input turned on.';
+  const maxImages = parseNumber(draft.maxImages, true, TEXT_MODEL_LIMITS.maxImages.min, TEXT_MODEL_LIMITS.maxImages.max);
+  if (maxImages === undefined) {
+    errors.maxImages = `Max images must be a whole number from ${TEXT_MODEL_LIMITS.maxImages.min} to ${TEXT_MODEL_LIMITS.maxImages.max}.`;
+  } else if (maxImages !== null && !draft.vision) {
+    errors.maxImages = 'An image limit needs image input turned on.';
+  }
   // Empty levels = fixed effort: any default is sent as is.
   if (draft.reasoningDefault !== '' && draft.reasoningLevels.length > 0 && !draft.reasoningLevels.includes(draft.reasoningDefault)) {
     errors.reasoningDefault = 'The default reasoning level must be one of the levels users can pick.';
   }
-  if (parseNumber(draft.temperature, false, 0, 2) === undefined) errors.temperature = 'Temperature must be a number from 0 to 2.';
-  if (parseNumber(draft.topP, false, 0, 1) === undefined) errors.topP = 'Top P must be a number from 0 to 1.';
-  if (parseNumber(draft.fixedOutputTokens, true, 1, 1_000_000) === undefined) {
-    errors.fixedOutputTokens = 'Fixed output tokens must be a whole number from 1 to 1,000,000.';
+  if (parseNumber(draft.temperature, false, TEXT_MODEL_LIMITS.temperature.min, TEXT_MODEL_LIMITS.temperature.max) === undefined) {
+    errors.temperature = `Temperature must be a number from ${TEXT_MODEL_LIMITS.temperature.min} to ${TEXT_MODEL_LIMITS.temperature.max}.`;
+  }
+  if (parseNumber(draft.topP, false, TEXT_MODEL_LIMITS.topP.min, TEXT_MODEL_LIMITS.topP.max) === undefined) {
+    errors.topP = `Top P must be a number from ${TEXT_MODEL_LIMITS.topP.min} to ${TEXT_MODEL_LIMITS.topP.max}.`;
+  }
+  if (parseNumber(draft.fixedOutputTokens, true, TEXT_MODEL_LIMITS.fixedOutputTokens.min, TEXT_MODEL_LIMITS.fixedOutputTokens.max) === undefined) {
+    errors.fixedOutputTokens = `Fixed output tokens must be a whole number from ${TEXT_MODEL_LIMITS.fixedOutputTokens.min} to ${TEXT_MODEL_LIMITS.fixedOutputTokens.max.toLocaleString('en-US')}.`;
   }
   return errors;
 }
@@ -141,10 +148,10 @@ function screeningPatch(model: AdminModel, screening: ScreenChoice): TextModelPa
 /** Only the fields that changed; call with a draft that has no errors. */
 function patchOf(model: AdminModel, draft: ModelDraft): TextModelPatchRequest {
   const name = draft.displayName.trim();
-  const maxImages = parseNumber(draft.maxImages, true, 1, 1000) ?? null;
-  const temperature = parseNumber(draft.temperature, false, 0, 2) ?? null;
-  const topP = parseNumber(draft.topP, false, 0, 1) ?? null;
-  const fixedOutputTokens = parseNumber(draft.fixedOutputTokens, true, 1, 1_000_000) ?? null;
+  const maxImages = parseNumber(draft.maxImages, true, TEXT_MODEL_LIMITS.maxImages.min, TEXT_MODEL_LIMITS.maxImages.max) ?? null;
+  const temperature = parseNumber(draft.temperature, false, TEXT_MODEL_LIMITS.temperature.min, TEXT_MODEL_LIMITS.temperature.max) ?? null;
+  const topP = parseNumber(draft.topP, false, TEXT_MODEL_LIMITS.topP.min, TEXT_MODEL_LIMITS.topP.max) ?? null;
+  const fixedOutputTokens = parseNumber(draft.fixedOutputTokens, true, TEXT_MODEL_LIMITS.fixedOutputTokens.min, TEXT_MODEL_LIMITS.fixedOutputTokens.max) ?? null;
   const reasoningDefault = draft.reasoningDefault === '' ? null : draft.reasoningDefault;
   return {
     ...(name === model.displayName ? {} : { displayName: name }),
@@ -509,16 +516,7 @@ export default function EditModelDialog({ provider, model, imageLabel, startTest
             appliedNote={appliedNote}
           />
 
-          <details
-            className={form.advanced}
-            open={advancedOpen || advancedError !== undefined}
-            onToggle={(event) => { setAdvancedOpen(event.currentTarget.open); }}
-          >
-            <summary className={form.advancedSummary}>
-              <span>Advanced</span>
-              <I.caret className={form.advancedCaret} aria-hidden="true" />
-            </summary>
-            <div className={form.advancedBody}>
+          <AdvancedSection open={advancedOpen || advancedError !== undefined} onToggle={setAdvancedOpen}>
               <div className={styles.capRow}>
                 <Field id={`${fieldId}-temp`} label="Temperature" error={errors.temperature}>
                   {(described) => (
@@ -630,8 +628,7 @@ export default function EditModelDialog({ provider, model, imageLabel, startTest
                   </p>
                 )}
               </fieldset>
-            </div>
-          </details>
+          </AdvancedSection>
 
           {saveError !== null && <p role="alert" className={form.fieldError}>{saveError}</p>}
 

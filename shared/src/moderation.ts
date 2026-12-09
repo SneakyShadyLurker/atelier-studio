@@ -1,6 +1,7 @@
 // zod/mini: the web validates these two wire shapes too, and the mini build
 // keeps that client bundle small; the api consumes the same schemas.
 import * as z from 'zod/mini';
+import { TEXT_DISPLAY_NAME_MAX_CHARS } from './textLimits';
 
 export const GPT_MODERATION_REASONS = [
   'sexual-age', 'graphic-violence', 'sexual-age-and-violence', 'unavailable',
@@ -18,6 +19,6 @@ export const GptModerationNoticeSchema = z.object({
   /** Absent on historical decisions that did not distinguish nudity from age. */
   categories: z.optional(GptModerationCategoriesSchema),
   /** Display name of the screened text model ("Not sent to <model>"). Absent on image targets and older decisions. */
-  modelLabel: z.optional(z.string().check(z.minLength(1), z.maxLength(60))),
+  modelLabel: z.optional(z.string().check(z.minLength(1), z.maxLength(TEXT_DISPLAY_NAME_MAX_CHARS))),
 });
 export type GptModerationNotice = z.infer<typeof GptModerationNoticeSchema>;

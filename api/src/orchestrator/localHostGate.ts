@@ -19,6 +19,7 @@
 // host", and the first transport failure or probe round re-establishes the
 // pause for the rebuilt queue.
 
+import { errorCodeOf } from '../observability/logger';
 import { PrivacyRequestError } from '../providers/comfyui/privacy';
 import { noteBreakerState } from './upstreamGate';
 
@@ -63,8 +64,8 @@ const GATEWAY_STATUSES: ReadonlySet<number> = new Set([502, 503, 504]);
 
 export function isHostTransportError(error: unknown): boolean {
   if (error instanceof PrivacyRequestError) return GATEWAY_STATUSES.has(error.status);
-  if (typeof error !== 'object' || error === null || !('code' in error)) return false;
-  return typeof error.code === 'string' && TRANSPORT_CODES.has(error.code);
+  const code = errorCodeOf(error);
+  return code !== undefined && TRANSPORT_CODES.has(code);
 }
 
 export function noteLocalGenerationFailure(modelId: string, error: unknown): void {

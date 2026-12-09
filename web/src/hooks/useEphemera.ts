@@ -1,6 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { ApiError } from '../api/client';
 import { ephemeraStatusOpts } from '../api/ephemera';
+import { useGatedQuery } from './useGatedQuery';
 
 /**
  * Whether the Ephemera character-card integration is on for this user. The
@@ -8,10 +7,8 @@ import { ephemeraStatusOpts } from '../api/ephemera';
  * any failure counts as off.
  */
 export function useEphemera(): { enabled: boolean; origin: string | null; timeoutMs: number | null } {
-  const q = useQuery(ephemeraStatusOpts());
-  const gated = q.error instanceof ApiError && q.error.status === 404;
-  const enabled = q.isSuccess && !gated;
-  return enabled
-    ? { enabled, origin: q.data.origin, timeoutMs: q.data.timeoutMs }
-    : { enabled, origin: null, timeoutMs: null };
+  const { enabled, data } = useGatedQuery(ephemeraStatusOpts());
+  return enabled && data !== undefined
+    ? { enabled, origin: data.origin, timeoutMs: data.timeoutMs }
+    : { enabled: false, origin: null, timeoutMs: null };
 }

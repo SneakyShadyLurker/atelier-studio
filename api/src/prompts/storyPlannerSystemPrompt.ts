@@ -21,6 +21,7 @@ import {
   VIDEO_FPS,
   videoDurationSeconds,
 } from '@atelier/shared';
+import { strictJsonResponseFormat } from './lenientJson';
 
 // "124 (~5 s), 243 (~10 s), or 362 (~15 s)" rendered from the shared clip grid.
 const DURATION_CHOICES = VIDEO_DURATION_FRAMES
@@ -145,19 +146,7 @@ export const StoryPlanParseSchema = z.object({
 });
 export type StoryPlanParsed = z.infer<typeof StoryPlanParseSchema>;
 
-function stripSchemaDialect(schema: Record<string, unknown>): Record<string, unknown> {
-  const { $schema: _dialect, ...rest } = schema;
-  return rest;
-}
-
-export const STORY_PLAN_RESPONSE_FORMAT = {
-  type: 'json_schema',
-  json_schema: {
-    name: 'story_plan',
-    strict: true,
-    schema: stripSchemaDialect(z.toJSONSchema(StoryPlanJsonSchema, { target: 'draft-7' })),
-  },
-} as const;
+export const STORY_PLAN_RESPONSE_FORMAT = strictJsonResponseFormat('story_plan', StoryPlanJsonSchema);
 
 /** Snaps an arbitrary planner duration onto the H3 tier grid (nearest tier). */
 export function snapPlannedDuration(frames: number): (typeof VIDEO_DURATION_FRAMES)[number] {

@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { TEXT_TASKS, type PublicTextModel, type TaskRow, type TextModelsResponse } from '@atelier/shared';
+import { EFFORT_NEEDS_MODEL_ERROR, EFFORT_NOT_OFFERED_ERROR } from '../db/textProviders';
 import { resolveTextModel } from '../routing/textModelResolver';
 import type { TextServices } from '../routing/textServices';
 import type { AppEnv } from '../server-env';
-import { parseBody, parseParams } from './_http';
+import { NO_STORE_CACHE_CONTROL, parseBody, parseParams } from './_http';
 import { TextModelTaskParam, TextModelTaskPutBody } from './textModels.schema';
 
 // The signed-in user's text-model settings (spec § 10.1): the enabled models,
@@ -56,7 +57,7 @@ function textModelsResponse(text: TextServices, userId: string): TextModelsRespo
 
 export const textModelsRoutes = new Hono<AppEnv>()
   .get('/text-models', (c) => {
-    c.header('Cache-Control', 'private, no-store');
+    c.header('Cache-Control', NO_STORE_CACHE_CONTROL);
     return c.json(textModelsResponse(c.var.text, c.var.userId));
   })
   .put('/text-models/tasks/:task', async (c) => {
@@ -69,7 +70,7 @@ export const textModelsRoutes = new Hono<AppEnv>()
 
     if (modelId === null) {
       if (effort !== undefined && effort !== null) {
-        return c.json({ error: 'A reasoning level needs a text model' }, 400);
+        return c.json({ error: EFFORT_NEEDS_MODEL_ERROR }, 400);
       }
       text.store.writeUserPick(c.var.userId, params.value.task, null);
     } else {
@@ -79,13 +80,13 @@ export const textModelsRoutes = new Hono<AppEnv>()
         return c.json({ error: 'This text model is offline right now' }, 400);
       }
       if (effort !== undefined && effort !== null && !model.reasoningLevels.includes(effort)) {
-        return c.json({ error: 'This text model does not offer that reasoning level' }, 400);
+        return c.json({ error: EFFORT_NOT_OFFERED_ERROR }, 400);
       }
       // An omitted effort keeps the stored one while the new model still offers it.
       const stored = effort === undefined ? text.store.readUserPicks(c.var.userId)[params.value.task]?.effort : null;
       const nextEffort = effort ?? (stored && model.reasoningLevels.includes(stored) ? stored : null);
       text.store.writeUserPick(c.var.userId, params.value.task, { modelId, effort: nextEffort });
     }
-    c.header('Cache-Control', 'private, no-store');
+    c.header('Cache-Control', NO_STORE_CACHE_CONTROL);
     return c.json(textModelsResponse(text, c.var.userId));
   });

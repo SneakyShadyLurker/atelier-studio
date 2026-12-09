@@ -18,6 +18,12 @@ export const PLACEHOLDER_VALUES = [
 
 export type Placeholder = (typeof PLACEHOLDER_VALUES)[number];
 
+export const KNOWN_PLACEHOLDERS: ReadonlySet<string> = new Set(PLACEHOLDER_VALUES);
+export const PLACEHOLDER_TOKEN_RE = /\{\{[a-zA-Z_][a-zA-Z0-9_]*\}\}/g;
+
+/** Maximum images a single ComfyUI batched job or private worker status can carry. */
+export const COMFYUI_MAX_BATCH_IMAGES = 4;
+
 // Reference slots of a reference graph, in order: the first is required, the
 // later ones are pruned from the submitted graph when the request carries
 // fewer images. Three is the private worker's per-job input cap

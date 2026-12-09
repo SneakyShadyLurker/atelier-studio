@@ -1,15 +1,15 @@
 import type { DoneTile, Model, Ratio } from '@atelier/shared';
 import { useCallback } from 'react';
 import { copyTileToUpload } from '../api/uploads';
-import { beginSourceHandoff } from '../lib/composerSourceHandoff';
+import {
+  beginSourceHandoff,
+  commitVideoSourceHandoff,
+  MOTION_PROMPT_SELECTOR,
+} from '../lib/composerSourceHandoff';
 import { describeError } from '../lib/errorCopy';
-import { runWhenReachable } from '../lib/focus';
 import { useAtelierStore } from '../store/atelier';
 
-// Single source of truth for the motion-prompt textarea so the grid handoff
-// (no focus trap) and the Lightbox handoff (focus-on-unmount) target the same
-// element. Keep in lockstep with the Composer motion field's aria-label.
-export const MOTION_PROMPT_SELECTOR = 'textarea[aria-label="Motion prompt"]';
+export { MOTION_PROMPT_SELECTOR };
 
 
 export interface AnimateFromTileOptions {
@@ -72,30 +72,24 @@ export function useAnimateFromTile(): (tile: DoneTile, videoModel: Model, opts?:
         const uploadId = await uploadTileSource(tile);
         // A newer Animate/Edit/Extend or a composer source change won.
         if (!isCurrent()) return false;
-        const { ratio, motionPrompt } = useAtelierStore.getState().draft;
-        setDraft({
-          modelId: videoModel.id,
-          count: 1,
-          i2vSourceUploadId: uploadId,
-          // Always set (string | undefined) so a prior Animate's prompt never
-          // leaks onto a subsequent source still with no known prompt.
-          i2vSourcePrompt: opts?.sourcePrompt,
-          ratio: opts?.ratio ?? ratio,
-          // A fresh Animate is never a continuation: setDraft merges shallowly,
-          // so drop a prior Extend's link, previous prompt and motion text, or
-          // the next submit would chain this still onto the old sequence.
-          // Motion text typed while this upload was pending is the user's
-          // newer intent for this still, so it survives.
-          motionPrompt: motionPrompt === motionAtStart ? undefined : motionPrompt,
-          extendsTileId: undefined,
-          extendPrevPrompt: undefined,
-        });
-        setComposerExpanded(true);
-        if (opts?.focusMotion) {
-          runWhenReachable(() => {
-            document.querySelector<HTMLElement>(MOTION_PROMPT_SELECTOR)?.focus();
-          });
-        }
+        const currentDraft = useAtelierStore.getState().draft;
+        commitVideoSourceHandoff(
+          { currentDraft, setDraft, setComposerExpanded },
+          {
+            modelId: videoModel.id,
+            count: 1,
+            i2vSourceUploadId: uploadId,
+            // Always set (string | undefined) so a prior Animate's prompt never
+            // leaks onto a subsequent source still with no known prompt.
+            i2vSourcePrompt: opts?.sourcePrompt,
+            ratio: opts?.ratio ?? currentDraft.ratio,
+            // A fresh Animate is never a continuation: drop any prior Extend link.
+            extendsTileId: undefined,
+            extendPrevPrompt: undefined,
+          },
+          motionAtStart,
+          opts?.focusMotion,
+        );
         return true;
       } catch (error) {
         if (isCurrent()) addToast(describeError(error, 'Animate failed.'), 'error');

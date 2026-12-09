@@ -1,6 +1,7 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { TaskRow, TextModelTaskPutRequest, TextModelsResponse, TextTask } from '@atelier/shared';
 import { putTaskPick, textModelKeys, textModelsOpts } from '../api/textModels';
+import { useOptimisticSettingsMutation, usePendingMutationKeys } from './useOptimisticMutation';
 
 export function useTextModels() {
   return useQuery(textModelsOpts());
@@ -16,10 +17,6 @@ interface SetTaskPickVars extends TextModelTaskPutRequest {
   readonly task: TextTask;
 }
 
-interface SetTaskPickContext {
-  readonly prev: TextModelsResponse | undefined;
-}
-
 const setTaskPickMutationKey = ['text-models', 'set'] as const;
 
 /**
@@ -28,11 +25,7 @@ const setTaskPickMutationKey = ['text-models', 'set'] as const;
  * last and restore a pick the user had already changed.
  */
 export function usePendingTaskPicks(): ReadonlySet<TextTask> {
-  const tasks = useMutationState<TextTask | undefined>({
-    filters: { mutationKey: setTaskPickMutationKey, status: 'pending' },
-    select: (mutation) => (mutation.state.variables as SetTaskPickVars | undefined)?.task,
-  });
-  return new Set(tasks.filter((task) => task !== undefined));
+  return usePendingMutationKeys<TextTask>(setTaskPickMutationKey, 'task');
 }
 
 // Mirrors the server closely enough for the optimistic frame; the PUT
@@ -57,29 +50,13 @@ function optimisticRow(prev: TextModelsResponse, row: TaskRow, { modelId, effort
 }
 
 export function useSetTaskPick() {
-  const queryClient = useQueryClient();
-  return useMutation<TextModelsResponse, Error, SetTaskPickVars, SetTaskPickContext>({
+  return useOptimisticSettingsMutation<TextModelsResponse, SetTaskPickVars>({
+    queryKey: textModelKeys.all(),
     mutationKey: setTaskPickMutationKey,
     mutationFn: ({ task, modelId, effort }) => putTaskPick(task, effort === undefined ? { modelId } : { modelId, effort }),
-    onMutate: async (vars) => {
-      await queryClient.cancelQueries({ queryKey: textModelKeys.all() });
-      const prev = queryClient.getQueryData<TextModelsResponse>(textModelKeys.all());
-      if (prev) {
-        queryClient.setQueryData<TextModelsResponse>(textModelKeys.all(), {
-          ...prev,
-          tasks: prev.tasks.map((row) => (row.task === vars.task ? optimisticRow(prev, row, vars) : row)),
-        });
-      }
-      return { prev };
-    },
-    onSuccess: (response) => {
-      queryClient.setQueryData(textModelKeys.all(), response);
-    },
-    onError: (_error, _vars, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(textModelKeys.all(), ctx.prev);
-    },
-    onSettled: () => {
-      return queryClient.invalidateQueries({ queryKey: textModelKeys.all() });
-    },
+    optimisticUpdate: (prev, vars) => ({
+      ...prev,
+      tasks: prev.tasks.map((row) => (row.task === vars.task ? optimisticRow(prev, row, vars) : row)),
+    }),
   });
 }

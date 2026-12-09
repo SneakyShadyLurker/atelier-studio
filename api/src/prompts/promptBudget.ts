@@ -80,6 +80,11 @@ const H3_IMAGE_PICTURE_TOKEN = /<Picture \d+>/;
 // matters here.
 export const MOSS_PROMPT_EXPAND_BELOW_WORDS = 60;
 
+export function promptNeedsCondensationForModel(modelId: string, prompt: string): boolean {
+  return promptWordBudgetForModel(modelId) !== null
+    && countPromptWords(prompt) > KREA_PROMPT_CONDENSE_TRIGGER_WORDS;
+}
+
 export function promptNeedsExpansionForModel(modelId: string, prompt: string, referenceCount = 0): boolean {
   const target = classifyImageModelTarget(modelId);
   if (target === 'moss') return countPromptWords(prompt) < MOSS_PROMPT_EXPAND_BELOW_WORDS;

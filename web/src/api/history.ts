@@ -1,7 +1,7 @@
-import { MAX_QUERY_KEEP_UPLOADS, type Batch, type HistoryPage } from '@atelier/shared';
+import { MAX_QUERY_KEEP_UPLOADS, type Batch, type HistoryPage, type PatchBatchRequest } from '@atelier/shared';
 import { infiniteQueryOptions, keepPreviousData, replaceEqualDeep, type InfiniteData } from '@tanstack/react-query';
-import { ApiError, apiImageUrl, isBatchHistoryPage, requestJson, requestJsonValidated, requestNoContent } from './client';
-import type { AppView } from '../store/atelier';
+import { apiImageUrl, apiPath, isBatchHistoryPage, requestJson, requestJsonValidated, requestNoContent, retryQuery } from './client';
+import type { AppView, ArchiveScope } from '../store/atelier';
 import { heldUploadIds, useAtelierStore } from '../store/atelier';
 import { activeByModelFromBatches, activeByModelFromPages } from '../lib/historyAggregation';
 import type { HistoryData, HistoryPageWithLoading, LoadingBatchTag } from '../hooks/historyCache';
@@ -120,10 +120,7 @@ export const historyOpts = (view: AppView = { kind: 'unsorted' }, q = '', enable
     staleTime: 30_000,
     // Active work has its own bounded refresh query. Ordinary pagination,
     // invalidation and focus refetches keep their existing semantics.
-    retry: (failureCount, error) => {
-      if (error instanceof ApiError && !error.retryable) return false;
-      return failureCount < 2;
-    },
+    retry: retryQuery,
   });
 
 /** Shared scheduling policy consumed only by the active-work refresh query. */
@@ -330,7 +327,7 @@ export function normalizeBatch(batch: Batch): Batch {
 // Maps a history AppView scope onto the wire query params shared by the
 // GET and DELETE /history endpoints — one place to extend when a new
 // AppView kind is added.
-export function applyHistoryScopeParams(params: URLSearchParams, view: AppView): void {
+export function applyHistoryScopeParams(params: URLSearchParams, view: AppView | ArchiveScope): void {
   if (view.kind === 'pinned') params.set('pinned', 'true');
   if (view.kind === 'unsorted') params.set('collectionId', 'null');
   if (view.kind === 'collection') params.set('collectionId', view.id);
@@ -356,13 +353,10 @@ export function fetchHistoryPage(
   );
 }
 
-export interface PatchBatchInput {
-  collectionId?: string | null;
-  pinned?: boolean;
-}
+export type PatchBatchInput = PatchBatchRequest;
 
 export function patchBatch(batchId: string, patch: PatchBatchInput): Promise<Batch> {
-  return requestJson<Batch>(`/history/${batchId}`, {
+  return requestJson<Batch>(apiPath('/history/:batchId', { batchId }), {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -377,11 +371,11 @@ export function clearHistory(view: AppView = { kind: 'unsorted' }): Promise<void
 }
 
 export function deleteBatch(batchId: string): Promise<void> {
-  return deleteKeepingUploads(`/history/${batchId}`);
+  return deleteKeepingUploads(apiPath('/history/:batchId', { batchId }));
 }
 
 export function deleteTile(batchId: string, tileId: string): Promise<void> {
-  return deleteKeepingUploads(`/history/${batchId}/${tileId}`);
+  return deleteKeepingUploads(apiPath('/history/:batchId/:tileId', { batchId, tileId }));
 }
 
 // The server's `?keepUploads=` query cap. Larger hold sets travel as a JSON

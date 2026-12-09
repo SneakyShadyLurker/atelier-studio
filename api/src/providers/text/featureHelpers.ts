@@ -34,7 +34,7 @@ import {
 } from '../../prompts/brainstormCharactersSystemPrompt';
 import { classifyImageModelTarget } from '../../prompts/gptImagePhrasing';
 import type { LibrarySnapshot, RawInferOp } from '../../prompts/inferTypes';
-import { parseModelJsonObject } from '../../prompts/lenientJson';
+import { parseModelJsonObject, strictJsonResponseFormat } from '../../prompts/lenientJson';
 import type { LibraryOverview } from '../../prompts/libraryOverview';
 import { isLikelyModelRefusal } from '../../prompts/modelOutput';
 import { GptModerationError, type GptModerationFailureKind } from '../../routing/gptModeration';
@@ -481,22 +481,14 @@ const DraftTemplateAnswerSchema = z.object({
   question: z.string().nullable(),
   warnings: z.array(z.string()),
 }).strict();
-const { $schema: _draftTemplateDialect, ...draftTemplateSchema } = z.toJSONSchema(DraftTemplateAnswerSchema, { target: 'draft-7', io: 'output' });
-export const DRAFT_TEMPLATE_RESPONSE_FORMAT = {
-  type: 'json_schema',
-  json_schema: { name: 'template_draft', strict: true, schema: draftTemplateSchema },
-} as const;
+export const DRAFT_TEMPLATE_RESPONSE_FORMAT = strictJsonResponseFormat('template_draft', DraftTemplateAnswerSchema);
 
 // A rework's answer: find/replace edits of the body sent, each with its reason.
 const ReworkTemplateAnswerSchema = z.object({
   changes: z.array(z.object({ why: z.string(), find: z.string(), replace: z.string() }).strict()),
   summary: z.string(),
 }).strict();
-const { $schema: _reworkTemplateDialect, ...reworkTemplateSchema } = z.toJSONSchema(ReworkTemplateAnswerSchema, { target: 'draft-7', io: 'output' });
-export const REWORK_TEMPLATE_RESPONSE_FORMAT = {
-  type: 'json_schema',
-  json_schema: { name: 'template_rework', strict: true, schema: reworkTemplateSchema },
-} as const;
+export const REWORK_TEMPLATE_RESPONSE_FORMAT = strictJsonResponseFormat('template_rework', ReworkTemplateAnswerSchema);
 
 const UNPARSEABLE_DRAFT = 'unparseable draft response';
 
@@ -525,27 +517,21 @@ export function draftListBrief(input: DraftListProviderInput): string {
 
 const ListOptionAnswerSchema = z.object({ value: z.string(), weight: z.number() }).strict();
 
-/** A strict response format for `schema`, as OpenAI strict schemas and Anthropic's forced json tool need it. */
-function strictListFormat(name: string, schema: z.ZodType) {
-  const { $schema: _dialect, ...jsonSchema } = z.toJSONSchema(schema, { target: 'draft-7', io: 'output' });
-  return { type: 'json_schema', json_schema: { name, strict: true, schema: jsonSchema } } as const;
-}
-
 /** Create and seed: the whole list, with a name for `create` and null for a seed. */
-export const LIST_DRAFT_RESPONSE_FORMAT = strictListFormat('list_draft', z.object({
+export const LIST_DRAFT_RESPONSE_FORMAT = strictJsonResponseFormat('list_draft', z.object({
   name: z.string().nullable(),
   options: z.array(ListOptionAnswerSchema),
 }).strict());
 
 /** Extend: new options, or one question when nothing shows what the list varies. */
-export const LIST_EXTEND_RESPONSE_FORMAT = strictListFormat('list_extend', z.object({
+export const LIST_EXTEND_RESPONSE_FORMAT = strictJsonResponseFormat('list_extend', z.object({
   kind: z.enum(['options', 'clarify']),
   options: z.array(ListOptionAnswerSchema),
   question: z.string().nullable(),
 }).strict());
 
 /** Rework: changes addressed by row number and current value, each with its reason. */
-export const LIST_REWORK_RESPONSE_FORMAT = strictListFormat('list_rework', z.object({
+export const LIST_REWORK_RESPONSE_FORMAT = strictJsonResponseFormat('list_rework', z.object({
   changes: z.array(z.object({
     why: z.string(),
     op: z.enum(['edit', 'remove', 'add']),

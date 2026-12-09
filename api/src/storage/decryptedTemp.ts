@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MediaExt } from '@atelier/shared';
+import { abortReason } from '../lifecycle/abort';
 import { streamArtifact, type ArtifactReadOptions, type ArtifactStream } from './files';
 
 // Path-based tools (ffmpeg with `-sseof`/multi-input concat) cannot read an
@@ -53,7 +54,7 @@ export class ByteBudget {
       const onAbort = () => {
         const index = this.waiters.indexOf(waiter);
         if (index !== -1) this.waiters.splice(index, 1);
-        reject(signal?.reason instanceof Error ? signal.reason : new Error('aborted'));
+        reject(signal ? abortReason(signal) : new DOMException('aborted', 'AbortError'));
         this.drain();
       };
       this.waiters.push(waiter);

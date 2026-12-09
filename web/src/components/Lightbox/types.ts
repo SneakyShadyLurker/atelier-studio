@@ -27,6 +27,8 @@ export interface ViewerDescriptor {
   activeRefImageId: string | null;
   fullSrc: string | undefined;
   thumbSrc: string | undefined;
+  /** Session-cached thumbnail object URL, used as the video poster once ready. */
+  posterSrc: string | undefined;
   showingMaster: boolean;
   showingReference: boolean;
   showingVideo: boolean;

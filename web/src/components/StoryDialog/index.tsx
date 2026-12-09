@@ -15,6 +15,7 @@ import { useAbortableMutation } from '../../hooks/useAbortableMutation';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { describeError } from '../../lib/errorCopy';
 import { runWhenReachable } from '../../lib/focus';
+import { isImeComposing } from '../../lib/ime';
 import { quotaToastMessage, useAtelierStore } from '../../store/atelier';
 import buttons from '../../styles/buttons.module.css';
 import dialogStyles from '../../styles/dialog.module.css';
@@ -158,7 +159,7 @@ export default function StoryDialog({ source, onClose, stream = tellStoryStream 
                   placeholder="Describe the story, its turning point, and how it should end…"
                   onChange={(event) => { setDraft({ storyOutline: event.target.value }); }}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    if (!isImeComposing(event) && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                       event.preventDefault();
                       void submit();
                     }

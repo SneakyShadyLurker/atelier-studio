@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import ssl
 import subprocess
 import sys
@@ -11,10 +12,18 @@ import urllib.request
 ROOT = Path(__file__).resolve().parent
 
 
+def parse_endpoint(host, port):
+    if isinstance(port, str) and port.isdecimal():
+        port = int(port)
+    if not isinstance(host, str) or not host or type(port) is not int or not 0 < port < 65536:
+        sys.exit('worker.json must name the listen address (and an optional port); run provisioning first.')
+    return host, str(port)
+
+
 def endpoint():
     """Listen address and port: worker.json beside this script, written by
     provisioning. ATELIER_WORKER_HOST and ATELIER_WORKER_PORT override it for
-    tests. The address has no default; the port defaults to 7860."""
+    supervisor tests. The address has no default; the port defaults to 7860."""
     try:
         config = json.loads((ROOT / 'worker.json').read_text())
     except (OSError, ValueError):
@@ -23,15 +32,64 @@ def endpoint():
         config = {}
     host = os.environ.get('ATELIER_WORKER_HOST') or config.get('address')
     port = os.environ.get('ATELIER_WORKER_PORT') or config.get('port', 7860)
-    if isinstance(port, str) and port.isdecimal():
-        port = int(port)
-    if not isinstance(host, str) or not host or type(port) is not int or not 0 < port < 65536:
-        sys.exit('worker.json must name the listen address (and an optional port); run provisioning first.')
-    return host, str(port)
+    return parse_endpoint(host, port)
 
+
+SECRETS = ROOT / 'atelier-private-secrets'
+PROBE_READY_TIMEOUT_SECONDS = 2
+REQUIRED_CAPABILITIES = (
+    'job_status', 'image_outputs', 'preview_control', 'lease_renewal',
+    'job_admission', 'video_outputs', 'execution_budget', 'residency_tracking',
+)
+REQUIRED_LIMITS = (
+    'max_jobs', 'max_payload_bytes', 'max_image_bytes', 'max_images',
+    'pre_submit_seconds', 'terminal_idle_seconds', 'terminal_max_seconds',
+    'max_execution_seconds',
+)
+
+
+def build_probe_client(token, host, port):
+    """Authenticated, pinned-certificate client; never via a proxy."""
+    url_host = f'[{host}]' if ':' in host else host
+    request = urllib.request.Request(f'https://{url_host}:{port}/atelier/v1/privacy',
+                                     headers={'Authorization': 'Bearer ' + token})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(
+        context=ssl.create_default_context(cafile=str(SECRETS / 'cert.pem'))))
+    return request, opener
+
+
+def is_ready_contract(data):
+    """Validate the full protocol-2 readiness payload required by the launcher and API."""
+    if not isinstance(data, dict):
+        return False
+    caps = data.get('capabilities')
+    limits = data.get('limits')
+    if not isinstance(caps, dict) or not isinstance(limits, dict):
+        return False
+    return (data.get('protocol') == 2 and data.get('ready') is True
+            and all(caps.get(key) is True for key in REQUIRED_CAPABILITIES)
+            and isinstance(data.get('worker_build'), str)
+            and re.fullmatch('[a-f0-9]{64}', data['worker_build']) is not None
+            and isinstance(data.get('allowed_nodes'), list) and bool(data['allowed_nodes'])
+            and all(isinstance(node, str) and node for node in data['allowed_nodes'])
+            and all(type(limits.get(key)) is int and limits[key] > 0 for key in REQUIRED_LIMITS))
+
+
+if len(sys.argv) >= 2 and sys.argv[1] == '--probe-ready':
+    try:
+        if len(sys.argv) != 4:
+            sys.exit(1)
+        probe_host, probe_port = parse_endpoint(sys.argv[2], sys.argv[3])
+        token = (SECRETS / 'token').read_text().strip()
+        request, opener = build_probe_client(token, probe_host, probe_port)
+        with opener.open(request, timeout=PROBE_READY_TIMEOUT_SECONDS) as response:
+            status = json.loads(response.read(65536))
+            sys.exit(0 if response.status == 200 and is_ready_contract(status) else 1)
+    except Exception:
+        sys.exit(1)
 
 HOST, PORT = endpoint()
-URL_HOST = f'[{HOST}]' if ':' in HOST else HOST
+
 # Liveness covers a blocked event loop, which the in-process reaper cannot see.
 # Cold startup has a five-minute budget. Once ready, a restart needs nine
 # consecutive failed probes 15 seconds apart: two minutes of silence.
@@ -96,7 +154,6 @@ def stop(child):
         child.kill()
 
 
-SECRETS = ROOT / 'atelier-private-secrets'
 env = os.environ.copy()
 env['ATELIER_PRIVATE_WORKER'] = '1'
 env['ATELIER_WORKER_TOKEN'] = (SECRETS / 'token').read_text().strip()
@@ -110,11 +167,7 @@ command = [sys.executable, '-s', str(ROOT / 'ComfyUI' / 'main.py'),
            '--cache-ram', '--database-url', 'sqlite:///:memory:',
            '--fast', 'fp16_accumulation', '--force-channels-last', '--fast-disk',
            '--preview-method', 'none']
-# Same authenticated, pinned-certificate route as the launcher; never via a proxy.
-probe_request = urllib.request.Request(f'https://{URL_HOST}:{PORT}/atelier/v1/privacy',
-                                       headers={'Authorization': 'Bearer ' + env['ATELIER_WORKER_TOKEN']})
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(
-    context=ssl.create_default_context(cafile=str(SECRETS / 'cert.pem'))))
+probe_request, opener = build_probe_client(env['ATELIER_WORKER_TOKEN'], HOST, PORT)
 
 
 def probe():

@@ -5,7 +5,15 @@ import { defaultSettingsMiddleware, wrapLanguageModel } from 'ai';
 import type { TextModelRecord } from '../../db/textProviders';
 import { listModels } from './listModels';
 import { runConnectionProbe } from './probe';
-import type { ReasoningOptions, ResolvedProvider, TextProtocolAdapter } from './protocol';
+import {
+  ANTHROPIC_EFFORT_LEVELS,
+  ANTHROPIC_VERSION,
+  type ReasoningOptions,
+  type ResolvedProvider,
+  type TextProtocolAdapter,
+} from './protocol';
+
+export { ANTHROPIC_VERSION };
 
 // Anthropic Messages adapter over `@ai-sdk/anthropic`.
 //
@@ -45,10 +53,7 @@ import type { ReasoningOptions, ResolvedProvider, TextProtocolAdapter } from './
 /** providerOptions key the Anthropic model reads `effort`/`structuredOutputMode` from. */
 export const ANTHROPIC_OPTIONS_KEY = 'anthropic';
 
-/** Version header the SDK sends; the list call sends the same. */
-export const ANTHROPIC_VERSION = '2023-06-01';
-
-const ANTHROPIC_EFFORTS = new Set<TextReasoningEffort>(['low', 'medium', 'high', 'xhigh', 'max']);
+const ANTHROPIC_EFFORTS = new Set<TextReasoningEffort>(ANTHROPIC_EFFORT_LEVELS);
 
 /**
  * Provider options for one reasoning level. Anthropic has no 'none' or

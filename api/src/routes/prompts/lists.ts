@@ -1,20 +1,16 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import type { DraftVariableListResponse, VariableOption } from '@atelier/shared';
-import { LIST_DRAFT_MAX_ADDS, type UnplacedListReason } from '@atelier/shared/list-draft';
+import { LIST_DRAFT_MAX_ADDS } from '@atelier/shared/list-draft';
 import type { AppEnv } from '../../server-env';
 import { ensureUser } from '../../db/users';
 import { reorderOwned } from '../../db/reorder';
-import type { DraftListProviderMode, DraftResult } from '../../providers/text/featureHelpers';
-import { imageModelRouting, textModelFailureBody, textProviderForResolved } from '../../providers/textRouting';
-import { draftRouteTimeoutMs } from '../../providers/text/textBudgets';
-import { textFailureToSseError } from '../../lifecycle/llm-error';
-import { draftPool } from '../../orchestrator/llmAdmission';
-import { withLlmSlot } from '../../lifecycle/withLlmSlot';
-import { parseBody, parseParams } from '../_http';
+import type { DraftListProviderMode } from '../../providers/text/featureHelpers';
+import { imageModelRouting, textModelFailureBody } from '../../providers/textRouting';
+import { parseBody, parseParams, reorderErrorResponse } from '../_http';
 import { DraftListBody, IdParam, ListCreate, ListPatch, OptionIdParam, OptionPatch, OptionsReplace } from '../prompts.schema';
 import {
   countRows,
+  countUnplacedReasons,
   existsList,
   isUniqueConstraintError,
   listById,
@@ -23,49 +19,10 @@ import {
   parseOrder,
   PromptLimitError,
   promptLibrary,
+  runDraftSse,
   tagParentIndex,
   tagSetsOverlapThroughAncestors,
 } from './_shared';
-
-const ReplaceOptionV2 = OptionsReplace.shape.options.element.extend({
-  id: z.uuid().optional(),
-  excludeTagIds: OptionsReplace.shape.options.element.shape.tagIds.optional(),
-}).superRefine((option, ctx) => {
-  const excluded = new Set(option.excludeTagIds ?? []);
-  if (option.tagIds.some((tagId) => excluded.has(tagId))) {
-    ctx.addIssue({ code: 'custom', message: 'the same tag cannot be both require and exclude' });
-  }
-});
-const OptionsReplaceV2 = OptionsReplace.extend({
-  options: z.array(ReplaceOptionV2).max(2_000).refine(
-    (options) => {
-      const ids = options.flatMap((option) => option.id === undefined ? [] : [option.id]);
-      return new Set(ids).size === ids.length;
-    },
-    { error: 'option ids must be unique' },
-  ),
-});
-const OptionPatchV2 = z.object({
-  ...OptionPatch.shape,
-  excludeTagIds: OptionsReplace.shape.options.element.shape.tagIds.optional(),
-}).strict().superRefine((option, ctx) => {
-  if (
-    option.tagIds !== undefined
-    && option.excludeTagIds !== undefined
-    && option.tagIds.some((tagId) => new Set(option.excludeTagIds).has(tagId))
-  ) {
-    ctx.addIssue({ code: 'custom', message: 'the same tag cannot be both require and exclude' });
-  }
-  if (
-    option.value === undefined
-    && option.tagIds === undefined
-    && option.excludeTagIds === undefined
-    && option.sortOrder === undefined
-    && option.weight === undefined
-  ) {
-    ctx.addIssue({ code: 'custom', message: 'at least one field must be supplied' });
-  }
-});
 
 const AUTO_SELECTION_REQUIRED = 'at least one option must remain available for automatic selection';
 
@@ -130,14 +87,13 @@ export const listsRoutes = new Hono<AppEnv>()
     const parsed = await parseOrder(c);
     if (!parsed.ok) return parsed.response;
     const result = reorderOwned(c.var.db, c.var.userId, 'variable_lists', parsed.value.orderedIds);
-    if (result === 'duplicate') return c.json({ error: 'orderedIds contains duplicates' }, 400);
-    if (result === 'mismatch') return c.json({ error: 'orderedIds must match current lists' }, 409);
+    if (result !== 'ok') return reorderErrorResponse(c, result, 'lists');
     return c.json(promptLibrary(c.var.db, c.var.userId));
   })
   .put('/prompts/lists/:id/options', async (c) => {
     const params = parseParams(c, IdParam);
     if (!params.ok) return params.response;
-    const parsed = await parseBody(c, OptionsReplaceV2);
+    const parsed = await parseBody(c, OptionsReplace);
     if (!parsed.ok) return parsed.response;
 
     const result = c.var.db.transaction(() => {
@@ -247,7 +203,7 @@ export const listsRoutes = new Hono<AppEnv>()
   .patch('/prompts/lists/:listId/options/:optionId', async (c) => {
     const params = parseParams(c, OptionIdParam);
     if (!params.ok) return params.response;
-    const parsed = await parseBody(c, OptionPatchV2);
+    const parsed = await parseBody(c, OptionPatch);
     if (!parsed.ok) return parsed.response;
 
     const referencedTagIds = [
@@ -367,62 +323,32 @@ export const listsRoutes = new Hono<AppEnv>()
     const resolved = c.var.text.resolve({ userId, task: 'list-draft', ...imageModelRouting(c.var.config, parsed.value.modelId, userId) });
     if (!resolved.ok) return c.json(textModelFailureBody(resolved.reason), 409);
     const textModel = resolved.model;
-    return withLlmSlot(c, draftPool, userId, 30, () => {
-    const provider = textProviderForResolved(c.var.config, c.var.text, textModel);
-    // SSE (not single-shot JSON): the upstream LLM call can outlive the
-    // Cloudflare edge's ~100s idle cutoff, which would sever a plain-JSON
-    // response with a silent 502. The shared helper emits a 15s :keepalive
-    // and exactly one terminal `done`/`error` frame. Mirrors enhance.ts /
-    // infer.ts. Every answer rides a terminal `done` frame; the sanitized
-    // failure paths ride `error`.
-    // Covers every attempt of the draft policy, which is longer on a slow row.
-    const timeoutMs = draftRouteTimeoutMs(textModel.latencyProfile, c.var.config);
-    return {
-      timeoutMs,
-      disconnect: c.req.raw.signal,
-      run: async ({ send, signal, timedOut, clientDisconnected }) => {
+    return runDraftSse(c, {
+      resolved,
+      eventPrefix: 'draft_list',
+      label: 'draft list',
+      safeError: SAFE,
+      shortCircuit: (send) => {
         if (providerMode === 'extend' && addLimit === 0) {
           send('done', { kind: 'changes', baseCount: options.length, changes: [], unplaced: [], summary: null } satisfies DraftVariableListResponse);
-          return;
+          return true;
         }
-
-        let result: DraftResult;
-        try {
-          result = await provider.draftList(
-            {
-              mode: providerMode,
-              ...(name !== undefined ? { name } : {}),
-              options,
-              ...(description !== undefined ? { description } : {}),
-              addLimit,
-              ...(providerMode === 'create' ? { listNames } : {}),
-              ...(parsed.value.modelId ? { modelId: parsed.value.modelId } : {}),
-              ...(resolved.effort === undefined ? {} : { reasoningEffort: resolved.effort }),
-            },
-            signal,
-          );
-        } catch (error) {
-          // Deliberate client disconnect — silent, mirrors enhance.ts / useGenerate.
-          if (clientDisconnected()) return;
-          if (timedOut()) {
-            logger.warn({ event: 'draft_list_timeout', timeoutMs, userId }, 'draft list timed out');
-          } else {
-            logger.error({ err: error, event: 'draft_list_crash', userId }, 'draft list crashed');
-          }
-          send('error', textFailureToSseError(null, SAFE));
-          return;
-        }
-
-        if (result.type === 'failed') {
-          logger.warn(
-            { event: 'draft_list_upstream_error', textModelId: textModel.id, failureKind: result.kind, status: result.status, userId },
-            'draft list failed',
-          );
-          send('error', textFailureToSseError(result, SAFE));
-          return;
-        }
-
-        const { payload } = result;
+        return false;
+      },
+      call: (provider, signal) => provider.draftList(
+        {
+          mode: providerMode,
+          ...(name !== undefined ? { name } : {}),
+          options,
+          ...(description !== undefined ? { description } : {}),
+          addLimit,
+          ...(providerMode === 'create' ? { listNames } : {}),
+          ...(parsed.value.modelId ? { modelId: parsed.value.modelId } : {}),
+          ...(resolved.effort === undefined ? {} : { reasoningEffort: resolved.effort }),
+        },
+        signal,
+      ),
+      onPayload: (payload, send) => {
         if (payload.kind === 'clarify') {
           // A question is an answer only to an extend without instructions.
           if (providerMode !== 'extend' || description !== undefined) {
@@ -438,8 +364,6 @@ export const listsRoutes = new Hono<AppEnv>()
         }
 
         if (payload.kind === 'changes' && providerMode === 'rework') {
-          const unplacedReasons: Partial<Record<UnplacedListReason, number>> = {};
-          for (const { reason } of payload.unplaced) unplacedReasons[reason] = (unplacedReasons[reason] ?? 0) + 1;
           logger.info(
             {
               event: 'draft_list_rework',
@@ -447,7 +371,7 @@ export const listsRoutes = new Hono<AppEnv>()
               userId,
               placed: payload.changes.length,
               unplaced: payload.unplaced.length,
-              unplacedReasons,
+              unplacedReasons: countUnplacedReasons(payload.unplaced),
             },
             'draft list rework placed',
           );
@@ -455,6 +379,5 @@ export const listsRoutes = new Hono<AppEnv>()
 
         send('done', payload);
       },
-    };
     });
   });

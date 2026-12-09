@@ -1,4 +1,4 @@
-import { METRICS_LIMITS } from '@atelier/shared';
+import { METRICS_LIMITS, type MetricsBeaconPayload } from '@atelier/shared';
 import { onCLS, onFCP, onINP, onLCP, onTTFB, type Metric } from 'web-vitals';
 import { sendMetricBeacon } from './metricsBeacon';
 
@@ -12,7 +12,7 @@ const isDebug = (): boolean => {
 const isDev = (): boolean => import.meta.env.DEV;
 
 const handler = (metric: Metric): void => {
-  const payload = {
+  const payload: MetricsBeaconPayload = {
     kind: 'vitals',
     name: metric.name,
     value: metric.value,

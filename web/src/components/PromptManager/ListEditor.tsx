@@ -14,11 +14,12 @@ import { usePromptImageContext } from '../../hooks/usePromptImageContext';
 import { useTaskModelChoice } from '../../hooks/useTaskModelChoice';
 import { useTextModelGate } from '../../hooks/useTextModelGate';
 import { runWhenReachable } from '../../lib/focus';
+import { isImeComposing } from '../../lib/ime';
 import { goToTextModels } from '../../lib/textModelsNav';
 import { useAtelierStore } from '../../store/atelier';
 import { Disclosure } from '../Disclosure';
 import { I } from '../icons/I';
-import { useRowReorder } from './useRowReorder';
+import { moveItem, useRowReorder } from './useRowReorder';
 import DescribeListDialog from '../DescribeListDialog';
 import TextModelNote from '../TextModelNote';
 import InlineFieldChrome from './InlineFieldChrome';
@@ -26,8 +27,13 @@ import MoreMenu from './MoreMenu';
 import ListReview from './ListReview/index';
 import { applyReview, isFresh, remapReviewKeys, type ListReview as Review } from './listReview';
 import { acceptedIds } from './reviewDecisions';
-import { plural } from './reviewParts';
-import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
+import { plural, useUndoToast } from './reviewParts';
+import {
+  LIST_OPTION_DEFAULT_WEIGHT,
+  LIST_OPTION_WEIGHT_MAX,
+  LIST_OPTION_WEIGHT_MIN,
+  PROMPT_LIBRARY_NAME_MAX_CHARS,
+} from '@atelier/shared/prompt-limits';
 import styles from './index.module.css';
 import btn from '../../styles/buttons.module.css';
 import {
@@ -55,9 +61,6 @@ interface ListEditorProps {
   /** Phone: the head's More offers Delete (the rail's delete stays the desktop path). */
   onDelete?: (() => void) | undefined;
 }
-
-// Long enough to reach Undo, like the other undo toasts.
-const REVIEW_UNDO_TOAST_MS = 5000;
 
 function optionDrafts(list: VariableList): readonly OptionDraft[] {
   return list.options.map((option) => ({
@@ -142,8 +145,7 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
   const formId = useId();
   const nameId = useId();
   const addToast = useAtelierStore((state) => state.addToast);
-  const dismissToast = useAtelierStore((state) => state.dismissToast);
-  const removeToast = useAtelierStore((state) => state.removeToast);
+  const undoToast = useUndoToast();
   const replaceOptions = useReplaceOptions();
   const patchList = usePatchList();
   const updateOption = useUpdateOption();
@@ -209,12 +211,6 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
   // The rows as they stand, for a draft's answer and an Undo pressed later.
   const liveDraftsRef = useRef(drafts);
   useEffect(() => { liveDraftsRef.current = drafts; }, [drafts]);
-  // The review's Undo toast. Its Undo writes this editor's state, so the toast
-  // goes when the editor does rather than offering a dead action.
-  const undoToastRef = useRef<string | null>(null);
-  useEffect(() => () => {
-    if (undoToastRef.current !== null) removeToast(undoToastRef.current);
-  }, [removeToast]);
   const { modelId: imageModelId } = usePromptImageContext();
   const modelChoice = useTaskModelChoice('list-draft', imageModelId);
 
@@ -250,10 +246,7 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
     // The next draft is based on the rows as they stand now, so the last
     // review's Undo goes: pressed under the open dialog it would swap the rows
     // out from under the request.
-    if (undoToastRef.current !== null) {
-      removeToast(undoToastRef.current);
-      undoToastRef.current = null;
-    }
+    undoToast.clear();
     // Each dialog opens on the saved model pick; a cancelled choice is not kept.
     modelChoice.reset();
     draftList.draft(review?.mode);
@@ -272,30 +265,16 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
     setDrafts(left);
     setReview(null);
     focusRowsAfterReviewRef.current = true;
-    if (undoToastRef.current !== null) removeToast(undoToastRef.current);
-    let undone = false;
-    const toastId = addToast(
+    undoToast.show(
       outcome === 'apply' ? `Applied ${plural(count, 'change', 'changes')}` : 'Changes discarded',
       outcome === 'apply' ? 'success' : 'soft',
-      REVIEW_UNDO_TOAST_MS,
-      {
-        label: 'Undo',
-        onClick: () => {
-          if (undone) return;
-          undone = true;
-          undoToastRef.current = null;
-          dismissToast(toastId);
-          if (liveDraftsRef.current !== left) return;
-          setDrafts(before);
-          setReview(closed);
-          setReviewMount((mount) => mount + 1);
-        },
-      },
       () => {
-        if (undoToastRef.current === toastId) undoToastRef.current = null;
+        if (liveDraftsRef.current !== left) return;
+        setDrafts(before);
+        setReview(closed);
+        setReviewMount((mount) => mount + 1);
       },
     );
-    undoToastRef.current = toastId;
   };
 
   // The review held focus and leaves with Apply or Discard: the first option
@@ -313,13 +292,7 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
 
   const draftKeys = drafts.map((draft) => draft.key);
   const reorder = useRowReorder(draftKeys, (from, to) => {
-    setDrafts((current) => {
-      const next = current.slice();
-      const [moved] = next.splice(from, 1);
-      if (!moved) return current;
-      next.splice(to, 0, moved);
-      return next;
-    });
+    setDrafts((current) => moveItem(current, from, to));
   });
 
   const updateDraft = (key: string, map: (draft: OptionDraft) => OptionDraft) => {
@@ -380,7 +353,7 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
       return;
     }
     const rounded = Math.round(parsed);
-    const clamped = Math.min(100, Math.max(0, rounded));
+    const clamped = Math.min(LIST_OPTION_WEIGHT_MAX, Math.max(LIST_OPTION_WEIGHT_MIN, rounded));
     const wasClamped = clamped !== parsed;
     settle(clamped);
     if (wasClamped) announceClamp(key, clamped);
@@ -480,12 +453,6 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
           ariaLabel="Variable list name"
           disabled={busy}
           onChange={(event) => { setName(event.target.value); }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === 'Escape') {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
-          }}
         />
         <div className={styles.headActions}>
           {/* Phone (design 5, Prompt Library editors): the head is one row,
@@ -600,7 +567,7 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
                   }}
                   onKeyDown={(event) => {
                     reorder.keyboardHandlers(draft.key)?.onKeyDown(event);
-                    if (event.key === 'Enter') {
+                    if (!isImeComposing(event) && event.key === 'Enter') {
                       event.preventDefault();
                       addOption();
                     }
@@ -622,8 +589,8 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
                 )}
                 <input
                   type="number"
-                  min={0}
-                  max={100}
+                  min={LIST_OPTION_WEIGHT_MIN}
+                  max={LIST_OPTION_WEIGHT_MAX}
                   step={1}
                   inputMode="numeric"
                   className={styles.weightInput}
@@ -631,12 +598,12 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
                   aria-label="How often this option appears when picked randomly. 0 means it is never picked randomly and can only be chosen by pinning. 1 is the default, and higher numbers appear proportionally more often. Range 0 to 100."
                   aria-describedby={`weight-help-${draft.key}`}
                   data-flash-clamp={flashClampKey === draft.key ? 'true' : undefined}
-                  data-tuned={draft.weight !== 1 ? 'true' : 'false'}
+                  data-tuned={draft.weight !== LIST_OPTION_DEFAULT_WEIGHT ? 'true' : 'false'}
                   disabled={busy}
                   onChange={(event) => { onLocalWeightChange(draft.key, event.target.value); }}
                   onBlur={() => { commitWeight(draft.key); }}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
+                    if (!isImeComposing(event) && event.key === 'Enter') {
                       event.preventDefault();
                       event.currentTarget.blur();
                     }

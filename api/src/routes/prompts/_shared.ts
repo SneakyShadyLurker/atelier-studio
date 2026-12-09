@@ -4,10 +4,12 @@ import type {
   PromptLibraryResponse,
   PromptTemplate,
   TagDimension,
+  TemplateConflict,
   VariableList,
   VariableOption,
 } from '@atelier/shared';
 import type { Database } from 'bun:sqlite';
+import { countOwnedRows, nextOwnedSortOrder } from '../../db/reorder';
 import type {
   DimensionTagRow,
   PromptTemplateRow,
@@ -16,6 +18,18 @@ import type {
   VariableOptionRow,
 } from '../../db/types';
 import { getOrCreateUserCacheScope } from '../../db/users';
+import { textFailureToSseError } from '../../lifecycle/llm-error';
+import { withLlmSlot } from '../../lifecycle/withLlmSlot';
+import { draftPool } from '../../orchestrator/llmAdmission';
+import { diagnoseTemplateConflicts } from '../../prompts/diagnoseTemplateConflicts';
+import type { RawBundle } from '../../prompts/inferTypes';
+import { snapshotHash, templatesDigest, type toLibrarySnapshot } from '../../prompts/librarySnapshot';
+import { InvalidTagMutationError } from '../../prompts/tagHierarchy';
+import { extractDistinctListNames } from '../../prompts/templateRefs';
+import type { DraftFailure } from '../../providers/text/featureHelpers';
+import { textProviderForResolved } from '../../providers/textRouting';
+import { draftRouteTimeoutMs } from '../../providers/text/textBudgets';
+import type { ResolvedTextModelOk } from '../../routing/textModelResolver';
 import type { AppEnv } from '../../server-env';
 import { parseBody } from '../_http';
 import { OrderBody } from '../prompts.schema';
@@ -315,28 +329,128 @@ function toPublicTag(row: DimensionTagRow): DimensionTag {
   };
 }
 
-// Runtime allowlist for the interpolated table name in the count / next-sort
-// helpers. The literal-union param types are the compile-time guard; this Set
-// makes the no-injection invariant self-evident and fails loud at runtime if a
-// future caller widens the parameter to a bare string.
-const SCOPED_COUNT_TABLES: ReadonlySet<string> = new Set([
-  'prompt_templates',
-  'variable_lists',
-  'tag_dimensions',
-]);
-
-export function countRows(db: Database, table: 'prompt_templates' | 'variable_lists' | 'tag_dimensions', userId: string): number {
-  if (!SCOPED_COUNT_TABLES.has(table)) throw new Error(`invalid count table: ${JSON.stringify(table)}`);
-  return db.query<{ count: number }, [string]>(`SELECT COUNT(*) AS count FROM ${table} WHERE user_id = ?`).get(userId)?.count ?? 0;
+export function countRows(
+  db: Database,
+  table: 'prompt_templates' | 'variable_lists' | 'tag_dimensions',
+  userId: string,
+): number {
+  return countOwnedRows(db, userId, table);
 }
 
-export function nextSortOrder(db: Database, table: 'prompt_templates' | 'variable_lists', userId: string): number {
-  if (!SCOPED_COUNT_TABLES.has(table)) throw new Error(`invalid sort-order table: ${JSON.stringify(table)}`);
-  return db
-    .query<{ sort_order: number }, [string]>(
-      `SELECT COALESCE(MAX(sort_order), -1) + 1 AS sort_order FROM ${table} WHERE user_id = ?`,
-    )
-    .get(userId)?.sort_order ?? 0;
+export function nextSortOrder(
+  db: Database,
+  table: 'prompt_templates' | 'variable_lists',
+  userId: string,
+): number {
+  return nextOwnedSortOrder(db, userId, table);
+}
+
+type LiveLibrarySnapshot = ReturnType<typeof toLibrarySnapshot>;
+
+/** Checks that a live library snapshot and template set still match a stored proposal. */
+export function checkProposalFreshness(
+  lib: PromptLibraryResponse,
+  liveSnap: LiveLibrarySnapshot,
+  proposal: { readonly baseSnapshotHash: string; readonly baseTemplateHash: string },
+  staleSuffix = ' since analysis',
+): string | null {
+  if (snapshotHash(liveSnap) !== proposal.baseSnapshotHash) {
+    return `library changed${staleSuffix} -- re-run AI`;
+  }
+  if (templatesDigest(lib.templates) !== proposal.baseTemplateHash) {
+    return `templates changed${staleSuffix} -- re-run AI`;
+  }
+  return null;
+}
+
+export function templateListInputs(
+  templates: readonly PromptTemplate[],
+): { name: string; body: string; lists: string[] }[] {
+  return templates.map((t) => ({ name: t.name, body: t.body, lists: extractDistinctListNames(t.body) }));
+}
+
+export function diagnoseProposalSelection(
+  chosen: readonly RawBundle[],
+  liveSnap: LiveLibrarySnapshot,
+  templates: readonly PromptTemplate[],
+): { ok: true; conflicts: TemplateConflict[] } | { ok: false; error: string } {
+  try {
+    return { ok: true, conflicts: diagnoseTemplateConflicts(chosen, liveSnap, templateListInputs(templates)) };
+  } catch (error) {
+    if (error instanceof InvalidTagMutationError) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+
+export function countUnplacedReasons<R extends string>(
+  items: readonly { readonly reason: R }[],
+): Partial<Record<R, number>> {
+  const counts: Partial<Record<R, number>> = {};
+  for (const { reason } of items) counts[reason] = (counts[reason] ?? 0) + 1;
+  return counts;
+}
+
+type DraftOutcome<TPayload> =
+  | { readonly type: 'ok'; readonly payload: TPayload }
+  | DraftFailure;
+
+/** Shared SSE admission, timeout, failure logging, and error framing for template/list drafts. */
+export function runDraftSse<TPayload>(
+  c: Context<AppEnv>,
+  options: {
+    readonly resolved: ResolvedTextModelOk;
+    readonly eventPrefix: 'draft_template' | 'draft_list';
+    readonly label: 'draft template' | 'draft list';
+    readonly safeError: string;
+    readonly shortCircuit?: (send: (event: string, data: unknown) => void) => boolean;
+    readonly call: (provider: ReturnType<typeof textProviderForResolved>, signal: AbortSignal) => Promise<DraftOutcome<TPayload>>;
+    readonly onPayload: (payload: TPayload, send: (event: string, data: unknown) => void) => void;
+  },
+): Response {
+  const { resolved, eventPrefix, label, safeError, shortCircuit, call, onPayload } = options;
+  const userId = c.var.userId;
+  const logger = c.var.logger;
+  const timeoutMs = draftRouteTimeoutMs(resolved.model.latencyProfile, c.var.config);
+  return withLlmSlot(c, draftPool, userId, 30, () => {
+    const provider = textProviderForResolved(c.var.config, c.var.text, resolved.model);
+    return {
+      timeoutMs,
+      disconnect: c.req.raw.signal,
+      run: async ({ send, signal, timedOut, clientDisconnected }) => {
+        if (shortCircuit?.(send)) return;
+        let result: DraftOutcome<TPayload>;
+        try {
+          result = await call(provider, signal);
+        } catch (error) {
+          if (clientDisconnected()) return;
+          if (timedOut()) {
+            logger.warn({ event: `${eventPrefix}_timeout`, timeoutMs, userId }, `${label} timed out`);
+          } else {
+            logger.error({ err: error, event: `${eventPrefix}_crash`, userId }, `${label} crashed`);
+          }
+          send('error', textFailureToSseError(null, safeError));
+          return;
+        }
+
+        if (result.type === 'failed') {
+          logger.warn(
+            {
+              event: `${eventPrefix}_upstream_error`,
+              textModelId: resolved.model.id,
+              failureKind: result.kind,
+              status: result.status,
+              userId,
+            },
+            `${label} failed`,
+          );
+          send('error', textFailureToSseError(result, safeError));
+          return;
+        }
+
+        onPayload(result.payload, send);
+      },
+    };
+  });
 }
 
 export function ownedTagIds(db: Database, userId: string, tagIds: readonly string[]): boolean {

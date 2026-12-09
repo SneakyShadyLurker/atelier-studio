@@ -33,12 +33,11 @@ import {
   buildKimiAiFillSystemPrompt,
 } from '../../prompts/aiFillSystemPrompt';
 import { isLikelyModelRefusal } from '../../prompts/modelOutput';
-import { textFailureToSseError } from '../../lifecycle/llm-error';
+import { textFailureToSseError, WRITER_REFUSAL_SSE_ERROR } from '../../lifecycle/llm-error';
 import { promptCharBudgetForModel, promptMinPerSlotWordsForModel } from '../../prompts/promptBudget';
 import type { TextModelRecord } from '../../db/textProviders';
 
 const SAFE_ERROR_MESSAGE = "Couldn't fill the prompt. Please try again.";
-const REFUSAL_ERROR_MESSAGE = 'The writer refused this prompt. Nothing was sent to the image model.';
 
 function splitFills(text: string): string[] {
   return text.split(AI_FILL_FIELD_SEPARATOR).map((s) => s.trim());
@@ -221,7 +220,7 @@ export const aiFillRoutes = new Hono<AppEnv>().post('/prompts/ai-fill', async (c
               instructions,
               refusal,
             });
-            send('error', { message: REFUSAL_ERROR_MESSAGE, code: 'refusal' });
+            send('error', WRITER_REFUSAL_SSE_ERROR);
             return true;
           };
           if (refusedAndReported()) return;
@@ -424,7 +423,7 @@ export const aiFillRoutes = new Hono<AppEnv>().post('/prompts/ai-fill', async (c
           send(
             'error',
             refusals > 0
-              ? { message: REFUSAL_ERROR_MESSAGE, code: 'refusal' }
+              ? WRITER_REFUSAL_SSE_ERROR
               : { message: SAFE_ERROR_MESSAGE, code: 'provider-error' },
           );
           return;

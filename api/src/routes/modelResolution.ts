@@ -3,15 +3,14 @@ import type { ModelResolutionSettingsResponse } from '@atelier/shared';
 import { RENDER_RESOLUTIONS } from '@atelier/shared';
 import type { Config } from '../config';
 import {
-  findModel,
-  isLocalModelGated,
-  registryForConfig,
+  findModelForUser,
+  visibleModelsForUser,
   type RegistryEntry,
   type RegistryResolutions,
 } from '../providers/registry';
 import { readModelResolutionOverrides, writeModelResolutionOverride } from '../routing/modelResolutionPreference';
 import type { AppEnv } from '../server-env';
-import { invalidFieldResponse, parseBody, parseParams } from './_http';
+import { invalidFieldResponse, NO_STORE_CACHE_CONTROL, parseBody, parseParams } from './_http';
 import { ModelResolutionModelParam, ModelResolutionPutBody } from './modelResolution.schema';
 
 type SizedEntry = RegistryEntry & { readonly resolutions: RegistryResolutions };
@@ -22,9 +21,7 @@ function isSizedEntry(entry: RegistryEntry): entry is SizedEntry {
 
 /** Registered models offering render sizes that this user may see. */
 function visibleSizedEntries(config: Config, userId: string): readonly SizedEntry[] {
-  return registryForConfig(config)
-    .filter(isSizedEntry)
-    .filter((entry) => !isLocalModelGated(config, userId, entry));
+  return visibleModelsForUser(config, userId).filter(isSizedEntry);
 }
 
 function settingsResponse(c: Context<AppEnv>): ModelResolutionSettingsResponse {
@@ -50,15 +47,15 @@ function settingsResponse(c: Context<AppEnv>): ModelResolutionSettingsResponse {
 
 export const modelResolutionRoutes = new Hono<AppEnv>()
   .get('/settings/model-resolution', (c) => {
-    c.header('Cache-Control', 'private, no-store');
+    c.header('Cache-Control', NO_STORE_CACHE_CONTROL);
     return c.json(settingsResponse(c));
   })
   .put('/settings/model-resolution/:modelId', async (c) => {
     const params = parseParams(c, ModelResolutionModelParam);
     if (!params.ok) return params.response;
     // Unknown, size-less and gated models are indistinguishable (leak-safe 404).
-    const entry = findModel(params.value.modelId, c.var.config);
-    if (!entry || !isSizedEntry(entry) || isLocalModelGated(c.var.config, c.var.userId, entry)) {
+    const entry = findModelForUser(params.value.modelId, c.var.config, c.var.userId);
+    if (!entry || !isSizedEntry(entry)) {
       return c.json({ error: 'not found' }, 404);
     }
     const parsed = await parseBody(c, ModelResolutionPutBody);
@@ -78,6 +75,6 @@ export const modelResolutionRoutes = new Hono<AppEnv>()
       parsed.value,
       { textToImage: defaultTextToImage, reference: defaultReference },
     );
-    c.header('Cache-Control', 'private, no-store');
+    c.header('Cache-Control', NO_STORE_CACHE_CONTROL);
     return c.json(settingsResponse(c));
   });

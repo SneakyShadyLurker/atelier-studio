@@ -50,7 +50,7 @@ function ReferenceThumb({ uploadId }: { uploadId: string }) {
 const KEY_PAN_STEP_PX = 96;
 
 export default function Content({ batch, modelById, deleteVariant, onDownload, onDelete, master, descriptor, frameHost, requestClose, setActiveRefImageId, cancelRef, onReady }: LightboxContentProps) {
-  const { tile, activeIndex, tileCount, activeRefImageId, fullSrc, thumbSrc, showingMaster, showingReference, showingVideo, fittedRatio, imageContext } = descriptor;
+  const { tile, activeIndex, tileCount, activeRefImageId, fullSrc, posterSrc, showingMaster, showingReference, showingVideo, fittedRatio, imageContext } = descriptor;
   const setLightboxTile = useAtelierStore((state) => state.setLightboxTile);
   const [loadedImage, setLoadedImage] = useState<{ src: string; loaded: boolean; width: number; height: number } | null>(null);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
@@ -237,7 +237,7 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
           <video
             className={styles.video}
             src={fullSrc}
-            poster={thumbSrc}
+            poster={posterSrc}
             controls
             playsInline
           />

@@ -303,3 +303,24 @@ test('coverageReport surfaces the orphan tag computed at rest', () => {
   }));
   expect(r.orphanTags.some((o) => o.dim === 'Genre' && o.label === 'SciFi')).toBe(true);
 });
+
+test('low-coverage detail interpolates the real automatic option total matching totalCount', () => {
+  const snap = toLibrarySnapshot(lib({
+    dimensions: [{
+      id: 'd1', name: 'Genre', tags: [
+        { id: 't1', dimensionId: 'd1', label: 'Fantasy', sortOrder: 0 },
+      ],
+    }],
+    variableLists: [{
+      id: 'L1', name: 'fantasy_role', sortOrder: 0, createdAt: 0, updatedAt: 0,
+      options: [
+        { id: 'o1', listId: 'L1', value: 'paladin', tagIds: [], sortOrder: 0, weight: 1 },
+        { id: 'o2', listId: 'L1', value: 'ranger', tagIds: [], sortOrder: 1, weight: 1 },
+      ],
+    }],
+  }));
+  const warnings = coverageWarnings([], snap);
+  const low = warnings.find((w) => w.kind === 'lowCoverage');
+  expect(low?.totalCount).toBe(2);
+  expect(low?.detail).toContain('2 of 2 options');
+});

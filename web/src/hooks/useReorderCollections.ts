@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { collectionKeys, collectionListOpts, reorderCollections } from '../api/collections';
+import { reorderByIds } from '../lib/reorderByIds';
 
 interface ReorderAnnounce {
   /** Announced via aria-live on success (caller pre-renders with names/positions). */
@@ -59,12 +60,8 @@ export function useReorderCollections(options: UseReorderCollectionsOptions = {}
       if (previous && !confirmedByClient.has(queryClient)) confirmedByClient.set(queryClient, previous);
       let optimistic: CollectionsResponse | undefined;
       if (previous) {
-        const byId = new Map(previous.items.map((item) => [item.id, item]));
-        const reordered = orderedIds.flatMap((id) => {
-          const item = byId.get(id);
-          return item ? [item] : [];
-        });
-        if (reordered.length === previous.items.length) {
+        const reordered = reorderByIds(previous.items, orderedIds);
+        if (reordered) {
           // setQueryData applies structural sharing — what lands in the cache
           // is NOT the object we passed in. Capture the stored ref so the
           // compare-and-swap in onError sees an honest equality check.

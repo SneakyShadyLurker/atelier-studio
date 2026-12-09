@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { TaskCancelledError } from 'cockatiel';
-import type { RejectedOp } from '@atelier/shared';
+import { APPLY_COHERENCE_ERROR_CODE, type RejectedOp } from '@atelier/shared';
 import type { AppEnv } from '../../server-env';
 import { parseBody, parseJsonText } from '../_http';
 import { ApplyDimensions, InferRequestBody } from '../prompts.schema';
@@ -11,7 +11,6 @@ import { toLibrarySnapshot, snapshotHash, templatesDigest } from '../../prompts/
 import { resolveProposalForInference } from '../../prompts/dimensionResolver';
 import { orderedOperations } from '../../prompts/bundleOperations';
 import { diagnoseTemplateConflicts } from '../../prompts/diagnoseTemplateConflicts';
-import { extractDistinctListNames } from '../../prompts/templateRefs';
 import { putProposal, takeProposalForUser, deleteProposal, PROPOSAL_TTL_MS } from '../../prompts/proposalStore';
 import { applyBundlesGranular, ApplyLimitError } from '../../prompts/applyGranular';
 import { InvalidTagMutationError } from '../../prompts/tagHierarchy';
@@ -30,7 +29,12 @@ import { coverageWarnings } from '../../prompts/coverageReport';
 import type { RawInferOp } from '../../prompts/inferTypes';
 import { inferPool } from '../../orchestrator/llmAdmission';
 import { withLlmSlot } from '../../lifecycle/withLlmSlot';
-import { promptLibrary } from './_shared';
+import {
+  checkProposalFreshness,
+  diagnoseProposalSelection,
+  promptLibrary,
+  templateListInputs,
+} from './_shared';
 import type { InferResult } from '../../providers/text/featureHelpers';
 import { textFailureToSseError } from '../../lifecycle/llm-error';
 import { isAbortError } from '../../lifecycle/abort';
@@ -385,7 +389,7 @@ export const inferRoutes = new Hono<AppEnv>()
             send('done', { proposalId: '', proposal: { bundles: [] }, baseSnapshotHash, warnings: [], coverage: [], rejected, conflicts: [], notices });
             return;
           }
-          const templates = lib.templates.map((t) => ({ name: t.name, body: t.body, lists: extractDistinctListNames(t.body) }));
+          const templates = templateListInputs(lib.templates);
           const coverage = coverageWarnings(rawBundles, previewSnap);
           const conflicts = diagnoseTemplateConflicts(rawBundles, snap, templates, { validatedPreview: previewSnap });
           // `warnings` is derived from `conflicts` so the SSE done event's
@@ -440,29 +444,20 @@ export const inferRoutes = new Hono<AppEnv>()
 
     const liveLib = promptLibrary(c.var.db, c.var.userId);
     const liveSnap = toLibrarySnapshot(liveLib);
-    if (snapshotHash(liveSnap) !== stored.baseSnapshotHash) {
-      return c.json({ error: 'library changed since analysis -- re-run AI' }, 409);
-    }
-    if (templatesDigest(liveLib.templates) !== stored.baseTemplateHash) {
-      return c.json({ error: 'templates changed since analysis -- re-run AI' }, 409);
-    }
+    const staleError = checkProposalFreshness(liveLib, liveSnap, stored);
+    if (staleError !== null) return c.json({ error: staleError }, 409);
     const chosen = bundleClosure(stored.rawBundles, parsed.value.acceptedBundleKeys);
 
     const accept = [...(parsed.value.acceptUnsatisfiableTemplates ?? [])];
 
-    const tmpl = liveLib.templates.map((t) => ({ name: t.name, body: t.body, lists: extractDistinctListNames(t.body) }));
     // Same SAT/budget as infer + /diagnose-selection — eliminates the
     // budget-asymmetry phantom 422 where coherenceWarnings (100k per-call
     // budget) flagged a template the 200k-shared-budget diagnose found
     // satisfiable. Single SAT path across infer / diagnose-selection / apply
     // means all three agree on the same template's satisfiability verdict.
-    let liveConflicts: ReturnType<typeof diagnoseTemplateConflicts>;
-    try {
-      liveConflicts = diagnoseTemplateConflicts(chosen, liveSnap, tmpl);
-    } catch (error) {
-      if (error instanceof InvalidTagMutationError) return c.json({ error: error.message }, 409);
-      throw error;
-    }
+    const diagnosed = diagnoseProposalSelection(chosen, liveSnap, liveLib.templates);
+    if (!diagnosed.ok) return c.json({ error: diagnosed.error }, 409);
+    const liveConflicts = diagnosed.conflicts;
     // Narrow `accept` to names that correspond to known failing templates —
     // the union of stored.conflicts (from infer time) and the live conflicts
     // recomputed against the current chosen selection. Drops free-form entries
@@ -510,7 +505,7 @@ export const inferRoutes = new Hono<AppEnv>()
       return c.json(
         {
           error: `Would make ${names.length} ${noun} unsatisfiable: ${list}. Choose Rescue, Skip, or Apply anyway per template.`,
-          code: 'coherence',
+          code: APPLY_COHERENCE_ERROR_CODE,
           templates: names,
         },
         422,

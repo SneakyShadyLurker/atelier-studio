@@ -1,10 +1,9 @@
 import { z } from 'zod';
 import { RENDER_RESOLUTIONS, type ModelResolutionPutRequest } from '@atelier/shared';
 import type { AssertWire, MatchesWire } from '../validation/wireBinding';
+import { ModelIdParam } from './_schema';
 
-export const ModelResolutionModelParam = z.object({
-  modelId: z.string().min(1).max(200),
-});
+export const ModelResolutionModelParam = ModelIdParam;
 
 const resolution = z.enum(RENDER_RESOLUTIONS).nullable().optional();
 

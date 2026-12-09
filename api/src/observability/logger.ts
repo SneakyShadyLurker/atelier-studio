@@ -4,6 +4,13 @@ import type { Config } from '../config';
 
 export type AppLogger = Logger;
 
+/** Minimal structural logger accepted by orchestrator/DB helpers and simple test stubs. */
+export interface StructuredLogger {
+  error(messageOrObject: unknown, message?: string): void;
+  warn(messageOrObject: unknown, message?: string): void;
+  info(messageOrObject: unknown, message?: string): void;
+}
+
 // Structured credential redaction complements content-free error projection.
 const REDACT_PATHS: readonly string[] = [
   // pino's single-level `*` covers one path segment. Patterns cover (a) the
@@ -54,15 +61,22 @@ export function errorTypeOf(error: unknown): string {
   return typeof name === 'string' && ERROR_TYPES.has(name) ? name : 'Error';
 }
 
+/** Extracts a string `.code` property from an unknown error without unsafe casts. */
+export function errorCodeOf(error: unknown): string | undefined {
+  return error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined;
+}
+
 function redactingErrorSerializer(error: unknown): unknown {
   // Upstream errors can echo prompts in messages, stacks AND enumerable body
   // properties. Project operational fields; never serialize the original error.
   const status = error !== null && typeof error === 'object' && 'status' in error ? error.status : undefined;
-  const code = error !== null && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  const code = errorCodeOf(error);
   return {
     type: errorTypeOf(error),
     ...(typeof status === 'number' ? { status } : {}),
-    ...(typeof code === 'string' && ERROR_CODES.has(code) ? { code } : {}),
+    ...(code !== undefined && ERROR_CODES.has(code) ? { code } : {}),
   };
 }
 

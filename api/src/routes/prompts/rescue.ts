@@ -1,12 +1,18 @@
 import { Hono } from 'hono';
-import type { RescueBundle, RescueFailedPayload, SseTerminalError } from '@atelier/shared';
+import {
+  RESCUE_SPENT_ERROR_CODE,
+  RESCUE_UPSTREAM_ERROR_REASON,
+  type RescueBundle,
+  type RescueFailedPayload,
+  type SseTerminalError,
+} from '@atelier/shared';
 import { textFailureToSseError } from '../../lifecycle/llm-error';
 import type { AppEnv } from '../../server-env';
 import { parseBody } from '../_http';
 import { RescueDimensions } from '../prompts.schema';
 import { imageModelRouting, textModelFailureBody, textProviderForResolved } from '../../providers/textRouting';
 import { rescueRouteTimeoutMs } from '../../providers/text/textBudgets';
-import { snapshotHash, templatesDigest, toLibrarySnapshot } from '../../prompts/librarySnapshot';
+import { toLibrarySnapshot } from '../../prompts/librarySnapshot';
 import { applyBundlesToSnapshot } from '../../prompts/dimensionResolver';
 import { dependenciesForTagReferences, tagReferenceDependencies } from '../../prompts/bundleOperations';
 import { InvalidTagMutationError } from '../../prompts/tagHierarchy';
@@ -18,7 +24,7 @@ import { pickRescueTargetList } from '../../prompts/rescueTargetSelection';
 import { beginRescueAttempt, commitRescueBundle, commitRescueFailed, releaseRescueInFlight } from '../../prompts/proposalStore';
 import { rescuePool } from '../../orchestrator/llmAdmission';
 import { withLlmSlot } from '../../lifecycle/withLlmSlot';
-import { promptLibrary } from './_shared';
+import { checkProposalFreshness, promptLibrary } from './_shared';
 import type { RawBundle, RawInferOp } from '../../prompts/inferTypes';
 
 // /api/prompts/dimensions/rescue. The route consumes the rescue cap up front (atomic
@@ -56,7 +62,7 @@ export const rescueRoutes = new Hono<AppEnv>()
           return c.json({ error: 'proposal expired -- re-run AI' }, 410);
         }
         // already-attempted
-        return c.json({ error: 'rescue already attempted for this template', code: 'rescue-spent' }, 409);
+        return c.json({ error: 'rescue already attempted for this template', code: RESCUE_SPENT_ERROR_CODE }, 409);
       }
 
       const { proposal, version } = begin;
@@ -65,13 +71,10 @@ export const rescueRoutes = new Hono<AppEnv>()
       };
       const lib = promptLibrary(c.var.db, userId);
       const liveSnap = toLibrarySnapshot(lib);
-      if (snapshotHash(liveSnap) !== proposal.baseSnapshotHash) {
+      const staleError = checkProposalFreshness(lib, liveSnap, proposal, '');
+      if (staleError !== null) {
         releasePreStreamRescue();
-        return c.json({ error: 'library changed -- re-run AI' }, 409);
-      }
-      if (templatesDigest(lib.templates) !== proposal.baseTemplateHash) {
-        releasePreStreamRescue();
-        return c.json({ error: 'templates changed -- re-run AI' }, 409);
+        return c.json({ error: staleError }, 409);
       }
 
       const conflict = proposal.conflicts.find((cf) => cf.templateName === templateName);
@@ -128,7 +131,7 @@ export const rescueRoutes = new Hono<AppEnv>()
         run: async ({ send, signal, clientDisconnected }) => {
           type RescueFailReason =
             | 'no-target'
-            | 'upstream-error'
+            | typeof RESCUE_UPSTREAM_ERROR_REASON
             | 'option-already-exists'
             | 'option-does-not-bridge-conflict'
             | 'rescue-would-break-another-template'
@@ -154,7 +157,7 @@ export const rescueRoutes = new Hono<AppEnv>()
           };
           try {
             if (invalidPreview) {
-              failRescue('upstream-error');
+              failRescue(RESCUE_UPSTREAM_ERROR_REASON);
               return;
             }
             if (!targetPick.ok) {
@@ -180,7 +183,7 @@ export const rescueRoutes = new Hono<AppEnv>()
               { event: 'rescue_upstream_failed', userId, templateName, textModelId: textModel.id, failureKind: result.kind, status: result.status },
               'rescue upstream error',
             );
-            failRescue('upstream-error', textFailureToSseError(result, RESCUE_FAILED_MESSAGE));
+            failRescue(RESCUE_UPSTREAM_ERROR_REASON, textFailureToSseError(result, RESCUE_FAILED_MESSAGE));
             return;
           }
 
@@ -292,7 +295,7 @@ export const rescueRoutes = new Hono<AppEnv>()
         } catch (error) {
           if (clientDisconnected()) return;
           logger.error({ err: error, event: 'rescue_dimension_crash', userId, templateName }, 'rescue failed');
-          failRescue('upstream-error', textFailureToSseError(null, RESCUE_FAILED_MESSAGE));
+          failRescue(RESCUE_UPSTREAM_ERROR_REASON, textFailureToSseError(null, RESCUE_FAILED_MESSAGE));
         }
       },
       };

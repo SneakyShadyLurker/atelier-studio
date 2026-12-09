@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
-import { assertNoNewTagOverlaps, inheritTagParent, InvalidTagMutationError } from './tagHierarchy';
+import { assertNoNewTagOverlaps, inheritTagParent } from './tagHierarchy';
 import type { Config } from '../config';
-import { mappedTagLabel, orderedOperations, tagIdentity } from './bundleOperations';
+import { mappedTagLabel, orderedOperations, resolveValidatedTagRefs, tagIdentity } from './bundleOperations';
 import type { LibrarySnapshot, RawBundle } from './inferTypes';
 
 export class ApplyLimitError extends Error {
@@ -96,17 +96,16 @@ export function applyBundlesGranular(
     createdTagIds.add(id);
     return id;
   };
-  const resolveRefs = (refs: readonly { dimName: string; label: string }[]) => {
-    if (!refs.length) throw new InvalidTagMutationError('empty option tag bag');
-    return refs.map((ref) => {
+  const upsertRequireTag = db.query(
+    `INSERT INTO option_tags (option_id, tag_id, polarity) VALUES (?, ?, 'require')
+     ON CONFLICT(option_id, tag_id) DO UPDATE SET polarity = 'require'`,
+  );
+  const resolveRefs = (refs: readonly { dimName: string; label: string }[]) =>
+    resolveValidatedTagRefs(refs, (ref) => {
       const dimId = dimIdByName.get(ref.dimName);
       const tagId = dimId === undefined ? undefined : tagIdByKey.get(tagIdentity(dimId, ref.label));
-      if (!ref.dimName.trim() || !ref.label.trim() || dimId === undefined || tagId === undefined) {
-        throw new InvalidTagMutationError('option tag references an unknown dimension/tag');
-      }
-      return { dimId, tagId };
+      return dimId !== undefined && tagId !== undefined ? { dimId, tagId } : undefined;
     });
-  };
 
   for (const op of orderedOperations(bundles)) {
       if (op.op === 'createDimension') {
@@ -209,11 +208,7 @@ export function applyBundlesGranular(
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
         ).run(optionId, userId, list.id, op.value, currentCount, 1, Date.now());
         for (const { tagId } of refs) {
-          db.query(
-            `INSERT INTO option_tags (option_id, tag_id, polarity) VALUES (?, ?, 'require')
-             ON CONFLICT(option_id, tag_id) DO UPDATE SET polarity = 'require'`,
-          )
-            .run(optionId, tagId);
+          upsertRequireTag.run(optionId, tagId);
         }
       } else {
         const list = liveSnap.lists[op.listIdx];
@@ -232,11 +227,7 @@ export function applyBundlesGranular(
           db.query(`DELETE FROM option_tags WHERE option_id = ? AND polarity = 'require' AND tag_id IN (${ph})`)
             .run(opt.id, ...ids);
         }
-        const ins = db.query(
-          `INSERT INTO option_tags (option_id, tag_id, polarity) VALUES (?, ?, 'require')
-           ON CONFLICT(option_id, tag_id) DO UPDATE SET polarity = 'require'`,
-        );
-        for (const tid of wantTagIds) ins.run(opt.id, tid);
+        for (const tid of wantTagIds) upsertRequireTag.run(opt.id, tid);
       }
   }
   const afterParents = new Map(db.query<{ id: string; parent_id: string | null }, [string]>(

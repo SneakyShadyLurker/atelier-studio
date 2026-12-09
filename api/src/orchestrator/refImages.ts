@@ -61,18 +61,22 @@ export function refImageIdsByTile(
 }
 
 // FK CASCADE clears tiles + tile_ref_images; uploads stay (ON DELETE RESTRICT).
-// Drive the cascade manually inside a transaction instead of relying on
-// `ON DELETE CASCADE` — that only fires when `foreign_keys=ON` is set on the
-// CURRENT connection, which SQLite does not persist. `applyPragmas` is the
-// only thing keeping cascade alive in prod, so this is defense in depth.
+// Drive the cascade manually instead of relying on `ON DELETE CASCADE` — that
+// only fires when `foreign_keys=ON` is set on the CURRENT connection, which
+// SQLite does not persist. `applyPragmas` is the only thing keeping cascade
+// alive in prod, so this is defense in depth.
+export function deletePreparedBatchRows(db: Database, userId: string, batchId: string): void {
+  db.query(
+    `DELETE FROM tile_ref_images
+     WHERE tile_id IN (SELECT id FROM tiles WHERE batch_id = ? AND user_id = ?)`,
+  ).run(batchId, userId);
+  db.query('DELETE FROM tiles WHERE batch_id = ? AND user_id = ?').run(batchId, userId);
+  db.query('DELETE FROM batches WHERE id = ? AND user_id = ?').run(batchId, userId);
+}
+
 export function cleanupPreparedBatch(db: Database, userId: string, batchId: string): void {
   db.transaction(() => {
-    db.query(
-      `DELETE FROM tile_ref_images
-       WHERE tile_id IN (SELECT id FROM tiles WHERE batch_id = ? AND user_id = ?)`,
-    ).run(batchId, userId);
-    db.query('DELETE FROM tiles WHERE batch_id = ? AND user_id = ?').run(batchId, userId);
-    db.query('DELETE FROM batches WHERE id = ? AND user_id = ?').run(batchId, userId);
+    deletePreparedBatchRows(db, userId, batchId);
   })();
 }
 

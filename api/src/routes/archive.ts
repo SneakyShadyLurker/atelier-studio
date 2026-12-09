@@ -12,10 +12,11 @@ import { refImageIdsByTile } from '../orchestrator/refImages';
 import { tileArtifactUrls } from '../orchestrator/tileEvents';
 import { decodeCursor, encodeCursor } from './_cursor';
 import { invalidFieldResponse, parseParams, parseQuery } from './_http';
-import { ARCHIVE_VISIBLE_PREDICATE } from '../db/predicates';
+import { ARCHIVE_VISIBLE_PREDICATE, batchScopeFilterClauses, type BatchScopeFilter } from '../db/predicates';
 import { pruneStoriesWithoutBatches } from '../db/stories';
 import {
   applySequenceMutationEffect,
+  applySequenceMutationEffects,
   preparePermanentBatchDeletion,
   type SequenceMutationEffect,
 } from '../orchestrator/sequenceLifecycle';
@@ -61,25 +62,8 @@ interface ArchiveCursor {
   tileIndex: number;
 }
 
-interface ArchiveScopeFilter {
-  // `'null'` is the sentinel for "no collection" (mirrors the GET /history
-  // query schema). Conceptually `string | 'null'`, but eslint flags the
-  // literal as redundant because `string` is wider; the runtime branch on
-  // `'null'` in scopeClauses is what distinguishes the two cases.
-  collectionId?: string;
-  pinned?: true;
-}
-
-function scopeClauses(scope: ArchiveScopeFilter): { sql: string; params: (string | number)[] } {
-  const clauses: string[] = [];
-  const params: (string | number)[] = [];
-  if (scope.collectionId === 'null') {
-    clauses.push('batches.collection_id IS NULL');
-  } else if (scope.collectionId !== undefined) {
-    clauses.push('batches.collection_id = ?');
-    params.push(scope.collectionId);
-  }
-  if (scope.pinned === true) clauses.push('batches.pinned = 1');
+function scopeClauses(scope: BatchScopeFilter): { sql: string; params: (string | number)[] } {
+  const { clauses, params } = batchScopeFilterClauses(scope, 'batches.');
   return { sql: clauses.length > 0 ? ` AND ${clauses.join(' AND ')}` : '', params };
 }
 
@@ -98,7 +82,7 @@ function listArchive(
   userId: string,
   limit: number,
   cursor: ArchiveCursor | null,
-  scope: ArchiveScopeFilter,
+  scope: BatchScopeFilter,
 ): ArchivedTileRow[] {
   const baseSelect = `SELECT tiles.id,
                 tiles.batch_id,
@@ -144,7 +128,7 @@ function listArchive(
     );
 }
 
-function archiveTotal(db: AppEnv['Variables']['db'], userId: string, scope: ArchiveScopeFilter): number {
+function archiveTotal(db: AppEnv['Variables']['db'], userId: string, scope: BatchScopeFilter): number {
   if (scope.collectionId !== undefined) return archiveTotalViaBatches(db, userId, scope).total;
   const scopeSql = scopeClauses(scope);
   // Mirror the JOIN from listArchive so collection_id / pinned filters can
@@ -165,7 +149,7 @@ function archiveTotal(db: AppEnv['Variables']['db'], userId: string, scope: Arch
 function archiveTotalViaBatches(
   db: AppEnv['Variables']['db'],
   userId: string,
-  scope: ArchiveScopeFilter,
+  scope: BatchScopeFilter,
   includePlan = false,
 ): { total: number; plan: string } {
   const collectionSql = scope.collectionId === 'null'
@@ -197,7 +181,7 @@ function archiveTotalViaBatches(
 export function archiveTotalForTests(
   db: AppEnv['Variables']['db'],
   userId: string,
-  scope: ArchiveScopeFilter,
+  scope: BatchScopeFilter,
 ): { total: number; plan: string } {
   return archiveTotalViaBatches(db, userId, scope, true);
 }
@@ -218,7 +202,7 @@ export const archiveRoutes = new Hono<AppEnv>()
     if (!query.ok) return query.response;
     const cursor = decodeArchiveCursor(query.value.cursor);
     if (query.value.cursor && !cursor) return invalidFieldResponse(c, 'cursor', 'invalid cursor');
-    const scope: ArchiveScopeFilter = {
+    const scope: BatchScopeFilter = {
       ...(query.value.collectionId !== undefined ? { collectionId: query.value.collectionId } : {}),
       ...(query.value.pinned === true ? { pinned: true as const } : {}),
     };
@@ -371,13 +355,7 @@ export const archiveRoutes = new Hono<AppEnv>()
       pruneStoriesWithoutBatches(c.var.db, c.var.userId);
       return removed;
     })();
-    const dissolved = new Set(
-      sequenceEffects.flatMap((effect) => effect.kind === 'delete-master' ? [effect.sequenceId] : []),
-    );
-    for (const effect of sequenceEffects) {
-      if (effect.kind === 'restitch' && dissolved.has(effect.sequenceId)) continue;
-      applySequenceMutationEffect(c.var.config, c.var.logger, effect);
-    }
+    applySequenceMutationEffects(c.var.config, c.var.logger, sequenceEffects);
     for (const artifact of artifacts) unlinkTileArtifactsBestEffort(c, c.var.userId, artifact.id, artifact.ext);
     releaseRequestUploads(c, releasedUploadIds, keepUploads.value);
     return c.body(null, 204);

@@ -16,7 +16,7 @@ import {
   type IPolicy,
   type IRetryBackoffContext,
 } from 'cockatiel';
-import { abortReason, isAbortError } from './abort';
+import { abortReason, isAbortError, raceWithAbort } from './abort';
 
 // Shared resilience primitives for upstream LLM calls (CLIProxyAPI text path).
 // Owns: typed error taxonomy, retriability predicates, policy construction,
@@ -296,18 +296,7 @@ function abortablePolicy(policy: IPolicy): IPolicy {
         return Promise.reject(abortReason(signal));
       }
       const policyPromise = policy.execute(fn, signal);
-      let removeAbortListener: (() => void) | undefined;
-      const abortPromise = new Promise<never>((_, reject) => {
-        const onAbort = () => {
-          reject(abortReason(signal));
-        };
-        signal.addEventListener('abort', onAbort, { once: true });
-        removeAbortListener = () => {
-          signal.removeEventListener('abort', onAbort);
-        };
-      });
-      return Promise.race([policyPromise, abortPromise]).finally(() => {
-        removeAbortListener?.();
+      return raceWithAbort(policyPromise, signal).finally(() => {
         policyPromise.catch(() => {
           // Consume policy work that may still finish after an outer abort wins the race.
         });

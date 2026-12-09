@@ -34,3 +34,26 @@ export function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener('abort', onAbort, { once: true });
   });
 }
+
+/**
+ * Races `promise` against `signal`, rejecting immediately with
+ * `abortReason(signal)` on abort and always removing the abort listener once
+ * `promise` settles. Does not cancel `promise` itself.
+ */
+export function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    // Suppress unhandled rejection if the abandoned promise later fails.
+    void promise.catch(() => undefined);
+    return Promise.reject(abortReason(signal));
+  }
+  let onAbort: (() => void) | undefined;
+  const abortPromise = new Promise<never>((_resolve, reject) => {
+    onAbort = () => {
+      reject(abortReason(signal));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  return Promise.race([promise, abortPromise]).finally(() => {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  });
+}

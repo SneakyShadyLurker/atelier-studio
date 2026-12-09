@@ -1,5 +1,6 @@
-import { conflictingDimensions, groupTagsByDimension, type TagsByDimension } from '@atelier/shared/tag-coherence';
+import { conflictingDimensions, groupTagsByDimension, subjectsCohere, type TagsByDimension } from '@atelier/shared/tag-coherence';
 import type { LibrarySnapshot, SnapList, SnapOption } from './inferTypes';
+import { automaticOptions, effectiveExcludedTagIdxs, effectiveRequiredTagIdxs } from './librarySnapshot';
 import { enumerateRandomBranches } from '@atelier/shared/template-tokens';
 import { extractOccurrences, type VarOccurrenceRef } from './varOccurrences';
 
@@ -17,8 +18,8 @@ function snapOptionTags(o: SnapOption, tagDim: ReadonlyMap<number, number>, inde
   const cached = index?.get(o);
   if (cached) return cached;
   const tags = {
-    require: groupTagsByDimension(o.expandedTagIdxs ?? o.tagIdxs, tagDim),
-    exclude: groupTagsByDimension(o.expandedExcludeTagIdxs ?? o.excludeTagIdxs ?? [], tagDim),
+    require: groupTagsByDimension(effectiveRequiredTagIdxs(o), tagDim),
+    exclude: groupTagsByDimension(effectiveExcludedTagIdxs(o), tagDim),
   };
   index?.set(o, tags);
   return tags;
@@ -66,15 +67,6 @@ export function spendCoherenceWork(budget: Required<BudgetOptions>): boolean {
   return ++budget.nodeBudgetRef.nodes <= budget.totalBudget;
 }
 
-// Cross-subject pairs are unconstrained: two occurrences with DIFFERING
-// non-null subjects never coerce coherence. A null subject (scene-level)
-// bridges to every subject, so it is always checked. Mirror of the web
-// resolver's `subjectsCohere`.
-function subjectsCohere(a: number | null, b: number | null): boolean {
-  if (a === null || b === null) return true;
-  return a === b;
-}
-
 // Bounded backtracking over occurrence slots: does at least one option-combo
 // across the referenced occurrences satisfy all pairwise constraints, where a
 // pair is only constrained when its subjects cohere? (web solveUnpinnedAxes
@@ -95,7 +87,7 @@ export function templateSatisfiableByOccurrences(
     .map((o) => {
       const list = s.lists.find((l) => l.name === o.listName);
       return list
-        ? { subject: o.subject, options: list.options.filter((option) => option.weight > 0) }
+        ? { subject: o.subject, options: automaticOptions(list) }
         : null;
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -150,7 +142,7 @@ export function countListConflictEdges(snap: LibrarySnapshot, list: SnapList, bu
   const budget = coherenceBudget(budgetOpts);
   const tagDim = tagDimOf(snap);
   const optionTags: OptionTagIndex = new Map();
-  const opts = list.options.filter((option) => option.weight > 0);
+  const opts = automaticOptions(list);
   let n = 0;
   for (let i = 0; i < opts.length; i++) {
     for (let j = i + 1; j < opts.length; j++) {

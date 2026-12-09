@@ -1,8 +1,8 @@
-import type { ByokKeyStatus, ByokProvider } from '@atelier/shared';
+import type { ByokKeyStatus, ByokProvider, PutKeyRequest } from '@atelier/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { ApiError, requestJson, requestNoContent } from './client';
+import { ApiError, apiPath, requestJson, requestNoContent, retryQuery } from './client';
 
-const keyPath = (provider: ByokProvider) => `/keys/${provider}`;
+const keyPath = (provider: ByokProvider) => apiPath('/keys/:provider', { provider });
 
 export const byokKeys = {
   all: () => ['byok'] as const,
@@ -16,8 +16,7 @@ export const byokStatusOpts = (provider: ByokProvider) =>
     staleTime: 5 * 60 * 1000,
     retry: (failureCount, error) => {
       if (error instanceof ApiError && error.status === 503) return false;
-      if (error instanceof ApiError && !error.retryable) return false;
-      return failureCount < 2;
+      return retryQuery(failureCount, error);
     },
   });
 
@@ -26,10 +25,11 @@ function getKeyStatus(provider: ByokProvider): Promise<ByokKeyStatus> {
 }
 
 export function putKey(provider: ByokProvider, key: string): Promise<ByokKeyStatus> {
+  const body: PutKeyRequest = { key };
   return requestJson<ByokKeyStatus>(keyPath(provider), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key }),
+    body: JSON.stringify(body),
   });
 }
 

@@ -18,9 +18,18 @@
 import { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import type { LibraryDiagnosisResponse, PromptLibraryResponse } from '@atelier/shared';
-import { VAR_TOKEN_PATTERN, parseVarToken } from '@atelier/shared';
 import { hasAiFillTokens, parseAiFillTokens } from '@atelier/shared/ai-fill';
+import {
+  buildAncestorClosure,
+  dimensionTagsConflict,
+  expandTagsWithAncestors,
+  groupTagsByDimension,
+  subjectsCohere,
+  type DimensionPolaritySets,
+} from '@atelier/shared/tag-coherence';
 import { diagnoseLibrary, DIAGNOSIS_NODE_BUDGET } from '../src/prompts/libraryDiagnosis';
+import { MAX_TAG_HIERARCHY_DEPTH } from '../src/prompts/tagHierarchy';
+import { extractOccurrences, type VarOccurrenceRef } from '../src/prompts/varOccurrences';
 import { promptLibrary } from '../src/routes/prompts/_shared';
 
 const DB_PATH = process.env.ATELIER_DB_PATH ?? '/data/atelier.sqlite';
@@ -230,12 +239,12 @@ function buildAuditTagIndex(lib: PromptLibraryResponse): AuditTagIndex {
       }
       position.set(current, path.length);
       path.push(current);
-      if (path.length > 8 && !tooDeepTags.has(tagId)) {
+      if (path.length > MAX_TAG_HIERARCHY_DEPTH && !tooDeepTags.has(tagId)) {
         tooDeepTags.add(tagId);
         hierarchyWarnings.push({
           kind: 'hierarchy-too-deep',
           dimensionName: meta.dimensionName,
-          detail: `'${meta.label}' has hierarchy depth ${path.length}; maximum is 8`,
+          detail: `'${meta.label}' has hierarchy depth ${path.length}; maximum is ${MAX_TAG_HIERARCHY_DEPTH}`,
           optionValues: [meta.label],
         });
       }
@@ -243,21 +252,10 @@ function buildAuditTagIndex(lib: PromptLibraryResponse): AuditTagIndex {
     }
   }
 
-  const closureByTagId = new Map<string, readonly string[]>();
-  for (const tagId of metaByTagId.keys()) {
-    const closure: string[] = [];
-    const seen = new Set<string>();
-    let current: string | undefined = tagId;
-    while (current !== undefined && !seen.has(current)) {
-      seen.add(current);
-      closure.push(current);
-      current = parentByTagId.get(current);
-    }
-    closureByTagId.set(tagId, closure);
-  }
+  const closureByTagId = buildAncestorClosure(metaByTagId.keys(), parentByTagId);
   return {
     metaByTagId,
-    expand: (tagIds) => [...new Set(tagIds.flatMap((tagId) => closureByTagId.get(tagId) ?? [tagId]))],
+    expand: (tagIds) => expandTagsWithAncestors(tagIds, closureByTagId),
     hierarchyWarnings,
   };
 }
@@ -379,65 +377,31 @@ export interface FillBoundaryWarning {
   readonly contextB: string;
 }
 
-interface VarOccurrence {
-  readonly listName: string;
-  readonly subject: number | null;
-}
-
-// The pattern's own optional @N group only matches an unpadded suffix, so the
-// captured inner text is re-parsed through the canonical parseVarToken — a
-// padded "{{var:: race @1 }}" is a valid runtime token (list "race", subject 1)
-// and must not be recorded as a nonexistent list named "race @1".
-function varOccurrencesIn(text: string): readonly VarOccurrence[] {
-  const seen = new Map<string, VarOccurrence>();
-  const re = new RegExp(VAR_TOKEN_PATTERN, 'g');
-  for (const m of text.matchAll(re)) {
-    const inner = `${m[1] ?? ''}${m[2] !== undefined ? `@${m[2]}` : ''}`;
-    const { listName, subject } = parseVarToken(inner);
-    if (!listName) continue;
-    seen.set(`${listName}§${subject ?? ''}`, { listName, subject });
+function varOccurrencesIn(text: string): readonly VarOccurrenceRef[] {
+  const seen = new Map<string, VarOccurrenceRef>();
+  for (const occ of extractOccurrences(text)) {
+    seen.set(`${occ.listName}§${occ.subject ?? ''}`, occ);
   }
   return [...seen.values()];
 }
 
-// Mirrors the resolver's subject-scoped coherence: two occurrences are only
-// pairwise-constrained when their subjects are compatible (same group, or
-// either is scene-level/null). @1 × @2 is unconstrained by construction — a
-// cross-context @1/@2 pair loses nothing and must not be flagged.
-const subjectsCompatible = (a: VarOccurrence, b: VarOccurrence): boolean =>
-  a.subject === null || b.subject === null || a.subject === b.subject;
-
 export function auditFillBoundaries(lib: PromptLibraryResponse): FillBoundaryWarning[] {
   const tagIndex = buildAuditTagIndex(lib);
+  const tagToDim = new Map<string, string>();
+  for (const [tagId, meta] of tagIndex.metaByTagId) tagToDim.set(tagId, meta.dimensionId);
 
-  interface OptionPolaritySets {
-    readonly require: ReadonlySet<string>;
-    readonly exclude: ReadonlySet<string>;
-  }
   // list name → dimension id → polarity sets of its constrained options
-  const taggedByList = new Map<string, Map<string, OptionPolaritySets[]>>();
+  const taggedByList = new Map<string, Map<string, DimensionPolaritySets<string>[]>>();
   for (const list of lib.variableLists) {
-    const perDim = new Map<string, OptionPolaritySets[]>();
+    const perDim = new Map<string, DimensionPolaritySets<string>[]>();
     for (const opt of list.options.filter((option) => option.weight > 0)) {
-      const requiredByDim = new Map<string, Set<string>>();
-      const excludedByDim = new Map<string, Set<string>>();
-      for (const [tagIds, target] of [
-        [tagIndex.expand(opt.tagIds), requiredByDim],
-        [tagIndex.expand(opt.excludeTagIds ?? []), excludedByDim],
-      ] as const) {
-        for (const tagId of tagIds) {
-          const meta = tagIndex.metaByTagId.get(tagId);
-          if (!meta) continue;
-          let tags = target.get(meta.dimensionId);
-          if (!tags) target.set(meta.dimensionId, (tags = new Set()));
-          tags.add(tagId);
-        }
-      }
+      const requiredByDim = groupTagsByDimension(tagIndex.expand(opt.tagIds), tagToDim);
+      const excludedByDim = groupTagsByDimension(tagIndex.expand(opt.excludeTagIds ?? []), tagToDim);
       for (const dimensionId of new Set([...requiredByDim.keys(), ...excludedByDim.keys()])) {
         const arr = perDim.get(dimensionId) ?? [];
         arr.push({
-          require: requiredByDim.get(dimensionId) ?? new Set(),
-          exclude: excludedByDim.get(dimensionId) ?? new Set(),
+          require: requiredByDim.get(dimensionId),
+          exclude: excludedByDim.get(dimensionId),
         });
         perDim.set(dimensionId, arr);
       }
@@ -445,20 +409,9 @@ export function auditFillBoundaries(lib: PromptLibraryResponse): FillBoundaryWar
     taggedByList.set(list.name, perDim);
   }
 
-  const intersects = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => {
-    for (const x of a) if (b.has(x)) return true;
-    return false;
-  };
-
-  const conflicts = (a: OptionPolaritySets, b: OptionPolaritySets): boolean => (
-    intersects(a.exclude, b.require)
-    || intersects(b.exclude, a.require)
-    || (a.require.size > 0 && b.require.size > 0 && !intersects(a.require, b.require))
-  );
-
   // Non-vacuous iff some option pair conflicts under the runtime predicate.
-  const nonVacuous = (a: OptionPolaritySets[], b: OptionPolaritySets[]): boolean =>
-    a.some((sa) => b.some((sb) => conflicts(sa, sb)));
+  const nonVacuous = (a: DimensionPolaritySets<string>[], b: DimensionPolaritySets<string>[]): boolean =>
+    a.some((sa) => b.some((sb) => dimensionTagsConflict(sa, sb)));
 
   const warnings: FillBoundaryWarning[] = [];
   for (const tpl of lib.templates) {
@@ -466,7 +419,7 @@ export function auditFillBoundaries(lib: PromptLibraryResponse): FillBoundaryWar
     const { slots, staticSegments } = parseAiFillTokens(tpl.body);
     if (slots.length === 0) continue;
 
-    const contexts: { label: string; occurrences: readonly VarOccurrence[] }[] = [
+    const contexts: { label: string; occurrences: readonly VarOccurrenceRef[] }[] = [
       { label: 'static', occurrences: varOccurrencesIn(staticSegments.join('\n')) },
       ...slots.map((slot, i) => ({ label: `fill #${i + 1}`, occurrences: varOccurrencesIn(slot.instruction) })),
     ];
@@ -476,7 +429,7 @@ export function auditFillBoundaries(lib: PromptLibraryResponse): FillBoundaryWar
       for (const cj of contexts.slice(i + 1)) {
         for (const a of ci.occurrences) {
           for (const b of cj.occurrences) {
-            if (!subjectsCompatible(a, b)) continue;
+            if (!subjectsCohere(a.subject, b.subject)) continue;
             const dimsA = taggedByList.get(a.listName);
             const dimsB = taggedByList.get(b.listName);
             if (!dimsA || !dimsB) continue;

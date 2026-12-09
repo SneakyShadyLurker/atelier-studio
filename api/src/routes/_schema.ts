@@ -52,6 +52,15 @@ export const DeleteUploadsBodySchema = z.strictObject({
  */
 export const NameSchema = z.string().trim().min(1).check(maxUtf16Length(PROMPT_LIBRARY_NAME_MAX_CHARS));
 
+/** Single-field `{ name }` request body shared by collection and list create/rename routes. */
+export const NameOnlyBody = z.object({ name: NameSchema }).strict();
+
+/** Image/text model identifier in route bodies and path params (1..200 chars). */
+export const modelIdSchema = z.string().min(1).max(200);
+
+/** Single `:modelId` path parameter. */
+export const ModelIdParam = z.object({ modelId: modelIdSchema });
+
 /**
  * Reference-image upload ids: at most 10, no duplicates. Routes that require
  * at least one when present add `.min(1)` at the call site.

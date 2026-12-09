@@ -1,11 +1,16 @@
 import type { Batch, Model, Tile } from '@atelier/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, describe, expect, mock, test } from 'bun:test';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { allDoneBatch } from '../../../test/fixtures/batches';
+import { resetMediaCacheForTests } from '../../lib/mediaCache';
 import { initialAtelierState, useAtelierStore } from '../../store/atelier';
 import Lightbox from './index';
+
+const originalFetch = globalThis.fetch;
+const originalCreateObjectURL = URL.createObjectURL.bind(URL);
+const originalRevokeObjectURL = URL.revokeObjectURL.bind(URL);
 
 const imageModel: Model = {
   id: 'gpt-image-2.6-sunburst-cloud',
@@ -57,20 +62,35 @@ async function renderLightbox(batch: Batch) {
   return rendered;
 }
 
+beforeEach(() => {
+  globalThis.fetch = mock(() => Promise.resolve(new Response(new Uint8Array([1, 2, 3]), {
+    status: 200,
+    headers: { 'content-type': 'image/jpeg' },
+  }))) as unknown as typeof fetch;
+  URL.createObjectURL = () => 'blob:lightbox-poster/1';
+  URL.revokeObjectURL = () => undefined;
+});
+
 afterEach(() => {
   cleanup();
+  resetMediaCacheForTests();
+  globalThis.fetch = originalFetch;
+  URL.createObjectURL = originalCreateObjectURL;
+  URL.revokeObjectURL = originalRevokeObjectURL;
   mock.restore();
   useAtelierStore.setState(initialAtelierState, true);
 });
 
 describe('Lightbox video rendering', () => {
-  test('renders video tiles as controls-enabled video with a poster', async () => {
+  test('renders video tiles as controls-enabled video with a cached poster', async () => {
     await renderLightbox({ ...allDoneBatch, tiles: [videoTile] });
 
     const video = document.body.querySelector('video');
     expect(video).toBeTruthy();
     expect(video?.getAttribute('src')).toBe('/api/img/video-01');
-    expect(video?.getAttribute('poster')).toBe('/api/img/video-01/thumb');
+    await waitFor(() => {
+      expect(document.body.querySelector('video')?.getAttribute('poster')).toBe('blob:lightbox-poster/1');
+    });
     expect(video?.hasAttribute('controls')).toBe(true);
     expect(document.body.querySelector('img')).toBeNull();
     expect(document.body.querySelector('[data-media="video"]')).toBeTruthy();
@@ -93,7 +113,9 @@ test('keeps the same frame through still and video navigation', async () => {
   const frame = document.querySelector('dialog > [aria-busy]');
   act(() => { useAtelierStore.getState().setLightboxTile(videoTile.id); });
   expect(document.querySelector('dialog > [aria-busy]')).toBe(frame);
-  expect(frame?.querySelector('video')?.getAttribute('poster')).toBe(videoTile.thumbUrl);
+  await waitFor(() => {
+    expect(frame?.querySelector('video')?.getAttribute('poster')).toBe('blob:lightbox-poster/1');
+  });
   expect((frame as HTMLElement | null)?.style.getPropertyValue('--frame-ratio')).toBe('');
   act(() => { useAtelierStore.getState().setLightboxTile(first.id); });
   expect(document.querySelector('dialog > [aria-busy]')).toBe(frame);

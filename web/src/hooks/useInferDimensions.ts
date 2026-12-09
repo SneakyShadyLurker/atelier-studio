@@ -1,10 +1,11 @@
-import type {
-  CoherenceWarning,
-  CoverageWarning,
-  DimensionProposal,
-  InferDimensionsResponse,
-  RejectedOp,
-  TemplateConflict,
+import {
+  APPLY_COHERENCE_ERROR_CODE,
+  type CoherenceWarning,
+  type CoverageWarning,
+  type DimensionProposal,
+  type InferDimensionsResponse,
+  type RejectedOp,
+  type TemplateConflict,
 } from '@atelier/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -60,7 +61,7 @@ function extractApplyCoherenceTemplates(error: unknown): readonly string[] | nul
   if (!(error instanceof ApiError)) return null;
   if (error.status !== 422) return null;
   const body = error.body as ApplyCoherenceErrorBody | undefined;
-  if (body?.code !== 'coherence') return null;
+  if (body?.code !== APPLY_COHERENCE_ERROR_CODE) return null;
   if (!Array.isArray(body.templates)) return null;
   const out: string[] = [];
   for (const name of body.templates) {

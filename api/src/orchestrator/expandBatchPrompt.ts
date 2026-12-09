@@ -1,4 +1,5 @@
 import type { Config } from '../config';
+import { errorTypeOf } from '../observability/logger';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
@@ -8,7 +9,13 @@ import { classifyImageModelTarget } from '../prompts/gptImagePhrasing';
 import { promptNeedsExpansionForModel } from '../prompts/promptBudget';
 import { promptRewriteTimeoutMs } from '../providers/text/textBudgets';
 import { downscaleForVision } from '../storage/downscaleForVision';
-import { rewriteBatchPrompt, type RewriteDeps } from './rewriteBatchPrompt';
+import { rewriteBatchPrompt, type RewriteDeps, type RewriteSpec } from './rewriteBatchPrompt';
+
+const EXPAND_BASE_SPEC: Pick<RewriteSpec, 'task' | 'accepts' | 'rejectReason'> = {
+  task: 'enhance',
+  accepts: (afterWords, beforeWords) => afterWords > beforeWords,
+  rejectReason: 'not-longer',
+};
 
 /**
  * Whether queue-time expansion is switched on for this model's family: each
@@ -54,13 +61,12 @@ export async function expandBatchPrompt(
   if (!promptExpansionEnabled(deps.config, modelId) || !promptNeedsExpansionForModel(modelId, prompt, references.length)) {
     return prompt;
   }
-  if (classifyImageModelTarget(modelId) === 'moss') {
+  const target = classifyImageModelTarget(modelId);
+  if (target === 'moss') {
     return rewriteBatchPrompt(prompt, modelId, deps, {
-      task: 'enhance',
+      ...EXPAND_BASE_SPEC,
       systemPrompt: MOSS_ENHANCE_SYSTEM_PROMPT,
       timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.MOSS_EXPAND_TIMEOUT_MS),
-      accepts: (afterWords, beforeWords) => afterWords > beforeWords,
-      rejectReason: 'not-longer',
       skippedEvent: 'moss_prompt_expand_skipped',
       skippedMessage: 'MOSS prompt expansion skipped',
       doneEvent: 'moss_prompt_expanded',
@@ -84,19 +90,17 @@ export async function expandBatchPrompt(
       {
         event: 'h3_image_prompt_expand_skipped',
         skipReason: 'reference-unreadable',
-        errorType: error instanceof Error ? error.name : typeof error,
+        errorType: errorTypeOf(error),
       },
       'H3 Image prompt expansion skipped',
     );
     return prompt;
   }
   return rewriteBatchPrompt(prompt, modelId, deps, {
-    task: 'enhance',
+    ...EXPAND_BASE_SPEC,
     systemPrompt: images.length > 0 ? H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT : H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
     images,
     timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.H3_IMAGE_EXPAND_TIMEOUT_MS),
-    accepts: (afterWords, beforeWords) => afterWords > beforeWords,
-    rejectReason: 'not-longer',
     skippedEvent: 'h3_image_prompt_expand_skipped',
     skippedMessage: 'H3 Image prompt expansion skipped',
     doneEvent: 'h3_image_prompt_expanded',

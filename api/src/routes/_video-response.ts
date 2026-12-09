@@ -1,7 +1,14 @@
+import type { Context } from 'hono';
 import { combineRanges, parse as parseRange } from 'range-parser';
-import { VIDEO_MIME } from '@atelier/shared';
-import { VIDEO_CACHE_IDLE_TTL_MS, type DecryptedVideoLease } from '../storage/decryptedVideoCache';
-import { artifactResponseHeaders } from './_artifact-response';
+import { VIDEO_MIME, type MediaExt } from '@atelier/shared';
+import type { AppEnv } from '../server-env';
+import {
+  acquireDecryptedVideo,
+  VIDEO_CACHE_IDLE_TTL_MS,
+  type DecryptedVideoLease,
+} from '../storage/decryptedVideoCache';
+import { streamArtifact } from '../storage/files';
+import { artifactResponseHeaders, artifactStreamResponse } from './_artifact-response';
 
 // Bun's native sendfile Range response does not expose reader completion.
 // Slice the leased file and stream with backpressure so eviction cannot refund
@@ -99,4 +106,56 @@ export function videoResponse(lease: DecryptedVideoLease, request: Request, idle
     lease.release();
     throw error;
   }
+}
+
+/**
+ * Serves a seekable video artifact via the tmpfs lease cache, falling back to
+ * streaming decryption for non-Range requests when the cache budget is full.
+ * When `isCurrent` is supplied (sequence masters), stale publications abort
+ * with 503 Retry-After instead of serving superseded bytes.
+ */
+export async function serveVideoArtifact(
+  c: Context<AppEnv>,
+  options: {
+    readonly userId: string;
+    readonly artifactId: string;
+    readonly ext: MediaExt;
+    readonly logKey: 'tileId' | 'sequenceId';
+    readonly publicationKey?: string;
+    readonly isCurrent?: () => boolean;
+  },
+): Promise<Response> {
+  const { userId, artifactId, ext, logKey, publicationKey, isCurrent } = options;
+  const video = await acquireDecryptedVideo(
+    c.var.config.DATA_DIR,
+    userId,
+    artifactId,
+    ext,
+    publicationKey,
+    isCurrent,
+  );
+  if (isCurrent && !isCurrent()) {
+    video?.release();
+    return c.body(null, 503, { 'Retry-After': '2' });
+  }
+  if (video) return videoResponse(video, c.req.raw);
+  // No seekable copy available right now (cache budget full): a Range
+  // request must not silently get a full-body 200 (iOS rejects it).
+  if (c.req.header('Range')) return c.body(null, 503, { 'Retry-After': '2' });
+  const artifact = await streamArtifact(
+    c.var.config.DATA_DIR,
+    'images',
+    userId,
+    artifactId,
+    ext,
+    { signal: c.req.raw.signal },
+  );
+  if (isCurrent && !isCurrent()) {
+    await artifact?.stream.cancel().catch(() => undefined);
+    return c.body(null, 503, { 'Retry-After': '2' });
+  }
+  if (!artifact) return c.body(null, 404);
+  return artifactStreamResponse(artifact, artifactResponseHeaders(VIDEO_MIME), (error) => {
+    c.var.logger.error({ err: error, [logKey]: artifactId }, 'artifact_decrypt_failed');
+  });
 }

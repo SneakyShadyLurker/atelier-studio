@@ -120,4 +120,18 @@ describe('encrypt-migrate', () => {
     expect(String(await rejectionOf(runEncryptMigration({ source, dest, rootRecipient: root.recipient, log: quiet })))).toMatch(/missing artifact/);
     expect(existsSync(join(dest, DATA_VOLUME_MARKER))).toBe(false);
   });
+
+  test('skips stray root files and user subdirectories while still rejecting invalid user directories', async () => {
+    const { source } = seedPlaintextSource();
+    writeFileSync(join(source, 'images', '.DS_Store'), new Uint8Array([1]));
+    mkdirSync(join(source, 'images', 'alice', 'nested'), { recursive: true });
+    const dest = dir('dest');
+    const root = await rootPair();
+    const summary = await runEncryptMigration({ source, dest, rootRecipient: root.recipient, log: quiet });
+    expect(summary.files).toEqual({ images: 1, uploads: 1, thumbs: 1 });
+
+    mkdirSync(join(source, 'images', 'not a valid user!'), { recursive: true });
+    const badDest = dir('dest-bad');
+    expect(await rejectionOf(runEncryptMigration({ source, dest: badDest, rootRecipient: root.recipient, log: quiet }))).toBeInstanceOf(EncryptMigrationError);
+  });
 });

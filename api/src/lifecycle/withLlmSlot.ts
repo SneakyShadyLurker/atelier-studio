@@ -1,8 +1,7 @@
 import type { Context } from 'hono';
-import { RETRY_AFTER_FIELD } from '@atelier/shared';
-import type { ApiErrorCode } from '@atelier/shared';
 import type { AppEnv } from '../server-env';
 import type { LlmAdmissionPool } from '../orchestrator/llmAdmission';
+import { queueFullResponse } from '../routes/_http';
 import { sseHeaders } from './sse';
 import { createLlmSseStream } from './llm-sse';
 import type { LlmSseContext } from './llm-sse';
@@ -35,15 +34,7 @@ export function withLlmSlot(
 ): Response {
   const slot = pool.acquire(userId);
   if (!slot.ok) {
-    return c.json(
-      {
-        error: 'queue full',
-        code: 'QUEUE_FULL' satisfies ApiErrorCode,
-        reason: slot.reason,
-        [RETRY_AFTER_FIELD]: retryAfterSeconds,
-      },
-      429,
-    );
+    return queueFullResponse(c, retryAfterSeconds, { reason: slot.reason });
   }
   let streamOwnsSlot = false;
   try {

@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
-import { join } from 'node:path';
-import { BINARY_SCHEMA_VERSION, migrate } from '/app/api/src/db/migrate.ts';
+import { dbPath } from '/app/api/src/db/client.ts';
+import { checkDbIntegrity } from '/app/api/src/db/integrity.ts';
+import { BINARY_SCHEMA_VERSION, REBUILD_TABLE_PREFIX, migrate } from '/app/api/src/db/migrate.ts';
 
 interface TableListRow {
   readonly schema: string;
@@ -78,7 +79,7 @@ function containsRebuildArtefact(sql: string): boolean {
   const withoutStringLiterals = sql.replace(/'(?:''|[^'])*'/g, "''");
   const normalizedSql = withoutStringLiterals.toLowerCase();
   return OLD_TABLE_REFERENCE_PATTERN.test(normalizedSql) ||
-    normalizedSql.includes('__atelier_rebuild_') ||
+    normalizedSql.includes(REBUILD_TABLE_PREFIX) ||
     normalizedSql.includes('__atelier_reparse_probe');
 }
 
@@ -105,9 +106,9 @@ function assertPostMigrationState(db: Database): void {
     );
   }
 
-  const integrityRows = db.query<{ integrity_check: string }, []>('PRAGMA integrity_check').all();
-  if (integrityRows.length !== 1 || integrityRows[0]?.integrity_check !== 'ok') {
-    throw new Error(`integrity_check failed: ${JSON.stringify(integrityRows.slice(0, 10))}`);
+  const integrity = checkDbIntegrity(db, 10);
+  if (!integrity.ok) {
+    throw new Error(`integrity_check failed: ${JSON.stringify(integrity.problems)}`);
   }
 
   const artefacts = db.query<SchemaObjectRow, []>(`
@@ -150,7 +151,7 @@ function main(): void {
   const dataDir = process.env.DATA_DIR;
   if (!dataDir) throw new Error('DATA_DIR is required');
 
-  const db = new Database(join(dataDir, 'atelier.sqlite'));
+  const db = new Database(dbPath(dataDir));
   try {
     const before = rowCounts(db);
     migrate(db, dataDir);

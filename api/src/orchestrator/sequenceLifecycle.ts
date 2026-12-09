@@ -6,15 +6,12 @@ import {
   getSequenceTail,
   unlinkBatch,
 } from '../db/sequences';
-import { reportIfCorruption } from '../db/integrity';
+import { reportOrLogError } from '../db/integrity';
+import type { StructuredLogger } from '../observability/logger';
 import { deleteSequenceMaster, enqueueSequenceStitch } from './stitchQueue';
 import { notifyStoryBatchTerminal } from './storyDriver';
 
-export interface SequenceLogger {
-  error(messageOrObject: unknown, message?: string): void;
-  warn(messageOrObject: unknown, message?: string): void;
-  info(messageOrObject: unknown, message?: string): void;
-}
+export type SequenceLogger = StructuredLogger;
 
 export type SequenceMutationEffect =
   | { readonly kind: 'none' }
@@ -34,6 +31,33 @@ interface MembershipRow {
   readonly sequence_index: number;
 }
 
+function deleteMasterEffect(sequence: { readonly id: string; readonly userId: string }): SequenceMutationEffect {
+  return { kind: 'delete-master', sequenceId: sequence.id, userId: sequence.userId };
+}
+
+function dissolveToEffect(db: Database, userId: string, sequenceId: string): SequenceMutationEffect {
+  const dissolved = dissolveSequence(db, userId, sequenceId);
+  return dissolved.status === 'not-found' ? { kind: 'none' } : deleteMasterEffect(dissolved.sequence);
+}
+
+/**
+ * Unlinks a known tail batch from `sequenceId`, keeping the sequence when at
+ * least 2 segments remain or dissolving it otherwise.
+ */
+export function unlinkTailOrDissolve(
+  db: Database,
+  userId: string,
+  sequenceId: string,
+  batchId: string,
+): SequenceMutationEffect {
+  const unlinked = unlinkBatch(db, userId, sequenceId, batchId);
+  if (unlinked.status === 'not-found') return { kind: 'none' };
+  if (unlinked.remainingSegmentCount >= 2) {
+    return { kind: 'restitch', sequenceId, batchId };
+  }
+  return dissolveToEffect(db, userId, sequenceId);
+}
+
 export function settleSequenceAfterBatchTerminal(
   db: Database,
   config: Config,
@@ -44,9 +68,7 @@ export function settleSequenceAfterBatchTerminal(
   try {
     notifyStoryBatchTerminal(batchId, succeeded);
   } catch (error) {
-    if (!reportIfCorruption(error, logger, { phase: 'story_terminal', batchId })) {
-      logger.error({ err: error, batchId }, 'story terminal lifecycle failed');
-    }
+    reportOrLogError(error, logger, { phase: 'story_terminal', batchId }, 'story terminal lifecycle failed', { batchId });
   }
   try {
     const row = db.query<{ user_id: string; sequence_id: string }, [string]>(
@@ -60,9 +82,13 @@ export function settleSequenceAfterBatchTerminal(
     const effect = autoUnlinkSequenceBatch(db, row.user_id, batchId);
     applySequenceMutationEffect(config, logger, effect);
   } catch (error) {
-    if (!reportIfCorruption(error, logger, { phase: 'sequence_terminal', batchId })) {
-      logger.error({ err: error, batchId }, 'video sequence terminal lifecycle failed');
-    }
+    reportOrLogError(
+      error,
+      logger,
+      { phase: 'sequence_terminal', batchId },
+      'video sequence terminal lifecycle failed',
+      { batchId },
+    );
   }
 }
 
@@ -72,13 +98,7 @@ export function autoUnlinkSequenceBatch(
   batchId: string,
 ): SequenceMutationEffect {
   const result = autoUnlinkBatch(db, userId, batchId);
-  if (result.status === 'dissolved') {
-    return {
-      kind: 'delete-master',
-      sequenceId: result.sequence.id,
-      userId: result.sequence.userId,
-    };
-  }
+  if (result.status === 'dissolved') return deleteMasterEffect(result.sequence);
   if (result.status === 'unlinked') {
     return { kind: 'restitch', sequenceId: result.sequenceId, batchId };
   }
@@ -102,27 +122,47 @@ export function preparePermanentBatchDeletion(
   if (!tail) return { kind: 'none' };
 
   if (tail.batch.id !== batchId) {
-    const dissolved = dissolveSequence(db, userId, membership.sequence_id);
-    if (dissolved.status === 'not-found') return { kind: 'none' };
-    return {
-      kind: 'delete-master',
-      sequenceId: dissolved.sequence.id,
-      userId: dissolved.sequence.userId,
-    };
+    return dissolveToEffect(db, userId, membership.sequence_id);
   }
 
-  const unlinked = unlinkBatch(db, userId, membership.sequence_id, batchId);
-  if (unlinked.status === 'not-found') return { kind: 'none' };
-  if (unlinked.remainingSegmentCount >= 2) {
-    return { kind: 'restitch', sequenceId: membership.sequence_id, batchId };
+  return unlinkTailOrDissolve(db, userId, membership.sequence_id, batchId);
+}
+
+/**
+ * Collapses a batch of sequence mutation effects from one transaction:
+ * drops `none`, drops any `restitch` superseded by a `delete-master` for the
+ * same sequence, and deduplicates repeated effects per sequence (keeping the
+ * last `restitch` so its `batchId` reflects the final triggering unlink).
+ */
+export function dedupeSequenceMutationEffects(
+  effects: readonly SequenceMutationEffect[],
+): Exclude<SequenceMutationEffect, { readonly kind: 'none' }>[] {
+  const dissolved = new Set<string>();
+  for (const effect of effects) {
+    if (effect.kind === 'delete-master') dissolved.add(effect.sequenceId);
   }
-  const dissolved = dissolveSequence(db, userId, membership.sequence_id);
-  if (dissolved.status === 'not-found') return { kind: 'none' };
-  return {
-    kind: 'delete-master',
-    sequenceId: dissolved.sequence.id,
-    userId: dissolved.sequence.userId,
-  };
+  const seenDelete = new Set<string>();
+  const lastRestitch = new Map<string, Extract<SequenceMutationEffect, { readonly kind: 'restitch' }>>();
+  for (const effect of effects) {
+    if (effect.kind === 'restitch' && !dissolved.has(effect.sequenceId)) {
+      lastRestitch.set(effect.sequenceId, effect);
+    }
+  }
+  const out: Exclude<SequenceMutationEffect, { readonly kind: 'none' }>[] = [];
+  const emittedRestitch = new Set<string>();
+  for (const effect of effects) {
+    if (effect.kind === 'delete-master') {
+      if (seenDelete.has(effect.sequenceId)) continue;
+      seenDelete.add(effect.sequenceId);
+      out.push(effect);
+    } else if (effect.kind === 'restitch' && !dissolved.has(effect.sequenceId)) {
+      if (emittedRestitch.has(effect.sequenceId)) continue;
+      emittedRestitch.add(effect.sequenceId);
+      const final = lastRestitch.get(effect.sequenceId);
+      if (final) out.push(final);
+    }
+  }
+  return out;
 }
 
 export function applySequenceMutationEffect(
@@ -134,5 +174,15 @@ export function applySequenceMutationEffect(
     enqueueSequenceStitch(effect.sequenceId, effect.batchId);
   } else if (effect.kind === 'delete-master') {
     deleteSequenceMaster(config.DATA_DIR, effect.userId, effect.sequenceId, logger);
+  }
+}
+
+export function applySequenceMutationEffects(
+  config: Pick<Config, 'DATA_DIR'>,
+  logger: SequenceLogger,
+  effects: readonly SequenceMutationEffect[],
+): void {
+  for (const effect of dedupeSequenceMutationEffects(effects)) {
+    applySequenceMutationEffect(config, logger, effect);
   }
 }

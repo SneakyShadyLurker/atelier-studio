@@ -2,7 +2,9 @@ import type { Batch, Tile } from '@atelier/shared';
 import type { Query } from '@tanstack/react-query';
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
 import { del, get, keys, set } from 'idb-keyval';
+import { collectionKeys } from '../api/collections';
 import { isDefaultHistoryScopeKey } from '../api/history';
+import { promptKeys } from '../api/prompts';
 import { isRecord } from './guards';
 import { ROLL_QUEUE_STORAGE_KEY_PREFIX, rollQueueStorageKey } from './rollQueuePersist';
 import { isSessionLocked } from './sessionScope';
@@ -389,12 +391,16 @@ export function createIDBPersister(cacheScope: string): Persister {
   };
 }
 
+function keyStartsWith(key: readonly unknown[], prefix: readonly unknown[]): boolean {
+  return key.length >= prefix.length && prefix.every((part, index) => key[index] === part);
+}
+
 function isCollectionsKey(key: readonly unknown[]): boolean {
-  return key[0] === 'collections';
+  return keyStartsWith(key, collectionKeys.all());
 }
 
 function isPromptLibraryKey(key: readonly unknown[]): boolean {
-  return key[0] === 'prompts' && key[1] === 'library';
+  return keyStartsWith(key, promptKeys.library());
 }
 
 

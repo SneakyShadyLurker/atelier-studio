@@ -1,8 +1,7 @@
 import type { EnhancePromptRequest, Model } from '@atelier/shared';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
-import { ApiError, apiFetch, extractApiError, responseRequestId } from './client';
-import { parseEnhanceStream } from './sse';
-import { classifyQueueFull, delay, MAX_QUEUE_FULL_RETRIES, QueueFullError } from './queueFullRetry';
+import { ApiError } from './client';
+import { openRetryingSseStream, parseEnhanceStream } from './sse';
 
 /** Why a prompt goes through `/enhance-prompt`: a model's trained format, or an Enhance press. */
 export type PromptRewritePurpose = NonNullable<Model['promptFormat']> | 'enhance';
@@ -28,60 +27,36 @@ export async function formatPromptForModel(
   signal?: AbortSignal,
 ): Promise<string> {
   const noun = PURPOSE_NOUN[purpose];
-  const init: RequestInit = {
-    method: 'POST',
-    headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
-    body: JSON.stringify(request),
-  };
-  if (signal) init.signal = signal;
+  const { body, status, reqId } = await openRetryingSseStream('/enhance-prompt', request, {
+    errorFallback: `${noun} request failed`,
+    noBodyMessage: `${noun} response did not include a stream`,
+    ...(signal ? { signal } : {}),
+    jitter: false,
+  });
 
-  for (let attempt = 0; ; attempt++) {
-    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
-    const res = await apiFetch('/enhance-prompt', init);
-
-    if (res.status === 429) {
-      const backoffMs = await classifyQueueFull(res);
-      if (backoffMs !== null) {
-        if (attempt < MAX_QUEUE_FULL_RETRIES) {
-          await delay(backoffMs, signal);
-          continue;
-        }
-        throw new QueueFullError(backoffMs);
-      }
-      throw new ApiError(429, `${noun} request failed`, undefined, responseRequestId(res));
+  let acc = '';
+  let completed = false;
+  // `error` frames throw from the parser (including QuotaExhaustedError for
+  // quota-exhausted terminals); `done` ends the stream.
+  for await (const event of parseEnhanceStream(body)) {
+    if (event.event === 'delta') acc += event.data.text;
+    else {
+      completed = true;
+      break;
     }
-
-    const reqId = responseRequestId(res);
-    if (!res.ok) {
-      const details = await extractApiError(res, `${noun} request failed`);
-      throw new ApiError(res.status, details.message, details.body, reqId);
-    }
-    if (!res.body) throw new ApiError(res.status, `${noun} response did not include a stream`, undefined, reqId);
-
-    let acc = '';
-    let completed = false;
-    // `error` frames throw from the parser (including QuotaExhaustedError for
-    // quota-exhausted terminals); `done` ends the stream.
-    for await (const event of parseEnhanceStream(res.body)) {
-      if (event.event === 'delta') acc += event.data.text;
-      else {
-        completed = true;
-        break;
-      }
-    }
-    // An Enhance rewrite cut short must not fire as if it were whole. The
-    // motion format keeps what arrived, as it always has.
-    if (!completed && purpose === 'enhance') {
-      signal?.throwIfAborted();
-      throw new ApiError(res.status, `${noun} stream ended before it finished`, undefined, reqId);
-    }
-    const formatted = acc.trim();
-    if (formatted.length === 0) {
-      throw new ApiError(res.status, `${noun} stream ended without content`, undefined, reqId);
-    }
-    if (formatted.length > MAX_PROMPT_CHARS) {
-      throw new ApiError(res.status, `${noun} exceeded length cap`, undefined, reqId);
-    }
-    return formatted;
   }
+  // An Enhance rewrite cut short must not fire as if it were whole. The
+  // motion format keeps what arrived, as it always has.
+  if (!completed && purpose === 'enhance') {
+    signal?.throwIfAborted();
+    throw new ApiError(status, `${noun} stream ended before it finished`, undefined, reqId);
+  }
+  const formatted = acc.trim();
+  if (formatted.length === 0) {
+    throw new ApiError(status, `${noun} stream ended without content`, undefined, reqId);
+  }
+  if (formatted.length > MAX_PROMPT_CHARS) {
+    throw new ApiError(status, `${noun} exceeded length cap`, undefined, reqId);
+  }
+  return formatted;
 }

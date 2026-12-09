@@ -1,10 +1,13 @@
 import type { Database } from 'bun:sqlite';
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import type { MediaExt } from '@atelier/shared';
-import { USER_ID_PATTERN } from '../user-id';
 import { AGE_MAGIC, hasAgeMagic, type StorageKeyring } from './crypto';
-import { ARTIFACT_NAME_RE, artifactFilePath, namedArtifactRoot, type ArtifactRoot } from './files';
+import {
+  ARTIFACT_NAME_RE,
+  ARTIFACT_ROOT_LIST,
+  artifactFilePath,
+  walkArtifactFiles,
+  type ArtifactRoot,
+} from './files';
 
 export interface StorageVerifyFailure {
   readonly root: ArtifactRoot;
@@ -33,50 +36,10 @@ export interface StorageVerifyReport {
   readonly missing: readonly StorageVerifyMissing[];
 }
 
-const ROOTS: readonly ArtifactRoot[] = ['images', 'uploads', 'thumbs'];
 const NO_ABORT = new AbortController().signal;
 
-// Full at-rest integrity pass (unsealed keyring required): unwraps every user
-// identity, authenticates every stored artifact end to end (the plaintext is
-// discarded), and lists DB-referenced artifacts whose file is missing. Never
-// reports key material or plaintext.
-export async function verifyStoredArtifacts(
-  db: Database,
-  dataDir: string,
-  keyring: StorageKeyring,
-): Promise<StorageVerifyReport> {
-  const keys = await keyring.verifyUserKeys(NO_ABORT);
-  const failures: StorageVerifyFailure[] = [];
-  let files = 0;
-  let bytes = 0;
-
-  for (const root of ROOTS) {
-    const rootDir = namedArtifactRoot(dataDir, root);
-    if (!existsSync(rootDir)) continue;
-    for (const userEntry of readdirSync(rootDir, { withFileTypes: true })) {
-      if (!userEntry.isDirectory() || !USER_ID_PATTERN.test(userEntry.name)) continue;
-      const userId = userEntry.name;
-      const userDir = join(rootDir, userId);
-      for (const entry of readdirSync(userDir, { withFileTypes: true })) {
-        const match = entry.isFile() ? ARTIFACT_NAME_RE.exec(entry.name) : null;
-        if (!match || match.groups?.tmp) continue;
-        files++;
-        const file = Bun.file(join(userDir, entry.name));
-        const head = new Uint8Array(await file.slice(0, AGE_MAGIC.length).arrayBuffer());
-        if (!hasAgeMagic(head)) {
-          failures.push({ root, userId, file: entry.name, reason: 'plaintext' });
-          continue;
-        }
-        try {
-          const { stream } = await keyring.decryptFile(userId, file, NO_ABORT);
-          for await (const chunk of stream) bytes += chunk.length;
-        } catch {
-          failures.push({ root, userId, file: entry.name, reason: 'unauthenticated' });
-        }
-      }
-    }
-  }
-
+/** Lists every DB-referenced artifact (done tile, upload, ready sequence master) missing on disk. */
+export function findMissingReferencedArtifacts(db: Database, dataDir: string): StorageVerifyMissing[] {
   const missing: StorageVerifyMissing[] = [];
   const tiles = db
     .query<{ id: string; user_id: string; ext: MediaExt }, []>(
@@ -102,6 +65,44 @@ export async function verifyStoredArtifacts(
       missing.push({ kind: 'sequence-master', userId: master.user_id, id: master.id });
     }
   }
+  return missing;
+}
+
+// Full at-rest integrity pass (unsealed keyring required): unwraps every user
+// identity, authenticates every stored artifact end to end (the plaintext is
+// discarded), and lists DB-referenced artifacts whose file is missing. Never
+// reports key material or plaintext.
+export async function verifyStoredArtifacts(
+  db: Database,
+  dataDir: string,
+  keyring: StorageKeyring,
+): Promise<StorageVerifyReport> {
+  const keys = await keyring.verifyUserKeys(NO_ABORT);
+  const failures: StorageVerifyFailure[] = [];
+  let files = 0;
+  let bytes = 0;
+
+  for (const root of ARTIFACT_ROOT_LIST) {
+    for (const { userId, fileName, fullPath } of walkArtifactFiles(dataDir, root)) {
+      const match = ARTIFACT_NAME_RE.exec(fileName);
+      if (!match || match.groups?.tmp) continue;
+      files++;
+      const file = Bun.file(fullPath);
+      const head = new Uint8Array(await file.slice(0, AGE_MAGIC.length).arrayBuffer());
+      if (!hasAgeMagic(head)) {
+        failures.push({ root, userId, file: fileName, reason: 'plaintext' });
+        continue;
+      }
+      try {
+        const { stream } = await keyring.decryptFile(userId, file, NO_ABORT);
+        for await (const chunk of stream) bytes += chunk.length;
+      } catch {
+        failures.push({ root, userId, file: fileName, reason: 'unauthenticated' });
+      }
+    }
+  }
+
+  const missing = findMissingReferencedArtifacts(db, dataDir);
 
   return {
     summary: {

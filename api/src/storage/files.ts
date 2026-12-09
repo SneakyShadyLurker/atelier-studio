@@ -5,17 +5,20 @@ import { promisify } from 'node:util';
 import { MEDIA_EXT_MIME, MEDIA_EXTS, TILE_EXTS } from '@atelier/shared';
 import type { MediaExt, MediaMime, TileExt, TileMime } from '@atelier/shared';
 import { USER_ID_PATTERN } from '../user-id';
+import type { StructuredLogger } from '../observability/logger';
 import { readWaitSignal, storageKeyring } from './crypto';
 
 export type ArtifactRoot = 'images' | 'uploads' | 'thumbs';
 type ImageArtifactRoot = 'images';
 type ImageOnlyArtifactRoot = Exclude<ArtifactRoot, ImageArtifactRoot>;
 
+export const ARTIFACT_ROOT_LIST: readonly ArtifactRoot[] = ['images', 'uploads', 'thumbs'];
+
 // Runtime allowlist for the artifact root. The ArtifactRoot union is the
 // compile-time guard; this Set is the defense-in-depth runtime check at the
 // single path-construction chokepoint (namedArtifactRoot), so an untyped or
 // bad-positional caller can never build a path outside images/uploads/thumbs.
-const ARTIFACT_ROOTS: ReadonlySet<string> = new Set<ArtifactRoot>(['images', 'uploads', 'thumbs']);
+const ARTIFACT_ROOTS: ReadonlySet<string> = new Set<ArtifactRoot>(ARTIFACT_ROOT_LIST);
 
 // fsync runs on the libuv threadpool (async) so a slow or degraded disk cannot
 // block the event loop. A synchronous fsync here would defeat the per-tile
@@ -494,6 +497,64 @@ function artifactFileFromName(
   const knownKey = userId === null ? null : `${userId}/${artifactId}.${ext}`;
   if (!temporary && knownKey !== null && knownFiles.has(knownKey)) return null;
   return { path: join(dir, name), artifactId, ext, userId, temporary };
+}
+
+export interface WalkedArtifactEntry {
+  readonly root: ArtifactRoot;
+  readonly userId: string;
+  readonly fileName: string;
+  readonly fullPath: string;
+}
+
+/**
+ * Walks `<dataDir>/<root>/<userId>/<file>` for every valid user directory under `rootName`.
+ * Non-directory entries in `rootName` and non-file entries inside user directories are always skipped.
+ * Set `onInvalidUserDir: 'throw'` (used by `encrypt-migrate`) to fail on subdirectories whose names
+ * do not match `USER_ID_PATTERN`; defaults to `'skip'` (protecting `.snapshots/`, `.zfs/`, etc.).
+ */
+export function* walkArtifactFiles(
+  dataDir: string,
+  rootName: ArtifactRoot,
+  options?: { readonly onInvalidUserDir?: 'skip' | 'throw' },
+): Generator<WalkedArtifactEntry> {
+  const rootDir = namedArtifactRoot(dataDir, rootName);
+  if (!existsSync(rootDir)) return;
+  const throwOnInvalidUserDir = options?.onInvalidUserDir === 'throw';
+  for (const userEntry of readdirSync(rootDir, { withFileTypes: true })) {
+    if (!userEntry.isDirectory()) continue;
+    if (!USER_ID_PATTERN.test(userEntry.name)) {
+      if (throwOnInvalidUserDir) throw new Error(`unexpected directory ${rootName}/${userEntry.name}`);
+      continue;
+    }
+    const userId = userEntry.name;
+    const userDir = join(rootDir, userId);
+    for (const child of readdirSync(userDir, { withFileTypes: true })) {
+      if (!child.isFile()) continue;
+      yield { root: rootName, userId, fileName: child.name, fullPath: join(userDir, child.name) };
+    }
+  }
+}
+
+/** Best-effort unlink of a tile's image/video artifact and its thumbnail. */
+export function unlinkTileArtifactsBestEffort(options: {
+  readonly dataDir: string;
+  readonly logger: Pick<StructuredLogger, 'warn'>;
+  readonly userId: string;
+  readonly tileId: string;
+  readonly ext: MediaExt;
+  readonly reason: string;
+}): void {
+  const { dataDir, logger, userId, tileId, ext, reason } = options;
+  try {
+    deleteArtifact(dataDir, 'images', userId, tileId, ext);
+  } catch (err) {
+    logger.warn({ err, tileId }, `${reason} tile unlink failed; will be reaped at next boot`);
+  }
+  try {
+    deleteArtifact(dataDir, 'thumbs', userId, tileId, 'webp');
+  } catch (err) {
+    logger.warn({ err, tileId }, `${reason} thumb unlink failed; will be reaped at next boot`);
+  }
 }
 
 export function findOrphans(dataDir: string, rootName: ArtifactRoot, knownFiles: ReadonlySet<string>): ArtifactFile[] {

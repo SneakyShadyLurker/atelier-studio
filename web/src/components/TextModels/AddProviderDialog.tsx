@@ -215,7 +215,7 @@ export default function AddProviderDialog({ byokMissing, onClose, onSaved }: Add
                 <input
                   type="radio"
                   name={`${titleId}-preset`}
-                  className={styles.presetInput}
+                  className="srOnly"
                   checked={preset?.id === option.id}
                   onChange={() => { choosePreset(option); }}
                 />

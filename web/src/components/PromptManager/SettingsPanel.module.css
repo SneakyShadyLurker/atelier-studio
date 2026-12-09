@@ -112,15 +112,6 @@
   line-height: 1.5;
 }
 
-/* The "Downsize to 2K" and "Condense long prompts" switches reuse the text-model switch. */
-.switch {
-  composes: switch from '../TextModels/index.module.css';
-}
-
-.switchThumb {
-  composes: switchThumb from '../TextModels/index.module.css';
-}
-
 .stepsInput {
   composes: control from '../../styles/field.module.css';
   width: 64px;

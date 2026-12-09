@@ -1,7 +1,13 @@
 import type { CoverageOrphanTag, CoverageWarning, LibraryCoverageResponse, PromptLibraryResponse } from '@atelier/shared';
 import type { LibrarySnapshot, RawBundle } from './inferTypes';
 import { buildCoverageHints, impliedDimensionsForList } from './coverageHints';
-import { snapshotHash, templatesDigest, toLibrarySnapshot } from './librarySnapshot';
+import {
+  automaticOptions,
+  effectiveAllTagIdxs,
+  snapshotHash,
+  templatesDigest,
+  toLibrarySnapshot,
+} from './librarySnapshot';
 
 // Coverage targets that match the prompt's "≥90%" instruction. Tunable in
 // one place if we ever discover the threshold needs softening per-list.
@@ -16,10 +22,7 @@ function buildTagAssignmentCounts(snap: LibrarySnapshot): Map<string, number> {
     const tagIdxToLabel = new Map(dim.tags.map((t) => [t.idx, t.label] as const));
     for (const list of snap.lists) {
       for (const opt of list.options) {
-        const assigned = new Set([
-          ...(opt.expandedTagIdxs ?? opt.tagIdxs),
-          ...(opt.expandedExcludeTagIdxs ?? opt.excludeTagIdxs ?? []),
-        ]);
+        const assigned = new Set(effectiveAllTagIdxs(opt));
         for (const tagIdx of assigned) {
           const label = tagIdxToLabel.get(tagIdx);
           if (label === undefined) continue;
@@ -84,8 +87,8 @@ export function coverageWarnings(
   for (const list of preview.lists) {
     const implied = impliedDimensionsForList(list.name);
     if (implied.length === 0) continue;
-    const automaticOptions = list.options.filter((option) => option.weight > 0);
-    if (automaticOptions.length === 0) continue;
+    const selectable = automaticOptions(list);
+    if (selectable.length === 0) continue;
     for (const dimName of implied) {
       const dim = dimByName.get(dimName);
       if (!dim) {
@@ -102,23 +105,20 @@ export function coverageWarnings(
       }
       const tagIdxs = new Set(dim.tags.map((t) => t.idx));
       let tagged = 0;
-      for (const opt of automaticOptions) {
-        if ([
-          ...(opt.expandedTagIdxs ?? opt.tagIdxs),
-          ...(opt.expandedExcludeTagIdxs ?? opt.excludeTagIdxs ?? []),
-        ].some((i) => tagIdxs.has(i))) tagged += 1;
+      for (const opt of selectable) {
+        if (effectiveAllTagIdxs(opt).some((i) => tagIdxs.has(i))) tagged += 1;
       }
-      const coverage = tagged / automaticOptions.length;
+      const coverage = tagged / selectable.length;
       if (coverage < COVERAGE_THRESHOLD) {
-        const untagged = automaticOptions.length - tagged;
+        const untagged = selectable.length - tagged;
         out.push({
           kind: 'lowCoverage',
           listName: list.name,
           dim: dimName,
           coverage,
           taggedCount: tagged,
-          totalCount: automaticOptions.length,
-          detail: `list "${list.name}" expects ≥${Math.round(COVERAGE_THRESHOLD * 100)}% coverage on "${dimName}" — ${untagged} of ${automaticOptions.length} options remain untagged and will roll as wildcards`,
+          totalCount: selectable.length,
+          detail: `list "${list.name}" expects ≥${Math.round(COVERAGE_THRESHOLD * 100)}% coverage on "${dimName}" — ${untagged} of ${selectable.length} options remain untagged and will roll as wildcards`,
         });
       }
     }

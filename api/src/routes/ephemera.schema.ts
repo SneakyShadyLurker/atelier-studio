@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { CHARACTER_CARD_DIRECTION_MAX_CHARS, CHARACTER_CARD_KINDS } from '@atelier/shared';
+import { CHARACTER_CARD_DIRECTION_MAX_CHARS, CHARACTER_CARD_KINDS, type CharacterCardRequest } from '@atelier/shared';
+import type { AssertWire, MatchesWire } from '../validation/wireBinding';
 import { maxUtf16Length } from '../validation/stringLength';
 import { uuidParam } from './_schema';
 
@@ -16,3 +17,5 @@ export const CharacterCardBodySchema = z.object({
   direction: z.string().trim().check(maxUtf16Length(CHARACTER_CARD_DIRECTION_MAX_CHARS)).optional(),
   kind: z.enum(CHARACTER_CARD_KINDS).default('subject'),
 });
+
+type _CharacterCardWire = AssertWire<MatchesWire<typeof CharacterCardBodySchema, CharacterCardRequest>>;

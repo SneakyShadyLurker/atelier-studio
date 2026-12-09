@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import type { ByokProvider } from '@atelier/shared';
-import { decrypt, encrypt } from '../crypto/aes-gcm';
+import { copyBytes, decrypt, encrypt } from '../crypto/aes-gcm';
 import { fingerprint } from '../crypto/fingerprint';
 
 // Rows written with this version use AES-GCM additionalData to bind encrypted
@@ -64,12 +64,6 @@ interface KeyRow {
   nonce: Uint8Array<ArrayBuffer>;
   keyVersion: number;
   fingerprint: string;
-}
-
-function copyBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy;
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

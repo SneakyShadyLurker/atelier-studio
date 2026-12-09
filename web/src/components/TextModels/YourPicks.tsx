@@ -50,11 +50,6 @@ export function NoTextModelState({ admin, onGoToProviders }: NoTextModelStatePro
   );
 }
 
-interface YourPicksProps {
-  readonly admin: boolean;
-  readonly onGoToProviders?: (() => void) | undefined;
-}
-
 interface WritersNoteProps {
   readonly data: TextModelsResponse;
   readonly imageModels: readonly Model[] | undefined;
@@ -88,13 +83,8 @@ function WritersNote({ data, imageModels }: WritersNoteProps) {
   );
 }
 
-interface YourPicksProps {
-  readonly admin: boolean;
-  readonly onGoToProviders?: (() => void) | undefined;
-}
-
 /** The signed-in person's own model and effort per feature. */
-export default function YourPicks({ admin, onGoToProviders }: YourPicksProps) {
+export default function YourPicks({ admin, onGoToProviders }: NoTextModelStateProps) {
   const settings = useTextModels();
   const setPick = useSetTaskPick();
   const saving = usePendingTaskPicks();

@@ -171,6 +171,23 @@ describe('buildAiFillSystemPrompt MiniMax H3 Image target', () => {
   });
 });
 
+describe('buildAiFillSystemPrompt Ideogram target', () => {
+  test('Ideogram gets its own prose hint without the Krea budget or the other families\' rules', () => {
+    const ideogram = buildAiFillSystemPrompt({ modelId: 'ideogram-4-6', slotCount: 2, perSlotWordBudget: 30 });
+    expect(ideogram).toContain('Target model: Ideogram 4.6');
+    expect(ideogram).toContain('converted into the model\'s structured caption before rendering');
+    expect(ideogram).toContain('There is no word budget');
+    expect(ideogram).toContain('State exclusions POSITIVELY');
+    expect(ideogram).toContain('name a slim waist outright');
+    expect(ideogram).toContain(USER_PROVIDED_AGE_RULE);
+    expect(ideogram).not.toContain('Target model: Krea 2');
+    expect(ideogram).not.toContain('Target model: MOSS Image');
+    expect(ideogram).not.toContain('Target model: MiniMax H3 Image');
+    expect(ideogram).not.toContain('Target model: a latest-generation');
+    expect(ideogram).not.toContain(`roughly ${KREA_PROMPT_WORD_BUDGET} words in total`);
+  });
+});
+
 describe('buildAiFillUserContent', () => {
   test('renders XML-delimited skeleton and numbered instructions', () => {
     const uc = buildAiFillUserContent({

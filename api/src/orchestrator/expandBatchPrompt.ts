@@ -3,12 +3,15 @@ import { errorTypeOf } from '../observability/logger';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 import { classifyImageModelTarget } from '../prompts/gptImagePhrasing';
+import { parseIdeogramCaption, type IdeogramCaptionKind } from '../prompts/ideogramCaption';
 import { promptNeedsExpansionForModel } from '../prompts/promptBudget';
 import { promptRewriteTimeoutMs } from '../providers/text/textBudgets';
-import { downscaleForVision } from '../storage/downscaleForVision';
+import { downscaleForVision, type DownscaledImage } from '../storage/downscaleForVision';
 import { rewriteBatchPrompt, type RewriteDeps, type RewriteSpec } from './rewriteBatchPrompt';
 
 const EXPAND_BASE_SPEC: Pick<RewriteSpec, 'task' | 'accepts' | 'rejectReason'> = {
@@ -26,7 +29,65 @@ export function promptExpansionEnabled(config: Config, modelId: string): boolean
   const target = classifyImageModelTarget(modelId);
   if (target === 'h3image') return config.H3_IMAGE_AUTO_EXPAND;
   if (target === 'moss') return config.MOSS_AUTO_EXPAND;
+  if (target === 'ideogram') return config.IDEOGRAM_AUTO_CAPTION;
   return false;
+}
+
+/**
+ * The batch's pictures downscaled for the writer to see, or null when one is
+ * unreadable or the batch was canceled; the skip is logged under `event`.
+ */
+async function visionReferences(
+  references: readonly Uint8Array[],
+  deps: RewriteDeps,
+  event: string,
+  message: string,
+): Promise<DownscaledImage[] | null> {
+  try {
+    return await Promise.all(references.map((bytes) => downscaleForVision(bytes, deps.signal)));
+  } catch (error) {
+    if (deps.signal.aborted) {
+      deps.logger.info({ event, skipReason: 'batch-canceled' }, message);
+      return null;
+    }
+    // An undecodable picture is a fault worth seeing; the error type is
+    // content-free, its message is not.
+    deps.logger.warn({ event, skipReason: 'reference-unreadable', errorType: errorTypeOf(error) }, message);
+    return null;
+  }
+}
+
+// Ideogram 4.6 is trained on structured JSON captions. The writer's output
+// counts only when it parses as a caption of the kind the batch needs (an
+// instruction caption with reference pictures, a text-to-image caption
+// without), and the stored prompt is that caption in the trained key order.
+async function captionIdeogramPrompt(
+  prompt: string,
+  modelId: string,
+  deps: RewriteDeps,
+  references: readonly Uint8Array[],
+): Promise<string> {
+  const skippedEvent = 'ideogram_prompt_caption_skipped';
+  const skippedMessage = 'Ideogram prompt caption skipped';
+  const images = await visionReferences(references, deps, skippedEvent, skippedMessage);
+  if (images === null) return prompt;
+  const kind: IdeogramCaptionKind = images.length > 0 ? 'edit' : 'text-to-image';
+  return rewriteBatchPrompt(prompt, modelId, deps, {
+    task: 'enhance',
+    systemPrompt: images.length > 0 ? IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT : IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
+    images,
+    timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.IDEOGRAM_CAPTION_TIMEOUT_MS),
+    finalize: (text) => {
+      const caption = parseIdeogramCaption(text);
+      return caption?.kind === kind ? caption.text : null;
+    },
+    accepts: () => true,
+    rejectReason: 'not-a-caption',
+    skippedEvent,
+    skippedMessage,
+    doneEvent: 'ideogram_prompt_captioned',
+    doneMessage: 'Ideogram prompt captioned',
+  });
 }
 
 /**
@@ -47,10 +108,17 @@ export function promptExpansionEnabled(config: Config, modelId: string): boolean
  * already names a `<Picture N>` is kept as written. MOSS Image takes no
  * pictures, so its expansion never reads them.
  *
+ * An Ideogram 4.6 prompt that is not already a structured caption is
+ * converted by its caption writer whatever its length (`IDEOGRAM_AUTO_CAPTION`),
+ * with the pictures in view when the batch has them; a reply that is not a
+ * caption of the matching kind is rejected as `not-a-caption`.
+ *
  * Fail-open at every step like condensation; a result that does not have
  * strictly more words than the input is rejected as `not-longer`. Logs
- * `h3_image_prompt_expanded` / `h3_image_prompt_expand_skipped` or
- * `moss_prompt_expanded` / `moss_prompt_expand_skipped` with word counts only.
+ * `h3_image_prompt_expanded` / `h3_image_prompt_expand_skipped`,
+ * `moss_prompt_expanded` / `moss_prompt_expand_skipped` or
+ * `ideogram_prompt_captioned` / `ideogram_prompt_caption_skipped` with word
+ * counts only.
  */
 export async function expandBatchPrompt(
   prompt: string,
@@ -62,6 +130,7 @@ export async function expandBatchPrompt(
     return prompt;
   }
   const target = classifyImageModelTarget(modelId);
+  if (target === 'ideogram') return captionIdeogramPrompt(prompt, modelId, deps, references);
   if (target === 'moss') {
     return rewriteBatchPrompt(prompt, modelId, deps, {
       ...EXPAND_BASE_SPEC,
@@ -73,29 +142,8 @@ export async function expandBatchPrompt(
       doneMessage: 'MOSS prompt expanded',
     });
   }
-  let images: Awaited<ReturnType<typeof downscaleForVision>>[];
-  try {
-    images = await Promise.all(references.map((bytes) => downscaleForVision(bytes, deps.signal)));
-  } catch (error) {
-    if (deps.signal.aborted) {
-      deps.logger.info(
-        { event: 'h3_image_prompt_expand_skipped', skipReason: 'batch-canceled' },
-        'H3 Image prompt expansion skipped',
-      );
-      return prompt;
-    }
-    // An undecodable picture is a fault worth seeing; the error type is
-    // content-free, its message is not.
-    deps.logger.warn(
-      {
-        event: 'h3_image_prompt_expand_skipped',
-        skipReason: 'reference-unreadable',
-        errorType: errorTypeOf(error),
-      },
-      'H3 Image prompt expansion skipped',
-    );
-    return prompt;
-  }
+  const images = await visionReferences(references, deps, 'h3_image_prompt_expand_skipped', 'H3 Image prompt expansion skipped');
+  if (images === null) return prompt;
   return rewriteBatchPrompt(prompt, modelId, deps, {
     ...EXPAND_BASE_SPEC,
     systemPrompt: images.length > 0 ? H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT : H3_IMAGE_ENHANCE_SYSTEM_PROMPT,

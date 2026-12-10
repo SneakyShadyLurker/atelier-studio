@@ -273,7 +273,7 @@ its existing Atelier history.
 
 ## Models directory
 
-The built-in local model manifests ship in the api image under `api/src/providers/comfyui/models/`: `krea-2-gonzalomo`, `moss-base`, the image row `minimax-h3-image` (text-to-image and up to three reference pictures; needs ComfyUI 0.45.0 or later), and the MiniMax H3 video pair `minimax-h3-i2v` and `minimax-h3-t2v` as **disabled templates** derived from ComfyUI's official H3 workflow and unverified on a live host. To add or replace rows, mount a directory with the same layout read-only and point `COMFYUI_MODELS_DIR` at it; the override example binds `${COMFYUI_MODELS_HOST_DIR}` at `/run/comfyui-models`. `COMFYUI_ENABLE_MODELS` registers disabled built-ins. Render through each graph against your ComfyUI before enabling a row.
+The built-in local model manifests ship in the api image under `api/src/providers/comfyui/models/`: `krea-2-gonzalomo`, `moss-base`, the image row `minimax-h3-image` (text-to-image and up to three reference pictures; needs ComfyUI 0.45.0 or later), the image row `ideogram-4-6` (Ideogram 4.6, text-to-image and up to three reference pictures, derived from ComfyUI's official Ideogram 4.6 templates; needs ComfyUI 0.48.0 or later), and as **disabled templates** unverified on a live host the MiniMax H3 video pair `minimax-h3-i2v` and `minimax-h3-t2v`, derived from ComfyUI's official H3 workflow. To add or replace rows, mount a directory with the same layout read-only and point `COMFYUI_MODELS_DIR` at it; the override example binds `${COMFYUI_MODELS_HOST_DIR}` at `/run/comfyui-models`. `COMFYUI_ENABLE_MODELS` registers disabled built-ins. Render through each graph against your ComfyUI before enabling a row.
 
 For optional model authoring, validate the directory on a workstation with Bun
 and project dependencies installed. Run this command from the **repository
@@ -795,6 +795,8 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 | `H3_IMAGE_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MiniMax H3 Image prompts are not prepared at all and render as submitted. |
 | `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MOSS Image prompt under 60 words; expansion fails open and renders the original. Models marked Slow model use at least 420000. |
 | `MOSS_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MOSS Image prompts are not prepared at all and render as submitted. |
+| `IDEOGRAM_CAPTION_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on converting an Ideogram 4.6 prompt into the model's structured caption; conversion fails open and renders the original. Models marked Slow model use at least 420000. |
+| `IDEOGRAM_AUTO_CAPTION` | true | true/false | Kill-switch for that conversion. Off: Ideogram 4.6 prompts are not prepared at all and render as submitted. |
 | `TEXT_STREAM_IDLE_TIMEOUT_MS` | 120000 | positive | Silence on the upstream body before a streamed text call is cut as a transient failure. Models marked Slow model use at least 600000. |
 | `TEXT_STREAM_INCLUDE_USAGE` | true | true/false | Asks OpenAI-compatible streams for token usage (`stream_options.include_usage`), which the `text_call` log event reports. Set false for a server that rejects `stream_options`. |
 | `QUOTA_MIN_RETRY_AFTER_MS` | 300000 | 30000-3600000 | A `429` counts as budget exhaustion (non-retriable, breaker-exempt) only when its `Retry-After` is at least this floor or the body names a token budget. |

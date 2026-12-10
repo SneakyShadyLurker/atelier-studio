@@ -89,8 +89,8 @@ cancel operation; use the batch's cancel control when you want to stop work.
 Attach a reference in the composer, then write what you want the model to do
 with it. The selected model determines the reference count and supported
 workflow: GPT accepts up to four, Gemini up to ten, the bundled Krea
-reference graph uses one face reference, and MiniMax H3 Image takes up to
-three pictures. MOSS does not accept references.
+reference graph uses one face reference, and MiniMax H3 Image and Ideogram 4.6
+take up to three pictures. MOSS does not accept references.
 
 On **MiniMax H3 Image** the pictures are numbered in the order you attached
 them, and the prompt can name them `<Picture 1>`, `<Picture 2>` and
@@ -274,6 +274,13 @@ poorly. The batch then shows the expanded prompt. A prompt of 60 words or more
 is sent as written, so write a fuller prompt, or press **Enhance**, copy the
 batch's prompt and edit it, to keep full control. An operator can switch the
 expansion off for either model.
+
+On **Ideogram 4.6**, every prompt is rewritten before it renders into the
+structured caption the model is trained on, and the batch then shows that
+caption. With reference pictures the caption
+describes the edit, naming the pictures image 1 to image 3 in the order you
+attached them. A caption you write or paste yourself is used as it is. An
+operator can switch the conversion off.
 
 On **Krea** models, a prompt over 270 words is shortened automatically before
 it renders, toward about 200 words (more when it describes several people), because long prompts that list

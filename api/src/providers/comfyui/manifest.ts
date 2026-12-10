@@ -19,7 +19,7 @@ const weightFileList = z.array(z.string().min(1)).min(1);
 export const localModelManifestSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string().min(1),
-  family: z.enum(['krea', 'moss', 'h3image', 'video']),
+  family: z.enum(['krea', 'moss', 'h3image', 'ideogram', 'video']),
   /** Sort key across built-in and external rows; an override may omit it to keep the built-in's. */
   order: z.number().int().optional(),
   /** Defaults to true. A disabled row registers only when listed in `COMFYUI_ENABLE_MODELS`. */
@@ -65,6 +65,15 @@ export const localModelManifestSchema = z.strictObject({
    * `{{referenceImage2}}`, ... slot each. Defaults to 1.
    */
   maxReferenceImages: z.number().int().min(1).max(MAX_LOCAL_REFERENCE_IMAGES).optional(),
+  /**
+   * Pixel budget of the reference pictures. Before upload a picture over
+   * `each` pixels is scaled down to fit it, then all of them are scaled by one
+   * factor when together they still exceed `total`. Requires a reference graph.
+   */
+  referencePixelLimits: z.strictObject({
+    each: z.number().int().positive(),
+    total: z.number().int().positive(),
+  }).optional(),
   /** Ratio map the reference graph renders at, when it differs from `ratioMap`. */
   referenceRatioMap: z.string().min(1).optional(),
   /**

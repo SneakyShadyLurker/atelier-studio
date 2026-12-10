@@ -9,7 +9,7 @@ import type { ResolvedTextModel, ResolveTextModelInput } from '../routing/textMo
 import type { TextServices } from '../routing/textServices';
 import { enhancePool } from './llmAdmission';
 
-/** Dependencies of a queued prompt rewrite (Krea condense, H3 Image or MOSS expand). */
+/** Dependencies of a queued prompt rewrite (Krea condense, H3 Image or MOSS expand, Ideogram caption). */
 export interface RewriteDeps {
   readonly config: Config;
   readonly text: TextServices;
@@ -27,7 +27,14 @@ export interface RewriteSpec {
   readonly timeoutMs: (latencyProfile: TextLatencyProfile) => number;
   /** Accepts the rewrite's word count against the original's. */
   readonly accepts: (afterWords: number, beforeWords: number) => boolean;
-  /** Skip reason logged when `accepts` rejects the rewrite. */
+  /**
+   * Validates the rewrite and returns the text to store in its place, or null
+   * to reject it with `rejectReason`. Runs before `accepts`; absent keeps the
+   * rewrite as written. A result over MAX_PROMPT_CHARS is skipped as
+   * `over-char-limit`.
+   */
+  readonly finalize?: (text: string) => string | null;
+  /** Skip reason logged when `finalize` or `accepts` rejects the rewrite. */
   readonly rejectReason: string;
   readonly skippedEvent: string;
   readonly skippedMessage: string;
@@ -196,10 +203,16 @@ export async function rewriteBatchPrompt(
     timeoutMs: spec.timeoutMs,
   });
   if (outcome.type === 'skipped') return skip(outcome);
-  const afterWords = countPromptWords(outcome.text);
+  const text = spec.finalize === undefined ? outcome.text : spec.finalize(outcome.text);
+  if (text === null) return skip({ type: 'skipped', skipReason: spec.rejectReason, textModelId: outcome.textModelId });
+  // `finalize` may lengthen the text the core already validated.
+  if (text.length > MAX_PROMPT_CHARS) {
+    return skip({ type: 'skipped', skipReason: 'over-char-limit', textModelId: outcome.textModelId });
+  }
+  const afterWords = countPromptWords(text);
   if (!spec.accepts(afterWords, beforeWords)) {
     return skip({ type: 'skipped', skipReason: spec.rejectReason, afterWords, textModelId: outcome.textModelId });
   }
   deps.logger.info({ event: spec.doneEvent, beforeWords, afterWords }, spec.doneMessage);
-  return outcome.text;
+  return text;
 }

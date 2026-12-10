@@ -1,5 +1,6 @@
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import { classifyImageModelTarget } from './gptImagePhrasing';
+import { looksLikeIdeogramCaption } from './ideogramCaption';
 
 // Word count is a PROXY, not the mechanism. A controlled A/B on a Krea 2
 // finetune (3 paired seeds per rung) grew one scene along
@@ -85,8 +86,12 @@ export function promptNeedsCondensationForModel(modelId: string, prompt: string)
     && countPromptWords(prompt) > KREA_PROMPT_CONDENSE_TRIGGER_WORDS;
 }
 
+// Ideogram 4.6 is trained on structured JSON captions, so every prompt that is
+// not already one is converted by its caption writer, whatever its length. It
+// has no word budget and is never condensed.
 export function promptNeedsExpansionForModel(modelId: string, prompt: string, referenceCount = 0): boolean {
   const target = classifyImageModelTarget(modelId);
+  if (target === 'ideogram') return !looksLikeIdeogramCaption(prompt);
   if (target === 'moss') return countPromptWords(prompt) < MOSS_PROMPT_EXPAND_BELOW_WORDS;
   return target === 'h3image'
     && countPromptWords(prompt) < H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS

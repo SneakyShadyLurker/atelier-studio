@@ -112,7 +112,9 @@ to an image model.
 Each local model is a manifest and its ComfyUI graphs, validated at startup and
 extendable from a mounted directory without rebuilding the image. Generation
 runs through a hardened ComfyUI worker: bearer-token TLS on every route,
-per-job leases, a node allowlist and in-memory inputs and outputs.
+per-job leases, a node allowlist and in-memory inputs and outputs. The Ideogram
+4.6 row converts its prompts into the structured captions the model is trained
+on.
 
 ### ✦ Video, Extend and AI Storytelling
 MiniMax H3 turns a still or a text prompt into a clip with native audio.

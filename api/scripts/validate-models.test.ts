@@ -413,6 +413,109 @@ describe('validate-models', () => {
     });
   });
 
+  describe('ideogram recipe', () => {
+    type IdeogramGraph = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+    const SCHEDULE = 'ideogram sigmas come from one Ideogram4Scheduler at {{steps}}, {{width}} x {{height}}, mu 1.25, std 2.25 and alpha 0.25';
+    const SAMPLER = 'ideogram graphs run one SamplerCustomAdvanced on one KSamplerSelect euler and no KSampler';
+    const GUIDER = 'ideogram graphs run one guidance-free BasicGuider on the model';
+    const ENCODE = 'ideogram graphs encode the prompt once, through a CLIPTextEncode reading the CLIPLoader directly';
+    const ATTENTION = 'ideogram graphs carry no ModelAttentionBackend';
+    const BASE_CONDITIONING = 'ideogram base graphs condition the BasicGuider on the CLIPTextEncode';
+    const REFERENCES = 'ideogram reference graphs append the pictures through one ReferenceMultiLatent with the VAE at keep resolution, conditioning the BasicGuider';
+    const SLOTS = 'ideogram reference slots feed ReferenceMultiLatent images.imageN through a ResizeImageMaskNode (stretch to multiple, 32) from the LoadImage of the slot, in order';
+    const SNAPBACK = 'ideogram reference graphs pass the decode through one Ideogram46Snapback against the first slot into the save node';
+    const LIMITS = 'ideogram rows declare referencePixelLimits with each at most 16777216 and total at most 20971520';
+
+    function ideogramRun(
+      file: string,
+      mutate: (graph: IdeogramGraph) => void,
+      manifestEdit?: (manifest: Record<string, unknown>) => void,
+    ): { result: ReturnType<typeof run>; graphPath: string } {
+      const dir = copyFixture(BUILTIN_MODELS_DIR);
+      const graphPath = join(dir, 'ideogram-4-6', file);
+      const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as IdeogramGraph;
+      mutate(graph);
+      writeFileSync(graphPath, JSON.stringify(graph));
+      if (manifestEdit !== undefined) {
+        const manifestPath = join(dir, 'ideogram-4-6', 'model.json');
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
+        manifestEdit(manifest);
+        writeFileSync(manifestPath, JSON.stringify(manifest));
+      }
+      return { result: run(dir), graphPath };
+    }
+    function node(graph: IdeogramGraph, id: string): IdeogramGraph[string] {
+      const found = graph[id];
+      if (found === undefined) throw new Error(`ideogram-4-6 graph has no node ${id}`);
+      return found;
+    }
+
+    test('the bundled graphs pass as written', () => {
+      for (const file of ['workflow.json', 'reference.json']) {
+        expect(ideogramRun(file, () => undefined).result).toMatchObject({ code: 0, stderr: '' });
+      }
+    });
+
+    const cases: [string, string, (graph: IdeogramGraph) => void, string][] = [
+      ['workflow.json', 'mu off the official recipe', (graph) => { node(graph, '15').inputs.mu = 1.5; }, SCHEDULE],
+      ['reference.json', 'alpha off the official recipe', (graph) => { node(graph, '15').inputs.alpha = 0.5; }, SCHEDULE],
+      ['workflow.json', 'a fixed width on the scheduler', (graph) => {
+        node(graph, '15').inputs.width = 1024;
+        node(graph, '16').inputs.parked = '{{width}}';
+      }, SCHEDULE],
+      ['workflow.json', 'a BasicScheduler in place of the Ideogram one', (graph) => {
+        graph['15'] = { class_type: 'BasicScheduler', inputs: { model: ['1', 0], scheduler: 'simple', steps: '{{steps}}', denoise: 1, parked: '{{width}} {{height}}' } };
+      }, SCHEDULE],
+      ['workflow.json', 'a sampler other than euler', (graph) => { node(graph, '16').inputs.sampler_name = 'dpmpp_2m'; }, SAMPLER],
+      ['reference.json', 'a KSampler', (graph) => {
+        graph['30'] = { class_type: 'KSampler', inputs: { model: ['1', 0], positive: ['4', 0], negative: ['4', 0], latent_image: ['6', 0], seed: 1, steps: 1, cfg: 1, sampler_name: 'euler', scheduler: 'simple', denoise: 1 } };
+      }, SAMPLER],
+      ['workflow.json', 'a CFG guider', (graph) => {
+        graph['14'] = { class_type: 'CFGGuider', inputs: { model: ['1', 0], positive: ['4', 0], negative: ['4', 0], cfg: 3 } };
+      }, GUIDER],
+      ['workflow.json', 'a negative prompt branch', (graph) => {
+        graph['5'] = { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 0], text: '' } };
+      }, ENCODE],
+      ['workflow.json', 'an attention backend', (graph) => {
+        graph['30'] = { class_type: 'ModelAttentionBackend', inputs: { model: ['1', 0], attention: 'comfy kitchen attention' } };
+        node(graph, '14').inputs.model = ['30', 0];
+      }, ATTENTION],
+      ['workflow.json', 'a guider that skips the prompt', (graph) => {
+        graph['30'] = { class_type: 'ConditioningZeroOut', inputs: { conditioning: ['4', 0] } };
+        node(graph, '14').inputs.conditioning = ['30', 0];
+      }, BASE_CONDITIONING],
+      ['reference.json', 'references without the VAE', (graph) => { Reflect.deleteProperty(node(graph, '17').inputs, 'vae'); }, REFERENCES],
+      ['reference.json', 'references at a fixed resolution', (graph) => { node(graph, '17').inputs.resolution = '1024'; }, REFERENCES],
+      ['reference.json', 'a guider on the bare prompt', (graph) => { node(graph, '14').inputs.conditioning = ['4', 0]; }, REFERENCES],
+      ['reference.json', 'slots wired out of order', (graph) => {
+        const inputs = node(graph, '17').inputs;
+        [inputs['images.image0'], inputs['images.image1']] = [inputs['images.image1'], inputs['images.image0']];
+      }, SLOTS],
+      ['reference.json', 'a resize to a multiple of 16', (graph) => { node(graph, '24').inputs['resize_type.multiple'] = 16; }, SLOTS],
+      ['reference.json', 'a picture fed without its resize', (graph) => { node(graph, '17').inputs['images.image2'] = ['22', 0]; }, SLOTS],
+      ['reference.json', 'a save node that bypasses the snapback', (graph) => { node(graph, '9').inputs.images = ['8', 0]; }, SNAPBACK],
+      ['reference.json', 'a snapback against the second slot', (graph) => { node(graph, '10').inputs.reference = ['21', 0]; }, SNAPBACK],
+    ];
+
+    test.each(cases)('%s with %s exits 1', (file, _label, mutate, reason) => {
+      const { result, graphPath } = ideogramRun(file, mutate);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(`${graphPath}: ${reason}`);
+    });
+
+    test('missing or oversized reference pixel limits exit 1', () => {
+      for (const edit of [
+        (manifest: Record<string, unknown>) => { Reflect.deleteProperty(manifest, 'referencePixelLimits'); },
+        (manifest: Record<string, unknown>) => { manifest.referencePixelLimits = { each: 16_777_217, total: 20_971_520 }; },
+        (manifest: Record<string, unknown>) => { manifest.referencePixelLimits = { each: 16_777_216, total: 20_971_521 }; },
+      ]) {
+        const { result, graphPath } = ideogramRun('reference.json', () => undefined, edit);
+        expect(result.code).toBe(1);
+        expect(result.stderr).toContain(`${graphPath}: ${LIMITS}`);
+      }
+    });
+  });
+
   test('a row sharing a residency key with different weights exits 1', () => {
     const external = mkdtempSync(join(tmpdir(), 'atelier-validate-'));
     temps.push(external);

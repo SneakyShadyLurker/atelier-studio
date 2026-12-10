@@ -24,6 +24,17 @@ const H3_DEFAULTS: ModelResolutionSetting = {
   downscale: true,
 };
 
+const IDEOGRAM_DEFAULTS: ModelResolutionSetting = {
+  modelId: 'ideogram-4-6',
+  name: 'Ideogram 4.6',
+  defaultTextToImage: '4mp',
+  textToImage: null,
+  defaultReference: '4mp',
+  reference: null,
+  outputLongEdge: null,
+  downscale: false,
+};
+
 const temps: string[] = [];
 afterEach(() => {
   for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -92,7 +103,7 @@ async function h3(res: Response): Promise<ModelResolutionSetting | undefined> {
 describe('model resolution settings routes', () => {
   test('GET lists only rows that offer render sizes, with their defaults and no override', async () => {
     const rt = testRuntime(LOCAL_ON);
-    expect(await settings(rt)).toEqual({ options: [...RENDER_RESOLUTIONS], models: [H3_DEFAULTS] });
+    expect(await settings(rt)).toEqual({ options: [...RENDER_RESOLUTIONS], models: [H3_DEFAULTS, IDEOGRAM_DEFAULTS] });
   });
 
   test('PUT sets each mode, an absent key keeps the other, and null resets', async () => {
@@ -136,7 +147,7 @@ describe('model resolution settings routes', () => {
   test('a row that delivers at render size lists no switch and rejects a downscale write', async () => {
     const rt = testRuntime({ ...LOCAL_ON, COMFYUI_MODELS_DIR: h3WithoutOutputLongEdge() });
     const fullSize = { ...H3_DEFAULTS, outputLongEdge: null, downscale: false };
-    expect((await settings(rt)).models).toEqual([fullSize]);
+    expect((await settings(rt)).models).toEqual([fullSize, IDEOGRAM_DEFAULTS]);
     for (const downscale of [false, true]) {
       const res = await put(rt, 'minimax-h3-image', { downscale });
       expect(res.status).toBe(400);
@@ -162,13 +173,13 @@ describe('model resolution settings routes', () => {
     ]) {
       expect((await put(rt, 'minimax-h3-image', body)).status).toBe(400);
     }
-    expect((await settings(rt)).models).toEqual([H3_DEFAULTS]);
+    expect((await settings(rt)).models).toEqual([H3_DEFAULTS, IDEOGRAM_DEFAULTS]);
   });
 
   test('a row without a reference graph lists null reference fields and rejects a reference write', async () => {
     const rt = testRuntime({ ...LOCAL_ON, COMFYUI_MODELS_DIR: h3WithoutReference() });
     const textOnly = { ...H3_DEFAULTS, defaultReference: null };
-    expect((await settings(rt)).models).toEqual([textOnly]);
+    expect((await settings(rt)).models).toEqual([textOnly, IDEOGRAM_DEFAULTS]);
     for (const reference of ['8mp', null]) {
       const res = await put(rt, 'minimax-h3-image', { reference });
       expect(res.status).toBe(400);
@@ -200,7 +211,7 @@ describe('model resolution settings routes', () => {
   test("another user's overrides are not visible", async () => {
     const rt = testRuntime(LOCAL_ON);
     await put(rt, 'minimax-h3-image', { textToImage: '8mp', downscale: false }, 'alice');
-    expect((await settings(rt, 'bob')).models).toEqual([H3_DEFAULTS]);
-    expect((await settings(rt, 'alice')).models).toEqual([{ ...H3_DEFAULTS, textToImage: '8mp', downscale: false }]);
+    expect((await settings(rt, 'bob')).models).toEqual([H3_DEFAULTS, IDEOGRAM_DEFAULTS]);
+    expect((await settings(rt, 'alice')).models).toEqual([{ ...H3_DEFAULTS, textToImage: '8mp', downscale: false }, IDEOGRAM_DEFAULTS]);
   });
 });

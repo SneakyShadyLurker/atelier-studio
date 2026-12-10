@@ -22,6 +22,8 @@ import {
   ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from './enhanceSystemPrompt';
@@ -32,6 +34,7 @@ const MODEL_IDS = [
   'krea-2-gonzalomo',
   'moss-base',
   'minimax-h3-image',
+  'ideogram-4-6',
   'some-other-model',
 ] as const;
 
@@ -86,6 +89,8 @@ describe('skin-marking ban', () => {
       'enhance/moss': MOSS_ENHANCE_SYSTEM_PROMPT,
       'enhance/h3image': H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
       'enhance/h3image-edit': H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
+      'enhance/ideogram': IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
+      'enhance/ideogram-edit': IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
       ...ENHANCE_WRITERS,
     })) {
       const moss = name.endsWith('/moss-base') || name === 'enhance/moss';
@@ -142,6 +147,17 @@ describe('skin-marking ban', () => {
     expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).not.toContain('exactly as with grain');
   });
 
+  // Ideogram has no grain ban either; its writers take the generic arm.
+  it('enhance/ideogram carries the request-proof ban', () => {
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toContain(
+      `${SKIN_MARKING_BAN} This holds even when the user’s raw prompt names one: drop it.`,
+    );
+    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).toContain(
+      `${SKIN_MARKING_BAN} This applies to newly described skin`,
+    );
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).not.toContain('exactly as with grain');
+  });
+
   // The tails are spliced into the image prompt itself, so a banned token here
   // would reach the model verbatim — and on Krea a negation about one is inert
   // (docs/providers.md, "Negations do not work"), so it must simply be absent.
@@ -169,6 +185,8 @@ describe('liquid ban', () => {
     ...ENHANCE_WRITERS,
     'enhance/moss': MOSS_ENHANCE_SYSTEM_PROMPT,
     'enhance/h3image': H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+    'enhance/ideogram': IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
+    'enhance/ideogram-edit': IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   })) {
     it(`${name} carries the ban`, () => {
       expect(prompt).toContain(WET_LOOK_BAN);

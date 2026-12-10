@@ -3,10 +3,10 @@ import { comfyuiInventory } from './comfyui-inventory';
 
 test('inventory covers configured graph modes, private worker classes and source hashes', () => {
   const inventory = comfyuiInventory();
-  expect(inventory.models).toHaveLength(5);
+  expect(inventory.models).toHaveLength(6);
   const graphs = inventory.models.flatMap((model) => model.graphs);
-  // Five base graphs, the Krea and MiniMax H3 Image reference graphs, one extend graph.
-  expect(graphs).toHaveLength(8);
+  // Six base graphs, the Krea, MiniMax H3 Image and Ideogram reference graphs, one extend graph.
+  expect(graphs).toHaveLength(10);
   const h3Reference = inventory.models.find((model) => model.id === 'minimax-h3-image')?.graphs.find((graph) => graph.kind === 'reference');
   expect(h3Reference?.privateClasses).toContain('AtelierLoadImage');
   for (const graph of graphs) {

@@ -13,6 +13,8 @@ import {
   ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
@@ -267,6 +269,38 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
     expect(requests).toHaveLength(1);
     expect(systemPromptOf(requests[0] ?? {})).toBe(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT);
     expect(JSON.stringify(requests[0]?.messages)).toContain('data:image/jpeg;base64,');
+  });
+
+  test('Ideogram gets the caption writer, and the edit caption writer with a reference picture', async () => {
+    restoreFetch();
+    const requests: CapturedRequest[] = [];
+    const upstream = serveCapture(requests);
+    const runtime = testRuntime({
+      ...VIDEO_ON,
+      CLIPROXY_BASE_URL: upstream,
+      CLIPROXY_TOKEN: 'sk-x',
+      LOCAL_MODELS_USERS: 'alice',
+    });
+    const { data: bytes } = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#336699' } }).png().toUint8Array();
+    const upload = await storeUpload({ db: runtime.db, dataDir: runtime.config.DATA_DIR,
+      logger: runtime.logger, userId: 'alice', bytes, signal: new AbortController().signal });
+
+    const plain = await postEnhance(runtime.app, 'alice', 'ideogram-4-6');
+    const edit = await runtime.app.fetch(new Request('http://local/api/enhance-prompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Remote-User': 'alice' },
+      body: JSON.stringify({ prompt: 'make the jacket red', modelId: 'ideogram-4-6', refImageIds: [upload.id] }),
+    }));
+
+    for (const response of [plain, edit]) {
+      expect(response.status).toBe(200);
+      expect((await parseSse(response)).at(-1)?.event).toBe('done');
+    }
+    expect(requests).toHaveLength(2);
+    expect(requests[0]?.model).toBe(TEXT_MODELS.kimi);
+    expect(systemPromptOf(requests[0] ?? {})).toBe(IDEOGRAM_ENHANCE_SYSTEM_PROMPT);
+    expect(systemPromptOf(requests[1] ?? {})).toBe(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT);
+    expect(JSON.stringify(requests[1]?.messages)).toContain('data:image/jpeg;base64,');
   });
 
   test('a non-listed user sends MiniMax H3 Image through the generic prompt', async () => {

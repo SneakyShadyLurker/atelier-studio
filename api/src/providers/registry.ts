@@ -247,6 +247,7 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
             referenceRequiredPlaceholders: def.referenceRequiredPlaceholders ?? [...def.requiredPlaceholders, '{{referenceImage}}'],
             maxReferenceImages: def.maxReferenceImages ?? 1,
             ...(def.referenceRatioDims !== undefined ? { referenceRatioDims: def.referenceRatioDims } : {}),
+            ...(def.referencePixelLimits !== undefined ? { referencePixelLimits: def.referencePixelLimits } : {}),
           }
         : {}),
       ...(def.resolutionDims !== undefined ? { resolutionDims: def.resolutionDims } : {}),
@@ -262,6 +263,7 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
       defaultSteps: def.defaultSteps,
       ratioDims: def.ratioDims,
       modelId: def.id,
+      family: def.family,
       residencyKey: catalog.residencyKey(def.id),
       ...(def.outputLongEdge !== undefined ? { outputLongEdge: def.outputLongEdge } : {}),
       requiredModelFiles: [...def.requiredModelFiles, ...(def.referenceRequiredModelFiles ?? [])],

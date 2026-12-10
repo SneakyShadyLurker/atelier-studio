@@ -37,6 +37,7 @@ export function skinMarkingBanFor(target: ImageModelTarget): string {
     case 'gemini':
     case 'gpt':
     case 'krea':
+    case 'ideogram':
     case 'other':
       return SKIN_MARKING_BAN;
   }

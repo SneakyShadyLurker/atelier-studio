@@ -198,6 +198,83 @@ function checkH3Image(graph: Graph, text: string, kind: string, model: LocalMode
   }
 }
 
+// Ideogram 4.6: the official recipe is euler on the model's own schedule
+// (12 steps, mu 1.25, std 2.25, alpha 0.25, shifted by the render size), one
+// pass per step with no CFG and no negative prompt. No attention backend: the
+// official templates set none and a non-default backend is reported to crash
+// on this model. With reference pictures, each picture is resized to a
+// multiple of 32 (one reference token per 32x32 tile) and appended to the
+// positive conditioning by one ReferenceMultiLatent, which ignores the
+// pictures without its VAE. Ideogram46Snapback then restores the pixels the
+// edit left unchanged from the first picture. The model takes at most
+// 16,777,216 px per picture and 20,971,520 px (20,480 tokens) across them.
+const IDEOGRAM_REFERENCE_EACH = 16_777_216;
+const IDEOGRAM_REFERENCE_TOTAL = 20_971_520;
+
+function checkIdeogram(graph: Graph, kind: string, model: LocalModelDef, fail: (reason: string) => void): void {
+  if (model.requiredClipType !== 'ideogram4') fail('ideogram rows require requiredClipType ideogram4');
+  const schedulers = nodesOf(graph, 'Ideogram4Scheduler');
+  const samplers = nodesOf(graph, 'SamplerCustomAdvanced');
+  const sampler = samplers.length === 1 ? samplers[0] : undefined;
+  const sigmas = linkedNode(graph, sampler?.inputs.sigmas);
+  if (schedulers.length !== 1 || sigmas?.class_type !== 'Ideogram4Scheduler' || sigmas.inputs.steps !== '{{steps}}'
+    || sigmas.inputs.width !== '{{width}}' || sigmas.inputs.height !== '{{height}}'
+    || sigmas.inputs.mu !== 1.25 || sigmas.inputs.std !== 2.25 || sigmas.inputs.alpha !== 0.25) {
+    fail('ideogram sigmas come from one Ideogram4Scheduler at {{steps}}, {{width}} x {{height}}, mu 1.25, std 2.25 and alpha 0.25');
+  }
+  const select = linkedNode(graph, sampler?.inputs.sampler);
+  if (sampler === undefined || nodesOf(graph, 'KSampler').length > 0 || nodesOf(graph, 'KSamplerSelect').length !== 1
+    || select?.class_type !== 'KSamplerSelect' || select.inputs.sampler_name !== 'euler') {
+    fail('ideogram graphs run one SamplerCustomAdvanced on one KSamplerSelect euler and no KSampler');
+  }
+  const guider = linkedNode(graph, sampler?.inputs.guider);
+  if (nodesOf(graph, 'BasicGuider').length !== 1 || nodesOf(graph, 'CFGGuider').length > 0 || guider?.class_type !== 'BasicGuider'
+    || linkedNode(graph, guider.inputs.model)?.class_type !== 'UNETLoader') {
+    fail('ideogram graphs run one guidance-free BasicGuider on the model');
+  }
+  const encoders = nodesOf(graph, 'CLIPTextEncode');
+  if (encoders.length !== 1 || linkedNode(graph, encoders[0]?.inputs.clip)?.class_type !== 'CLIPLoader') {
+    fail('ideogram graphs encode the prompt once, through a CLIPTextEncode reading the CLIPLoader directly');
+  }
+  if (nodesOf(graph, 'ModelAttentionBackend').length > 0) fail('ideogram graphs carry no ModelAttentionBackend');
+  const conditioning = linkedNode(graph, guider?.inputs.conditioning);
+  if (kind !== 'reference') {
+    if (conditioning?.class_type !== 'CLIPTextEncode') fail('ideogram base graphs condition the BasicGuider on the CLIPTextEncode');
+    return;
+  }
+  const appenders = nodesOf(graph, 'ReferenceMultiLatent');
+  const appender = appenders[0];
+  if (appenders.length !== 1 || appender === undefined || conditioning !== appender
+    || linkedNode(graph, appender.inputs.positive)?.class_type !== 'CLIPTextEncode'
+    || linkedNode(graph, appender.inputs.vae)?.class_type !== 'VAELoader' || appender.inputs.resolution !== 'keep resolution') {
+    fail('ideogram reference graphs append the pictures through one ReferenceMultiLatent with the VAE at keep resolution, conditioning the BasicGuider');
+  }
+  const slots = REFERENCE_IMAGE_PLACEHOLDERS.slice(0, model.maxReferenceImages ?? 1);
+  const pictures = Object.keys(appender?.inputs ?? {}).filter((name) => name.startsWith('images.'));
+  const ordered = pictures.length === slots.length && slots.every((token, slot) => {
+    const resize = linkedNode(graph, appender?.inputs[`images.image${slot}`]);
+    const loader = linkedNode(graph, resize?.inputs.input);
+    return resize?.class_type === 'ResizeImageMaskNode' && resize.inputs.resize_type === 'stretch to multiple'
+      && resize.inputs['resize_type.multiple'] === 32
+      && loader?.class_type === 'LoadImage' && loader.inputs.image === token;
+  });
+  if (!ordered || nodesOf(graph, 'LoadImage').length !== slots.length) {
+    fail('ideogram reference slots feed ReferenceMultiLatent images.imageN through a ResizeImageMaskNode (stretch to multiple, 32) from the LoadImage of the slot, in order');
+  }
+  const snapbacks = nodesOf(graph, 'Ideogram46Snapback');
+  const snapback = linkedNode(graph, graph[model.saveImageNodeId]?.inputs.images);
+  const first = linkedNode(graph, snapback?.inputs.reference);
+  if (snapbacks.length !== 1 || snapback?.class_type !== 'Ideogram46Snapback'
+    || linkedNode(graph, snapback.inputs.image)?.class_type !== 'VAEDecode'
+    || first?.class_type !== 'LoadImage' || first.inputs.image !== slots[0]) {
+    fail('ideogram reference graphs pass the decode through one Ideogram46Snapback against the first slot into the save node');
+  }
+  const limits = model.referencePixelLimits;
+  if (limits === undefined || limits.each > IDEOGRAM_REFERENCE_EACH || limits.total > IDEOGRAM_REFERENCE_TOTAL) {
+    fail('ideogram rows declare referencePixelLimits with each at most 16777216 and total at most 20971520');
+  }
+}
+
 // A row with `outputLongEdge` renders at its ratio map's size and delivers a
 // smaller image: the decoded frame goes through one ImageScaleBy into the save
 // node. Lanczos is the only core method that is both anti-aliased and sharp
@@ -269,6 +346,7 @@ export function validateModels(options: { dir: string; builtinDir?: string }): s
         case 'krea': checkKrea(graph, kind, model, fail); break;
         case 'moss': checkMoss(graph, model, fail); break;
         case 'h3image': checkH3Image(graph, text, kind, model, fail); break;
+        case 'ideogram': checkIdeogram(graph, kind, model, fail); break;
         case 'video': checkVideo(graph, kind, model, fail); break;
       }
     }

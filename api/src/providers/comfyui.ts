@@ -14,6 +14,9 @@ import {
   COMFYUI_WS_PATH,
 } from './comfyui.config';
 import { buildWorkflow } from './comfyui/template';
+import type { LocalModelFamily } from './comfyui/catalog';
+import { normalizeIdeogramCaption } from '../prompts/ideogramCaption';
+import { fitReferencePixels, type ReferencePixelLimits } from '../storage/fitReferencePixels';
 import {
   createPrivacyTransport,
   drainPrivacyLeases,
@@ -69,6 +72,16 @@ export interface ComfyuiProviderConfig {
   referenceRequiredPlaceholders?: readonly string[];
   /** Reference images the reference graph accepts. Defaults to 1. */
   maxReferenceImages?: number;
+  /**
+   * Pixel budget the reference pictures are fitted to before they are
+   * validated and uploaded; absent uploads them as given.
+   */
+  referencePixelLimits?: ReferencePixelLimits;
+  /**
+   * Prompt family of the row. An `ideogram` row receives a structured caption
+   * in its trained key order (prose passes through as written).
+   */
+  family?: LocalModelFamily;
   /** Render sizes of the reference graph. Defaults to `ratioDims`. */
   referenceRatioDims?: Record<string, { width: number; height: number } | undefined>;
   /**
@@ -426,7 +439,7 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
       let storagePending = false;
       const terminalIndices = new Set<number>();
       try {
-        const references = outputKind === 'image' ? req.refImages ?? [] : [];
+        let references = outputKind === 'image' ? req.refImages ?? [] : [];
         // The user's render size, resolved per mode at dispatch, wins over the
         // row's per-graph default.
         const sizeDims = req.resolution !== undefined ? config.resolutionDims?.[req.resolution] : undefined;
@@ -449,6 +462,17 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
         if (references.length > (config.maxReferenceImages ?? 1)) {
           yield* failedTerminals(req, `model '${modelId}' takes at most ${config.maxReferenceImages ?? 1} reference images`);
           return;
+        }
+        // Fitted before the worker's input validation and the upload, so both
+        // see the bytes the model receives.
+        if (references.length > 0 && config.referencePixelLimits !== undefined) {
+          try {
+            references = await fitReferencePixels(references, config.referencePixelLimits, signal);
+          } catch (error) {
+            if (signal.aborted) throw error;
+            yield* failedTerminals(req, toErrorPayload(error));
+            return;
+          }
         }
         const activeWorkflowText = references.length > 0 && referenceWorkflowText !== undefined
           ? referenceWorkflowText : useExtendGraph ? extendWorkflowText : workflowText;
@@ -521,7 +545,7 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
         let workflow: Record<string, unknown>;
         try {
           workflow = buildWorkflow(activeWorkflowText, {
-            prompt: req.prompt,
+            prompt: config.family === 'ideogram' ? normalizeIdeogramCaption(req.prompt) ?? req.prompt : req.prompt,
             seed: req.seed,
             width: dims.width,
             height: dims.height,

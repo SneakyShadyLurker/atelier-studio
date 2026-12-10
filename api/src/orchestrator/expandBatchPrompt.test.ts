@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import { setTextModelProviderForTests } from '../providers/text/registry';
 import { restoreFetch, testRuntime } from '../test/helpers';
@@ -11,6 +11,8 @@ import sharp from 'sharp';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 import { H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS, MOSS_PROMPT_EXPAND_BELOW_WORDS } from '../prompts/promptBudget';
@@ -373,3 +375,145 @@ for (const [label, text, reason] of [
     expect(skipReason(runtime)).toBe(reason);
   });
 }
+
+describe('Ideogram caption conversion', () => {
+  const IDEOGRAM = 'ideogram-4-6';
+  const CAPTION = {
+    compositional_deconstruction: {
+      elements: [{ desc: 'An adult woman reading in an armchair by the window, left of centre.', type: 'obj' }],
+      background: 'A small living room with white walls and a wooden floor.',
+    },
+    aspect_ratio: '3:4',
+    high_level_description: 'A candid phone photo of a woman reading by a window.',
+  };
+  const NORMALIZED = '{"high_level_description":"A candid phone photo of a woman reading by a window.",'
+    + '"compositional_deconstruction":{"background":"A small living room with white walls and a wooden floor.",'
+    + '"elements":[{"type":"obj","desc":"An adult woman reading in an armchair by the window, left of centre."}]}}';
+  const EDIT = { instruction_caption: { high_level_instruction: 'The woman from image 1 in a red jacket' } };
+  const EDIT_NORMALIZED = '{"instruction_caption":{"high_level_instruction":"The woman from image 1 in a red jacket",'
+    + '"content_change_instructions":[],"content_that_stay_the_same":[],"style_change_instructions":[],"style_that_stay_the_same":[]}}';
+
+  function ideogramSkips(runtime: ReturnType<typeof testRuntime>): unknown[] {
+    return logRecords(runtime.logs)
+      .filter((entry) => entry.event === 'ideogram_prompt_caption_skipped')
+      .map((entry) => entry.skipReason);
+  }
+
+  test('converts a prose prompt of any length with the caption writer and stores the normalised caption', async () => {
+    const seen: { prompt: string; images: number; systemPrompt?: string }[] = [];
+    setTextModelProviderForTests(fakeProvider(async function* (prompt, images, _signal, systemPrompt) {
+      await Promise.resolve();
+      seen.push({ prompt, images: images.length, ...(systemPrompt === undefined ? {} : { systemPrompt }) });
+      yield { type: 'delta', text: `\`\`\`json\n${JSON.stringify(CAPTION, null, 2)}\n\`\`\`` } satisfies EnhanceChunk;
+      yield { type: 'done' } satisfies EnhanceChunk;
+    }));
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+    const long = wordPrompt(300);
+
+    expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(NORMALIZED);
+    expect(await expand(runtime, long, IDEOGRAM)).toBe(NORMALIZED);
+    expect(seen).toEqual([
+      { prompt: SHORT, images: 0, systemPrompt: IDEOGRAM_ENHANCE_SYSTEM_PROMPT },
+      { prompt: long, images: 0, systemPrompt: IDEOGRAM_ENHANCE_SYSTEM_PROMPT },
+    ]);
+    expect(logRecords(runtime.logs).filter((entry) => entry.event === 'ideogram_prompt_captioned')).toHaveLength(2);
+    // Content-free: no prompt or caption text reaches the logs.
+    expect(runtime.logs.some((line) => line.includes('reading by a window') || line.includes('armchair'))).toBe(false);
+  });
+
+  test('with reference pictures the edit writer sees them and only an instruction caption is accepted', async () => {
+    const seen: { widths: (number | undefined)[]; systemPrompt?: string }[] = [];
+    let reply = JSON.stringify(CAPTION);
+    setTextModelProviderForTests(fakeProvider(async function* (_prompt, images, _signal, systemPrompt) {
+      const widths = await Promise.all(images.map(async (image) => (await sharp(image.bytes).metadata()).width));
+      seen.push({ widths, ...(systemPrompt === undefined ? {} : { systemPrompt }) });
+      yield { type: 'delta', text: reply } satisfies EnhanceChunk;
+      yield { type: 'done' } satisfies EnhanceChunk;
+    }));
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+    const pictures = [await picture(16), await picture(24)];
+
+    expect(await expand(runtime, 'make her jacket red', IDEOGRAM, undefined, pictures)).toBe('make her jacket red');
+    reply = JSON.stringify(EDIT);
+    expect(await expand(runtime, 'make her jacket red', IDEOGRAM, undefined, pictures)).toBe(EDIT_NORMALIZED);
+    expect(seen).toEqual([
+      { widths: [16, 24], systemPrompt: IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT },
+      { widths: [16, 24], systemPrompt: IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT },
+    ]);
+    expect(ideogramSkips(runtime)).toEqual(['not-a-caption']);
+  });
+
+  test('a caption that outgrows the prompt limit once normalised is skipped as over-char-limit', async () => {
+    // Normalising adds the four instruction lists, so a reply just inside the limit ends just over it.
+    const shell = JSON.stringify({ instruction_caption: { high_level_instruction: '' } });
+    const reply = JSON.stringify({ instruction_caption: { high_level_instruction: 'a'.repeat(MAX_PROMPT_CHARS - shell.length) } });
+    expect(reply.length).toBe(MAX_PROMPT_CHARS);
+    setTextModelProviderForTests(fakeProvider(async function* () {
+      await Promise.resolve();
+      yield { type: 'delta', text: reply } satisfies EnhanceChunk;
+      yield { type: 'done' } satisfies EnhanceChunk;
+    }));
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+
+    expect(await expand(runtime, 'make her jacket red', IDEOGRAM, undefined, [await picture(16)])).toBe('make her jacket red');
+    expect(ideogramSkips(runtime)).toEqual(['over-char-limit']);
+  });
+
+  test('without pictures an instruction caption or prose reply is rejected and the prompt renders as written', async () => {
+    let reply = JSON.stringify(EDIT);
+    setTextModelProviderForTests(fakeProvider(async function* () {
+      await Promise.resolve();
+      yield { type: 'delta', text: reply } satisfies EnhanceChunk;
+      yield { type: 'done' } satisfies EnhanceChunk;
+    }));
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+
+    expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(SHORT);
+    reply = EXPANDED;
+    expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(SHORT);
+    expect(ideogramSkips(runtime)).toEqual(['not-a-caption', 'not-a-caption']);
+  });
+
+  test('a prompt that already is a caption is kept without a call', async () => {
+    const reply = replying(EXPANDED);
+    const runtime = testRuntime({ seedLegacyText: true });
+    const written = JSON.stringify(CAPTION);
+
+    expect(await expand(runtime, written, IDEOGRAM)).toBe(written);
+    expect(needsQueuedPromptPreparation(runtime.config, IDEOGRAM, written, 0, () => true)).toBe(false);
+    expect(needsQueuedPromptPreparation(runtime.config, IDEOGRAM, SHORT, 0, () => true)).toBe(true);
+    expect(needsQueuedPromptPreparation(runtime.config, IDEOGRAM, wordPrompt(400), 0, () => true)).toBe(true);
+    expect(reply.calls()).toBe(0);
+  });
+
+  test('IDEOGRAM_AUTO_CAPTION=false turns the predicate and the pass off', async () => {
+    const reply = replying(JSON.stringify(CAPTION));
+    const off = testRuntime({ seedLegacyText: true, IDEOGRAM_AUTO_CAPTION: 'false' });
+
+    expect(needsQueuedPromptPreparation(off.config, IDEOGRAM, SHORT, 0, () => true)).toBe(false);
+    expect(await expand(off, SHORT, IDEOGRAM)).toBe(SHORT);
+    expect(reply.calls()).toBe(0);
+    // The switch is Ideogram-only.
+    expect(needsQueuedPromptPreparation(off.config, H3, SHORT, 0, () => true)).toBe(true);
+  });
+
+  test('gives up on its own timeout knob and keeps the original prompt', async () => {
+    setTextModelProviderForTests(fakeProvider(async function* (_prompt, _images, signal) {
+      await waitForAbort(signal);
+      if (!signal.aborted) yield { type: 'done' } satisfies EnhanceChunk;
+    }));
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info', IDEOGRAM_CAPTION_TIMEOUT_MS: '1000' });
+
+    expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(SHORT);
+    expect(ideogramSkips(runtime)).toEqual(['timeout']);
+  });
+
+  test('an unreadable reference picture fails open without a call', async () => {
+    const reply = replying(JSON.stringify(EDIT));
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+
+    expect(await expand(runtime, SHORT, IDEOGRAM, undefined, [new Uint8Array([1, 2, 3])])).toBe(SHORT);
+    expect(reply.calls()).toBe(0);
+    expect(ideogramSkips(runtime)).toEqual(['reference-unreadable']);
+  });
+});

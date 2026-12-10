@@ -387,6 +387,20 @@ describe('loadLocalModelCatalog: residency groups', () => {
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: over.external }), over.manifestPath);
   });
 
+  test('reference pixel limits need a reference graph and positive integers', () => {
+    const fitted = referenceFixture(['{{referenceImage}}']);
+    editManifest(fitted.external, 'krea-test-delta', (manifest) => { manifest.referencePixelLimits = { each: 1_000_000, total: 2_000_000 }; });
+    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: fitted.external }).byId.get('krea-test-delta')?.referencePixelLimits)
+      .toEqual({ each: 1_000_000, total: 2_000_000 });
+    for (const limits of [{ each: 0, total: 1 }, { each: 1.5, total: 2 }, { each: 1 }]) {
+      editManifest(fitted.external, 'krea-test-delta', (manifest) => { manifest.referencePixelLimits = limits; });
+      expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: fitted.external }), fitted.manifestPath);
+    }
+    const external = copyFixture(EXTERNAL);
+    const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => { manifest.referencePixelLimits = { each: 1, total: 1 }; });
+    expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), manifestPath);
+  });
+
   test('a reference ratio map must be known and needs a reference graph', () => {
     const known = referenceFixture(['{{referenceImage}}']);
     editManifest(known.external, 'krea-test-delta', (manifest) => { manifest.referenceRatioMap = 'h3image-4mp'; });
@@ -547,18 +561,25 @@ describe('loadLocalModelCatalog: residency groups', () => {
 describe('built-in catalog', () => {
   test('registers the enabled bundled rows in order and leaves the H3 templates disabled', () => {
     const catalog = loadBuiltinCatalog();
-    expect(catalog.models.map((model) => model.id)).toEqual(['krea-2-gonzalomo', 'moss-base', 'minimax-h3-image']);
-    expect(catalog.models.map((model) => model.order)).toEqual([10, 70, 95]);
+    expect(catalog.models.map((model) => model.id)).toEqual(['krea-2-gonzalomo', 'moss-base', 'minimax-h3-image', 'ideogram-4-6']);
+    expect(catalog.models.map((model) => model.order)).toEqual([10, 70, 95, 97]);
     expect(catalog.kreaModels.map((model) => model.id)).toEqual(['krea-2-gonzalomo']);
     expect(catalog.byId.has('minimax-h3-i2v')).toBe(false);
+    expect(catalog.byId.has('minimax-h3-t2v')).toBe(false);
     expect(catalog.models.every((model) => model.workflowPath.startsWith(BUILTIN_MODELS_DIR))).toBe(true);
+  });
+
+  test('registers the Ideogram row after MiniMax H3 Image on its own residency key', () => {
+    const catalog = loadBuiltinCatalog();
+    expect(catalog.residencyKey('ideogram-4-6')).toBe('ideogram-4-6');
+    expect(catalog.residencyKey('minimax-h3-image')).toBe('minimax-h3-image');
   });
 
   test('COMFYUI_ENABLE_MODELS registers the H3 templates on one residency key', () => {
     const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN_MODELS_DIR, enableModels: ['minimax-h3-i2v', 'minimax-h3-t2v'] });
     expect(catalog.models.map((model) => model.id))
-      .toEqual(['krea-2-gonzalomo', 'moss-base', 'minimax-h3-image', 'minimax-h3-i2v', 'minimax-h3-t2v']);
-    expect(catalog.models.map((model) => model.order)).toEqual([10, 70, 95, 100, 110]);
+      .toEqual(['krea-2-gonzalomo', 'moss-base', 'minimax-h3-image', 'ideogram-4-6', 'minimax-h3-i2v', 'minimax-h3-t2v']);
+    expect(catalog.models.map((model) => model.order)).toEqual([10, 70, 95, 97, 100, 110]);
     expect(catalog.residencyKey('minimax-h3-i2v')).toBe('minimax-h3');
     expect(catalog.residencyKey('minimax-h3-t2v')).toBe('minimax-h3');
     expect(catalog.residencyKey('minimax-h3-image')).toBe('minimax-h3-image');

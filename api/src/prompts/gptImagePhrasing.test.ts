@@ -23,6 +23,7 @@ describe('classifyImageModelTarget', () => {
     expect(classifyImageModelTarget('moss-base')).toBe('moss');
     expect(classifyImageModelTarget('moss-test-turbo')).toBe('moss');
     expect(classifyImageModelTarget('minimax-h3-image')).toBe('h3image');
+    expect(classifyImageModelTarget('ideogram-4-6')).toBe('ideogram');
   });
 
   it('keeps the MiniMax H3 video rows out of the image family', () => {
@@ -30,10 +31,11 @@ describe('classifyImageModelTarget', () => {
     expect(classifyImageModelTarget('minimax-h3-t2v')).toBe('other');
   });
 
-  it('groups only Krea, MOSS and MiniMax H3 Image as local open-weights targets', () => {
+  it('groups only Krea, MOSS, MiniMax H3 Image and Ideogram as local open-weights targets', () => {
     expect(isLocalOpenWeightsTarget('krea')).toBe(true);
     expect(isLocalOpenWeightsTarget('moss')).toBe(true);
     expect(isLocalOpenWeightsTarget('h3image')).toBe(true);
+    expect(isLocalOpenWeightsTarget('ideogram')).toBe(true);
     for (const target of ['gemini', 'gpt', 'other', null] as const) {
       expect(isLocalOpenWeightsTarget(target)).toBe(false);
     }

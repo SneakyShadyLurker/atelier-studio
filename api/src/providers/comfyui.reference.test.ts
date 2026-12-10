@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import type { ServerWebSocket } from 'bun';
-import { __resetComfyuiResidentModels, createComfyuiProvider, drainComfyUi } from './comfyui';
+import sharp from 'sharp';
+import { __resetComfyuiResidentModels, createComfyuiProvider, drainComfyUi, type ComfyuiProviderConfig } from './comfyui';
 import { TEST_EXECUTION_TIMEOUT_MS, currentWorkerPrivacy, privateWorkerFixture, privateWorkerTestPrivacy, privateWorkerTestServerOptions } from '../test/private-worker-fixture';
 import type { Provider, ProviderRequest, ProviderResult } from './types';
 
@@ -121,7 +122,12 @@ function startMock(metadata = currentWorkerPrivacy, uploadControl: { holdUploads
   return { state, baseUrl: `https://127.0.0.1:${server.port}` };
 }
 
-function providerFor(baseUrl: string, withReference = true, slots = 1): Provider {
+function providerFor(
+  baseUrl: string,
+  withReference = true,
+  slots = 1,
+  extra: Partial<ComfyuiProviderConfig> = {},
+): Provider {
   return createComfyuiProvider({
     baseUrl,
     privacy: privateWorkerTestPrivacy,
@@ -144,6 +150,7 @@ function providerFor(baseUrl: string, withReference = true, slots = 1): Provider
     requiredModelFiles: [],
     ratioDims: { '1:1': { width: 1024, height: 1024 } },
     modelId: REQUEST.modelId,
+    ...extra,
   });
 }
 
@@ -317,4 +324,62 @@ test('a requested size on a row without sizes keeps the row dims', async () => {
   const { state, baseUrl } = startMock();
   expect(await collect(providerFor(baseUrl), { ...REQUEST, resolution: '8mp' })).toMatchObject([{ status: 'ready' }]);
   expect(state.prompt?.['2']?.inputs).toMatchObject({ width: 1024, height: 1024 });
+});
+
+async function solidJpeg(width: number, height: number): Promise<Uint8Array> {
+  return (await sharp({ create: { width, height, channels: 3, background: '#336699' } }).jpeg().toUint8Array()).data;
+}
+
+test('reference pixel limits fit an oversized picture before upload and pass the rest through byte-identical', async () => {
+  const { state, baseUrl } = startMock();
+  const large = await solidJpeg(400, 200);
+  const results = await collect(providerFor(baseUrl, true, 3, { referencePixelLimits: { each: 20_000, total: 1_000_000 } }), {
+    ...REQUEST,
+    refImages: [{ bytes: PNG, mime: 'image/png' }, { bytes: large, mime: 'image/jpeg' }],
+  });
+  expect(results).toMatchObject([{ status: 'ready' }]);
+  expect(state.uploads).toHaveLength(2);
+  const tokenOf = (index: string) => (state.prompt?.[index]?.inputs.image as string | undefined);
+  const uploaded = (token: string | undefined) => state.uploads.find((upload) => upload.token === token)?.bytes ?? new Uint8Array();
+  expect(uploaded(tokenOf('4'))).toEqual(PNG);
+  const fitted = await sharp(uploaded(tokenOf('12'))).metadata();
+  expect({ width: fitted.width, height: fitted.height, format: fitted.format }).toEqual({ width: 200, height: 100, format: 'png' });
+});
+
+test('without reference pixel limits every picture is uploaded as given', async () => {
+  const { state, baseUrl } = startMock();
+  const large = await solidJpeg(400, 200);
+  expect(await collect(providerFor(baseUrl), { ...REQUEST, refImages: [{ bytes: large, mime: 'image/jpeg' }] }))
+    .toMatchObject([{ status: 'ready' }]);
+  expect(state.uploads[0]?.bytes).toEqual(large);
+});
+
+test('an undecodable picture on a row with pixel limits fails before posting anything', async () => {
+  const { state, baseUrl } = startMock();
+  const results = await collect(providerFor(baseUrl, true, 1, { referencePixelLimits: { each: 100, total: 100 } }), {
+    ...REQUEST,
+    refImages: [{ bytes: new Uint8Array([1, 2, 3]), mime: 'image/png' }],
+  });
+  expect(results).toMatchObject([{ status: 'failed', index: 0 }]);
+  expect(state.uploads).toHaveLength(0);
+  expect(state.prompt).toBeUndefined();
+});
+
+const CAPTION = '```json\n{"compositional_deconstruction":{"elements":[{"desc":"A cup.","type":"obj","bbox":[1,2,3]}],"background":"A table."},"aspect_ratio":"1:1"}\n```';
+const NORMALIZED_CAPTION = '{"compositional_deconstruction":{"background":"A table.","elements":[{"type":"obj","desc":"A cup."}]}}';
+
+test('an ideogram row submits a caption in the trained key order and prose as written', async () => {
+  for (const [prompt, expected] of [[CAPTION, NORMALIZED_CAPTION], ['portrait of a cup', 'portrait of a cup']] as const) {
+    const { state, baseUrl } = startMock();
+    expect(await collect(providerFor(baseUrl, true, 1, { family: 'ideogram' }), { ...REQUEST, prompt }))
+      .toMatchObject([{ status: 'ready' }]);
+    expect(state.prompt?.['1']?.inputs.text).toBe(expected);
+  }
+});
+
+test('a row of another family submits a caption-shaped prompt unchanged', async () => {
+  const { state, baseUrl } = startMock();
+  expect(await collect(providerFor(baseUrl, true, 1, { family: 'krea' }), { ...REQUEST, prompt: CAPTION }))
+    .toMatchObject([{ status: 'ready' }]);
+  expect(state.prompt?.['1']?.inputs.text).toBe(CAPTION);
 });

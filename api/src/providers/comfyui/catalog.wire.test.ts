@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { testRuntime } from '../../test/helpers';
 
 // Wire identity for the local model catalog: the full /api/models body for a
-// user allowed local models, with video enabled. The bundled H3 rows are
+// user allowed local models, with video enabled. The bundled H3 video rows are
 // disabled templates, so they appear only when listed in COMFYUI_ENABLE_MODELS.
 async function modelsBody(env: Record<string, string>): Promise<string> {
   const { app } = testRuntime({

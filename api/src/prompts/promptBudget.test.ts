@@ -8,6 +8,7 @@ import {
   KREA_PROMPT_WORD_BUDGET,
   promptCharBudgetForModel,
   promptMinPerSlotWordsForModel,
+  promptNeedsCondensationForModel,
   promptNeedsExpansionForModel,
   promptWordBudgetForModel,
 } from './promptBudget';
@@ -20,7 +21,7 @@ describe('prompt budgets', () => {
     expect(promptWordBudgetForModel('krea-2-gonzalomo')).toBe(200);
     expect(promptCharBudgetForModel('krea-2-gonzalomo')).toBe(1200);
 
-    for (const modelId of ['gemini-3-pro-image-preview', 'gpt-image-2.6-sunburst', 'moss-base', 'other-model']) {
+    for (const modelId of ['gemini-3-pro-image-preview', 'gpt-image-2.6-sunburst', 'moss-base', 'ideogram-4-6', 'other-model']) {
       expect(promptWordBudgetForModel(modelId)).toBeNull();
       expect(promptCharBudgetForModel(modelId)).toBe(MAX_PROMPT_CHARS);
     }
@@ -51,6 +52,23 @@ describe('prompt budgets', () => {
     // Only H3 Image reads pictures: a named picture keeps its short prompt.
     expect(promptNeedsExpansionForModel('minimax-h3-image', 'recolour <Picture 1>', 1)).toBe(false);
     expect(promptNeedsExpansionForModel('moss-base', 'recolour <Picture 1>', 1)).toBe(true);
+  });
+
+  test('marks an Ideogram prompt for caption conversion exactly when it is not a caption, at any length', () => {
+    const caption = JSON.stringify({
+      compositional_deconstruction: { background: 'A wall.', elements: [{ type: 'obj', desc: 'A cup.' }] },
+    });
+    const edit = JSON.stringify({ instruction_caption: { high_level_instruction: 'Make the cup in image 1 blue' } });
+    const long = Array.from({ length: 400 }, () => 'word').join(' ');
+    for (const prose of ['a cup', long]) {
+      expect(promptNeedsExpansionForModel('ideogram-4-6', prose)).toBe(true);
+      expect(promptNeedsExpansionForModel('ideogram-4-6', prose, 2)).toBe(true);
+    }
+    for (const written of [caption, edit]) {
+      expect(promptNeedsExpansionForModel('ideogram-4-6', written)).toBe(false);
+      expect(promptNeedsExpansionForModel('ideogram-4-6', written, 1)).toBe(false);
+    }
+    expect(promptNeedsCondensationForModel('ideogram-4-6', long)).toBe(false);
   });
 
   test('counts whitespace-delimited words while ignoring empty tokens', () => {

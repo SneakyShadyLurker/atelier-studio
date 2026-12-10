@@ -43,9 +43,10 @@ export function promptNeedsCondensation(modelId: string, prompt: string): boolea
   return promptNeedsCondensationForModel(modelId, prompt);
 }
 
-// Krea condensation and H3 Image or MOSS expansion are exclusive by target.
-// With a family's switch off (H3_IMAGE_AUTO_EXPAND, MOSS_AUTO_EXPAND) its
-// short prompts are not prepared at all, so they gain no queue delay. The
+// Krea condensation, H3 Image or MOSS expansion and Ideogram caption
+// conversion are exclusive by target. With a family's switch off
+// (H3_IMAGE_AUTO_EXPAND, MOSS_AUTO_EXPAND, IDEOGRAM_AUTO_CAPTION) its prompts
+// are not prepared at all, so they gain no queue delay. The
 // same holds for over-budget Krea prompts of a user who turned "Condense
 // long prompts" off (`condensePrompts` returns false): they render as
 // submitted. The switch is read only for a condensation candidate.

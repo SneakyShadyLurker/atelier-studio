@@ -202,6 +202,21 @@ Atelier's word budgets, positive-phrasing rules and texture exclusions are local
 | Exclusions | Stated plainly in one closing sentence, as the official examples do ("No lettering or additional people appear."); the model has no negative prompt. This differs from Krea and MOSS. |
 | Anti-patterns | Abstract mood words and generic adjectives in place of visible cues; hype and quality words; hidden backstory; extra principal subjects; tag lists; weight syntax. |
 
+**Ideogram 4.6** (`ideogram-4-6`) is a fourth local lane. None of the Krea, MOSS or H3 Image model-specific rules carry over; the house rules on skin markings (the generic arm), liquids, user-provided age, quoted text, and no quality tags or weight syntax do. Sources: the vendor's prompting guide and inference guide and its published magic-prompt system prompts (text-to-image and image-to-image).
+
+| Axis | Ideogram 4.6 (Qwen3-VL 8B encoder · euler 12 steps · no CFG · ~4 MP default, up to 16 MP) |
+|---|---|
+| Structure | The model is trained on structured JSON captions. Templates, ai-fill and brainstorm still write plain prose: queued preparation converts every prompt that is not already a caption, whatever its length, with the caption writer (`IDEOGRAM_AUTO_CAPTION`), and the batch keeps the caption. A caption written or pasted by hand is used as given, put into the trained key order at dispatch. Any conversion failure renders the prose as written. |
+| Caption | `high_level_description` (one or two sentences, opening with the kind of image and the subject), `style_description` (for a photograph `aesthetics`, `lighting`, `photo`, `medium`; otherwise `aesthetics`, `lighting`, `medium`, `art_style`) and `compositional_deconstruction` with the scene shell in `background` and one `elements` entry per subject or object, farthest to nearest, each placed in words. Atelier's writers leave out bounding boxes and palettes. |
+| Reference pictures | Up to three, named image 1 to image 3 in attachment order. With pictures the writer emits an instruction caption: one high-level instruction, one change entry per requested change, and keep entries for everything else visible. Each picture is fitted to the model's reference pixel budget before upload. |
+| Length | No word budget and no condense pass; the caption stays under 5,000 characters. |
+| People | User-provided age as a number or a decade, preserved exactly, omitted when the user gives none. Build named outright (a slim waist). Every stated attribute of a person stays in that person's element. |
+| Photoreal | A kind of photograph the user names is kept; with none named, a plain everyday capture (a phone or compact-camera snapshot in ambient light, neutral white balance). No unrequested bokeh, rim light, cinematic grade or boosted saturation. |
+| Exclusions | Stated as the positive visual state ("bareheaded", "the only person in an otherwise empty room"); the model has no negative prompt and naming an unwanted thing summons it. |
+| Text rendering | Each piece of lettering is its own text element with the exact characters; no unrequested lettering. |
+| Adult content | The weights' licence incorporates the vendor's acceptable use policy and forbids circumventing safety measures, and the stock weights are trained to suppress NSFW output. Atelier's writers carry no rule that works around this. |
+| Anti-patterns | Tag lists; quality and realism words ("masterpiece", "8k", "photorealistic"); weight syntax; hedged values ("or", "such as", "various"). |
+
 ## Prompting guidance for the text LLMs (metaprompts + ai-fill)
 
 The metaprompts live in `api/src/prompts/*.ts` (`aiFillSystemPrompt`, `brainstormCharactersSystemPrompt`, enhance/draft/infer/rescue). Which text model runs them is an admin setting under **Text models**, **Shared setup** (default model, feature assignments and prompt writers) plus each user's own pick per feature under **Your picks** (see [Connect a text model](connect-a-text-model.md#choose-which-model-writes-what)). When editing them or authoring fill instructions:

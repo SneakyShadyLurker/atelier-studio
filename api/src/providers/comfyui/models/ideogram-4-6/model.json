@@ -1,0 +1,48 @@
+{
+  "id": "ideogram-4-6",
+  "name": "Ideogram 4.6",
+  "family": "ideogram",
+  "order": 97,
+  "saveImageNodeId": "9",
+  "requiredPlaceholders": [
+    "{{prompt}}",
+    "{{seed}}",
+    "{{width}}",
+    "{{height}}",
+    "{{steps}}"
+  ],
+  "defaultSteps": 12,
+  "ratioMap": "ideogram-4mp",
+  "supportedRatios": [
+    "1:1",
+    "4:5",
+    "3:4",
+    "16:9",
+    "9:16"
+  ],
+  "defaultRatio": "3:4",
+  "size": "≈4MP · up to 16MP · INT8 ConvRot",
+  "latency": "medium",
+  "batched": false,
+  "defaultCount": 1,
+  "graphs": {
+    "base": "workflow.json",
+    "reference": "reference.json"
+  },
+  "maxReferenceImages": 3,
+  "resolutionMaps": {
+    "4mp": "ideogram-4mp",
+    "8mp": "ideogram-8mp",
+    "16mp": "ideogram-16mp"
+  },
+  "referencePixelLimits": {
+    "each": 16777216,
+    "total": 20971520
+  },
+  "requiredModelFiles": [
+    "ideogram_4.6_int8_convrot.safetensors",
+    "qwen3vl_8b_int8_convrot.safetensors",
+    "flux2-vae.safetensors"
+  ],
+  "requiredClipType": "ideogram4"
+}

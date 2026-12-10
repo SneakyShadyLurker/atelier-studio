@@ -215,8 +215,11 @@ function referenceReplacements(images: readonly string[]): Record<(typeof REFERE
 
 // A reference graph declares every slot the model takes. The loader of a slot
 // the request left empty is removed, along with each link that read from it,
-// so the consuming node sees fewer images instead of a dangling input. The
-// loaders are found in the template itself, before user text is substituted.
+// so the consuming node sees fewer images instead of a dangling input. A node
+// that only processes removed nodes' output (a per-slot resize between the
+// loader and the consumer) goes too, to a fixpoint; a node with any other live
+// link input, such as the consumer, stays and just loses the link. The nodes
+// are found in the template itself, before user text is substituted.
 function emptyReferenceSlotNodes(templateGraph: Record<string, unknown>, supplied: number): Set<string> {
   const empty: readonly string[] = REFERENCE_IMAGE_PLACEHOLDERS.slice(Math.max(1, supplied));
   const nodes = new Set<string>();
@@ -225,6 +228,20 @@ function emptyReferenceSlotNodes(templateGraph: Record<string, unknown>, supplie
     const inputs = nodeInputs(node);
     if (inputs !== null && Object.values(inputs).some((value) => typeof value === 'string' && empty.includes(value))) {
       nodes.add(id);
+    }
+  }
+  let grew = nodes.size > 0;
+  while (grew) {
+    grew = false;
+    for (const [id, node] of Object.entries(templateGraph)) {
+      if (nodes.has(id)) continue;
+      const sources = Object.values(nodeInputs(node) ?? {})
+        .filter((value): value is [string, ...unknown[]] => Array.isArray(value) && typeof value[0] === 'string')
+        .map((link) => link[0]);
+      if (sources.length > 0 && sources.every((source) => nodes.has(source))) {
+        nodes.add(id);
+        grew = true;
+      }
     }
   }
   return nodes;

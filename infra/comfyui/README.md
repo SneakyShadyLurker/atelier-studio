@@ -12,8 +12,14 @@ hardware are not supplied. The disabled MiniMax H3 video graphs are templates
 that must be verified on your own host before enabling them. The enabled
 MiniMax H3 Image row needs ComfyUI 0.45.0 or later for its core
 `MiniMaxH3ImageConditioning` node; its reference graph adds only `LoadImage`
-nodes and stays within the worker's three inputs per job. For the application
-server, start with [Deployment](../../docs/deployment.md).
+nodes and stays within the worker's three inputs per job. The enabled Ideogram
+4.6 row needs ComfyUI 0.48.0 or later for `Ideogram46Snapback`,
+`ReferenceMultiLatent` and Ideogram 4.6 support; its reference graph uploads up
+to three pictures, the worker's limit per job. The four classes it adds to the
+allowlist (`Ideogram4Scheduler`, `Ideogram46Snapback`, `ReferenceMultiLatent`,
+`ResizeImageMaskNode`) are core nodes that only transform tensors, with no file,
+network or process access (read in the v0.48.1 source). For the
+application server, start with [Deployment](../../docs/deployment.md).
 
 The launcher starts ComfyUI with `--disable-all-custom-nodes` and whitelists
 only these custom-node directories in `custom_nodes/`, at the versions
@@ -26,7 +32,7 @@ same review before the worker restarts on it.
 | `atelier_private` | this repository | the worker's own load and save nodes |
 | `ComfyUI-Krea2-Ostris-Edit` | commit `7756566` | `Krea2OstrisEditModelPatch`, `TextEncodeKrea2OstrisEdit` |
 | `RES4LYF` | 1.2.2, commit `cb2c312` | none: it registers its schedulers (`bong_tangent`, `beta57`, …) and samplers (`res_2s`, `res_3s`, …) into core `KSampler`'s lists; `BasicScheduler` does not list them (checked on the worker 2026-11-22) |
-| `ComfyUI-KJNodes` | 1.5.5, commit `aa2b5ea` | `MiniMaxH3PromptWeight`, `ImageSharpenKJ` |
+| `ComfyUI-KJNodes` | commit `2a64f59` | `MiniMaxH3PromptWeight`, `ImageSharpenKJ` |
 | `seedvarianceenhancer` | 2.2.0 (registry) | `SeedVarianceEnhancer` |
 
 Every other class those packs define stays outside `atelier_private/allowed_nodes.json`, so a
@@ -39,7 +45,10 @@ without restoring it; the noise-adding samplers reseed it per job, while a
 sampler with noise turned off (`prepare_empty_noise`) does not, and the worker
 has no general per-job RNG reset. `comfyui-propost`'s film grain is not
 approved: on a cache miss it saves a PNG to the temp directory, which the
-write guard refuses.
+write guard refuses. The KJNodes pin moved from 1.5.5 (commit `aa2b5ea`) to
+commit `2a64f59`: the 19 commits between them add no import-time writes, routes
+or network calls and leave `MiniMaxH3PromptWeight` and `ImageSharpenKJ`
+untouched.
 
 This worker processes content in memory and returns it to Atelier for encrypted
 storage. It runs as an exclusive mode of one Windows ComfyUI portable install;
@@ -203,8 +212,11 @@ Four automatic recoveries need no operator, and none writes a log or file:
 - **Idle VRAM.** Ten minutes after the last job, with no native work queued or
   running, the reaper sets the native `unload_models` and `free_memory` flags
   under the queue mutex, once per idle period. These are the flags `/free`
-  sets; `set_flag` wakes ComfyUI's idle worker (v0.42 to v0.45), which unloads models and
-  resets its caches. The next job reloads its models.
+  sets; `set_flag` wakes ComfyUI's idle worker (v0.42 to v0.48), which unloads models and
+  resets its caches. The next job reloads its models. The worker's queue hooks,
+  this wake-up included, were re-verified on ComfyUI 0.48.1 on 2026-12-10. From
+  0.48 the prompt worker runs as an asyncio loop, with
+  `--max-concurrent-workflows` defaulting to 1.
 
 To stop this mode, create `<root>\atelier-private.stop`; the supervisor stops
 its own child and exits. Once it has stopped, the private BAT removes that marker

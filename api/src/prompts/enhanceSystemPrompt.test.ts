@@ -4,6 +4,8 @@ import {
   ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from './enhanceSystemPrompt';
@@ -52,6 +54,8 @@ describe('ENHANCE_SYSTEM_PROMPT editorial-bias contract', () => {
       MOSS_ENHANCE_SYSTEM_PROMPT,
       H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
       H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
+      IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
+      IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
     ]) {
       expect(prompt).toContain(USER_PROVIDED_AGE_RULE);
       expect(prompt).toContain('numeric age or decade');
@@ -244,5 +248,33 @@ describe('H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT MiniMax H3 Image reference-edit wr
     expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).toContain('Return only the final enhanced prompt');
     expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).not.toContain('Krea');
     expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).not.toContain('MOSS');
+  });
+});
+
+describe('Ideogram caption writers', () => {
+  it('the text-to-image writer asks for one caption in the trained key order and returns JSON only', () => {
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toStartWith('You are a prompt optimisation engine for the Ideogram 4.6 image model.');
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toContain(
+      '{"high_level_description":"...","style_description":{...},"compositional_deconstruction":{"background":"...","elements":[...]}}',
+    );
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toContain('Write no "bbox" and no "color_palette".');
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toContain('text-to-image generation with no picture attached');
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toEndWith(
+      'Output rule:\nReturn only the JSON object, minified on one line. No preface. No markdown fences. No explanation.',
+    );
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).not.toContain('Return only the final enhanced prompt');
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).not.toContain('${');
+  });
+
+  it('the edit writer asks for one instruction caption about the attached pictures', () => {
+    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).toContain('the first is image 1, the second image 2, the third image 3');
+    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).toContain(
+      '{"instruction_caption":{"high_level_instruction":"...","content_change_instructions":[...],"content_that_stay_the_same":[...],"style_change_instructions":[...],"style_that_stay_the_same":[...]}}',
+    );
+    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).toEndWith(
+      'Output rule:\nReturn only the JSON object, minified on one line. No preface. No markdown fences. No explanation.',
+    );
+    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).not.toContain('Return only the final enhanced prompt');
+    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).not.toContain('${');
   });
 });

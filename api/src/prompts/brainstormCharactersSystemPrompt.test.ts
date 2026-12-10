@@ -112,6 +112,7 @@ describe('brainstorm system prompt', () => {
       'krea-2-gonzalomo',
       'moss-base',
       'minimax-h3-image',
+      'ideogram-4-6',
       'custom-image-model',
     ]) {
       const prompt = buildBrainstormSystemPrompt({ count: 3, modelId });
@@ -770,5 +771,27 @@ describe('MiniMax H3 Image brainstorm target', () => {
     expect(sys).not.toContain('Target model: MOSS Image');
     expect(sys).not.toContain('~60-180 words');
     expect(sys).not.toContain('never add blur');
+  });
+});
+
+describe('Ideogram brainstorm target', () => {
+  const record = `scene${BRAINSTORM_FIELD_SEPARATOR}subject${BRAINSTORM_FIELD_SEPARATOR}details`;
+
+  it('gets its own phrasing hint and keeps the default tail and length band', () => {
+    const sys = buildBrainstormSystemPrompt({ count: 3, modelId: 'ideogram-4-6' });
+    expect(sys).toContain('Target model: Ideogram 4.6, whose prompts are converted into a structured caption before rendering.');
+    expect(sys).toContain('naming a slim waist outright');
+    expect(sys).toContain('State exclusions positively as the visual state to render');
+    expect(sys).toContain('a simple solo portrait stays tight (~40-90 words across the three fields)');
+    expect(sys).toContain('detailed skin texture');
+    expect(sys).not.toContain('Target model: a latest-generation');
+    expect(sys).not.toContain('Target model: MiniMax H3 Image');
+    expect(assembleBrainstormCharacterPrompt(record, 'ideogram').text).toEndWith(BRAINSTORM_CONSTRAINTS);
+  });
+
+  it('takes the plain photograph constraint the Krea and H3 Image targets use', () => {
+    const photo = assembleBrainstormCharacterPrompt(record, 'ideogram', 'single', 'photograph');
+    expect(photo.text).toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT);
+    expect(photo.text).not.toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT);
   });
 });

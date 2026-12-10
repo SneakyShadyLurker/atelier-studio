@@ -19,6 +19,8 @@ import { findModelForUser, localModelsAllowed } from '../providers/registry';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
@@ -28,10 +30,18 @@ import { StorageSealedError } from '../storage/crypto';
 
 const SAFE_ERROR_MESSAGE = 'Couldn’t enhance the prompt. Please try again.';
 
-const LOCAL_ENHANCE_SYSTEM_PROMPTS: Record<Extract<ImageModelTarget, 'krea' | 'moss' | 'h3image'>, string> = {
+const LOCAL_ENHANCE_SYSTEM_PROMPTS: Record<Extract<ImageModelTarget, 'krea' | 'moss' | 'h3image' | 'ideogram'>, string> = {
   krea: KREA_ENHANCE_SYSTEM_PROMPT,
   moss: MOSS_ENHANCE_SYSTEM_PROMPT,
   h3image: H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  ideogram: IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
+};
+
+// The local families that compose from attached pictures get their
+// reference-edit writer when a request carries them.
+const LOCAL_EDIT_ENHANCE_SYSTEM_PROMPTS: Partial<Record<ImageModelTarget, string>> = {
+  h3image: H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
+  ideogram: IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
 };
 
 export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c) => {
@@ -92,16 +102,16 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
     const target = isLocalOpenWeightsTarget(rawTarget) && !localModelsEnabledForUser ? null : rawTarget;
     task = 'enhance';
     visionRequired = refImageIds !== undefined && refImageIds.length > 0;
-    // Krea, MOSS and MiniMax H3 Image keep their own enhance prompts;
-    // Sunburst gets its dedicated contract; other image targets use the
-    // provider's model-neutral default.
-    // MiniMax H3 Image composes from attached pictures, so a request carrying
-    // them gets its reference-edit writer instead of the text-to-image one.
-    systemPrompt = target === 'h3image' && visionRequired
-      ? H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT
-      : isLocalOpenWeightsTarget(target)
+    // Krea, MOSS, MiniMax H3 Image and Ideogram keep their own enhance
+    // prompts; Sunburst gets its dedicated contract; other image targets use
+    // the provider's model-neutral default.
+    // MiniMax H3 Image and Ideogram compose from attached pictures, so a
+    // request carrying them gets the reference-edit writer instead of the
+    // text-to-image one.
+    const editPrompt = visionRequired && target !== null ? LOCAL_EDIT_ENHANCE_SYSTEM_PROMPTS[target] : undefined;
+    systemPrompt = editPrompt ?? (isLocalOpenWeightsTarget(target)
       ? LOCAL_ENHANCE_SYSTEM_PROMPTS[target]
-      : isSunburstModel(entry?.model.id) ? SUNBURST_ENHANCE_SYSTEM_PROMPT : undefined;
+      : isSunburstModel(entry?.model.id) ? SUNBURST_ENHANCE_SYSTEM_PROMPT : undefined);
     enhanceOpts = { maxOutputTokens: ENHANCE_MAX_OUTPUT_TOKENS };
   }
   // The image model selects its prompt writer, if one is set.

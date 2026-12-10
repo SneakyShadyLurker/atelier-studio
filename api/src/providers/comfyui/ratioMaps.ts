@@ -77,6 +77,30 @@ export const RATIO_MAPS = {
     '16:9': { width: 2720, height: 1536 }, // 4.18 MP
     '9:16': { width: 1536, height: 2720 }, // 4.18 MP
   },
+  // Ideogram 4.6: ~4 MP default. Sides are multiples of 32 (the reference token
+  // footprint), so a tile is a valid reference picture as rendered.
+  'ideogram-4mp': {
+    '1:1': { width: 2048, height: 2048 },  // 4.19 MP
+    '4:5': { width: 1792, height: 2240 },  // 4.01 MP, exact 4:5
+    '3:4': { width: 1728, height: 2304 },  // 3.98 MP, exact 3:4
+    '16:9': { width: 2720, height: 1536 }, // 4.18 MP
+    '9:16': { width: 1536, height: 2720 }, // 4.18 MP
+  },
+  'ideogram-8mp': {
+    '1:1': { width: 2880, height: 2880 },  // 8.29 MP
+    '4:5': { width: 2560, height: 3200 },  // 8.19 MP, exact 4:5
+    '3:4': { width: 2496, height: 3328 },  // 8.31 MP, exact 3:4
+    '16:9': { width: 3648, height: 2048 }, // 7.47 MP
+    '9:16': { width: 2048, height: 3648 }, // 7.47 MP
+  },
+  // The model's ceiling is 4096x4096 px in total (16,777,216), so these sit just under it.
+  'ideogram-16mp': {
+    '1:1': { width: 4096, height: 4096 },  // 16.78 MP, the ceiling
+    '4:5': { width: 3584, height: 4480 },  // 16.06 MP, exact 4:5
+    '3:4': { width: 3456, height: 4608 },  // 15.93 MP, exact 3:4
+    '16:9': { width: 5440, height: 3072 }, // 16.71 MP, the 4 MP map's aspect
+    '9:16': { width: 3072, height: 5440 }, // 16.71 MP
+  },
   // MiniMax H3 video: 768p.
   'h3-768p': {
     '1:1': { width: 768, height: 768 },

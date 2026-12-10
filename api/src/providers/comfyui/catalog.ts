@@ -67,6 +67,8 @@ export interface LocalModelDef {
   maxReferenceImages?: number;
   /** Render sizes of the reference graph, when they differ from `ratioDims`. */
   referenceRatioDims?: RatioDims;
+  /** Pixel budget the reference pictures are fitted to before upload. */
+  referencePixelLimits?: Readonly<{ each: number; total: number }>;
   /** Render sizes a user may pick, from `resolutionMaps`; absent when the row offers none. */
   resolutionDims?: Readonly<Record<RenderResolution, RatioDims>>;
   /** The text-to-image render size (`ratioMap`'s key); set with `resolutionDims`. */
@@ -320,6 +322,9 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
   if (m.maxReferenceImages !== undefined && m.graphs.reference === undefined) {
     throw new LocalModelCatalogError('maxReferenceImages requires a reference graph', path);
   }
+  if (m.referencePixelLimits !== undefined && m.graphs.reference === undefined) {
+    throw new LocalModelCatalogError('referencePixelLimits requires a reference graph', path);
+  }
   const referenceSlots = REFERENCE_IMAGE_PLACEHOLDERS.slice(0, m.maxReferenceImages ?? 1);
   const referenceRatioMap = m.referenceRatioMap;
   if (referenceRatioMap !== undefined && m.graphs.reference === undefined) {
@@ -402,6 +407,7 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
         }
       : {}),
     ...(referenceRatioMap !== undefined ? { referenceRatioDims: RATIO_MAPS[referenceRatioMap] } : {}),
+    ...(m.referencePixelLimits !== undefined ? { referencePixelLimits: m.referencePixelLimits } : {}),
     ...resolutions,
     ...(m.outputLongEdge !== undefined ? { outputLongEdge: m.outputLongEdge } : {}),
     ...(m.referenceRequiredModelFiles !== undefined ? { referenceRequiredModelFiles: m.referenceRequiredModelFiles } : {}),

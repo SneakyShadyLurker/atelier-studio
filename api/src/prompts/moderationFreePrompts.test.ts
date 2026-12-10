@@ -12,6 +12,8 @@ import { DRAFT_TEMPLATE_SYSTEM_PROMPT } from './draftTemplateSystemPrompt';
 import {
   ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from './enhanceSystemPrompt';
@@ -41,6 +43,8 @@ const prompts: Record<string, string> = {
   'draft-template': DRAFT_TEMPLATE_SYSTEM_PROMPT,
   enhance: ENHANCE_SYSTEM_PROMPT,
   'enhance-h3': H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  'enhance-ideogram': IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
+  'enhance-ideogram-edit': IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   'enhance-krea': KREA_ENHANCE_SYSTEM_PROMPT,
   'enhance-moss': MOSS_ENHANCE_SYSTEM_PROMPT,
   'enhance-sunburst': SUNBURST_ENHANCE_SYSTEM_PROMPT,

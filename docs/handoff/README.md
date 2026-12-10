@@ -356,7 +356,7 @@ Trigger toasts on: download success ("Downloaded"), main-feed soft-delete ("Arch
 7. Failed tiles can be retried (new seed, same prompt/model/ratio) or dismissed.
 
 ### Concurrency cap
-Each pool runs a bounded number of tiles at once (per user, `MAX_CONCURRENT_TILES_PER_USER`). A batch that cannot start at once is not rejected: `POST /api/generate` persists it as `queued` and reports `queueLengthAhead`, and the batch starts by itself when earlier work frees slots. Queued tiles show the plate at rest with "Queued, N ahead" (or "Queued, next"); the Composer's in-flight badge counts running slots plus waiting batches. Roll-queue submissions that meet capacity raise a soft "queued, will generate automatically" toast. Server-side queue order, local-model affinity and recovery: [`docs/architecture.md`](../architecture.md).
+Each pool runs a bounded number of tiles at once (per user, `MAX_CONCURRENT_TILES_PER_USER`). A batch that cannot start at once is not rejected: `POST /api/generate` persists it as `queued` and reports `queueLengthAhead`, and the batch starts by itself when earlier work frees slots. Queued tiles show the plate at rest with "Queued, N ahead" (or "Queued, next"); the Composer's in-flight badge counts running slots plus waiting batches. Roll-queue submissions that meet capacity raise a soft "queued, will generate automatically" toast. Server-side queue order, local-model affinity and recovery: [Architecture](../architecture.md).
 
 ### Re-roll
 The re-roll button on a batch header repopulates the composer with that batch's prompt/model/ratio/count and immediately submits — useful for one-click variations. Subject to the concurrency cap above.

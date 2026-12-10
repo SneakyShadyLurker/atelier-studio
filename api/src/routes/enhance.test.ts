@@ -514,9 +514,9 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
     expect(seen[2]).toBe(SUNBURST_ENHANCE_SYSTEM_PROMPT);
   });
 
-  // A Gemini override keeps the same system prompts on the wire, with the
-  // provider resolved to the Gemini alias and its own default effort.
-  test('an enhance override to Gemini Argon sends the stock prompts and the Gemini alias', async () => {
+  // A MiMo override keeps the same system prompts on the wire, with the
+  // provider resolved to the MiMo alias and its own default effort.
+  test('an enhance override to MiMo sends the stock prompts and the MiMo alias', async () => {
     const original = globalThis.fetch;
     const bodies: Record<string, unknown>[] = [];
     globalThis.fetch = ((_url: string | URL | Request, init?: RequestInit) => {
@@ -528,7 +528,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
     }) as unknown as typeof fetch;
     try {
       const { app, db } = testRuntime({ seedLegacyText: true, LOCAL_MODELS_USERS: 'test' });
-      pickLegacyTextModel(db, 'test', 'enhance', 'gemini-argon');
+      pickLegacyTextModel(db, 'test', 'enhance', 'mimo');
       const call = async (body: Record<string, unknown>): Promise<void> => {
         const res = await app.fetch(new Request('http://local/api/enhance-prompt', {
           method: 'POST',
@@ -543,7 +543,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
       const [first, second] = bodies as [{ model: string }, Record<string, unknown>];
       const systemOf = (body: Record<string, unknown>): string =>
         ((body.messages as { role: string; content: string }[])[0] as { content: string }).content;
-      expect(first).toMatchObject({ model: 'gemini-4-argon', reasoning_effort: 'low' });
+      expect(first).toMatchObject({ model: 'mimo-v2.6-pro', reasoning_effort: 'none' });
       expect(systemOf(first)).toBe(
         KREA_ENHANCE_SYSTEM_PROMPT,
       );
@@ -646,8 +646,8 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
     expect(requests.map((body) => body.model)).toEqual([
       TEXT_MODELS.kimi,
       TEXT_MODELS.kimi,
-      'gpt-6.1-sol',
-      'gpt-6.1-sol',
+      'gpt-6.2-sol',
+      'gpt-6.2-sol',
     ]);
     expect(requests[0]).toMatchObject({ reasoning_effort: 'low' });
     expect(requests[0]).not.toHaveProperty('thinking');

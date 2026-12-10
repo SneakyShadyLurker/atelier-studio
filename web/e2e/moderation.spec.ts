@@ -17,7 +17,7 @@ for (const viewport of [
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole('heading', { name: 'Explicit nudity', exact: true })).toBeVisible();
       await expect(dialog.getByText(/This restriction applies to adults too/)).toBeVisible();
-      await expect(dialog.getByText('Not sent to GPT-6.1 Sol')).toBeVisible();
+      await expect(dialog.getByText('Not sent to GPT-6.2 Sol')).toBeVisible();
       await expect(dialog.getByText(/minor|graphic violence/i)).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath('moderation.png'), animations: 'disabled' });
       // Containment contract (as in overlays.spec): the native modal may wrap

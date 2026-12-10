@@ -116,7 +116,7 @@ test('condenses a Krea prompt without classifying', async () => {
   expect(log).toMatchObject({ beforeWords: OVER_TRIGGER_WORDS + 3, afterWords: 123 });
 });
 
-test('Auto condense runs on Kimi, and a gemini-argon override moves the same condense prompt to Gemini', async () => {
+test('Auto condense runs on Kimi, and a grok override moves the same condense prompt to Grok', async () => {
   const original = `An adult woman ${wordPrompt(OVER_TRIGGER_WORDS)}`;
   const sentModels: string[] = [];
   const seen: { systemPrompt?: string }[] = [];
@@ -138,9 +138,9 @@ test('Auto condense runs on Kimi, and a gemini-argon override moves the same con
     // The real provider stream ends without a done frame, so the pass fails
     // open and returns the original — the assertions are about the request.
     await condense(runtime, original);
-    pickLegacyTextModel(runtime.db, 'alice', 'condense', 'gemini-argon');
+    pickLegacyTextModel(runtime.db, 'alice', 'condense', 'grok');
     await condense(runtime, original);
-    expect(sentModels).toEqual(['kimi-latest', 'gemini-4-argon']);
+    expect(sentModels).toEqual(['kimi-latest', 'grok-latest']);
     // Positively pin the condense body this test's title names — an absence
     // assertion alone would pass on an empty or wrong system prompt.
     for (const request of seen) {

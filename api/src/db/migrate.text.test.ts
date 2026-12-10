@@ -24,7 +24,6 @@ const SEED: TextSeed = {
     kimi: 'kimi-x',
     mimo: 'mimo-x',
     grok: 'grok-x',
-    'gemini-argon': 'gemini-x',
     'deepseek-abliterated': 'deepseek-x',
     'glm-abliterated': 'glm-x',
     gpt: 'gpt-x',
@@ -33,7 +32,7 @@ const SEED: TextSeed = {
   gptImageModelIds: ['gpt-image-2'],
 };
 
-// [user, workload, backend, updated_at, effort]: every key, each with an effort.
+// [user, workload, backend, updated_at, effort]: every schema-57 key, each with an effort.
 const PINS = [
   ['u1', 'ai-fill', 'kimi', 11, 'high'],
   ['u1', 'brainstorm', 'mimo', 12, 'none'],
@@ -44,7 +43,9 @@ const PINS = [
   ['u2', 'enhance', 'gpt', 17, 'low'],
 ] as const;
 // The old resolver ignored stored GPT pins (routed as Auto), so the migration drops them.
-const CARRIED_PINS = PINS.filter(([, , backend]) => backend !== 'gpt');
+// The retired Gemini backend has no seeded row, so its pin is dropped too.
+const DROPPED_BACKENDS: readonly string[] = ['gpt', 'gemini-argon'];
+const CARRIED_PINS = PINS.filter(([, , backend]) => !DROPPED_BACKENDS.includes(backend));
 
 interface Logged {
   level: 'info' | 'warn';
@@ -128,7 +129,7 @@ describe('migration 58 - text providers', () => {
     }
   });
 
-  test('upgrading v57 with a seed creates the provider, seven models, defaults, writers and carries every pin', () => {
+  test('upgrading v57 with a seed creates the provider, six models, defaults, writers and carries every seeded pin', () => {
     const { db, dataDir } = openV57WithPins();
     try {
       const logs = migrateLogged(db, dataDir, { textSeed: SEED });
@@ -183,10 +184,9 @@ describe('migration 58 - text providers', () => {
         row('kimi', 'kimi-x', 'Kimi K3', { vision: 1, structured_output: 'json_schema', reasoning_levels: '["low","high","max"]', reasoning_default: 'low', prompt_variant: 'kimi', sort_order: 0 }),
         row('mimo', 'mimo-x', 'MiMo V2.6 Pro', { vision: 1, structured_output: 'json_schema', reasoning_levels: '["none","high"]', reasoning_default: 'none', sort_order: 1 }),
         row('grok', 'grok-x', 'Grok 4.7', { vision: 1, structured_output: 'json_schema', reasoning_levels: '["low","medium","high","xhigh"]', reasoning_default: 'low', temperature: 0.7, top_p: 0.95, sort_order: 2 }),
-        row('gemini-argon', 'gemini-x', 'Gemini 4 Argon', { vision: 1, structured_output: 'json_schema', reasoning_levels: '["low","medium","high"]', reasoning_default: 'low', sort_order: 3 }),
-        row('deepseek-abliterated', 'deepseek-x', 'DeepSeek V4.1 Flash Abliterated', { vision: 0, structured_output: 'json_schema', reasoning_levels: '["none","minimal","low","medium","high","xhigh","max"]', reasoning_default: 'none', sort_order: 4 }),
-        row('glm-abliterated', 'glm-x', 'GLM 5.3', { vision: 0, structured_output: 'none', reasoning_levels: '["low","high","max"]', reasoning_default: 'low', fixed_output_tokens: 32768, latency_profile: 'slow', sort_order: 5 }),
-        row('gpt', 'gpt-x', 'GPT-6.1 Sol', { vision: 1, structured_output: 'json_schema', reasoning_levels: '[]', reasoning_default: 'medium', screen_requests: 1, sort_order: 6 }),
+        row('deepseek-abliterated', 'deepseek-x', 'DeepSeek V4.1 Flash Abliterated', { vision: 0, structured_output: 'json_schema', reasoning_levels: '["none","minimal","low","medium","high","xhigh","max"]', reasoning_default: 'none', sort_order: 3 }),
+        row('glm-abliterated', 'glm-x', 'GLM 5.3', { vision: 0, structured_output: 'none', reasoning_levels: '["low","high","max"]', reasoning_default: 'low', fixed_output_tokens: 32768, latency_profile: 'slow', sort_order: 4 }),
+        row('gpt', 'gpt-x', 'GPT-6.2 Sol', { vision: 1, structured_output: 'json_schema', reasoning_levels: '[]', reasoning_default: 'medium', screen_requests: 1, sort_order: 5 }),
       ]);
 
       expect(db.query(`
@@ -204,7 +204,7 @@ describe('migration 58 - text providers', () => {
           JOIN text_models m ON m.id = u.text_model_id ORDER BY u.updated_at
       `).all()).toEqual(CARRIED_PINS.map(([user_id, task, legacy_key, updated_at, effort]) => ({ user_id, task, legacy_key, updated_at, effort })));
       expect(logs.filter((entry) => entry.level === 'warn').map((entry) => entry.obj)).toEqual([
-        expect.objectContaining({ event: 'migration_text_pins_dropped', carried: CARRIED_PINS.length, dropped: 1 }),
+        expect.objectContaining({ event: 'migration_text_pins_dropped', carried: CARRIED_PINS.length, dropped: DROPPED_BACKENDS.length }),
       ]);
 
       // Rerun: no-op.
@@ -240,10 +240,9 @@ describe('migration 58 - text providers', () => {
         { legacy_key: 'kimi', model_id: 'kimi-x', reasoning_levels: '["low","high","max"]', reasoning_default: 'low', temperature: null, top_p: null, prompt_variant: 'kimi', screen_requests: 0, sort_order: 0 },
         { legacy_key: 'mimo', model_id: 'mimo-x', reasoning_levels: '["none","high"]', reasoning_default: 'none', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 0, sort_order: 1 },
         { legacy_key: 'grok', model_id: 'kimi-x', reasoning_levels: '["low","medium","high","xhigh"]', reasoning_default: 'low', temperature: 0.7, top_p: 0.95, prompt_variant: 'generic', screen_requests: 0, sort_order: 2 },
-        { legacy_key: 'gemini-argon', model_id: 'gemini-x', reasoning_levels: '["low","medium","high"]', reasoning_default: 'low', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 0, sort_order: 3 },
-        { legacy_key: 'deepseek-abliterated', model_id: 'deepseek-x', reasoning_levels: '["none","minimal","low","medium","high","xhigh","max"]', reasoning_default: 'none', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 0, sort_order: 4 },
-        { legacy_key: 'glm-abliterated', model_id: 'glm-x', reasoning_levels: '["low","high","max"]', reasoning_default: 'low', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 0, sort_order: 5 },
-        { legacy_key: 'gpt', model_id: 'mimo-x', reasoning_levels: '[]', reasoning_default: 'medium', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 1, sort_order: 6 },
+        { legacy_key: 'deepseek-abliterated', model_id: 'deepseek-x', reasoning_levels: '["none","minimal","low","medium","high","xhigh","max"]', reasoning_default: 'none', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 0, sort_order: 3 },
+        { legacy_key: 'glm-abliterated', model_id: 'glm-x', reasoning_levels: '["low","high","max"]', reasoning_default: 'low', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 0, sort_order: 4 },
+        { legacy_key: 'gpt', model_id: 'mimo-x', reasoning_levels: '[]', reasoning_default: 'medium', temperature: null, top_p: null, prompt_variant: 'generic', screen_requests: 1, sort_order: 5 },
       ]);
       expect(db.query(`
         SELECT d.scope, m.legacy_key FROM text_defaults d JOIN text_models m ON m.id = d.text_model_id
@@ -261,9 +260,9 @@ describe('migration 58 - text providers', () => {
         SELECT u.user_id, u.task, m.legacy_key, u.effort FROM user_text_models u
           JOIN text_models m ON m.id = u.text_model_id ORDER BY u.updated_at
       `).all()).toEqual(CARRIED_PINS.map(([user_id, task, legacy_key, , effort]) => ({ user_id, task, legacy_key, effort })));
-      // Only the usual dropped-GPT-pin warning; nothing collapses.
+      // Only the usual dropped GPT and Gemini pin warning; nothing collapses.
       expect(logs.filter((entry) => entry.level === 'warn').map((entry) => entry.obj)).toEqual([
-        expect.objectContaining({ event: 'migration_text_pins_dropped', carried: CARRIED_PINS.length, dropped: 1 }),
+        expect.objectContaining({ event: 'migration_text_pins_dropped', carried: CARRIED_PINS.length, dropped: DROPPED_BACKENDS.length }),
       ]);
 
       const snapshot = (): unknown[] => NEW_TABLES.map((table) => db.query(`SELECT * FROM ${table} ORDER BY 1`).all());
@@ -322,7 +321,7 @@ describe('migration 58 - text providers', () => {
       db.run("INSERT INTO user_text_backends (user_id, workload, backend, updated_at, effort) VALUES ('u2', 'retired-workload', 'kimi', 18, NULL)");
       const logs = migrateLogged(db, dataDir, { textSeed: SEED });
       expect(count(db, 'SELECT COUNT(*) AS count FROM user_text_models')).toBe(CARRIED_PINS.length);
-      expect(logs.find((entry) => entry.level === 'warn')?.obj).toMatchObject({ carried: CARRIED_PINS.length, dropped: 2 });
+      expect(logs.find((entry) => entry.level === 'warn')?.obj).toMatchObject({ carried: CARRIED_PINS.length, dropped: DROPPED_BACKENDS.length + 1 });
     } finally {
       db.close();
     }
@@ -348,7 +347,7 @@ describe('migration 58 - text providers', () => {
       migrate(db, dataDir, { textSeed: SEED });
       expect(schemaVersion(db)).toBe(BINARY_SCHEMA_VERSION);
       expect(count(db, 'SELECT COUNT(*) AS count FROM text_providers')).toBe(1);
-      expect(count(db, 'SELECT COUNT(*) AS count FROM text_models')).toBe(7);
+      expect(count(db, 'SELECT COUNT(*) AS count FROM text_models')).toBe(LEGACY_SEED.models.length);
       expect(count(db, 'SELECT COUNT(*) AS count FROM user_text_models')).toBe(CARRIED_PINS.length);
       expect(tableNames(db)).not.toContain('user_text_backends');
     } finally {
@@ -543,7 +542,6 @@ describe('legacy text seed', () => {
         kimi: 'kimi-latest',
         mimo: 'mimo-v2.6-pro',
         grok: 'grok-latest',
-        'gemini-argon': 'gemini-4-argon',
         'deepseek-abliterated': 'abliterated-model-large-flash',
         'glm-abliterated': 'glm-5.3',
         gpt: 'gpt-custom',
@@ -562,6 +560,11 @@ describe('legacy text seed', () => {
       .toEqual(['CLIPROXY_TEXT_MODEL_KIMI']);
   });
 
+  test('legacyTextModelEnvVars also lists a set variable for a backend the seed no longer carries', () => {
+    expect(legacyTextModelEnvVars({ CLIPROXY_TEXT_MODEL_RETIRED: 'r', CLIPROXY_TEXT_MODEL_KIMI: 'k' }))
+      .toEqual(['CLIPROXY_TEXT_MODEL_KIMI', 'CLIPROXY_TEXT_MODEL_RETIRED']);
+  });
+
   test('migrate reports the schema version the database started at', () => {
     const db = new Database(':memory:');
     expect(migrate(db, '/tmp').startVersion).toBe(0);
@@ -577,6 +580,11 @@ describe('legacy text seed', () => {
 
     test('the upgrade boot that seeds from them does not warn', () => {
       expect(staleLegacyTextModelEnvVars(env, { startVersion: 57, seedOffered: true })).toEqual([]);
+    });
+
+    test('the upgrade boot still warns about a variable its seed did not read', () => {
+      expect(staleLegacyTextModelEnvVars({ ...env, CLIPROXY_TEXT_MODEL_RETIRED: 'r' }, { startVersion: 57, seedOffered: true }))
+        .toEqual(['CLIPROXY_TEXT_MODEL_RETIRED']);
     });
 
     test('they are stale once the seed migration has already run', () => {

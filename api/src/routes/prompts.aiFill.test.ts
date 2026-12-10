@@ -94,7 +94,7 @@ describe('POST /api/prompts/ai-fill', () => {
     const gptBackendIndex = gptFrames.findIndex((frame) => frame.event === 'backend');
     const gptResultIndex = gptFrames.findIndex((frame) => frame.event === 'result');
     expect(gptFrames[0]?.event).toBe('backend');
-    expect(frameData(gptFrames, 'backend').label).toBe('GPT-6.1 Sol');
+    expect(frameData(gptFrames, 'backend').label).toBe('GPT-6.2 Sol');
     expect(gptBackendIndex).toBeGreaterThanOrEqual(0);
     expect(gptResultIndex).toBeGreaterThan(gptBackendIndex);
 
@@ -412,13 +412,13 @@ describe('POST /api/prompts/ai-fill', () => {
       return { getBody: () => sentBody, getUrl: () => sentUrl, restore: () => { globalThis.fetch = original; } };
     }
 
-    test('simulate:true routes gpt-image prompts to GPT-6.1 Sol', async () => {
+    test('simulate:true routes gpt-image prompts to GPT-6.2 Sol', async () => {
       const cap = captureUpstream();
       try {
         const frames = parseSseText(await (await postAiFill({ ...BODY, simulate: true })).text());
         expect(frames.some((f) => f.event === 'result')).toBe(true);
         expect(cap.getBody()).toMatchObject({
-          model: 'gpt-6.1-sol',
+          model: 'gpt-6.2-sol',
           reasoning_effort: 'medium',
           max_completion_tokens: 36_000,
         });
@@ -470,7 +470,7 @@ describe('POST /api/prompts/ai-fill', () => {
       }
     });
 
-    test('explicit adult age wording does not affect routing — a gpt-image target stays on GPT-6.1 Sol', async () => {
+    test('explicit adult age wording does not affect routing — a gpt-image target stays on GPT-6.2 Sol', async () => {
       const cap = captureUpstream();
       try {
         const frames = parseSseText(await (await postAiFill({
@@ -479,13 +479,13 @@ describe('POST /api/prompts/ai-fill', () => {
           instructions: ["the 24-year-old subject's hairstyle"],
         })).text());
         expect(frames.some((f) => f.event === 'result')).toBe(true);
-        expect(cap.getBody().model).toBe('gpt-6.1-sol');
+        expect(cap.getBody().model).toBe('gpt-6.2-sol');
       } finally {
         cap.restore();
       }
     });
 
-    test('youthful age wording does not affect routing — a gpt-image target stays on GPT-6.1 Sol', async () => {
+    test('youthful age wording does not affect routing — a gpt-image target stays on GPT-6.2 Sol', async () => {
       const cap = captureUpstream();
       try {
         const frames = parseSseText(await (await postAiFill({
@@ -494,7 +494,7 @@ describe('POST /api/prompts/ai-fill', () => {
           instructions: ['youthful face, eighteen year young teenager'],
         })).text());
         expect(frames.some((f) => f.event === 'result')).toBe(true);
-        expect(cap.getBody().model).toBe('gpt-6.1-sol');
+        expect(cap.getBody().model).toBe('gpt-6.2-sol');
       } finally {
         cap.restore();
       }
@@ -901,7 +901,7 @@ describe('POST /api/prompts/ai-fill/batch', () => {
       { label: 'Kimi K3' },
     ]);
     expect(gptFrames.filter((frame) => frame.event === 'backend').map((frame) => frame.data)).toMatchObject([
-      { label: 'GPT-6.1 Sol' },
+      { label: 'GPT-6.2 Sol' },
     ]);
     expect(frameData(gptFrames, 'result').items).toEqual([
       { ok: true, prompt: 'A 25-year-old woman adult fill.', fills: ['adult fill'] },
@@ -930,7 +930,7 @@ describe('POST /api/prompts/ai-fill/batch', () => {
     })).text());
     expect(seen).toHaveLength(1);
     expect(frames.filter((frame) => frame.event === 'backend').map((frame) => frame.data)).toMatchObject([
-      { label: 'GPT-6.1 Sol' },
+      { label: 'GPT-6.2 Sol' },
     ]);
     expect(frameData(frames, 'result').items).toEqual([
       { ok: true, prompt: 'A 25-year-old woman adult fill.', fills: ['adult fill'] },

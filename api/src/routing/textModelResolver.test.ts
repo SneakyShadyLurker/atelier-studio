@@ -205,8 +205,8 @@ describe('resolveTextModel - seeded legacy configuration (ports of textBackendPr
 
   test("a user's pick serves only that user", () => {
     const { resolve, ids, store } = openSeeded();
-    store.writeUserPick('alice', 'ai-fill', { modelId: ids['gemini-argon'], effort: null });
-    expect(served(resolve({ task: 'ai-fill' }))).toEqual({ modelId: ids['gemini-argon'], source: 'user' });
+    store.writeUserPick('alice', 'ai-fill', { modelId: ids.mimo, effort: null });
+    expect(served(resolve({ task: 'ai-fill' }))).toEqual({ modelId: ids.mimo, source: 'user' });
     expect(served(resolve({ task: 'ai-fill', userId: 'other-user' }))).toEqual({ modelId: ids.kimi, source: 'default' });
   });
 
@@ -215,7 +215,7 @@ describe('resolveTextModel - seeded legacy configuration (ports of textBackendPr
     const picks = {
       'ai-fill': ids.mimo,
       brainstorm: ids.grok,
-      enhance: ids['gemini-argon'],
+      enhance: ids.kimi,
       condense: ids['deepseek-abliterated'],
       storytelling: ids['glm-abliterated'],
     } as const;
@@ -265,7 +265,7 @@ describe('resolveTextModel - seeded legacy configuration (ports of textBackendPr
 
   test('image calls keep vision-capable picks and move text-only picks to the default', () => {
     const { resolve, ids, store } = openSeeded();
-    for (const [task, key] of [['enhance', 'mimo'], ['condense', 'grok'], ['ai-fill', 'gemini-argon']] as const) {
+    for (const [task, key] of [['enhance', 'mimo'], ['condense', 'grok'], ['ai-fill', 'kimi']] as const) {
       store.writeUserPick('alice', task, { modelId: ids[key], effort: null });
       expect(served(resolve({ task, visionRequired: true }))).toEqual({ modelId: ids[key], source: 'user' });
       expect(served(resolve({ task }))).toEqual({ modelId: ids[key], source: 'user' });

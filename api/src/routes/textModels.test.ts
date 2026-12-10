@@ -10,7 +10,6 @@ const WITHOUT_DEEPSEEK = listedTextAvailability(new Set([
   KIMI,
   config.CLIPROXY_TEXT_MODEL_MIMO,
   config.CLIPROXY_TEXT_MODEL_GROK,
-  config.CLIPROXY_TEXT_MODEL_GEMINI_ARGON,
   config.CLIPROXY_TEXT_MODEL_GLM_ABLITERATED,
   config.CLIPROXY_TEXT_MODEL_GPT,
 ]));
@@ -76,7 +75,7 @@ describe('GET /api/text-models', () => {
   test('is open to every signed-in user, not only prompt-library users', async () => {
     const rt = testRuntime({ PROMPT_LIBRARY_USERS: 'alice', seedLegacyText: true });
     const body = await getModels(rt, 'mallory');
-    expect(body.models).toHaveLength(7);
+    expect(body.models).toHaveLength(6);
   });
 
   test('lists the seeded models with their levels and status, and resolves every task to the default', async () => {

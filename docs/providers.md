@@ -194,7 +194,7 @@ Deleting a model cascades its task assignments, writers and user picks; disablin
 
 ### Migration from the fixed backends
 
-Migration 58 creates the five tables and drops `user_text_backends`. On an upgrade boot with `CLIPROXY_BASE_URL` set, it seeds one provider named CLIProxyAPI (`{CLIPROXY_BASE_URL}/v1`, auth from `CLIPROXY_TOKEN`) and the old backends as model rows with settings equivalent to their old wire branches, carries users' pins and efforts across, and seeds a lock writer for GPT Image targets and a prefer writer for other GPT-family image targets. Only the migrated GPT row screens requests. Fresh installs get no seed. The seed module is `api/src/db/textSeed.ts`; operator steps are in [Deployment](deployment.md#releasing-an-update).
+Migration 58 creates the five tables and drops `user_text_backends`. On an upgrade boot with `CLIPROXY_BASE_URL` set, it seeds one provider named CLIProxyAPI (`{CLIPROXY_BASE_URL}/v1`, auth from `CLIPROXY_TOKEN`) and the old backends as model rows with settings equivalent to their old wire branches, carries users' pins and efforts across, and seeds a lock writer for GPT Image targets and a prefer writer for other GPT-family image targets. Only the migrated GPT row screens requests. The retired Gemini backend gets no row, so its pins are dropped. Fresh installs get no seed. The seed module is `api/src/db/textSeed.ts`; operator steps are in [Deployment](deployment.md#releasing-an-update).
 
 ### Feature contracts
 

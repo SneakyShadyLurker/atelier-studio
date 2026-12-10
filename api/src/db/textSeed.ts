@@ -3,12 +3,15 @@ import type { Config } from '../config';
 import { classifyImageModelTarget } from '../prompts/gptImagePhrasing';
 import { isSunburstModel } from '../prompts/gptSystemPrompt';
 
-// Frozen record of the seven fixed CLIProxyAPI text backends as they stood at
+// Frozen record of the fixed CLIProxyAPI text backends as they stood at
 // schema 57. Migration 58 seeds them as admin-managed models on upgraded
 // installs, and the wire-compat tests compare the new adapter against them.
 // The values are literals on purpose: the legacy constants they were read from
 // (the legacy text config, `buildChatBody`, `TEXT_BACKEND_*` in shared) are
-// gone, and this record must outlive them.
+// gone, and this record must outlive them. Two deliberate departures from the
+// schema-57 state: the Gemini backend ('gemini-argon') is not seeded, since no
+// proxy serves a Gemini text route any more, so migration 58 drops its pins;
+// and GPT seeds `gpt-6.2-sol`, the Codex route that replaced `gpt-6.1-sol`.
 
 // GLM 5.3's catalog `max_output_tokens` is 131,072, but reasoning spends from
 // the completion budget and the slow stream drain is sized to emit the whole
@@ -18,12 +21,11 @@ import { isSunburstModel } from '../prompts/gptSystemPrompt';
 // this record it is frozen and must not track a live constant.
 export const GLM_ABLITERATED_MAX_COMPLETION_TOKENS = 32_768;
 
-/** One of the seven fixed backend keys a migrated model row remembers. */
+/** One of the fixed backend keys a migrated model row remembers. */
 export type LegacyTextKey =
   | 'kimi'
   | 'mimo'
   | 'grok'
-  | 'gemini-argon'
   | 'deepseek-abliterated'
   | 'glm-abliterated'
   | 'gpt';
@@ -130,20 +132,6 @@ export const LEGACY_SEED: LegacySeed = {
       screenRequests: false,
     },
     {
-      legacyKey: 'gemini-argon',
-      displayName: 'Gemini 4 Argon',
-      defaultModelId: 'gemini-4-argon',
-      modelIdEnv: 'CLIPROXY_TEXT_MODEL_GEMINI_ARGON',
-      capabilities: {
-        ...standard,
-        vision: true,
-        structuredOutput: 'json_schema',
-        reasoningLevels: ['low', 'medium', 'high'],
-        reasoningDefault: 'low',
-      },
-      screenRequests: false,
-    },
-    {
       legacyKey: 'deepseek-abliterated',
       displayName: 'DeepSeek V4.1 Flash Abliterated',
       defaultModelId: 'abliterated-model-large-flash',
@@ -176,8 +164,8 @@ export const LEGACY_SEED: LegacySeed = {
     },
     {
       legacyKey: 'gpt',
-      displayName: 'GPT-6.1 Sol',
-      defaultModelId: 'gpt-6.1-sol',
+      displayName: 'GPT-6.2 Sol',
+      defaultModelId: 'gpt-6.2-sol',
       modelIdEnv: 'CLIPROXY_TEXT_MODEL_GPT',
       // Fixed effort: users cannot pick one, 'medium' is always sent.
       capabilities: {
@@ -212,7 +200,6 @@ type TextSeedConfig = Pick<
   | 'CLIPROXY_TEXT_MODEL_KIMI'
   | 'CLIPROXY_TEXT_MODEL_MIMO'
   | 'CLIPROXY_TEXT_MODEL_GROK'
-  | 'CLIPROXY_TEXT_MODEL_GEMINI_ARGON'
   | 'CLIPROXY_TEXT_MODEL_DEEPSEEK_ABLITERATED'
   | 'CLIPROXY_TEXT_MODEL_GLM_ABLITERATED'
   | 'CLIPROXY_TEXT_MODEL_GPT'
@@ -235,7 +222,6 @@ export function legacyTextSeed(
       kimi: config.CLIPROXY_TEXT_MODEL_KIMI,
       mimo: config.CLIPROXY_TEXT_MODEL_MIMO,
       grok: config.CLIPROXY_TEXT_MODEL_GROK,
-      'gemini-argon': config.CLIPROXY_TEXT_MODEL_GEMINI_ARGON,
       'deepseek-abliterated': config.CLIPROXY_TEXT_MODEL_DEEPSEEK_ABLITERATED,
       'glm-abliterated': config.CLIPROXY_TEXT_MODEL_GLM_ABLITERATED,
       gpt: config.CLIPROXY_TEXT_MODEL_GPT,
@@ -245,11 +231,17 @@ export function legacyTextSeed(
   };
 }
 
-/** Legacy `CLIPROXY_TEXT_MODEL_*` variables set in `env` (no longer read after 58). */
+const LEGACY_TEXT_MODEL_ENV_PREFIX = 'CLIPROXY_TEXT_MODEL_';
+
+/**
+ * Legacy `CLIPROXY_TEXT_MODEL_*` variables set in `env` (no longer read after
+ * 58). Matched by prefix, so a variable for a backend the seed no longer
+ * carries is still reported.
+ */
 export function legacyTextModelEnvVars(env: Readonly<Record<string, string | undefined>>): string[] {
-  return LEGACY_SEED.models
-    .map((model) => model.modelIdEnv)
-    .filter((name) => (env[name] ?? '') !== '');
+  return Object.keys(env)
+    .filter((name) => name.startsWith(LEGACY_TEXT_MODEL_ENV_PREFIX) && (env[name] ?? '') !== '')
+    .sort();
 }
 
 // Migration 58 is the only reader of `CLIPROXY_TEXT_MODEL_*`.
@@ -257,13 +249,16 @@ const LEGACY_SEED_SCHEMA_VERSION = 58;
 
 /**
  * Legacy `CLIPROXY_TEXT_MODEL_*` variables set in `env` that did nothing on
- * this boot: everything set, except on the upgrade boot that crossed migration
- * 58 with a seed offered (that boot's seed read them). Boot warns about these.
+ * this boot: everything set, except, on the upgrade boot that crossed migration
+ * 58 with a seed offered, the ones that boot's seed read. Boot warns about these.
  */
 export function staleLegacyTextModelEnvVars(
   env: Readonly<Record<string, string | undefined>>,
   boot: { readonly startVersion: number; readonly seedOffered: boolean },
 ): string[] {
   const seededNow = boot.seedOffered && boot.startVersion > 0 && boot.startVersion < LEGACY_SEED_SCHEMA_VERSION;
-  return seededNow ? [] : legacyTextModelEnvVars(env);
+  const set = legacyTextModelEnvVars(env);
+  if (!seededNow) return set;
+  const read = new Set<string>(LEGACY_SEED.models.map((model) => model.modelIdEnv));
+  return set.filter((name) => !read.has(name));
 }

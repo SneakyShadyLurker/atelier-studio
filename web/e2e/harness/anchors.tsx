@@ -438,7 +438,7 @@ const TEXT_MODELS: TextModelsResponse = {
     { id: 'kimi', displayName: 'Kimi K3', providerName: 'CLIProxyAPI', vision: true, reasoningLevels: ['low', 'high', 'max'], status: 'available' },
     { id: 'mimo', displayName: 'MiMo V2.6 Pro', providerName: 'CLIProxyAPI', vision: true, reasoningLevels: ['none', 'high'], status: 'available' },
     { id: 'grok', displayName: 'Grok 4.7', providerName: 'CLIProxyAPI', vision: true, reasoningLevels: ['low', 'medium', 'high', 'xhigh'], status: 'available' },
-    { id: 'gemini', displayName: 'Gemini 4 Argon', providerName: 'CLIProxyAPI', vision: true, reasoningLevels: ['low', 'medium', 'high'], status: 'available' },
+    { id: 'qwen', displayName: 'Qwen 4 Max', providerName: 'CLIProxyAPI', vision: true, reasoningLevels: ['low', 'high', 'xhigh'], status: 'available' },
     { id: 'glm', displayName: 'GLM 5.3', providerName: 'CLIProxyAPI', vision: false, reasoningLevels: ['low', 'high', 'max'], status: 'offline' },
     { id: 'scout', displayName: 'Llama 4 Scout', providerName: 'Ollama on this Mac', vision: true, reasoningLevels: [], status: 'available' },
   ],

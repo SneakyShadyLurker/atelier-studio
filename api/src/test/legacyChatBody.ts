@@ -5,13 +5,13 @@ import type { TextReasoningEffort } from '@atelier/shared';
 // `cliproxyText.config.ts` at schema 57). The wire-compat tests compare the
 // AI SDK adapter against it, so it must outlive the legacy code and must not
 // be "fixed": it records what production sent. Only the backend type is local
-// (the shared `AiFillBackend` went away with the legacy surface).
+// (the shared `AiFillBackend` went away with the legacy surface). The retired
+// Gemini backend is left out, matching the migration-58 seed.
 
 export type LegacyBackend =
   | 'kimi'
   | 'mimo'
   | 'grok'
-  | 'gemini-argon'
   | 'deepseek-abliterated'
   | 'glm-abliterated'
   | 'gpt';
@@ -58,7 +58,6 @@ export const TEXT_BACKEND_DEFAULT_REASONING_EFFORT = {
   kimi: null,
   mimo: 'none',
   grok: 'low',
-  'gemini-argon': 'low',
   'deepseek-abliterated': 'none',
   'glm-abliterated': GLM_ABLITERATED_REASONING_EFFORT,
   gpt: GPT_REASONING_EFFORT,
@@ -130,13 +129,12 @@ function responseFormatBody(format: ChatResponseFormat): Record<string, unknown>
   return format === 'json_object' ? { type: 'json_object' } : { ...format };
 }
 
-type SharedChatBackend = 'kimi' | 'mimo' | 'grok' | 'gemini-argon' | 'deepseek-abliterated';
+type SharedChatBackend = 'kimi' | 'mimo' | 'grok' | 'deepseek-abliterated';
 
 function sharedChatBackend(backend: LegacyBackend | undefined): SharedChatBackend | null {
   return backend === 'kimi'
     || backend === 'mimo'
     || backend === 'grok'
-    || backend === 'gemini-argon'
     || backend === 'deepseek-abliterated'
     ? backend
     : null;

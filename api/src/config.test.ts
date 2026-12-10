@@ -87,7 +87,6 @@ describe('loadConfig', () => {
       cfg.CLIPROXY_TEXT_MODEL_KIMI,
       cfg.CLIPROXY_TEXT_MODEL_MIMO,
       cfg.CLIPROXY_TEXT_MODEL_GROK,
-      cfg.CLIPROXY_TEXT_MODEL_GEMINI_ARGON,
       cfg.CLIPROXY_TEXT_MODEL_DEEPSEEK_ABLITERATED,
       cfg.CLIPROXY_TEXT_MODEL_GLM_ABLITERATED,
       cfg.CLIPROXY_TEXT_MODEL_GPT,
@@ -95,10 +94,9 @@ describe('loadConfig', () => {
       'kimi-latest',
       'mimo-v2.6-pro',
       'grok-latest',
-      'gemini-4-argon',
       'abliterated-model-large-flash',
       'glm-5.3',
-      'gpt-6.1-sol',
+      'gpt-6.2-sol',
     ]);
     expect(loadConfig({ ...validEnv(), CLIPROXY_TEXT_MODEL_KIMI: 'proxy/kimi' }).CLIPROXY_TEXT_MODEL_KIMI).toBe('proxy/kimi');
   });

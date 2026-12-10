@@ -211,7 +211,7 @@ describe('GPT moderation gate', () => {
     const jev = mock(() => Promise.resolve(decision(1, 1)));
     setJevSystemOneProviderForTests(jev);
     globalThis.fetch = mock(() => Promise.resolve(okStream())) as unknown as typeof fetch;
-    for (const key of ['kimi', 'mimo', 'grok', 'gemini-argon', 'deepseek-abliterated', 'glm-abliterated'] as const) {
+    for (const key of ['kimi', 'mimo', 'grok', 'deepseek-abliterated', 'glm-abliterated'] as const) {
       const provider = seededText(key, 'https://text.test');
       expect(await collect(provider.enhance('input', [], signal()))).toMatchObject([{ type: 'delta' }, { type: 'done' }]);
     }

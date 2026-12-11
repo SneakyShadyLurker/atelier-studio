@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { AdminProvider, TextModelUsage, TextProviderPatchRequest } from '@atelier/shared';
+import { TEXT_PROVIDER_LIMITS } from '@atelier/shared';
 import { testSavedConnection } from '../../api/textProviders';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useDeleteProvider, useUpdateProvider } from '../../hooks/useTextProviders';
@@ -21,6 +22,7 @@ import {
   isByokRefusal,
   maskFingerprint,
   normalizedUrl,
+  parseWholeNumber,
   ProviderFields,
   type ConnectionState,
   type DraftErrors,
@@ -42,6 +44,8 @@ function draftOf(provider: AdminProvider): ProviderDraft {
     tokenField: provider.tokenField,
     listModels: provider.listModels,
     probeModelId: '',
+    maxConcurrency: provider.maxConcurrency === null ? '' : String(provider.maxConcurrency),
+    idleUnloadSeconds: provider.idleUnloadSeconds === null ? '' : String(provider.idleUnloadSeconds),
   };
 }
 
@@ -50,12 +54,24 @@ function patchOf(provider: AdminProvider, draft: ProviderDraft, key: KeyEdit): T
   const name = draft.name.trim();
   const baseUrl = normalizedUrl(draft.baseUrl);
   const typed = key.kind === 'replace' ? key.value.trim() : '';
+  const maxConcurrency = parseWholeNumber(
+    draft.maxConcurrency,
+    TEXT_PROVIDER_LIMITS.maxConcurrency.min,
+    TEXT_PROVIDER_LIMITS.maxConcurrency.max,
+  );
+  const idleUnloadSeconds = parseWholeNumber(
+    draft.idleUnloadSeconds,
+    TEXT_PROVIDER_LIMITS.idleUnloadSeconds.min,
+    TEXT_PROVIDER_LIMITS.idleUnloadSeconds.max,
+  );
   return {
     ...(name === provider.name ? {} : { name }),
     ...(baseUrl === provider.baseUrl ? {} : { baseUrl }),
     ...(draft.protocol === provider.protocol ? {} : { protocol: draft.protocol }),
     ...(draft.tokenField === provider.tokenField ? {} : { tokenField: draft.tokenField }),
     ...(draft.listModels === provider.listModels ? {} : { listModels: draft.listModels }),
+    ...(maxConcurrency !== undefined && maxConcurrency !== provider.maxConcurrency ? { maxConcurrency } : {}),
+    ...(idleUnloadSeconds !== undefined && idleUnloadSeconds !== provider.idleUnloadSeconds ? { idleUnloadSeconds } : {}),
     ...(typed === '' ? {} : { apiKey: typed }),
     ...(key.kind === 'remove' ? { apiKey: null } : {}),
   };
@@ -114,9 +130,13 @@ export default function EditProviderDialog({ provider, imageLabel, onClose }: Ed
   const testing = connection.kind === 'running';
   const noKeys = byokRefused || provider.warnings.includes('byok-not-configured');
   const patch = patchOf(provider, draft, key);
-  const dirty = Object.keys(patch).length > 0;
+  const maxConcurrencySaved = provider.maxConcurrency === null ? '' : String(provider.maxConcurrency);
+  const idleUnloadSaved = provider.idleUnloadSeconds === null ? '' : String(provider.idleUnloadSeconds);
+  const dirty = Object.keys(patch).length > 0
+    || draft.maxConcurrency.trim() !== maxConcurrencySaved
+    || draft.idleUnloadSeconds.trim() !== idleUnloadSaved;
   // The saved-provider test probes what is stored, not this form.
-  const { name: _name, ...connectionPatch } = patch;
+  const { name: _name, maxConcurrency: _maxConcurrency, idleUnloadSeconds: _idleUnloadSeconds, ...connectionPatch } = patch;
   const unsavedConnection = Object.keys(connectionPatch).length > 0;
 
   const allErrors = draftErrors(draft, showErrors === 'test');
@@ -124,6 +144,8 @@ export default function EditProviderDialog({ provider, imageLabel, onClose }: Ed
     ...(showErrors === 'save' && allErrors.name !== undefined ? { name: allErrors.name } : {}),
     ...((urlTouched || showErrors === 'save') && allErrors.baseUrl !== undefined ? { baseUrl: allErrors.baseUrl } : {}),
     ...(showErrors === 'test' && allErrors.probeModelId !== undefined ? { probeModelId: allErrors.probeModelId } : {}),
+    ...(showErrors === 'save' && allErrors.maxConcurrency !== undefined ? { maxConcurrency: allErrors.maxConcurrency } : {}),
+    ...(showErrors === 'save' && allErrors.idleUnloadSeconds !== undefined ? { idleUnloadSeconds: allErrors.idleUnloadSeconds } : {}),
   };
 
   const change = (next: Partial<ProviderDraft>) => {

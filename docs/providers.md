@@ -139,17 +139,30 @@ Every text feature (Enhance, the motion writer, AI fill, Brainstorm, Krea conden
 
 ### Providers
 
-A provider row (`text_providers`) holds a display name, a protocol, a base URL, an auth mode and two wire settings. Admin routes live in `api/src/routes/textProviders.ts`; the store is `api/src/db/textProviders.ts`.
+A provider row (`text_providers`) holds a display name, a protocol, a base URL, an auth mode, wire settings, and optional lane and idle-unload settings (migration 66, schema v66). Admin routes live in `api/src/routes/textProviders.ts`; the store is `api/src/db/textProviders.ts`.
 
 - **Protocol**: `openai-compatible` (adapter `providers/text/openaiCompatible.ts` over `@ai-sdk/openai-compatible`, requests to `{base}/chat/completions`) or `anthropic` (`providers/text/anthropic.ts` over `@ai-sdk/anthropic`, the Messages API). The AI SDK packages shape the wire; the adapters choose the package settings for a stored row.
 - **Base URL** (`shared/src/textProviderUrl.ts`): `http:` or `https:`, a path prefix allowed, no userinfo, query or fragment, trailing slash stripped. Localhost and private-network hosts are allowed on purpose.
 - **Auth**: `none`, `stored` (AES-256-GCM under `BYOK_ENCRYPTION_KEY`, bound to the row id; the API returns only a fingerprint) or `env` (the value of a named variable read at request time, set only by the migration). Creating a provider with a key and no master key answers 503 `byok-not-configured`.
 - **Output limit field** (`token_field`, OpenAI-compatible only): `max_completion_tokens` or `max_tokens`. The SDK always sends `max_tokens`; `normaliseRequestBody` renames it.
 - **Check the model list** (`list_models`): poll the list endpoint for availability and use it for the connection test. Off means the connection test sends a 1-token completion to a named model instead.
+- **Requests at once** (`max_concurrency`, integer 1 to 64, nullable): per-provider concurrency cap across all model rows on that provider. Null means no limit.
+- **Unloads after idle seconds** (`idle_unload_seconds`, integer 30 to 86400, nullable): idle period after which a self-hosted server unloads its model. Null disables idle warm-up.
 
 Presets (`shared/src/textPresets.ts`) only fill the form: OpenAI, Anthropic, OpenRouter, Groq, Google Gemini (OpenAI-compatible), Ollama, LM Studio and two Custom entries.
 
 Every provider call goes through `boundedFetch` (`providers/text/fetch.ts`): `redirect: 'error'`, a response-byte cap, and an abort signal. Upstream error text shown to admins or logged passes through redaction with the provider's credential registered.
+
+### Concurrency lane and idle warm-up
+
+A provider with a fixed number of generation slots can set `max_concurrency` (`api/src/providers/text/lane.ts`, schema v66). Lane state is process-wide and keyed by provider id, so it persists across provider rebuilds after admin edits. Saving a provider applies its new limit to the lane at once, while calls already running finish. A provider object built before an edit cannot restore an older limit.
+
+- **Slot guarantees**: Atelier keeps at most `max_concurrency` generation calls open against that provider across all of its model rows. Waiting interactive calls are served before waiting background calls, FIFO within each class. Background calls occupy at most `max(1, max_concurrency - 1)` slots (leaving one slot free for interactive work when the cap is 2 or more) and do not start while an interactive call is waiting.
+- **Task classes**: `enhance`, `rewrite` and `rescue` run as `interactive`; every other text generation task (`brainstorm`, `draft-list`, `draft-template`, `ai-fill`, `ai-fill-batch`, `infer`, `taxonomy`, `infer-retry-gaps`, and warm-up pings) runs as `background`. Admin connection tests, model probes and model-list polls stay outside the lane.
+- **Timers and aborts**: lane acquisition runs after input moderation and before the retry policy, per-attempt timeout and open timeout start, and retries within one policy run keep the same lane ticket. Outer route deadlines still include any lane wait. An abort while waiting removes the waiter, rejects with the signal's reason and holds no slot; release is idempotent and runs on every exit path, including an early-closed stream consumer.
+- **Logging**: when a call waited in the lane, its content-free `text_call` event includes `queuedMs`.
+
+For a self-hosted server that unloads its model when idle, setting `idle_unload_seconds` enables best-effort warm-up via `POST /api/text-models/warm` (`{ modelId? }`, `api/src/routes/textWarm.ts`). The web Composer sends this hint fire-and-forget when focused or while the prompt is edited, throttled to at most once every 60 seconds per selected image model (`web/src/api/warmTextModel.ts`). The route resolves the same prompt writer `POST /api/enhance-prompt` would use (with no reference images, and no system prompt for motion targets) and always answers `204` without revealing routing. When the resolved provider declares `idle_unload_seconds`, has no active or waiting calls, and has been idle for at least half that period (`idle_unload_seconds * 500` ms), `provider.warm()` acquires a `background` slot and sends one unretried, unscreened 1-token generation with the writer's system prompt and user text `"."`, bounded by a 60 s timer, and logs one content-free `text_warm` event (`textModelId`, `outcome`, `durationMs`).
 
 ### Models and per-model settings
 

@@ -20,6 +20,7 @@ import type {
 import {
   TEXT_DISPLAY_NAME_MAX_CHARS,
   TEXT_MODEL_ID_MAX_CHARS,
+  TEXT_PROVIDER_LIMITS,
   TEXT_REASONING_EFFORT_VALUES,
   TEXT_TASKS,
   TEXT_USER_TASKS,
@@ -84,6 +85,8 @@ export interface NewTextProvider {
   readonly apiKey?: string;
   readonly tokenField?: TextTokenField;
   readonly listModels?: boolean;
+  readonly maxConcurrency?: number | null;
+  readonly idleUnloadSeconds?: number | null;
   readonly enabled?: boolean;
 }
 
@@ -96,6 +99,8 @@ export interface TextProviderPatch {
   readonly apiKey?: string | null;
   readonly tokenField?: TextTokenField;
   readonly listModels?: boolean;
+  readonly maxConcurrency?: number | null;
+  readonly idleUnloadSeconds?: number | null;
   readonly enabled?: boolean;
 }
 
@@ -211,6 +216,8 @@ interface ProviderRow {
   secret_fingerprint: string | null;
   token_field: TextTokenField;
   list_models: number;
+  max_concurrency: number | null;
+  idle_unload_seconds: number | null;
   enabled: number;
   created_at: number;
   updated_at: number;
@@ -249,7 +256,7 @@ interface ModelRow {
 }
 
 const PROVIDER_COLUMNS = `id, name, protocol, base_url, preset, auth_mode, credential_env, secret_fingerprint,
-  token_field, list_models, enabled, created_at, updated_at`;
+  token_field, list_models, max_concurrency, idle_unload_seconds, enabled, created_at, updated_at`;
 
 const MODEL_COLUMNS = `id, provider_id, model_id, display_name, legacy_key, enabled, vision, max_images,
   structured_output, reasoning_levels, reasoning_default, temperature, top_p, fixed_output_tokens,
@@ -269,6 +276,8 @@ function providerFromRow(row: ProviderRow): TextProviderRecord {
     ...(row.auth_mode === 'env' && row.credential_env !== null ? { envVar: row.credential_env } : {}),
     tokenField: row.token_field,
     listModels: row.list_models === 1,
+    maxConcurrency: row.max_concurrency,
+    idleUnloadSeconds: row.idle_unload_seconds,
     enabled: row.enabled === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -382,6 +391,18 @@ function checkName(name: string): void {
   }
 }
 
+function checkProviderRange(
+  value: number | null | undefined,
+  min: number,
+  max: number,
+  label: string,
+): void {
+  if (value === undefined || value === null) return;
+  if (!Number.isInteger(value) || value < min || value > max) {
+    invalid(`${label} must be a whole number from ${min} to ${max}.`);
+  }
+}
+
 function normalizeBaseUrl(baseUrl: string): string {
   const result = validateTextProviderBaseUrl(baseUrl);
   if (!result.ok) invalid(result.message);
@@ -480,6 +501,18 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
 
     async createProvider(input) {
       checkName(input.name);
+      checkProviderRange(
+        input.maxConcurrency,
+        TEXT_PROVIDER_LIMITS.maxConcurrency.min,
+        TEXT_PROVIDER_LIMITS.maxConcurrency.max,
+        'Max concurrency',
+      );
+      checkProviderRange(
+        input.idleUnloadSeconds,
+        TEXT_PROVIDER_LIMITS.idleUnloadSeconds.min,
+        TEXT_PROVIDER_LIMITS.idleUnloadSeconds.max,
+        'Idle unload seconds',
+      );
       const baseUrl = normalizeBaseUrl(input.baseUrl);
       const id = randomUUID();
       const sealed = input.apiKey === undefined ? null : await requireSecrets().seal(id, input.apiKey);
@@ -490,8 +523,8 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
             `INSERT INTO text_providers
                (id, name, protocol, base_url, preset, auth_mode, credential_env,
                 secret_ciphertext, secret_nonce, secret_key_version, secret_fingerprint,
-                token_field, list_models, enabled, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                token_field, list_models, max_concurrency, idle_unload_seconds, enabled, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               id,
               input.name,
@@ -505,6 +538,8 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
               sealed?.fingerprint ?? null,
               input.tokenField ?? 'max_completion_tokens',
               input.listModels === false ? 0 : 1,
+              input.maxConcurrency ?? null,
+              input.idleUnloadSeconds ?? null,
               input.enabled === false ? 0 : 1,
               now,
               now,
@@ -538,6 +573,18 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
       const before = readProvider(id);
       if (!before) return null;
       if (patch.name !== undefined) checkName(patch.name);
+      checkProviderRange(
+        patch.maxConcurrency,
+        TEXT_PROVIDER_LIMITS.maxConcurrency.min,
+        TEXT_PROVIDER_LIMITS.maxConcurrency.max,
+        'Max concurrency',
+      );
+      checkProviderRange(
+        patch.idleUnloadSeconds,
+        TEXT_PROVIDER_LIMITS.idleUnloadSeconds.min,
+        TEXT_PROVIDER_LIMITS.idleUnloadSeconds.max,
+        'Idle unload seconds',
+      );
       const patchedBaseUrl = patch.baseUrl === undefined ? undefined : normalizeBaseUrl(patch.baseUrl);
       rejectEnvKeyChange(before);
       if (patchedBaseUrl !== undefined) rejectKeyedHostChange(before, patchedBaseUrl);
@@ -556,7 +603,7 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
           db.run(
             `UPDATE text_providers
                 SET name = ?, protocol = ?, base_url = ?, preset = ?, token_field = ?,
-                    list_models = ?, enabled = ?, updated_at = ?
+                    list_models = ?, max_concurrency = ?, idle_unload_seconds = ?, enabled = ?, updated_at = ?
               WHERE id = ?`,
             [
               patch.name ?? current.name,
@@ -565,6 +612,8 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
               patch.preset === undefined ? current.preset : patch.preset,
               patch.tokenField ?? current.token_field,
               patch.listModels === undefined ? current.list_models : patch.listModels ? 1 : 0,
+              patch.maxConcurrency === undefined ? current.max_concurrency : patch.maxConcurrency,
+              patch.idleUnloadSeconds === undefined ? current.idle_unload_seconds : patch.idleUnloadSeconds,
               patch.enabled === undefined ? current.enabled : patch.enabled ? 1 : 0,
               now,
               id,

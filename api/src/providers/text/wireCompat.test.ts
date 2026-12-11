@@ -84,6 +84,8 @@ function provider(tokenField: TextTokenField = LEGACY_SEED.provider.tokenField):
     envVar: LEGACY_SEED.provider.credentialEnv,
     tokenField,
     listModels: LEGACY_SEED.provider.listModels,
+    maxConcurrency: null,
+    idleUnloadSeconds: null,
     enabled: true,
     createdAt: 0,
     updatedAt: 0,

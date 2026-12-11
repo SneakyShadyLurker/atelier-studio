@@ -12,37 +12,13 @@ import { motionExtendEnhanceSystemPrompt } from '../prompts/motionExtendEnhanceS
 import { textFailureToSseError, WRITER_REFUSAL_SSE_ERROR } from '../lifecycle/llm-error';
 import { validateRewrite } from '../orchestrator/rewriteBatchPrompt';
 import { EnhancePromptRequestSchema } from './enhance.schema';
+import { selectEnhanceTarget } from './_enhanceTarget';
 import { parseBody } from './_http';
 import { loadRefImages, refImageByteTotal } from '../orchestrator/refImages';
 import { downscaleForVision } from '../storage/downscaleForVision';
-import { findModelForUser, localModelsAllowed } from '../providers/registry';
-import {
-  H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
-  H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
-  IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
-  IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
-  MOSS_ENHANCE_SYSTEM_PROMPT,
-} from '../prompts/enhanceSystemPrompt';
-import { isSunburstModel, SUNBURST_ENHANCE_SYSTEM_PROMPT } from '../prompts/gptSystemPrompt';
-import { classifyImageModelTarget, isLocalOpenWeightsTarget, type ImageModelTarget } from '../prompts/gptImagePhrasing';
 import { StorageSealedError } from '../storage/crypto';
 
 const SAFE_ERROR_MESSAGE = 'Couldn’t enhance the prompt. Please try again.';
-
-const LOCAL_ENHANCE_SYSTEM_PROMPTS: Record<Extract<ImageModelTarget, 'krea' | 'moss' | 'h3image' | 'ideogram'>, string> = {
-  krea: KREA_ENHANCE_SYSTEM_PROMPT,
-  moss: MOSS_ENHANCE_SYSTEM_PROMPT,
-  h3image: H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
-  ideogram: IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-};
-
-// The local families that compose from attached pictures get their
-// reference-edit writer when a request carries them.
-const LOCAL_EDIT_ENHANCE_SYSTEM_PROMPTS: Partial<Record<ImageModelTarget, string>> = {
-  h3image: H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
-  ideogram: IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
-};
 
 export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c) => {
   const parsed = await parseBody(c, EnhancePromptRequestSchema);
@@ -56,20 +32,22 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
   // Motion and local formats keep their existing prompts. Only the exact
   // registered Sunburst model receives its dedicated enhancement contract.
   const modelId = parsed.value.modelId;
-  // A local row resolves as unknown for a user outside LOCAL_MODELS_USERS, so
-  // neither its prompt format nor its prompt writer applies to them.
-  const entry = modelId !== undefined ? findModelForUser(modelId, c.var.config, userId) : null;
-  const localModelsEnabledForUser = localModelsAllowed(c.var.config, userId);
-  const promptFormat = entry?.model.promptFormat;
-  const wantsMotion = promptFormat === 'h3-motion';
+  const hasRefImages = refImageIds !== undefined && refImageIds.length > 0;
+  const selection = selectEnhanceTarget({
+    modelId,
+    config: c.var.config,
+    userId,
+    hasRefImages,
+  });
+  const entry = selection.entry;
 
   let systemPrompt: string | undefined;
   let enhanceOpts: EnhanceCallOptions;
   let handoffUploadIdForVision: string | undefined;
-  let task: TextTask;
+  const task: TextTask = selection.task;
   let visionRequired: boolean;
 
-  if (wantsMotion) {
+  if (selection.wantsMotion) {
     // MiniMax H3 motion-prompt enhancement runs on the `motion` task's model.
     // The kill switch returns an explicit 409 the client treats as "submit
     // the raw motion prompt".
@@ -79,7 +57,6 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
         409,
       );
     }
-    task = 'motion';
     const motionPromptOpts = {
       ...(parsed.value.sourcePrompt !== undefined ? { sourcePrompt: parsed.value.sourcePrompt } : {}),
       ...(parsed.value.durationFrames !== undefined
@@ -98,28 +75,13 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
     // The handoff frame is sent to the writer, so it needs a vision model.
     visionRequired = handoffUploadIdForVision !== undefined;
   } else {
-    const rawTarget = modelId === undefined ? null : classifyImageModelTarget(modelId);
-    const target = isLocalOpenWeightsTarget(rawTarget) && !localModelsEnabledForUser ? null : rawTarget;
-    // Ideogram is trained on structured JSON captions, so its rewrite runs on
-    // the caption writer: an admin's assignment locks it, and without one the
-    // task resolves as Enhance.
-    task = target === 'ideogram' ? 'caption' : 'enhance';
-    visionRequired = refImageIds !== undefined && refImageIds.length > 0;
-    // Krea, MOSS, MiniMax H3 Image and Ideogram keep their own enhance
-    // prompts; Sunburst gets its dedicated contract; other image targets use
-    // the provider's model-neutral default.
-    // MiniMax H3 Image and Ideogram compose from attached pictures, so a
-    // request carrying them gets the reference-edit writer instead of the
-    // text-to-image one.
-    const editPrompt = visionRequired && target !== null ? LOCAL_EDIT_ENHANCE_SYSTEM_PROMPTS[target] : undefined;
-    systemPrompt = editPrompt ?? (isLocalOpenWeightsTarget(target)
-      ? LOCAL_ENHANCE_SYSTEM_PROMPTS[target]
-      : isSunburstModel(entry?.model.id) ? SUNBURST_ENHANCE_SYSTEM_PROMPT : undefined);
+    visionRequired = hasRefImages;
+    systemPrompt = selection.systemPrompt;
     // Both Ideogram writers answer with one JSON caption, as the queued
     // caption conversion asks for it.
     enhanceOpts = {
       maxOutputTokens: ENHANCE_MAX_OUTPUT_TOKENS,
-      ...(target === 'ideogram' ? { responseFormat: 'json_object' as const } : {}),
+      ...(selection.target === 'ideogram' ? { responseFormat: 'json_object' as const } : {}),
     };
   }
   // The image model selects its prompt writer, if one is set.

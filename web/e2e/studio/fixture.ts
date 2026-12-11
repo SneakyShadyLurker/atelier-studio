@@ -89,6 +89,8 @@ const textProvider: AdminProvider = {
   auth: 'none',
   tokenField: 'max_completion_tokens',
   listModels: false,
+  maxConcurrency: null,
+  idleUnloadSeconds: null,
   enabled: true,
   listedCount: null,
   warnings: [],

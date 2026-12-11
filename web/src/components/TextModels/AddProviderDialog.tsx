@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { AdminProvider, TextPreset, TextProviderConnectionTestRequest, TextProviderCreateRequest } from '@atelier/shared';
-import { TEXT_PRESETS } from '@atelier/shared';
+import { TEXT_PRESETS, TEXT_PROVIDER_LIMITS } from '@atelier/shared';
 import { testDraftConnection } from '../../api/textProviders';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useCreateProvider } from '../../hooks/useTextProviders';
@@ -20,6 +20,7 @@ import {
   draftErrors,
   isByokRefusal,
   normalizedUrl,
+  parseWholeNumber,
   ProviderFields,
   type ConnectionState,
   type DraftErrors,
@@ -41,6 +42,8 @@ const EMPTY_DRAFT: ProviderDraft = {
   tokenField: 'max_completion_tokens',
   listModels: true,
   probeModelId: '',
+  maxConcurrency: '',
+  idleUnloadSeconds: '',
 };
 
 /**
@@ -127,6 +130,8 @@ export default function AddProviderDialog({ byokMissing, onClose, onSaved }: Add
     ...(showErrors === 'save' && allErrors.name !== undefined ? { name: allErrors.name } : {}),
     ...((urlTouched || showErrors !== null) && allErrors.baseUrl !== undefined ? { baseUrl: allErrors.baseUrl } : {}),
     ...(showErrors !== null && allErrors.probeModelId !== undefined ? { probeModelId: allErrors.probeModelId } : {}),
+    ...(showErrors === 'save' && allErrors.maxConcurrency !== undefined ? { maxConcurrency: allErrors.maxConcurrency } : {}),
+    ...(showErrors === 'save' && allErrors.idleUnloadSeconds !== undefined ? { idleUnloadSeconds: allErrors.idleUnloadSeconds } : {}),
   };
 
   const change = (patch: Partial<ProviderDraft>) => {
@@ -157,6 +162,16 @@ export default function AddProviderDialog({ byokMissing, onClose, onSaved }: Add
     setShowErrors('save');
     if (Object.keys(draftErrors(draft, false)).length > 0) return;
     const { apiKey: key, ...connectionBody } = current.body;
+    const maxConcurrency = parseWholeNumber(
+      draft.maxConcurrency,
+      TEXT_PROVIDER_LIMITS.maxConcurrency.min,
+      TEXT_PROVIDER_LIMITS.maxConcurrency.max,
+    ) ?? null;
+    const idleUnloadSeconds = parseWholeNumber(
+      draft.idleUnloadSeconds,
+      TEXT_PROVIDER_LIMITS.idleUnloadSeconds.min,
+      TEXT_PROVIDER_LIMITS.idleUnloadSeconds.max,
+    ) ?? null;
     const body: TextProviderCreateRequest = {
       name: draft.name.trim(),
       protocol: connectionBody.protocol,
@@ -165,6 +180,8 @@ export default function AddProviderDialog({ byokMissing, onClose, onSaved }: Add
       ...(key === undefined ? {} : { apiKey: key }),
       ...(connectionBody.tokenField === undefined ? {} : { tokenField: connectionBody.tokenField }),
       listModels: draft.listModels,
+      maxConcurrency,
+      idleUnloadSeconds,
     };
     setSaveError(null);
     create.mutateAsync(body)

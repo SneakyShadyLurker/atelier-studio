@@ -103,6 +103,8 @@ function provider(credential: string | null): ResolvedProvider {
     auth: credential === null ? 'none' : 'stored',
     tokenField: 'max_completion_tokens',
     listModels: true,
+    maxConcurrency: null,
+    idleUnloadSeconds: null,
     enabled: true,
     createdAt: 0,
     updatedAt: 0,

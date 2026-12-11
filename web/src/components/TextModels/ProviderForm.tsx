@@ -3,6 +3,7 @@ import type { ConnectionReport, TextProtocol, TextTokenField } from '@atelier/sh
 import {
   BYOK_NOT_CONFIGURED_ERROR,
   TEXT_DISPLAY_NAME_MAX_CHARS,
+  TEXT_PROVIDER_LIMITS,
   TEXT_TOKEN_FIELDS,
   validateTextProviderBaseUrl,
 } from '@atelier/shared';
@@ -30,11 +31,28 @@ export interface ProviderDraft {
   readonly listModels: boolean;
   /** Only used by the connection test when listing is off; never stored. */
   readonly probeModelId: string;
+  readonly maxConcurrency: string;
+  readonly idleUnloadSeconds: string;
 }
 
-export type DraftErrors = Partial<Record<'name' | 'baseUrl' | 'probeModelId', string>>;
+export type DraftErrors = Partial<
+  Record<'name' | 'baseUrl' | 'probeModelId' | 'maxConcurrency' | 'idleUnloadSeconds', string>
+>;
 
-/** Field errors for `draft`; `forTest` skips the name, which a test does not need. */
+/**
+ * Parses an optional whole number in `[min, max]`: empty returns `null`,
+ * valid returns the integer, anything else returns `undefined`.
+ */
+export function parseWholeNumber(text: string, min: number, max: number): number | null | undefined {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const value = Number(trimmed);
+  if (!Number.isSafeInteger(value) || value < min || value > max) return undefined;
+  return value;
+}
+
+/** Field errors for `draft`; `forTest` skips fields the connection test does not send. */
 export function draftErrors(draft: ProviderDraft, forTest: boolean): DraftErrors {
   const errors: { -readonly [K in keyof DraftErrors]: DraftErrors[K] } = {};
   if (!forTest && draft.name.trim() === '') errors.name = 'Give the provider a name.';
@@ -42,6 +60,26 @@ export function draftErrors(draft: ProviderDraft, forTest: boolean): DraftErrors
   if (!url.ok) errors.baseUrl = url.message;
   if (forTest && !draft.listModels && draft.probeModelId.trim() === '') {
     errors.probeModelId = 'Enter the model id to send the test request to.';
+  }
+  if (!forTest) {
+    if (
+      parseWholeNumber(
+        draft.maxConcurrency,
+        TEXT_PROVIDER_LIMITS.maxConcurrency.min,
+        TEXT_PROVIDER_LIMITS.maxConcurrency.max,
+      ) === undefined
+    ) {
+      errors.maxConcurrency = `Enter a whole number from ${TEXT_PROVIDER_LIMITS.maxConcurrency.min} to ${TEXT_PROVIDER_LIMITS.maxConcurrency.max}.`;
+    }
+    if (
+      parseWholeNumber(
+        draft.idleUnloadSeconds,
+        TEXT_PROVIDER_LIMITS.idleUnloadSeconds.min,
+        TEXT_PROVIDER_LIMITS.idleUnloadSeconds.max,
+      ) === undefined
+    ) {
+      errors.idleUnloadSeconds = `Enter a whole number from ${TEXT_PROVIDER_LIMITS.idleUnloadSeconds.min} to ${TEXT_PROVIDER_LIMITS.idleUnloadSeconds.max}.`;
+    }
   }
   return errors;
 }
@@ -249,6 +287,12 @@ export function ProviderFields({ draft, errors, urlHint, urlHints, keySlot, disa
   const probeId = useId();
   const probeErrorId = useId();
   const tokenHintId = useId();
+  const maxConcurrencyId = useId();
+  const maxConcurrencyHintId = useId();
+  const maxConcurrencyErrorId = useId();
+  const idleUnloadId = useId();
+  const idleUnloadHintId = useId();
+  const idleUnloadErrorId = useId();
   // Starts open when listing is off, so "Model to test with" is in view.
   const [advancedOpen, setAdvancedOpen] = useState(!draft.listModels);
 
@@ -385,6 +429,52 @@ export function ProviderFields({ draft, errors, urlHint, urlHints, keySlot, disa
               {errors.probeModelId !== undefined && <p id={probeErrorId} className={styles.fieldError}>{errors.probeModelId}</p>}
             </div>
           )}
+
+          <div className={styles.field}>
+            <label htmlFor={maxConcurrencyId} className={styles.fieldLabel}>Requests at once</label>
+            <div className={styles.inputBox}>
+              <input
+                id={maxConcurrencyId}
+                className={styles.textInput}
+                inputMode="numeric"
+                autoComplete="off"
+                value={draft.maxConcurrency}
+                disabled={disabled}
+                aria-invalid={errors.maxConcurrency !== undefined ? true : undefined}
+                aria-describedby={describedBy(maxConcurrencyHintId, errors.maxConcurrency !== undefined && maxConcurrencyErrorId)}
+                onChange={(event) => { onChange({ maxConcurrency: event.target.value }); }}
+              />
+            </div>
+            {errors.maxConcurrency !== undefined && (
+              <p id={maxConcurrencyErrorId} className={styles.fieldError}>{errors.maxConcurrency}</p>
+            )}
+            <p id={maxConcurrencyHintId} className={styles.fieldHint}>
+              The most requests Atelier sends this server at the same time. Short prompt rewrites go first. Leave empty for no limit.
+            </p>
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor={idleUnloadId} className={styles.fieldLabel}>Unloads after idle seconds</label>
+            <div className={styles.inputBox}>
+              <input
+                id={idleUnloadId}
+                className={styles.textInput}
+                inputMode="numeric"
+                autoComplete="off"
+                value={draft.idleUnloadSeconds}
+                disabled={disabled}
+                aria-invalid={errors.idleUnloadSeconds !== undefined ? true : undefined}
+                aria-describedby={describedBy(idleUnloadHintId, errors.idleUnloadSeconds !== undefined && idleUnloadErrorId)}
+                onChange={(event) => { onChange({ idleUnloadSeconds: event.target.value }); }}
+              />
+            </div>
+            {errors.idleUnloadSeconds !== undefined && (
+              <p id={idleUnloadErrorId} className={styles.fieldError}>{errors.idleUnloadSeconds}</p>
+            )}
+            <p id={idleUnloadHintId} className={styles.fieldHint}>
+              If the server unloads its model after this long without a request, Atelier wakes it while someone writes a prompt. Leave empty if the model stays loaded.
+            </p>
+          </div>
       </AdvancedSection>
     </>
   );

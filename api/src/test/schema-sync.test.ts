@@ -55,8 +55,8 @@ function splitTopLevelTableItems(body: string): string[] {
 // multiset; each item still retains its complete normalized CHECK/FK/UNIQUE/PK
 // definition.
 // Tables whose ALTER-added columns follow a table constraint: migration 33's
-// tag tables and v61's user_model_resolution.downscale.
-const ALTERED_AFTER_CONSTRAINTS = new Set(['tag_dimensions', 'dimension_tags', 'option_tags', 'user_model_resolution']);
+// tag tables, v61's user_model_resolution.downscale and v66's text_providers columns.
+const ALTERED_AFTER_CONSTRAINTS = new Set(['tag_dimensions', 'dimension_tags', 'option_tags', 'user_model_resolution', 'text_providers']);
 
 function normalizeSql(sql: string, objectName: string): string {
   const normalized = sql

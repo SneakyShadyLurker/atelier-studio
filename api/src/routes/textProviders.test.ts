@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { TEST_SERVER_HOSTNAME } from '../test/server';
 import type { AdminModel, AdminProvider, ConnectionReport, ListedModel, TestReport } from '@atelier/shared';
 import type { TextAvailabilityHandle } from '../lifecycle/text-availability';
+import { acquireTextLane, resetTextLanesForTests } from '../providers/text/lane';
 import { UNKNOWN_TEXT_AVAILABILITY } from '../routing/textServices';
 import { testRuntime } from '../test/helpers';
 import { hostPortProbeResponse, isHostPortProbe } from '../test/hostProbe';
@@ -78,6 +79,7 @@ afterEach(() => {
   list = okList;
   chat = okChat;
   resetTextProbeAdmissionForTests();
+  resetTextLanesForTests();
 });
 
 function headers(user = 'alice'): Record<string, string> {
@@ -283,6 +285,73 @@ describe('provider writes', () => {
     expect(await providers(rt)).toEqual([]);
     expect(rt.text.store.readDefaults()).toEqual({ byTask: {} });
     expect((await call(rt, 'DELETE', `/text-providers/${provider.id}`)).status).toBe(404);
+  });
+
+  test('POST and PATCH validate maxConcurrency (1..64) and idleUnloadSeconds (30..86400) and allow null', async () => {
+    const rt = admin();
+    const created = await createProvider(rt, { name: 'Slotted', maxConcurrency: 2, idleUnloadSeconds: 300 });
+    expect(created).toMatchObject({ maxConcurrency: 2, idleUnloadSeconds: 300 });
+
+    const patched = await json<AdminProvider>(
+      await call(rt, 'PATCH', `/text-providers/${created.id}`, { maxConcurrency: 1, idleUnloadSeconds: 86_400 }),
+      200,
+    );
+    expect(patched).toMatchObject({ maxConcurrency: 1, idleUnloadSeconds: 86_400 });
+
+    const cleared = await json<AdminProvider>(
+      await call(rt, 'PATCH', `/text-providers/${created.id}`, { maxConcurrency: null, idleUnloadSeconds: null }),
+      200,
+    );
+    expect(cleared).toMatchObject({ maxConcurrency: null, idleUnloadSeconds: null });
+
+    for (const invalid of [
+      { maxConcurrency: 0 },
+      { maxConcurrency: 65 },
+      { maxConcurrency: 1.5 },
+      { idleUnloadSeconds: 29 },
+      { idleUnloadSeconds: 86_401 },
+      { idleUnloadSeconds: 30.5 },
+    ]) {
+      expect((await call(rt, 'POST', '/text-providers', { name: 'Bad', protocol: 'openai-compatible', baseUrl: base, ...invalid })).status).toBe(400);
+      expect((await call(rt, 'PATCH', `/text-providers/${created.id}`, invalid)).status).toBe(400);
+    }
+  });
+
+  test('PATCH lowering maxConcurrency updates the active lane immediately so older-revision acquires wait', async () => {
+    const rt = admin();
+    const provider = await createProvider(rt, { name: 'Slotted', maxConcurrency: 3 });
+    const oldRevision = rt.text.store.revision();
+    const sig = new AbortController().signal;
+
+    const slot1 = await acquireTextLane(provider.id, 3, 'interactive', sig, oldRevision);
+    const slot2 = await acquireTextLane(provider.id, 3, 'interactive', sig, oldRevision);
+
+    const patched = await json<AdminProvider>(
+      await call(rt, 'PATCH', `/text-providers/${provider.id}`, { maxConcurrency: 1 }),
+      200,
+    );
+    expect(patched.maxConcurrency).toBe(1);
+
+    let thirdGranted = false;
+    const thirdPromise = acquireTextLane(provider.id, 3, 'interactive', sig, oldRevision).then((ticket) => {
+      thirdGranted = true;
+      return ticket;
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(thirdGranted).toBe(false);
+
+    // One slot still active at cap 1: the waiter still holds.
+    slot1.release();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(thirdGranted).toBe(false);
+
+    // Active drops below cap 1: the waiter now acquires.
+    slot2.release();
+    const slot3 = await thirdPromise;
+    expect(thirdGranted).toBe(true);
+    slot3.release();
   });
 });
 

@@ -94,6 +94,7 @@ import { ANTHROPIC_OPTIONS_KEY } from './anthropic';
 import { classifyApiError, classifyStreamError } from './classify';
 import { boundedFetch, TextResponseTooLargeError } from './fetch';
 import { classifyFinish, incompleteTextStream, TextFinishError } from './finish';
+import { acquireTextLane, textLaneIdleMs, type TextLaneClass, type TextLaneTicket } from './lane';
 import { OPENAI_COMPATIBLE_OPTIONS_KEY } from './openaiCompatible';
 import type { ResolvedProvider, TextProtocolAdapter } from './protocol';
 
@@ -128,8 +129,10 @@ import type { ResolvedProvider, TextProtocolAdapter } from './protocol';
 
 /** One text call before it is shaped into SDK call options. */
 export interface TextCallRequest {
-  /** Per-task output budget; `fixedOutputTokens` on the row replaces it. */
+  /** Per-task output budget; `fixedOutputTokens` on the row replaces it unless `ignoreFixedOutputTokens` is set. */
   readonly maxOutputTokens: number;
+  /** Warm-up pings always ask for 1 token, even on rows with `fixedOutputTokens`. */
+  readonly ignoreFixedOutputTokens?: boolean;
   readonly systemPrompt: string;
   readonly user: string;
   readonly images?: readonly EnhanceImageInput[];
@@ -207,7 +210,9 @@ export function textCallOptions(
       { role: 'system', content: request.systemPrompt, ...(systemCache === undefined ? {} : { providerOptions: systemCache }) },
       { role: 'user', content: userParts },
     ],
-    maxOutputTokens: model.fixedOutputTokens ?? request.maxOutputTokens,
+    maxOutputTokens: request.ignoreFixedOutputTokens
+      ? request.maxOutputTokens
+      : (model.fixedOutputTokens ?? request.maxOutputTokens),
     ...(model.temperature === null ? {} : { temperature: model.temperature }),
     ...(model.topP === null ? {} : { topP: model.topP }),
     ...(format === undefined ? {} : { responseFormat: format.format }),
@@ -580,6 +585,8 @@ function aiFillTask(input: AiFillProviderInput): string {
 export interface TextModelProviderInit extends TextCallPolicies {
   readonly adapter: TextProtocolAdapter;
   readonly provider: TextProviderRecord;
+  /** Text config revision this provider was built for; absent means 0. */
+  readonly configRevision?: number;
   /** Plaintext credential (null = none); resolved on first use and kept for this instance. */
   readonly credential: () => Promise<string | null>;
   readonly model: TextModelRecord;
@@ -619,13 +626,14 @@ interface CallRecord {
   attempts: number;
   attemptStartedAt: number;
   ttfbMs: number | undefined;
+  queuedMs: number;
   usage: LanguageModelV4Usage | null;
   finish: LanguageModelV4FinishReason | null;
   warnings: readonly SharedV4Warning[];
 }
 
 function newCallRecord(): CallRecord {
-  return { attempts: 0, attemptStartedAt: Date.now(), ttfbMs: undefined, usage: null, finish: null, warnings: [] };
+  return { attempts: 0, attemptStartedAt: Date.now(), ttfbMs: undefined, queuedMs: 0, usage: null, finish: null, warnings: [] };
 }
 
 interface OpenedStream {
@@ -733,6 +741,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       textModelId: model.id,
       protocol: adapter.protocol,
       durationMs: Date.now() - startedAt,
+      ...(call.queuedMs > 0 ? { queuedMs: call.queuedMs } : {}),
       ...(call.ttfbMs === undefined ? {} : { ttfbMs: call.ttfbMs }),
       ...tokenFields(call.usage),
       ...(call.finish === null ? {} : { finish: call.finish.unified }),
@@ -867,12 +876,25 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     outerSignal: AbortSignal,
     request: TextCallRequest,
     maxBytes: number,
+    laneClass: TextLaneClass,
   ): Promise<string> => {
     await moderate(request, outerSignal);
-    return policy.execute(async ({ signal }) => {
-      if (signal.aborted) throw signal.reason ?? new DOMException('aborted', 'AbortError');
-      return accumulate(await open(request, maxBytes, signal, call), signal);
-    }, outerSignal);
+    const lane = await acquireTextLane(
+      init.provider.id,
+      init.provider.maxConcurrency,
+      laneClass,
+      outerSignal,
+      init.configRevision ?? 0,
+    );
+    call.queuedMs = lane.queuedMs;
+    try {
+      return await policy.execute(async ({ signal }) => {
+        if (signal.aborted) throw signal.reason ?? new DOMException('aborted', 'AbortError');
+        return accumulate(await open(request, maxBytes, signal, call), signal);
+      }, outerSignal);
+    } finally {
+      lane.release();
+    }
   };
 
   const runAccumulated = async <T, F = TextCallFailure>(
@@ -904,7 +926,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       user: snapshotJson,
       responseFormat: 'json_object',
       ...withUserEffort(userEffort),
-    }, responseCap(inferMaxResponseBytes, userEffort));
+    }, responseCap(inferMaxResponseBytes, userEffort), 'background');
     const ops = parseInferPayload(text);
     // Model output can vary on another attempt; let chunk retry-gaps recover
     // without accepting a proposal with silently discarded operations.
@@ -937,69 +959,87 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       opts?: EnhanceCallOptions,
     ): AsyncIterable<EnhanceChunk> {
       const request = enhanceRequest(prompt, images, systemPrompt, opts);
-      let opened: OpenedStream;
       try {
         await moderate(request, signal);
-        opened = await enhancePolicy.execute(
-          ({ signal: policySignal }) => openWithTimeout(
-            request,
-            responseCap(init.maxResponseBytes, opts?.reasoningEffort),
-            AbortSignal.any([policySignal, signal]),
-            init.enhanceOpenTimeoutMs ?? 15_000,
-            call,
-          ),
-          signal,
-        );
       } catch (error) {
+        if (signal.aborted) throw error;
         yield textFailureFromError(error);
         return;
       }
-
-      // Content alone is not completion: require a successful terminal.
-      // Drain failures never replay the deltas already exposed to the client.
-      let sawContent = false;
-      let sawReasoning = false;
+      const lane = await acquireTextLane(
+        init.provider.id,
+        init.provider.maxConcurrency,
+        'interactive',
+        signal,
+        init.configRevision ?? 0,
+      );
+      call.queuedMs = lane.queuedMs;
       try {
-        for await (const event of wireEvents(opened, init.streamIdleMs)) {
-          if (signal.aborted) return;
-          if (event.type === 'upstream-error') {
-            // Surface an in-stream failure with detail rather than letting it
-            // degrade to a silent "ended without content".
-            yield streamFailureChunk(event.payload, quotaFloorMs);
-            return;
-          }
-          if (event.type === 'reasoning') {
-            // Reasoning never satisfies `sawContent`: a stream that spends its
-            // whole budget on CoT and answers nothing is still a failure.
-            if (!sawReasoning) {
-              sawReasoning = true;
-              yield { type: 'reasoning' };
-            }
-          } else if (event.type === 'text') {
-            sawContent = true;
-            yield { type: 'delta', text: event.text };
-          } else {
-            const failure = endError(event);
-            if (failure !== null) {
-              if (event.finish === null && !sawContent) {
-                yield { type: 'failed', status: null, detail: 'stream ended without content' };
-                return;
-              }
-              throw failure;
-            }
-          }
+        let opened: OpenedStream;
+        try {
+          opened = await enhancePolicy.execute(
+            ({ signal: policySignal }) => openWithTimeout(
+              request,
+              responseCap(init.maxResponseBytes, opts?.reasoningEffort),
+              AbortSignal.any([policySignal, signal]),
+              init.enhanceOpenTimeoutMs ?? 15_000,
+              call,
+            ),
+            signal,
+          );
+        } catch (error) {
+          yield textFailureFromError(error);
+          return;
         }
-      } catch (error) {
-        if (signal.aborted) throw error;
-        yield textFailureFromError(bodyReadError(error));
-        return;
-      }
 
-      if (sawContent) {
-        yield { type: 'done' };
-        return;
+        // Content alone is not completion: require a successful terminal.
+        // Drain failures never replay the deltas already exposed to the client.
+        let sawContent = false;
+        let sawReasoning = false;
+        try {
+          for await (const event of wireEvents(opened, init.streamIdleMs)) {
+            if (signal.aborted) return;
+            if (event.type === 'upstream-error') {
+              // Surface an in-stream failure with detail rather than letting it
+              // degrade to a silent "ended without content".
+              yield streamFailureChunk(event.payload, quotaFloorMs);
+              return;
+            }
+            if (event.type === 'reasoning') {
+              // Reasoning never satisfies `sawContent`: a stream that spends its
+              // whole budget on CoT and answers nothing is still a failure.
+              if (!sawReasoning) {
+                sawReasoning = true;
+                yield { type: 'reasoning' };
+              }
+            } else if (event.type === 'text') {
+              sawContent = true;
+              yield { type: 'delta', text: event.text };
+            } else {
+              const failure = endError(event);
+              if (failure !== null) {
+                if (event.finish === null && !sawContent) {
+                  yield { type: 'failed', status: null, detail: 'stream ended without content' };
+                  return;
+                }
+                throw failure;
+              }
+            }
+          }
+        } catch (error) {
+          if (signal.aborted) throw error;
+          yield textFailureFromError(bodyReadError(error));
+          return;
+        }
+
+        if (sawContent) {
+          yield { type: 'done' };
+          return;
+        }
+        yield { type: 'failed', status: null, detail: 'stream ended without content' };
+      } finally {
+        lane.release();
       }
-      yield { type: 'failed', status: null, detail: 'stream ended without content' };
     }),
 
     rewrite: tracked('rewrite', (call: CallRecord, rewriteRequest: RewriteRequest, signal: AbortSignal): Promise<RewriteResult> => {
@@ -1011,6 +1051,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           signal,
           enhanceRequest(prompt, images ?? [], systemPrompt, opts),
           responseCap(init.maxResponseBytes, opts.reasoningEffort),
+          'interactive',
         );
         // Like enhance, a clean finish with no text is a failure. Output
         // varies between attempts, so it is transient.
@@ -1038,83 +1079,102 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         user: buildBrainstormBrief(input.brief),
         ...withUserEffort(input.reasoningEffort),
       };
-      let opened: OpenedStream;
       try {
         // Screens for this model row only; a failover to another model
         // calls that model's brainstormCharacters, which screens for its row.
         await moderate(request, signal);
-        opened = await enhancePolicy.execute(
-          ({ signal: policySignal }) => openWithTimeout(
-            request,
-            pinnedEffortMaxResponseBytes(init.brainstormMaxResponseBytes ?? init.maxResponseBytes, sentEffort),
-            AbortSignal.any([policySignal, signal]),
-            init.brainstormOpenTimeoutMs ?? init.enhanceOpenTimeoutMs ?? 15_000,
-            call,
-          ),
-          signal,
-        );
       } catch (error) {
+        if (signal.aborted) throw error;
         const failure = textFailureFromError(error);
         yield isLikelyContentFilterFailure(failure.detail) ? { ...failure, kind: 'content-filter' } : failure;
         return;
       }
-
-      const records = createBrainstormRecordAssembler(input, logger);
+      const lane = await acquireTextLane(
+        init.provider.id,
+        init.provider.maxConcurrency,
+        'background',
+        signal,
+        init.configRevision ?? 0,
+      );
+      call.queuedMs = lane.queuedMs;
       try {
-        for await (const event of wireEvents(opened, init.streamIdleMs)) {
-          if (signal.aborted) return;
-          if (event.type === 'upstream-error') {
-            // Refusal wording wins, then the in-stream classifier decides
-            // quota / transient / permanent so the route's failover sees a
-            // mid-stream upstream timeout as transient.
-            const failure = streamFailureChunk(event.payload, quotaFloorMs);
-            yield isLikelyContentFilterFailure(failure.detail) ? { ...failure, kind: 'content-filter' } : failure;
-            return;
-          }
-          if (event.type === 'text') {
-            // Once the count is met the rest of the text is not needed.
-            if (records.fulfilled()) continue;
-            for (const c of records.push(event.text)) {
-              yield c;
-              if (c.type === 'failed') return;
-            }
-            // Like the legacy reader, stop at the frame that met the count
-            // unless a terminal frame already went by: then read on to its
-            // finish (the tap closes the stream there), so a refusal in that
-            // frame still fails the call.
-            if (records.fulfilled() && !opened.tap.ended) break;
-          } else if (event.type === 'end') {
-            // A fulfilled count needs no terminal and keeps the full-count
-            // length exception; any other non-stop finish fails.
-            if (records.fulfilled() && (event.finish === null || event.finish.unified === 'length')) break;
-            const failure = endError(event);
-            if (failure) throw failure;
-          }
+        let opened: OpenedStream;
+        try {
+          opened = await enhancePolicy.execute(
+            ({ signal: policySignal }) => openWithTimeout(
+              request,
+              pinnedEffortMaxResponseBytes(init.brainstormMaxResponseBytes ?? init.maxResponseBytes, sentEffort),
+              AbortSignal.any([policySignal, signal]),
+              init.brainstormOpenTimeoutMs ?? init.enhanceOpenTimeoutMs ?? 15_000,
+              call,
+            ),
+            signal,
+          );
+        } catch (error) {
+          const failure = textFailureFromError(error);
+          yield isLikelyContentFilterFailure(failure.detail) ? { ...failure, kind: 'content-filter' } : failure;
+          return;
         }
-      } catch (caught) {
-        if (signal.aborted) throw caught;
-        const error = bodyReadError(caught);
-        // A mid-stream network fault is transient; a response-cap breach is
-        // ours and would recur on the other model.
-        if (error instanceof TextFinishError && error.reason === 'content-filter') {
-          yield { type: 'failed', kind: 'content-filter', status: null, detail: error.message };
-        } else if (error instanceof TextFinishError && error.reason === 'length') {
-          yield { type: 'failed', status: null, detail: 'length' };
-        } else if (error instanceof TextFinishError || error instanceof TransientUpstreamError) {
-          yield textFailureFromError(error);
-        } else {
-          const tooLarge = error instanceof TextResponseTooLargeError;
-          yield {
-            type: 'failed',
-            ...(tooLarge ? {} : { kind: 'transient' as const }),
-            status: null,
-            detail: safeTextDetail(detailOf(error)),
-          };
-        }
-        return;
-      }
 
-      yield* records.finish();
+        const records = createBrainstormRecordAssembler(input, logger);
+        try {
+          for await (const event of wireEvents(opened, init.streamIdleMs)) {
+            if (signal.aborted) return;
+            if (event.type === 'upstream-error') {
+              // Refusal wording wins, then the in-stream classifier decides
+              // quota / transient / permanent so the route's failover sees a
+              // mid-stream upstream timeout as transient.
+              const failure = streamFailureChunk(event.payload, quotaFloorMs);
+              yield isLikelyContentFilterFailure(failure.detail) ? { ...failure, kind: 'content-filter' } : failure;
+              return;
+            }
+            if (event.type === 'text') {
+              // Once the count is met the rest of the text is not needed.
+              if (records.fulfilled()) continue;
+              for (const c of records.push(event.text)) {
+                yield c;
+                if (c.type === 'failed') return;
+              }
+              // Like the legacy reader, stop at the frame that met the count
+              // unless a terminal frame already went by: then read on to its
+              // finish (the tap closes the stream there), so a refusal in that
+              // frame still fails the call.
+              if (records.fulfilled() && !opened.tap.ended) break;
+            } else if (event.type === 'end') {
+              // A fulfilled count needs no terminal and keeps the full-count
+              // length exception; any other non-stop finish fails.
+              if (records.fulfilled() && (event.finish === null || event.finish.unified === 'length')) break;
+              const failure = endError(event);
+              if (failure) throw failure;
+            }
+          }
+        } catch (caught) {
+          if (signal.aborted) throw caught;
+          const error = bodyReadError(caught);
+          // A mid-stream network fault is transient; a response-cap breach is
+          // ours and would recur on the other model.
+          if (error instanceof TextFinishError && error.reason === 'content-filter') {
+            yield { type: 'failed', kind: 'content-filter', status: null, detail: error.message };
+          } else if (error instanceof TextFinishError && error.reason === 'length') {
+            yield { type: 'failed', status: null, detail: 'length' };
+          } else if (error instanceof TextFinishError || error instanceof TransientUpstreamError) {
+            yield textFailureFromError(error);
+          } else {
+            const tooLarge = error instanceof TextResponseTooLargeError;
+            yield {
+              type: 'failed',
+              ...(tooLarge ? {} : { kind: 'transient' as const }),
+              status: null,
+              detail: safeTextDetail(detailOf(error)),
+            };
+          }
+          return;
+        }
+
+        yield* records.finish();
+      } finally {
+        lane.release();
+      }
     }),
 
     draftList: tracked('draft-list', async (call: CallRecord, input: DraftListProviderInput, signal: AbortSignal): Promise<DraftResult> => {
@@ -1131,7 +1191,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           user: draftListBrief(input),
           responseFormat: byMode.format,
           ...withUserEffort(input.reasoningEffort),
-        }, draftListMaxResponseBytes(responseCap(init.maxResponseBytes, input.reasoningEffort), input.mode, input.options));
+        }, draftListMaxResponseBytes(responseCap(init.maxResponseBytes, input.reasoningEffort), input.mode, input.options), 'background');
         return byMode.build(text, input);
       });
     }),
@@ -1152,7 +1212,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           user: draftTemplateBrief(input),
           responseFormat: rework ? REWORK_TEMPLATE_RESPONSE_FORMAT : DRAFT_TEMPLATE_RESPONSE_FORMAT,
           ...withUserEffort(input.reasoningEffort),
-        }, draftTemplateMaxResponseBytes(responseCap(init.maxResponseBytes, input.reasoningEffort), input.existingBody));
+        }, draftTemplateMaxResponseBytes(responseCap(init.maxResponseBytes, input.reasoningEffort), input.existingBody), 'background');
         return rework
           ? reworkTemplateResultFromContent(text, knownNames, input.existingBody, input.maxBodyBytes ?? TEMPLATE_BODY_HARD_MAX)
           : draftTemplateResultFromContent(text, knownNames, input.existingBody);
@@ -1171,7 +1231,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           systemPrompt: input.systemPrompt,
           user: input.userContent,
           ...withUserEffort(input.reasoningEffort),
-        }, responseCap(inferMaxResponseBytes, input.reasoningEffort));
+        }, responseCap(inferMaxResponseBytes, input.reasoningEffort), 'background');
         return { type: 'ok', text };
       }, (err, failure) =>
         // A provider safety filter can end a 200 stream with an in-stream 400
@@ -1217,7 +1277,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           user,
           responseFormat: RESCUE_RESPONSE_FORMAT,
           ...withUserEffort(args.reasoningEffort),
-        }, responseCap(inferMaxResponseBytes, args.reasoningEffort));
+        }, responseCap(inferMaxResponseBytes, args.reasoningEffort), 'interactive');
         const ops = parseInferPayload(text);
         if (!ops) return { type: 'failed', kind: 'permanent', status: null, detail: 'unparseable rescue response' };
         // The provider boundary does not leak unrelated ops.
@@ -1225,6 +1285,53 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
         return { type: 'ok', ops: addOptionOps };
       });
     }),
+
+    async warm(signal: AbortSignal, systemPrompt?: string): Promise<'skipped' | 'warmed' | 'failed'> {
+      const idleUnloadSeconds = init.provider.idleUnloadSeconds;
+      if (idleUnloadSeconds === null || textLaneIdleMs(init.provider.id) < idleUnloadSeconds * 500) {
+        return 'skipped';
+      }
+      const startedAt = Date.now();
+      let outcome: 'warmed' | 'failed' = 'failed';
+      let lane: TextLaneTicket | null = null;
+      try {
+        lane = await acquireTextLane(
+          init.provider.id,
+          init.provider.maxConcurrency,
+          'background',
+          signal,
+          init.configRevision ?? 0,
+        );
+        const call = newCallRecord();
+        const request: TextCallRequest = {
+          maxOutputTokens: 1,
+          ignoreFixedOutputTokens: true,
+          systemPrompt: systemPrompt ?? ENHANCE_SYSTEM_PROMPT,
+          user: '.',
+        };
+        const opened = await open(request, init.maxResponseBytes, signal, call);
+        let upstreamError = false;
+        for await (const event of wireEvents(opened, init.streamIdleMs)) {
+          if (signal.aborted) break;
+          if (event.type === 'upstream-error') {
+            upstreamError = true;
+            break;
+          }
+        }
+        if (!signal.aborted && !upstreamError) outcome = 'warmed';
+      } catch {
+        outcome = 'failed';
+      } finally {
+        lane?.release();
+        logger.info({
+          event: 'text_warm',
+          textModelId: model.id,
+          outcome,
+          durationMs: Date.now() - startedAt,
+        }, 'text warm');
+      }
+      return outcome;
+    },
 
     inferBreakerState() {
       return policyBreakerState(inferPolicy);

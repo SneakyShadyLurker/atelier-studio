@@ -94,10 +94,11 @@ export function setTextModelProviderForTests(p: TestTextFeatureProvider | null):
           await Promise.resolve();
           yield { type: 'failed', status: null, detail: 'not implemented' };
         }),
+        warm: p.warm ?? (() => Promise.resolve('skipped')),
       };
 }
 
-function build(config: Config, store: TextProviderStore, modelRowId: string): TextModelProvider {
+function build(config: Config, store: TextProviderStore, modelRowId: string, configRevision: number): TextModelProvider {
   const model = store.getModel(modelRowId);
   const provider = model === null ? null : store.getProvider(model.providerId);
   if (model === null || provider === null) throw new TextModelNotFoundError(modelRowId);
@@ -105,6 +106,7 @@ function build(config: Config, store: TextProviderStore, modelRowId: string): Te
   return createTextModelProvider({
     adapter: textAdapterFor(provider.protocol),
     provider,
+    configRevision,
     credential: async () => (await store.resolveCredential(provider)) ?? null,
     model,
     maxResponseBytes: textMaxResponseBytes(profile, config.TEXT_MAX_RESPONSE_BYTES),
@@ -132,7 +134,7 @@ export function textModelProviderFor(config: Config, store: TextProviderStore, m
   }
   const cached = generation.byModel.get(modelRowId);
   if (cached) return cached;
-  const provider = build(config, store, modelRowId);
+  const provider = build(config, store, modelRowId, revision);
   generation.byModel.set(modelRowId, provider);
   return provider;
 }

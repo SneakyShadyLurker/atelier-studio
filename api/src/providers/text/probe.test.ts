@@ -88,6 +88,8 @@ function provider(protocol: TextProtocol = 'openai-compatible', listModels = fal
     auth: 'stored',
     tokenField: 'max_completion_tokens',
     listModels,
+    maxConcurrency: null,
+    idleUnloadSeconds: null,
     enabled: true,
     createdAt: 0,
     updatedAt: 0,

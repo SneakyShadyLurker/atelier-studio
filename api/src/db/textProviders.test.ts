@@ -78,10 +78,47 @@ describe('text provider store: providers', () => {
       auth: 'none',
       tokenField: 'max_completion_tokens',
       listModels: true,
+      maxConcurrency: null,
+      idleUnloadSeconds: null,
       enabled: true,
     });
     expect(store.getProvider(created.id)).toEqual(created);
     expect(store.listProviders()).toEqual([created]);
+  });
+
+  test('maxConcurrency and idleUnloadSeconds round-trip through create, read and update', async () => {
+    const { store } = setup();
+    const created = await store.createProvider({
+      name: 'Bounded',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://localhost:8080/v1',
+      maxConcurrency: 2,
+      idleUnloadSeconds: 300,
+    });
+    expect(created.maxConcurrency).toBe(2);
+    expect(created.idleUnloadSeconds).toBe(300);
+    expect(store.getProvider(created.id)).toMatchObject({ maxConcurrency: 2, idleUnloadSeconds: 300 });
+
+    // Omitting preserves existing values; explicit null clears.
+    const unchanged = await store.updateProvider(created.id, { name: 'Bounded 2' });
+    expect(unchanged).toMatchObject({ name: 'Bounded 2', maxConcurrency: 2, idleUnloadSeconds: 300 });
+
+    const updated = await store.updateProvider(created.id, { maxConcurrency: 4, idleUnloadSeconds: null });
+    expect(updated).toMatchObject({ maxConcurrency: 4, idleUnloadSeconds: null });
+
+    const cleared = await store.updateProvider(created.id, { maxConcurrency: null, idleUnloadSeconds: 60 });
+    expect(cleared).toMatchObject({ maxConcurrency: null, idleUnloadSeconds: 60 });
+
+    // Out-of-range values fail validation.
+    for (const patch of [
+      { maxConcurrency: 0 },
+      { maxConcurrency: 65 },
+      { idleUnloadSeconds: 29 },
+      { idleUnloadSeconds: 86_401 },
+    ]) {
+      const err = await store.updateProvider(created.id, patch).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(TextConfigValidationError);
+    }
   });
 
   test('createProvider with a key stores ciphertext and exposes only the fingerprint', async () => {

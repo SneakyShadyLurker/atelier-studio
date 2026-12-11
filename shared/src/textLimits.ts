@@ -11,3 +11,9 @@ export const TEXT_MODEL_LIMITS = {
   topP: { min: 0, max: 1 },
   fixedOutputTokens: { min: 1, max: 1_000_000 },
 } as const;
+
+/** Numeric lane and warm-up bounds for admin text provider configuration (API schema, DB store, UI). */
+export const TEXT_PROVIDER_LIMITS = {
+  maxConcurrency: { min: 1, max: 64 },
+  idleUnloadSeconds: { min: 30, max: 86_400 },
+} as const;

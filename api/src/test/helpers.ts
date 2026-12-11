@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach } from 'bun:test';
 import type { Database } from 'bun:sqlite';
 import { loadConfig, type Config } from '../config';
-import type { ModelAvailability, TextReasoningEffort, TextTask } from '@atelier/shared';
+import type { ModelAvailability, TextReasoningEffort, TextUserTask } from '@atelier/shared';
 import { createApp, createKeyStoreForConfig } from '../server';
 import { openDb } from '../db/client';
 import { createLogger } from '../observability/logger';
@@ -125,7 +125,7 @@ export async function addTestTextModel(store: TextProviderStore, model: NewTextM
 export function pickLegacyTextModel(
   db: Database,
   userId: string,
-  task: TextTask,
+  task: TextUserTask,
   key: string,
   effort: TextReasoningEffort | null = null,
 ): void {

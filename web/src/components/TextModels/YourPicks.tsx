@@ -1,5 +1,5 @@
-import type { Model, PublicTextModel, TaskRow, TextModelsResponse, TextTask } from '@atelier/shared';
-import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS } from '@atelier/shared';
+import type { Model, PublicTextModel, TaskRow, TextModelsResponse, TextUserTask } from '@atelier/shared';
+import { isTextUserTask, TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS } from '@atelier/shared';
 import { useDeferredValue, useMemo, ViewTransition } from 'react';
 import { describeError } from '../../lib/errorCopy';
 import { useAtelierStore } from '../../store/atelier';
@@ -137,17 +137,21 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
   // response omits one, and a task this bundle does not know is skipped.
   const rowByTask = new Map(data.tasks.map((row) => [row.task, row]));
   // Prompt Library features show only once access is known to be granted.
-  const groups = TEXT_TASK_GROUPS.filter((group) => !group.needsPromptLibrary || snapshot.libraryEnabled);
+  // Admin-only tasks are not picks, and a group left without a task is hidden.
+  const groups = TEXT_TASK_GROUPS
+    .filter((group) => !group.needsPromptLibrary || snapshot.libraryEnabled)
+    .map((group) => ({ ...group, tasks: group.tasks.filter(isTextUserTask) }))
+    .filter((group) => group.tasks.length > 0);
 
   // The snapshot is for rendering only: a handler reads the live listing.
-  const liveRow = (task: TextTask) => {
+  const liveRow = (task: TextUserTask) => {
     const live = settings.data;
     if (live === undefined) return undefined;
     const liveById = new Map<string, PublicTextModel>(live.models.map((model) => [model.id, model]));
     const row = live.tasks.find((candidate) => candidate.task === task) ?? { task };
     return { byId: liveById, ...rowPick(row, liveById) };
   };
-  const saveModel = (task: TextTask, next: string) => {
+  const saveModel = (task: TextUserTask, next: string) => {
     const live = liveRow(task);
     // ChipSelect still reports dimmed rows; an offline model is not selectable.
     if (live === undefined || (next !== DEFAULT_PICK && live.byId.get(next)?.status === 'offline')) return;
@@ -158,7 +162,7 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
         addToast(describeError(error, "Couldn't save the text model."), 'error');
       });
   };
-  const saveEffort = (task: TextTask, next: EffortValue) => {
+  const saveEffort = (task: TextUserTask, next: EffortValue) => {
     const activePick = liveRow(task)?.activePick;
     if (activePick === undefined) return;
     setPick.mutateAsync({ task, modelId: activePick.id, effort: next === 'default' ? null : next })
@@ -167,7 +171,7 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
       });
   };
 
-  const renderRow = (task: TextTask) => {
+  const renderRow = (task: TextUserTask) => {
     const row: TaskRow = rowByTask.get(task) ?? { task };
     const label = TEXT_TASK_LABELS[task];
     const inheritedId = defaultModelId(data, row, byId);

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { TaskRow, TextModelTaskPutRequest, TextModelsResponse, TextTask } from '@atelier/shared';
+import type { TaskRow, TextModelTaskPutRequest, TextModelsResponse, TextUserTask } from '@atelier/shared';
 import { putTaskPick, textModelKeys, textModelsOpts } from '../api/textModels';
 import { useOptimisticSettingsMutation, usePendingMutationKeys } from './useOptimisticMutation';
 
@@ -14,7 +14,7 @@ export function textModelLabel(id: string) {
 }
 
 interface SetTaskPickVars extends TextModelTaskPutRequest {
-  readonly task: TextTask;
+  readonly task: TextUserTask;
 }
 
 const setTaskPickMutationKey = ['text-models', 'set'] as const;
@@ -24,8 +24,8 @@ const setTaskPickMutationKey = ['text-models', 'set'] as const;
  * locked until its save settles; otherwise a slower earlier write could land
  * last and restore a pick the user had already changed.
  */
-export function usePendingTaskPicks(): ReadonlySet<TextTask> {
-  return usePendingMutationKeys<TextTask>(setTaskPickMutationKey, 'task');
+export function usePendingTaskPicks(): ReadonlySet<TextUserTask> {
+  return usePendingMutationKeys<TextUserTask>(setTaskPickMutationKey, 'task');
 }
 
 // Mirrors the server closely enough for the optimistic frame; the PUT

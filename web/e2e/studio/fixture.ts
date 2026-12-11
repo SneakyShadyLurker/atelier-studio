@@ -1,5 +1,5 @@
 import type { AdminProvider, AiFillBatchRequest, AiFillRequest, Batch, Collection, CollectionsResponse, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextDefaultPutRequest, TextModelTaskPutRequest, TextModelsResponse, TextReasoningEffort, TextRoutingResponse } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 
 // Local SVG stills keep the preview deterministic and completely offline.
 function still(primary: string, secondary: string, accent: string, motif: number): string {
@@ -182,7 +182,7 @@ export function installOfflineResponses(): void {
   const withTextModels = motionParams.get('textModels') === '1';
   let textListing: TextModelsResponse = {
     models: textRoutingModels,
-    tasks: TEXT_TASKS.map((task) => (task === 'storytelling'
+    tasks: TEXT_USER_TASKS.map((task) => (task === 'storytelling'
       ? { task, pick: 'text-model-quill', pickState: 'active', effectiveModelId: 'text-model-quill' }
       : { task, effectiveModelId: task === 'enhance' ? 'text-model-quill' : 'text-model-atlas' })),
     defaults: { default: 'text-model-atlas', byTask: { enhance: 'text-model-quill' } },
@@ -392,7 +392,7 @@ export function installOfflineResponses(): void {
       const defaultRoute = /^\/api\/text-routing\/defaults\/([^/]+)$/.exec(url.pathname);
       const taskRoute = /^\/api\/text-models\/tasks\/([^/]+)$/.exec(url.pathname);
       const scope = defaultRoute?.[1];
-      const task = TEXT_TASKS.find((candidate) => candidate === taskRoute?.[1]);
+      const task = TEXT_USER_TASKS.find((candidate) => candidate === taskRoute?.[1]);
       if (textAdmin && scope !== undefined) {
         const body = JSON.parse(typeof init?.body === 'string' ? init.body : '') as TextDefaultPutRequest;
         textWrites.push({ path: url.pathname, body });

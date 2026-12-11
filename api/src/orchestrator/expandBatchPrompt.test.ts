@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import { setTextModelProviderForTests } from '../providers/text/registry';
-import { restoreFetch, testRuntime } from '../test/helpers';
+import { legacyTextModelId, restoreFetch, testRuntime } from '../test/helpers';
 import { resetLlmAdmissionForTests } from './llmAdmission';
 import {
   type EnhanceChunk,
@@ -488,6 +488,26 @@ describe('Ideogram caption conversion', () => {
     reply = EXPANDED;
     expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(SHORT);
     expect(ideogramSkips(runtime)).toEqual(['not-a-caption', 'not-a-caption']);
+  });
+
+  test("an assigned caption writer serves the conversion over the user's Enhance pick; without one Enhance routing applies", async () => {
+    // A prose reply is rejected, and the skip log names the model that wrote it.
+    replying(EXPANDED);
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+    const mimo = legacyTextModelId(runtime.db, 'mimo');
+    const grok = legacyTextModelId(runtime.db, 'grok');
+    runtime.db.run('INSERT OR IGNORE INTO users (id, created_at) VALUES (?, ?)', ['alice', Date.now()]);
+    runtime.text.store.writeUserPick('alice', 'enhance', { modelId: mimo, effort: null });
+    const writers = () => logRecords(runtime.logs)
+      .filter((entry) => entry.event === 'ideogram_prompt_caption_skipped')
+      .map((entry) => entry.textModelId);
+
+    runtime.text.store.setDefault('caption', grok);
+    expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(SHORT);
+    expect(await expand(runtime, 'make her jacket red', IDEOGRAM, undefined, [await picture(16)])).toBe('make her jacket red');
+    runtime.text.store.setDefault('caption', null);
+    expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(SHORT);
+    expect(writers()).toEqual([grok, grok, mimo]);
   });
 
   test('a prompt that already is a caption is kept without a call', async () => {

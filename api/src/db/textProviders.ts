@@ -15,12 +15,14 @@ import type {
   TextStructuredOutputMode,
   TextTask,
   TextTokenField,
+  TextUserTask,
 } from '@atelier/shared';
 import {
   TEXT_DISPLAY_NAME_MAX_CHARS,
   TEXT_MODEL_ID_MAX_CHARS,
   TEXT_REASONING_EFFORT_VALUES,
   TEXT_TASKS,
+  TEXT_USER_TASKS,
   validateTextProviderBaseUrl,
 } from '@atelier/shared';
 import { copyBytes } from '../crypto/aes-gcm';
@@ -183,9 +185,9 @@ export interface TextProviderStore {
   readWriters(): Record<string, TextWriterAssignment>;
   /** null clears the writer and its effort; effort semantics as `setDefault`. */
   setWriter(imageModelId: string, assignment: TextWriterWrite | null): void;
-  readUserPicks(userId: string): Partial<Record<TextTask, UserTextPick>>;
+  readUserPicks(userId: string): Partial<Record<TextUserTask, UserTextPick>>;
   /** null clears the pick. Never bumps the revision. */
-  writeUserPick(userId: string, task: TextTask, pick: UserTextPick | null): void;
+  writeUserPick(userId: string, task: TextUserTask, pick: UserTextPick | null): void;
   usage(modelId: string): TextModelUsage;
   revision(): number;
   /** Plaintext credential: stored → decrypted, env → process.env, none → undefined. */
@@ -832,9 +834,9 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
           'SELECT task, text_model_id, effort FROM user_text_models WHERE user_id = ?',
         )
         .all(userId);
-      const picks: Partial<Record<TextTask, UserTextPick>> = {};
+      const picks: Partial<Record<TextUserTask, UserTextPick>> = {};
       for (const row of rows) {
-        const task = TEXT_TASKS.find((value) => value === row.task);
+        const task = TEXT_USER_TASKS.find((value) => value === row.task);
         if (!task) continue;
         picks[task] = { modelId: row.text_model_id, effort: isReasoningEffort(row.effort) ? row.effort : null };
       }

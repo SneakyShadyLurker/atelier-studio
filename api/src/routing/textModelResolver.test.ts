@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import fc from 'fast-check';
-import type { TextModelStatus, TextReasoningEffort, TextTask } from '@atelier/shared';
+import type { TextModelStatus, TextReasoningEffort, TextTask, TextUserTask } from '@atelier/shared';
 import { migrate } from '../db/migrate';
 import {
   createTextProviderStore,
@@ -20,6 +20,7 @@ import {
 import { LEGACY_SEED, type LegacyTextKey, type TextSeed } from '../db/textSeed';
 import { createTextConfigSnapshot, type TextConfig, type TextConfigSnapshot } from './textConfigSnapshot';
 import {
+  resolveFailoverTextModel,
   resolveTextModel,
   type ResolvedTextModel,
   type ResolveTextModelInput,
@@ -220,7 +221,7 @@ describe('resolveTextModel - seeded legacy configuration (ports of textBackendPr
       storytelling: ids['glm-abliterated'],
     } as const;
     for (const [task, modelId] of Object.entries(picks)) {
-      store.writeUserPick('alice', task as TextTask, { modelId, effort: null });
+      store.writeUserPick('alice', task as TextUserTask, { modelId, effort: null });
     }
     for (const [task, modelId] of Object.entries(picks)) {
       expect(served(resolve({ task: task as TextTask }))).toEqual({ modelId, source: 'user' });
@@ -522,6 +523,95 @@ describe('resolveTextModel - precedence', () => {
     const result = resolve({ task: 'enhance' });
     expect(result.ok && result.model.modelId).toBe('beta');
     expect(result.ok && result.provider.id).toBe(providerId);
+  });
+});
+
+describe('resolveTextModel - caption writer', () => {
+  test('an assignment wins over the request pin, the user pick, a locked writer and the default', async () => {
+    const { resolve, store, ids } = await openCustom();
+    store.setDefault('default', ids.beta);
+    store.setDefault('enhance', ids.beta);
+    store.setDefault('caption', ids.text);
+    store.setWriter('img', { modelId: ids.writer, mode: 'lock' });
+    store.writeUserPick('alice', 'enhance', { modelId: ids.alpha, effort: 'high' });
+    const result = resolve({ task: 'caption', imageModelId: 'img', requestPin: ids.alpha });
+    expect(served(result)).toEqual({ modelId: ids.text, source: 'task' });
+    // Nobody can pick the caption task, so no pick state is reported.
+    expect(result.pickState).toBeUndefined();
+    // Enhance itself is unaffected by the caption assignment.
+    expect(served(resolve({ task: 'enhance', imageModelId: 'img' }))).toEqual({ modelId: ids.writer, source: 'writer' });
+  });
+
+  test('its effort applies only when the model offers it, and an Enhance effort never leaks in', async () => {
+    const { resolve, store, ids } = await openCustom();
+    store.writeUserPick('alice', 'enhance', { modelId: ids.alpha, effort: 'high' });
+    store.setDefault('caption', ids.alpha, 'low');
+    const offered = resolve({ task: 'caption' });
+    expect(served(offered)).toEqual({ modelId: ids.alpha, source: 'task' });
+    expect(offered.ok && offered.effort).toBe('low');
+    store.updateModel(ids.alpha, { reasoningLevels: ['high'], reasoningDefault: 'high' });
+    const unoffered = resolve({ task: 'caption' });
+    expect(served(unoffered)).toEqual({ modelId: ids.alpha, source: 'task' });
+    expect(unoffered.ok && unoffered.effort).toBeUndefined();
+  });
+
+  test('a disabled, vision-less, excluded or unknown assignment fails pin-unavailable without fallback; offline does not block it', async () => {
+    const { resolve, store, snapshot, ids, availability } = await openCustom();
+    store.setDefault('default', ids.beta);
+    store.setDefault('enhance', ids.beta);
+    store.writeUserPick('alice', 'enhance', { modelId: ids.alpha, effort: null });
+    store.setDefault('caption', ids.text);
+    expect(served(resolve({ task: 'caption', visionRequired: true }))).toEqual({ fail: 'pin-unavailable' });
+    expect(served(resolve({ task: 'caption', excludeModelIds: [ids.text] }))).toEqual({ fail: 'pin-unavailable' });
+    availability.set('text', 'offline');
+    expect(served(resolve({ task: 'caption' }))).toEqual({ modelId: ids.text, source: 'task' });
+    availability.set('text', 'available');
+    store.updateModel(ids.text, { enabled: false });
+    expect(served(resolve({ task: 'caption' }))).toEqual({ fail: 'pin-unavailable' });
+
+    // An assignment naming a row the snapshot does not hold is just as unavailable.
+    const config = snapshot.current();
+    const unknown = resolveTextModel(
+      {
+        snapshot: { current: () => ({ ...config, defaults: { default: ids.beta, byTask: { caption: 'no-such-row' } } }) },
+        availability: { statusOf: () => 'unknown' },
+        store: { readUserPicks: () => ({ enhance: { modelId: ids.alpha, effort: null } }) },
+      },
+      { userId: 'alice', task: 'caption' },
+    );
+    expect(served(unknown)).toEqual({ fail: 'pin-unavailable' });
+  });
+
+  test('a locked caption assignment has no failover partner', async () => {
+    const { resolve, store, ids } = await openCustom();
+    store.setDefault('default', ids.beta);
+    store.setDefault('caption', ids.alpha);
+    const primary = resolve({ task: 'caption' });
+    expect(primary.ok).toBe(true);
+    if (!primary.ok) return;
+    expect(resolveFailoverTextModel(resolve, { userId: 'alice', task: 'caption' }, primary.model)).toBeNull();
+  });
+
+  test('without an assignment it resolves exactly like enhance, locked image-model writers included', async () => {
+    const { resolve, store, ids } = await openCustom();
+    const same = (input: Omit<Partial<ResolveTextModelInput>, 'task'>) => {
+      const caption = resolve({ ...input, task: 'caption' });
+      expect(caption).toEqual(resolve({ ...input, task: 'enhance' }));
+      return caption;
+    };
+    expect(served(same({}))).toEqual({ fail: 'not-configured' });
+    store.setDefault('default', ids.beta);
+    expect(served(same({}))).toEqual({ modelId: ids.beta, source: 'default' });
+    store.setDefault('enhance', ids.text, 'high');
+    expect(served(same({}))).toEqual({ modelId: ids.text, source: 'task' });
+    expect(served(same({ visionRequired: true }))).toEqual({ modelId: ids.beta, source: 'default' });
+    store.writeUserPick('alice', 'enhance', { modelId: ids.alpha, effort: 'low' });
+    const picked = same({});
+    expect(served(picked)).toEqual({ modelId: ids.alpha, source: 'user' });
+    expect(picked.ok && picked.effort).toBe('low');
+    expect(served(same({ requestPin: ids.text }))).toEqual({ modelId: ids.text, source: 'request' });
+    store.setWriter('img', { modelId: ids.writer, mode: 'lock' });
+    expect(served(same({ imageModelId: 'img' }))).toEqual({ modelId: ids.writer, source: 'writer' });
   });
 });
 

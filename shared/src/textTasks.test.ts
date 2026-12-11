@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASKS } from './index';
+import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASKS, TEXT_USER_TASKS } from './index';
 
 describe('TEXT_TASK_GROUPS', () => {
   test('every task appears in exactly one group', () => {
@@ -13,7 +13,14 @@ describe('TEXT_TASK_GROUPS', () => {
       ['Composer', false],
       ['Stories', false],
       ['Prompt Library', true],
+      ['Prompt formatting', false],
     ]);
+  });
+});
+
+describe('TEXT_USER_TASKS', () => {
+  test('holds every task except the admin-only caption writer', () => {
+    expect([...TEXT_TASKS].filter((task) => !(TEXT_USER_TASKS as readonly string[]).includes(task))).toEqual(['caption']);
   });
 });
 

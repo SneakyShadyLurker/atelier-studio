@@ -167,6 +167,14 @@ attached to the request is skipped. A writer set to **Always** is never
 skipped: Atelier still tries it while it is offline, and the request fails
 when it is switched off or cannot read the images.
 
+The **Caption writer**, which writes Ideogram's structured captions, follows
+its own rule. When it has an assignment in **Shared setup**, that model
+writes every caption and none of the steps above apply; like a writer set to
+**Always**, it is tried while offline and the request fails when it is
+switched off or cannot read the images. Without an assignment, captions
+follow the order above as Enhance would. People cannot pick their own model
+for it.
+
 The step that wins brings its effort. When it has none, as with a writer set
 to **Always** without an effort, the person's own effort applies if their
 pick is that same model. Otherwise the model's default effort applies.

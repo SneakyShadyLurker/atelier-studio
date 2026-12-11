@@ -3,7 +3,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type PropsWithChildren } from 'react';
 import type { TextModelsResponse } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import { textModelKeys } from '../api/textModels';
 import { shouldDehydrateQuery } from '../lib/persister';
 import { textModelLabel, usePendingTaskPicks, useSetTaskPick, useTextModels } from './useTextModels';
@@ -16,7 +16,7 @@ const SETTINGS: TextModelsResponse = {
     { id: 'grok', displayName: 'Grok 4.7', providerName: 'CLIProxyAPI', vision: false, reasoningLevels: ['low', 'medium'], status: 'available' },
     { id: 'scout', displayName: 'Llama 4 Scout', providerName: 'Ollama', vision: true, reasoningLevels: [], status: 'available' },
   ],
-  tasks: TEXT_TASKS.map((task) => (task === 'enhance'
+  tasks: TEXT_USER_TASKS.map((task) => (task === 'enhance'
     ? { task, pick: 'kimi', effort: 'high', effectiveModelId: 'kimi', pickState: 'active' }
     : { task, effectiveModelId: 'kimi' })),
   defaults: { default: 'kimi', byTask: {} },

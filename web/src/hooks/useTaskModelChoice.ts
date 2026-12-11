@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TaskRow, TextModelsResponse, TextReasoningEffort, TextTask } from '@atelier/shared';
+import type { TaskRow, TextModelsResponse, TextReasoningEffort, TextUserTask } from '@atelier/shared';
 import {
   DEFAULT_PICK,
   defaultModelId,
@@ -48,7 +48,7 @@ const READY: TaskModelChoiceState = { kind: 'ready' };
  * seeded from the user's saved pick. The owner calls `reset()` as the dialog
  * opens, so edits abandoned with a cancelled dialog never come back.
  */
-export function useTaskModelChoice(task: TextTask, imageModelId: string | undefined): TaskModelChoice {
+export function useTaskModelChoice(task: TextUserTask, imageModelId: string | undefined): TaskModelChoice {
   const settings = useTextModels();
   const setPick = useSetTaskPick();
   const [edits, setEdits] = useState<Choice | null>(null);

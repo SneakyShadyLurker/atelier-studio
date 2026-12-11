@@ -38,8 +38,8 @@ async function expectStackedRows(page: Page) {
   const features = page.getByRole('region', { name: 'Features', exact: true });
   await expect(features.getByRole('button', { name: 'Default model, currently Atlas', exact: true })).toBeVisible();
   const triggers = page.getByRole('tabpanel').getByRole('button', { name: /^(Default model|Model for .+|Prompt writer for .+), currently / });
-  // Default model, eleven features and two image models.
-  await expect(triggers).toHaveCount(14);
+  // Default model, twelve features (the caption writer included) and two image models.
+  await expect(triggers).toHaveCount(15);
   const rows = await triggers.evaluateAll((buttons) => buttons.map((button) => {
     // Model chip → its slot → the controls grid → the feature row.
     const controls = button.parentElement?.parentElement;
@@ -257,7 +257,7 @@ test.describe('Text models for a text admin', () => {
       const defaultChip = features.getByRole('button', { name: 'Default model, currently Atlas', exact: true });
       await expect(defaultChip).toBeVisible();
       const chips = features.getByRole('button', { name: /^(Default model|Model for .+), currently / });
-      await expect(chips).toHaveCount(12);
+      await expect(chips).toHaveCount(13);
       const geometry = await chips.evaluateAll((buttons) => buttons.map((button) => {
         const controls = button.parentElement?.parentElement;
         const main = controls?.parentElement?.firstElementChild;

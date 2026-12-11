@@ -3,7 +3,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { TextModelsResponse } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import { useTaskModelChoice } from './useTaskModelChoice';
 
 const originalFetch = globalThis.fetch;
@@ -20,7 +20,7 @@ const LISTING: TextModelsResponse = {
     { id: 'scout', displayName: 'Llama 4 Scout', providerName: 'Ollama', vision: true, reasoningLevels: [], status: 'available' },
     { id: 'gone', displayName: 'Gone', providerName: 'Ollama', vision: false, reasoningLevels: [], status: 'offline' },
   ],
-  tasks: TEXT_TASKS.map((task) => (task === 'template-draft'
+  tasks: TEXT_USER_TASKS.map((task) => (task === 'template-draft'
     ? { task, pick: 'kimi', effort: 'high', effectiveModelId: 'kimi', pickState: 'active' }
     : { task, effectiveModelId: 'kimi' })),
   defaults: { default: 'kimi', byTask: {} },

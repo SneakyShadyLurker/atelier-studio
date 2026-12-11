@@ -20,7 +20,8 @@ export interface RewriteDeps {
 }
 
 export interface RewriteSpec {
-  readonly task: 'condense' | 'enhance';
+  /** Only selects the model; budgets and deadlines come from the spec itself. */
+  readonly task: 'condense' | 'enhance' | 'caption';
   readonly systemPrompt: string;
   /** Pictures the writer must see; a non-empty list requires a vision model. */
   readonly images?: readonly EnhanceImageInput[];

@@ -1,4 +1,4 @@
--- Atelier database schema — cumulative state after migrations 1-64.
+-- Atelier database schema — cumulative state after migrations 1-65.
 -- Reference only (migrate.ts is the runtime source of truth); the version
 -- in this header must track BINARY_SCHEMA_VERSION when migrations are added.
 --
@@ -225,8 +225,9 @@ CREATE TABLE user_storage_keys (
 );
 
 -- Admin-managed text providers and models (v58; replaced user_text_backends).
--- Ids are UUIDs minted in the API; timestamps are epoch ms. The task lists
--- mirror TEXT_TASKS (@atelier/shared).
+-- Ids are UUIDs minted in the API; timestamps are epoch ms. The text_defaults
+-- scope list mirrors TEXT_TASKS and the user_text_models task list mirrors
+-- TEXT_USER_TASKS (@atelier/shared).
 CREATE TABLE text_providers (
   id                 TEXT PRIMARY KEY,
   name               TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -286,7 +287,7 @@ CREATE INDEX idx_text_models_provider ON text_models(provider_id, model_id);
 CREATE TABLE text_defaults (
   scope         TEXT PRIMARY KEY CHECK (scope IN (
     'default', 'enhance', 'motion', 'ai-fill', 'brainstorm', 'condense', 'storytelling',
-    'story-segments', 'infer', 'rescue', 'list-draft', 'template-draft'
+    'story-segments', 'infer', 'rescue', 'list-draft', 'template-draft', 'caption'
   )),
   text_model_id TEXT NOT NULL REFERENCES text_models(id) ON DELETE CASCADE,
   updated_at    INTEGER NOT NULL,

@@ -7,7 +7,7 @@
  * alone (see build.rollupOptions.input), so nothing here reaches dist.
  */
 import type { Batch, DraftTemplateRequest, DraftTemplateResponse, DraftVariableListRequest, DraftVariableListResponse, GptModerationNotice, Model, TemplateChange, TextModelsResponse } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -785,7 +785,7 @@ const REWORK_LIBRARY = {
 
 const REWORK_TEXT_MODELS: TextModelsResponse = {
   models: [{ id: 'kimi', displayName: 'Kimi K3', providerName: 'CLIProxyAPI', vision: true, reasoningLevels: ['low', 'high'], status: 'available' }],
-  tasks: TEXT_TASKS.map((task) => ({ task, effectiveModelId: 'kimi' })),
+  tasks: TEXT_USER_TASKS.map((task) => ({ task, effectiveModelId: 'kimi' })),
   defaults: { default: 'kimi', byTask: {} },
   writers: {},
   lockedWriters: [],

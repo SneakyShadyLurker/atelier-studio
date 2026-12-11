@@ -36,7 +36,7 @@
  * index.html: nothing here reaches dist.
  */
 import type { ArchivedTile, Batch, Collection, CollectionsResponse, HistoryPage, Model, TextModelsResponse } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -442,7 +442,7 @@ const TEXT_MODELS: TextModelsResponse = {
     { id: 'glm', displayName: 'GLM 5.3', providerName: 'CLIProxyAPI', vision: false, reasoningLevels: ['low', 'high', 'max'], status: 'offline' },
     { id: 'scout', displayName: 'Llama 4 Scout', providerName: 'Ollama on this Mac', vision: true, reasoningLevels: [], status: 'available' },
   ],
-  tasks: TEXT_TASKS.map((task) => {
+  tasks: TEXT_USER_TASKS.map((task) => {
     if (task === 'ai-fill') return { task, pick: 'grok', effort: 'high', effectiveModelId: 'grok', pickState: 'active' };
     if (task === 'storytelling') return { task, pick: 'glm', effectiveModelId: 'kimi', pickState: 'offline' };
     if (task === 'list-draft') return { task, pick: 'scout', effectiveModelId: 'scout', pickState: 'active' };

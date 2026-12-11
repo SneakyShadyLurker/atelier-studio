@@ -3,7 +3,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { PromptTemplate, TextModelsResponse, VariableList } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import { useAtelierStore } from '../../store/atelier';
 import TemplateEditor from './TemplateEditor';
 import { PromptDraftProvider } from './draftStore';
@@ -31,7 +31,7 @@ const LISTING: TextModelsResponse = {
     { id: 'grok', displayName: 'Grok 4.7', providerName: 'CLIProxyAPI', vision: false, reasoningLevels: ['low', 'medium'], status: 'available' },
     { id: 'scout', displayName: 'Llama 4 Scout', providerName: 'Ollama', vision: true, reasoningLevels: [], status: 'available' },
   ],
-  tasks: TEXT_TASKS.map((task) => (task === 'template-draft'
+  tasks: TEXT_USER_TASKS.map((task) => (task === 'template-draft'
     ? { task, pick: 'kimi', effectiveModelId: 'kimi', pickState: 'active' }
     : { task, effectiveModelId: 'kimi' })),
   defaults: { default: 'kimi', byTask: {} },

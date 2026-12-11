@@ -61,6 +61,7 @@ const MIGRATION_STATEMENT_COUNTS: Readonly<Record<string, number>> = {
   '0062_text_models_screen_policy.sql': 1,
   '0063_text_routing_effort.sql': 2,
   '0064_user_preferences.sql': 1,
+  '0065_text_caption_task.sql': 1,
 };
 
 const CORPUS_BOOTSTRAP_SQL = `
@@ -212,6 +213,12 @@ describe('runEach', () => {
         ) {
           direct.run('DROP TABLE IF EXISTS user_text_backends');
           split.run('DROP TABLE IF EXISTS user_text_backends');
+        }
+        // Migration 65 recreates the text_defaults table 0058 created (its
+        // real runner rebuilds it through rebuildTable).
+        if (filename === '0065_text_caption_task.sql') {
+          direct.run('DROP TABLE IF EXISTS text_defaults');
+          split.run('DROP TABLE IF EXISTS text_defaults');
         }
         const sql = readFileSync(join(MIGRATIONS_DIR, filename), 'utf8');
         const expectedStatementCount = MIGRATION_STATEMENT_COUNTS[filename];

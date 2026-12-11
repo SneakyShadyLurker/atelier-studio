@@ -473,6 +473,8 @@ Schema v63 adds the nullable `effort` column to `text_defaults` and `image_model
 
 Schema v64 adds `user_preferences`, which holds the per-user "Condense long prompts" switch (`condense_prompts`, only 0 = off is stored). It creates an empty table, so every user keeps condensing on. Once v64 is recorded, a v63 image refuses the database.
 
+Schema v65 rebuilds `text_defaults` so its scope CHECK admits `caption`, the admin-only caption writer task. Every column and row is carried over, so existing assignments and efforts are unchanged, and with no caption assignment Ideogram captions keep using the Enhance route. `user_text_models` is unchanged. Once v65 is recorded, a v64 image refuses the database.
+
 Follow these steps for a release:
 
 1. **Lock.** Hold one deploy lock per compose directory so a deploy and host maintenance never overlap. `infra/docker/deploy-lock.sh` is a bash 3.2 lock library (BSD and Linux) for this: an owner record in `infra/docker/.deploy.lock`, stale-lock recovery under a kernel flock on `infra/docker/.deploy-reclaim.flock`, and a refusal while a live owner or child holds it. Never delete `.deploy-reclaim.flock`; keep both paths gitignored.

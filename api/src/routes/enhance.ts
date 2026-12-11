@@ -100,7 +100,10 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
   } else {
     const rawTarget = modelId === undefined ? null : classifyImageModelTarget(modelId);
     const target = isLocalOpenWeightsTarget(rawTarget) && !localModelsEnabledForUser ? null : rawTarget;
-    task = 'enhance';
+    // Ideogram is trained on structured JSON captions, so its rewrite runs on
+    // the caption writer: an admin's assignment locks it, and without one the
+    // task resolves as Enhance.
+    task = target === 'ideogram' ? 'caption' : 'enhance';
     visionRequired = refImageIds !== undefined && refImageIds.length > 0;
     // Krea, MOSS, MiniMax H3 Image and Ideogram keep their own enhance
     // prompts; Sunburst gets its dedicated contract; other image targets use

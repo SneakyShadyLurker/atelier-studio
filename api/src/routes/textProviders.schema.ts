@@ -6,6 +6,7 @@ import {
   TEXT_MODEL_LIMITS,
   TEXT_PROMPT_VARIANTS,
   TEXT_PROTOCOLS,
+  TEXT_PROVIDER_LIMITS,
   TEXT_REASONING_EFFORT_VALUES,
   TEXT_SCREEN_POLICIES,
   TEXT_STRUCTURED_OUTPUT_MODES,
@@ -48,6 +49,22 @@ const effort = z.enum(TEXT_REASONING_EFFORT_VALUES);
 export const TextProviderParam = z.object({ id: rowId });
 export const TextModelParam = z.object({ id: rowId, mid: rowId });
 
+const maxConcurrency = z
+  .number()
+  .int()
+  .min(TEXT_PROVIDER_LIMITS.maxConcurrency.min)
+  .max(TEXT_PROVIDER_LIMITS.maxConcurrency.max)
+  .nullable()
+  .exactOptional();
+
+const idleUnloadSeconds = z
+  .number()
+  .int()
+  .min(TEXT_PROVIDER_LIMITS.idleUnloadSeconds.min)
+  .max(TEXT_PROVIDER_LIMITS.idleUnloadSeconds.max)
+  .nullable()
+  .exactOptional();
+
 export const TextProviderCreateBody = z.object({
   name: displayName,
   protocol: z.enum(TEXT_PROTOCOLS),
@@ -56,6 +73,8 @@ export const TextProviderCreateBody = z.object({
   apiKey: apiKey.exactOptional(),
   tokenField: z.enum(TEXT_TOKEN_FIELDS).exactOptional(),
   listModels: z.boolean().exactOptional(),
+  maxConcurrency,
+  idleUnloadSeconds,
 });
 type _ProviderCreateWire = AssertWire<MatchesWire<typeof TextProviderCreateBody, TextProviderCreateRequest>>;
 
@@ -68,6 +87,8 @@ export const TextProviderPatchBody = z.object({
   apiKey: apiKey.nullable().exactOptional(),
   tokenField: z.enum(TEXT_TOKEN_FIELDS).exactOptional(),
   listModels: z.boolean().exactOptional(),
+  maxConcurrency,
+  idleUnloadSeconds,
   enabled: z.boolean().exactOptional(),
 });
 type _ProviderPatchWire = AssertWire<MatchesWire<typeof TextProviderPatchBody, TextProviderPatchRequest>>;

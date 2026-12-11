@@ -283,13 +283,15 @@ export interface TextFeatureProvider {
   inferTaxonomy(snapshotJson: string, signal: AbortSignal, systemPrompt?: string, opts?: InferCallOptions): Promise<InferResult>;
   inferDimensionsSingleAttempt(snapshotJson: string, signal: AbortSignal, systemPrompt?: string, opts?: InferCallOptions): Promise<InferResult>;
   rescueDimension(args: RescueDimensionArgs, signal: AbortSignal): Promise<InferResult>;
+  /** Best-effort idle warm-up ping; never throws. */
+  warm(signal: AbortSignal, systemPrompt?: string): Promise<'skipped' | 'warmed' | 'failed'>;
   inferBreakerState?(): 'open' | 'half-open' | 'closed';
 }
 
 /** A test fake; `setTextModelProviderForTests` back-fills the optional methods. */
 export type TestTextFeatureProvider =
-  Omit<TextFeatureProvider, 'inferTaxonomy' | 'brainstormCharacters' | 'aiFill' | 'rewrite'>
-  & Partial<Pick<TextFeatureProvider, 'inferTaxonomy' | 'brainstormCharacters' | 'aiFill' | 'rewrite'>>;
+  Omit<TextFeatureProvider, 'inferTaxonomy' | 'brainstormCharacters' | 'aiFill' | 'rewrite' | 'warm'>
+  & Partial<Pick<TextFeatureProvider, 'inferTaxonomy' | 'brainstormCharacters' | 'aiFill' | 'rewrite' | 'warm'>>;
 
 const TEXT_DETAIL_LOG_CAP = 2048;
 

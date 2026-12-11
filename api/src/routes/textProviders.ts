@@ -12,6 +12,7 @@ import {
 import type { Config } from '../config';
 import { textAdminGate } from '../auth/textAdminGate';
 import {
+  currentTextConfigRevision,
   TextConfigConflictError,
   TextConfigValidationError,
   type NewTextModel,
@@ -20,6 +21,7 @@ import {
 } from '../db/textProviders';
 import { ByokNotConfiguredError } from '../keystore/instanceSecrets';
 import { createUserConcurrencyGate } from '../lifecycle/rateLimit';
+import { setTextLaneCap } from '../providers/text/lane';
 import { redactFor, TextListError } from '../providers/text/listModels';
 import { testModel } from '../providers/text/probe';
 import type { ResolvedProvider } from '../providers/text/protocol';
@@ -205,6 +207,8 @@ export const textProvidersRoutes = new Hono<AppEnv>()
       auth: apiKey === undefined ? 'none' : 'stored',
       tokenField: tokenField ?? 'max_completion_tokens',
       listModels: listModels ?? true,
+      maxConcurrency: null,
+      idleUnloadSeconds: null,
       enabled: true,
       createdAt: now,
       updatedAt: now,
@@ -221,6 +225,7 @@ export const textProvidersRoutes = new Hono<AppEnv>()
     try {
       const provider = await text.store.updateProvider(params.value.id, parsed.value);
       if (!provider) return c.json({ error: 'not found' }, 404);
+      setTextLaneCap(provider.id, provider.maxConcurrency, currentTextConfigRevision());
       refreshAvailability(text, provider.id);
       return c.json(adminProvider(text, config, provider));
     } catch (err) {

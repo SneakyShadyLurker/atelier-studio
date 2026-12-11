@@ -327,6 +327,7 @@ export {
   TEXT_DISPLAY_NAME_MAX_CHARS,
   TEXT_MODEL_ID_MAX_CHARS,
   TEXT_MODEL_LIMITS,
+  TEXT_PROVIDER_LIMITS,
 } from './textLimits';
 
 // Error discriminators shared across API producers and web consumers.
@@ -1065,6 +1066,10 @@ export interface AdminProvider {
   readonly envVar?: string;
   readonly tokenField: TextTokenField;
   readonly listModels: boolean;
+  /** Maximum concurrent generation calls against this provider; null = unlimited. */
+  readonly maxConcurrency: number | null;
+  /** Idle unload period in seconds for warm-up hints; null = never unloads. */
+  readonly idleUnloadSeconds: number | null;
   readonly enabled: boolean;
   /** Models the last list call returned; null = unknown (not listed, failed or empty). */
   readonly listedCount: number | null;
@@ -1118,6 +1123,8 @@ export interface TextProviderCreateRequest {
   readonly apiKey?: string;
   readonly tokenField?: TextTokenField;
   readonly listModels?: boolean;
+  readonly maxConcurrency?: number | null;
+  readonly idleUnloadSeconds?: number | null;
 }
 
 /** `PATCH /api/text-providers/:id`. */
@@ -1130,7 +1137,14 @@ export interface TextProviderPatchRequest {
   readonly apiKey?: string | null;
   readonly tokenField?: TextTokenField;
   readonly listModels?: boolean;
+  readonly maxConcurrency?: number | null;
+  readonly idleUnloadSeconds?: number | null;
   readonly enabled?: boolean;
+}
+
+/** `POST /api/text-models/warm`. */
+export interface TextModelWarmRequest {
+  readonly modelId?: string;
 }
 
 /** One entry of `POST /api/text-providers/:id/models`. */

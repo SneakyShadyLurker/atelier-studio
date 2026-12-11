@@ -1,4 +1,4 @@
--- Atelier database schema — cumulative state after migrations 1-65.
+-- Atelier database schema — cumulative state after migrations 1-66.
 -- Reference only (migrate.ts is the runtime source of truth); the version
 -- in this header must track BINARY_SCHEMA_VERSION when migrations are added.
 --
@@ -243,9 +243,11 @@ CREATE TABLE text_providers (
   token_field        TEXT NOT NULL DEFAULT 'max_completion_tokens'
     CHECK (token_field IN ('max_completion_tokens', 'max_tokens')),
   list_models        INTEGER NOT NULL DEFAULT 1 CHECK (list_models IN (0, 1)),
-  enabled            INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-  created_at         INTEGER NOT NULL,
-  updated_at         INTEGER NOT NULL,
+  enabled             INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  created_at          INTEGER NOT NULL,
+  updated_at          INTEGER NOT NULL,
+  max_concurrency     INTEGER CHECK (max_concurrency IS NULL OR max_concurrency BETWEEN 1 AND 64),
+  idle_unload_seconds INTEGER CHECK (idle_unload_seconds IS NULL OR idle_unload_seconds BETWEEN 30 AND 86400),
   CHECK ((auth_mode = 'stored') = (secret_ciphertext IS NOT NULL)),
   CHECK ((auth_mode = 'env') = (credential_env IS NOT NULL))
 );

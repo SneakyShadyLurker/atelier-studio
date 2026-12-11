@@ -4,6 +4,7 @@ import { AI_FILL_MAX_SLOTS, hasAiFillTokens, parseAiFillTokens } from '@atelier/
 import { addTransitionType, memo, startTransition, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, ViewTransition, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { textModelsOpts } from '../../api/textModels';
+import { warmTextModel } from '../../api/warmTextModel';
 import { refImageThumbUrl, uploadRefImage } from '../../api/uploads';
 import { useCachedMedia } from '../../hooks/useCachedMedia';
 import { useHistoryWorkRunning } from '../../hooks/useHistoryWorkRunning';
@@ -619,6 +620,7 @@ function Composer({
     setComposerExpanded(true);
     if (parts.isI2VMode) setDraft({ motionPrompt: next });
     else onPromptChange(next);
+    warmTextModel(selectedModel?.id);
     // React writes the new value before this microtask runs; a value write
     // moves the caret to the end, so the caret is placed after it.
     runWhenReachable(() => {
@@ -930,7 +932,10 @@ function Composer({
       id="atelier-composer"
       {...(collapsed ? { 'data-collapsed': 'true' } : {})}
       data-tone={collapsed && dangerTint ? 'danger' : undefined}
-      onFocus={() => { setComposerFocused(true); }}
+      onFocus={() => {
+        setComposerFocused(true);
+        warmTextModel(selectedModel.id);
+      }}
       onPointerEnter={() => { pointerOverRef.current = true; }}
       onPointerLeave={() => { pointerOverRef.current = false; }}
       onCompositionStart={() => { imeComposingRef.current = true; }}
@@ -1161,6 +1166,7 @@ function Composer({
                 onChange={(event) => {
                   typedRef.current.motion = true;
                   setDraft({ motionPrompt: event.target.value });
+                  warmTextModel(selectedModel.id);
                 }}
                 onFocus={(event) => { caretFieldsRef.current.add(event.currentTarget); }}
                 onKeyDown={handleKeyDown}
@@ -1184,6 +1190,7 @@ function Composer({
             onChange={(event) => {
               typedRef.current.image = true;
               onPromptChange(event.target.value);
+              warmTextModel(selectedModel.id);
             }}
             onFocus={(event) => { caretFieldsRef.current.add(event.currentTarget); }}
             onKeyDown={handleKeyDown}

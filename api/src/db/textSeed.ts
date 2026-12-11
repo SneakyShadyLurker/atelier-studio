@@ -52,6 +52,8 @@ export interface LegacySeedProvider {
   readonly credentialEnv: 'CLIPROXY_TOKEN';
   readonly tokenField: 'max_completion_tokens';
   readonly listModels: boolean;
+  readonly maxConcurrency: null;
+  readonly idleUnloadSeconds: null;
 }
 
 export interface LegacySeed {
@@ -83,6 +85,8 @@ export const LEGACY_SEED: LegacySeed = {
     credentialEnv: 'CLIPROXY_TOKEN',
     tokenField: 'max_completion_tokens',
     listModels: true,
+    maxConcurrency: null,
+    idleUnloadSeconds: null,
   },
   models: [
     {

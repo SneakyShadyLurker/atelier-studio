@@ -37,6 +37,8 @@ export function adminProvider(overrides: Partial<AdminProvider> & Pick<AdminProv
     auth: 'none',
     tokenField: 'max_completion_tokens',
     listModels: true,
+    maxConcurrency: null,
+    idleUnloadSeconds: null,
     enabled: true,
     listedCount: null,
     warnings: [],

@@ -559,6 +559,53 @@ describe('migration 65 - caption writer task', () => {
   });
 });
 
+describe('migration 66 - text provider concurrency and idle unload', () => {
+  test('adds nullable max_concurrency and idle_unload_seconds to a version-65 database with range CHECKs', () => {
+    const { db, dataDir } = openV57WithPins();
+    try {
+      migrate(db, dataDir, { textSeed: SEED, targetVersion: 65 });
+      expect(schemaVersion(db)).toBe(65);
+      const beforeCols = db.query<{ name: string }, []>("PRAGMA table_info('text_providers')").all().map((c) => c.name);
+      expect(beforeCols).not.toContain('max_concurrency');
+      expect(beforeCols).not.toContain('idle_unload_seconds');
+      const existing = db.query<{ id: string }, []>('SELECT id FROM text_providers').all();
+      expect(existing.length).toBeGreaterThan(0);
+
+      migrate(db, dataDir, { targetVersion: 66 });
+      expect(schemaVersion(db)).toBe(66);
+      const rows = db.query<{ id: string; max_concurrency: number | null; idle_unload_seconds: number | null }, []>(
+        'SELECT id, max_concurrency, idle_unload_seconds FROM text_providers',
+      ).all();
+      expect(rows.map((r) => r.id).sort()).toEqual(existing.map((r) => r.id).sort());
+      for (const row of rows) {
+        expect(row.max_concurrency).toBeNull();
+        expect(row.idle_unload_seconds).toBeNull();
+      }
+
+      const id = rows[0]?.id ?? '';
+      db.run('UPDATE text_providers SET max_concurrency = 2, idle_unload_seconds = 300 WHERE id = ?', [id]);
+      expect(() => db.run('UPDATE text_providers SET max_concurrency = 0 WHERE id = ?', [id]))
+        .toThrow(/CHECK constraint failed/i);
+      expect(() => db.run('UPDATE text_providers SET max_concurrency = 65 WHERE id = ?', [id]))
+        .toThrow(/CHECK constraint failed/i);
+      expect(() => db.run('UPDATE text_providers SET idle_unload_seconds = 29 WHERE id = ?', [id]))
+        .toThrow(/CHECK constraint failed/i);
+      expect(() => db.run('UPDATE text_providers SET idle_unload_seconds = 86401 WHERE id = ?', [id]))
+        .toThrow(/CHECK constraint failed/i);
+
+      // Replay is a no-op and preserves stored values.
+      db.run('DELETE FROM schema_versions WHERE version = 66');
+      migrate(db, dataDir, { targetVersion: 66 });
+      expect(schemaVersion(db)).toBe(66);
+      expect(db.query<{ max_concurrency: number | null; idle_unload_seconds: number | null }, [string]>(
+        'SELECT max_concurrency, idle_unload_seconds FROM text_providers WHERE id = ?',
+      ).get(id)).toEqual({ max_concurrency: 2, idle_unload_seconds: 300 });
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe('legacy text seed', () => {
   test('LEGACY_SEED reproduces the frozen legacy wire constants', () => {
     expect(LEGACY_SEED.models.map((m): string => m.legacyKey)).toEqual(Object.keys(TEXT_BACKEND_DEFAULT_REASONING_EFFORT));

@@ -99,6 +99,29 @@ describe('Edit provider', () => {
     expect(writes(calls, 'PATCH')[0]?.body).toEqual({ tokenField: 'max_tokens', listModels: false });
   });
 
+  test('validates, updates and clears Requests at once and Unloads after idle seconds', async () => {
+    const configured = adminProvider({ id: 'p-self', name: 'Local box', maxConcurrency: 2, idleUnloadSeconds: 300 });
+    const { calls, onClose } = setup(configured);
+    expect(field('Requests at once').value).toBe('2');
+    expect(field('Unloads after idle seconds').value).toBe('300');
+
+    // Invalid input blocks save without sending PATCH.
+    fill('Requests at once', '1.5');
+    fill('Unloads after idle seconds', '10');
+    fireEvent.click(button('Save'));
+    expect(screen.getByText('Enter a whole number from 1 to 64.')).toBeTruthy();
+    expect(screen.getByText('Enter a whole number from 30 to 86400.')).toBeTruthy();
+    expect(writes(calls, 'PATCH')).toHaveLength(0);
+
+    // Clearing both sends null and does not flag connection settings as unsaved.
+    fill('Requests at once', '');
+    fill('Unloads after idle seconds', '');
+    expect(screen.queryByText('Test connection checks the saved settings. Save first to test your changes.')).toBeNull();
+    fireEvent.click(button('Save'));
+    await waitFor(() => { expect(onClose).toHaveBeenCalled(); });
+    expect(writes(calls, 'PATCH')[0]?.body).toEqual({ maxConcurrency: null, idleUnloadSeconds: null });
+  });
+
   test('an env-auth provider reads its key from the environment and has no key field', () => {
     setup(CLIPROXY);
     expect(screen.getByText('CLIPROXY_TOKEN')).toBeTruthy();

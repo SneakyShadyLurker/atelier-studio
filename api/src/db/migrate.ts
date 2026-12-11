@@ -10,7 +10,7 @@ import { namedArtifactDir, namedArtifactRoot } from '../storage/files';
 import type { AppLogger } from '../observability/logger';
 import { LEGACY_SEED, type TextSeed } from './textSeed';
 
-export const BINARY_SCHEMA_VERSION = 65;
+export const BINARY_SCHEMA_VERSION = 66;
 export const REBUILD_TABLE_PREFIX = '__atelier_rebuild_';
 
 export class MigrationError extends Error {
@@ -623,6 +623,9 @@ const migration64Sql = loadMigration('0064_user_preferences.sql');
 // CHECK to 'caption'. User picks never hold it, so user_text_models keeps its
 // CHECK.
 const migration65Sql = loadMigration('0065_text_caption_task.sql');
+// Per-provider concurrency cap and idle-unload window (2026-12-11). NULL means
+// unlimited concurrency and no idle warm-up. Existing rows keep NULL.
+const migration66Sql = loadMigration('0066_text_providers_concurrency.sql');
 
 // Two plain ADD COLUMNs, each guarded on its own table so a replay or a
 // partial schema adds only what is missing.
@@ -649,6 +652,17 @@ function migration65Run(db: Database): void {
       columns: ['scope', 'text_model_id', 'updated_at', 'effort'],
     });
   });
+}
+
+// Two plain ADD COLUMNs on text_providers, each guarded independently so a
+// replay or partial schema adds only what is missing.
+function migration66Run(db: Database): void {
+  const [concurrencySql, idleSql, ...rest] = splitSqlStatements(migration66Sql);
+  if (concurrencySql === undefined || idleSql === undefined || rest.length > 0) {
+    throw new MigrationError('migration v66 expected 2 SQL statements');
+  }
+  addColumnIfMissing(db, 'text_providers', 'max_concurrency', concurrencySql);
+  addColumnIfMissing(db, 'text_providers', 'idle_unload_seconds', idleSql);
 }
 
 // Wraps migration 19 with a conditional `tile_ref_images` rebuild and the
@@ -1796,6 +1810,7 @@ const migrations: readonly Migration[] = [
   { version: 63, fn: migration63Run },
   { version: 64, sql: migration64Sql },
   { version: 65, fn: migration65Run },
+  { version: 66, fn: migration66Run },
 ];
 
 export function migrate(

@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { migrate } from '../../db/migrate';
 import { createTextProviderStore, type TextProviderStore } from '../../db/textProviders';
 import { createTextSecretsForKey } from '../../keystore/instanceSecrets';
-import { testConfig } from '../../test/helpers';
+import { restoreFetch, testConfig } from '../../test/helpers';
 import { hostPortProbeResponse, isHostPortProbe } from '../../test/hostProbe';
+import { resetTextLanesForTests } from './lane';
 import { setTextModelProviderForTests, TextModelNotFoundError, textModelProviderFor } from './registry';
 
 // Spec § 5.5: one cached feature provider per model row, rebuilt when the
@@ -51,9 +52,25 @@ afterAll(() => {
 
 afterEach(() => {
   setTextModelProviderForTests(null);
+  resetTextLanesForTests();
+  restoreFetch();
 });
 
-async function setup(): Promise<{ store: TextProviderStore; modelRowId: string }> {
+function sseFrame(value: unknown): string {
+  return `data: ${typeof value === 'string' ? value : JSON.stringify(value)}\n\n`;
+}
+
+function completedResponse(text: string): Response {
+  const body =
+    sseFrame({ choices: [{ index: 0, delta: { content: text }, finish_reason: null }] })
+    + sseFrame({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })
+    + sseFrame('[DONE]');
+  return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+}
+
+async function setup(
+  opts: { maxConcurrency?: number | null } = {},
+): Promise<{ store: TextProviderStore; providerId: string; modelRowId: string }> {
   const db = new Database(':memory:');
   migrate(db, mkdtempSync(join(tmpdir(), 'atelier-text-registry-')));
   const secrets = createTextSecretsForKey('e'.repeat(64));
@@ -64,10 +81,11 @@ async function setup(): Promise<{ store: TextProviderStore; modelRowId: string }
     protocol: 'openai-compatible',
     baseUrl: `${origin}/v1`,
     apiKey: 'sk-stored-key',
+    ...(opts.maxConcurrency === undefined ? {} : { maxConcurrency: opts.maxConcurrency }),
   });
   const [model] = store.createModels(provider.id, [{ modelId: 'local-model', reasoningLevels: ['low', 'high'], reasoningDefault: 'low' }]);
   if (model === undefined) throw new Error('model not created');
-  return { store, modelRowId: model.id };
+  return { store, providerId: provider.id, modelRowId: model.id };
 }
 
 describe('textModelProviderFor', () => {
@@ -142,5 +160,61 @@ describe('textModelProviderFor', () => {
   test('an unknown row id throws', async () => {
     const { store } = await setup();
     expect(() => textModelProviderFor(testConfig(), store, 'no-such-row')).toThrow(TextModelNotFoundError);
+  });
+
+  test('passes configRevision through textModelProviderFor so a provider built before a maxConcurrency edit cannot exceed the new cap', async () => {
+    const firstOlderOpened = Promise.withResolvers<undefined>();
+    const releaseFirstOlder = Promise.withResolvers<undefined>();
+    let upstreamCalls = 0;
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    const original = globalThis.fetch;
+    globalThis.fetch = Object.assign(async () => {
+      upstreamCalls += 1;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      const callNumber = upstreamCalls;
+      try {
+        if (callNumber === 1) {
+          return completedResponse('newer answer');
+        }
+        if (callNumber === 2) {
+          firstOlderOpened.resolve(undefined);
+          await releaseFirstOlder.promise;
+          return completedResponse('older one');
+        }
+        return completedResponse('older two');
+      } finally {
+        inFlight -= 1;
+      }
+    }, { preconnect: original.preconnect });
+
+    const config = testConfig();
+    const { store, providerId, modelRowId } = await setup({ maxConcurrency: 4 });
+    const before = textModelProviderFor(config, store, modelRowId);
+
+    await store.updateProvider(providerId, { maxConcurrency: 1 });
+    const after = textModelProviderFor(config, store, modelRowId);
+    expect(after).not.toBe(before);
+
+    const newerResult = await after.rewrite({ prompt: 'newer' }, new AbortController().signal);
+    expect(newerResult).toEqual({ type: 'ok', text: 'newer answer' });
+    expect(upstreamCalls).toBe(1);
+
+    const p1 = before.rewrite({ prompt: 'older-1' }, new AbortController().signal);
+    await firstOlderOpened.promise;
+    const p2 = before.rewrite({ prompt: 'older-2' }, new AbortController().signal);
+    await Bun.sleep(50);
+    // Cap 1 from the newer revision stays in force, so the second call through the older instance waits.
+    expect(upstreamCalls).toBe(2);
+    expect(maxInFlight).toBe(1);
+
+    releaseFirstOlder.resolve(undefined);
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1).toEqual({ type: 'ok', text: 'older one' });
+    expect(r2).toEqual({ type: 'ok', text: 'older two' });
+    expect(upstreamCalls).toBe(3);
+    expect(maxInFlight).toBe(1);
   });
 });

@@ -71,6 +71,8 @@ export function testTextProviderRow(origin: string, overrides: Partial<TextProvi
     envVar: LEGACY_SEED.provider.credentialEnv,
     tokenField: LEGACY_SEED.provider.tokenField,
     listModels: true,
+    maxConcurrency: null,
+    idleUnloadSeconds: null,
     enabled: true,
     createdAt: 0,
     updatedAt: 0,
@@ -86,6 +88,7 @@ export interface TestTextModelProviderOptions extends Partial<TextCallPolicies> 
   readonly credential?: TextModelProviderInit['credential'];
   readonly model?: TextModelRecord;
   readonly provider?: Partial<TextProviderRecord>;
+  readonly configRevision?: number;
   readonly maxResponseBytes?: number;
   readonly inferMaxResponseBytes?: number;
   readonly brainstormMaxResponseBytes?: number;
@@ -101,7 +104,7 @@ export interface TestTextModelProviderOptions extends Partial<TextCallPolicies> 
 /** A feature provider with the production policies at millisecond backoff; any policy can be replaced. */
 export function testTextModelProvider(opts: TestTextModelProviderOptions): TextModelProvider {
   const {
-    origin, token, credential, model, provider: providerOverrides, maxResponseBytes,
+    origin, token, credential, model, provider: providerOverrides, configRevision, maxResponseBytes,
     inferMaxResponseBytes, brainstormMaxResponseBytes, quotaMinRetryAfterMs,
     enhanceOpenTimeoutMs, brainstormOpenTimeoutMs, moderation, logger, includeUsage, finishGraceMs, ...policies
   } = opts;
@@ -110,6 +113,7 @@ export function testTextModelProvider(opts: TestTextModelProviderOptions): TextM
     ...testTextPolicies(policies),
     adapter: textAdapterFor(provider.protocol),
     provider,
+    ...(configRevision === undefined ? {} : { configRevision }),
     credential: credential ?? (() => Promise.resolve(token === undefined ? 'sk-test' : token)),
     model: model ?? genericTextModel(),
     maxResponseBytes: maxResponseBytes ?? 1_000_000,

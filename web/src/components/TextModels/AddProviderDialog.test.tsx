@@ -264,6 +264,8 @@ describe('Add provider: connection test and save', () => {
       apiKey: 'sk-test-123',
       tokenField: 'max_completion_tokens',
       listModels: true,
+      maxConcurrency: null,
+      idleUnloadSeconds: null,
     });
     expect(useAtelierStore.getState().toasts.map((toast) => toast.text)).toContain('Saved Ollama');
   });
@@ -391,5 +393,52 @@ describe('Add provider: connection test and save', () => {
     fireEvent.click(button('Save provider'));
     expect(await screen.findByText('Give the provider a name.')).toBeTruthy();
     expect(posts(calls, '/text-providers')).toHaveLength(0);
+  });
+
+  test('renders, validates and submits Requests at once and Unloads after idle seconds', async () => {
+    const { calls, onSaved } = setup();
+    fireEvent.click(preset('Ollama'));
+
+    const concurrency = field('Requests at once');
+    const idle = field('Unloads after idle seconds');
+    const concurrencyHint = screen.getByText(
+      'The most requests Atelier sends this server at the same time. Short prompt rewrites go first. Leave empty for no limit.',
+    );
+    const idleHint = screen.getByText(
+      'If the server unloads its model after this long without a request, Atelier wakes it while someone writes a prompt. Leave empty if the model stays loaded.',
+    );
+    expect(concurrency.getAttribute('aria-describedby')).toContain(concurrencyHint.id);
+    expect(idle.getAttribute('aria-describedby')).toContain(idleHint.id);
+
+    fireEvent.click(button('Test connection'));
+    await screen.findByRole('status');
+
+    // Out-of-range values block save with the exact error copy.
+    fill('Requests at once', '0');
+    fill('Unloads after idle seconds', '29');
+    fireEvent.click(button('Save provider'));
+    const concError = await screen.findByText('Enter a whole number from 1 to 64.');
+    const idleError = await screen.findByText('Enter a whole number from 30 to 86400.');
+    expect(concurrency.getAttribute('aria-invalid')).toBe('true');
+    expect(concurrency.getAttribute('aria-describedby')).toContain(concError.id);
+    expect(idle.getAttribute('aria-invalid')).toBe('true');
+    expect(idle.getAttribute('aria-describedby')).toContain(idleError.id);
+    expect(posts(calls, '/text-providers')).toHaveLength(0);
+
+    // Non-integers and upper-bound overflows also fail.
+    fill('Requests at once', '65');
+    fill('Unloads after idle seconds', '86401');
+    fireEvent.click(button('Save provider'));
+    expect(posts(calls, '/text-providers')).toHaveLength(0);
+
+    // Valid whole numbers submit as numbers.
+    fill('Requests at once', '2');
+    fill('Unloads after idle seconds', '300');
+    fireEvent.click(button('Save provider'));
+    await waitFor(() => { expect(onSaved).toHaveBeenCalled(); });
+    expect(posts(calls, '/text-providers')[0]?.body).toMatchObject({
+      maxConcurrency: 2,
+      idleUnloadSeconds: 300,
+    });
   });
 });

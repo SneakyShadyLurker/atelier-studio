@@ -561,6 +561,84 @@ describe('POST /api/prompts/ai-fill', () => {
       expect(frames.some((f) => f.event === 'result')).toBe(false);
       expect(frameData(frames, 'error').code).toBe('count-mismatch');
     });
+
+    test.each(['', '\n'])('ignores a trailing field separator line on the first attempt (suffix %j)', async (suffix) => {
+      let calls = 0;
+      setTextModelProviderForTests(fakeProvider(() => {
+        calls += 1;
+        return Promise.resolve({
+          type: 'ok',
+          text: `a quiet beach\n${AI_FILL_FIELD_SEPARATOR}\na red bikini\n${AI_FILL_FIELD_SEPARATOR}${suffix}`,
+        });
+      }));
+      const frames = parseSseText(await (await postAiFill(MULTI)).text());
+      expect(calls).toBe(1);
+      expect(frameData(frames, 'result')).toEqual({
+        prompt: 'A a quiet beach wearing a red bikini nearby.',
+        fills: ['a quiet beach', 'a red bikini'],
+      });
+    });
+
+    test('ignores a leading field separator line before the first fill on the first attempt', async () => {
+      let calls = 0;
+      setTextModelProviderForTests(fakeProvider(() => {
+        calls += 1;
+        return Promise.resolve({
+          type: 'ok',
+          text: `${AI_FILL_FIELD_SEPARATOR}\na quiet beach\n${AI_FILL_FIELD_SEPARATOR}\na red bikini`,
+        });
+      }));
+      const frames = parseSseText(await (await postAiFill(MULTI)).text());
+      expect(calls).toBe(1);
+      expect(frameData(frames, 'result')).toEqual({
+        prompt: 'A a quiet beach wearing a red bikini nearby.',
+        fills: ['a quiet beach', 'a red bikini'],
+      });
+    });
+
+    test('still retries when an empty segment appears between two fills', async () => {
+      const threeSlotBody = {
+        staticSegments: ['A ', ' wearing ', ' in ', '.'],
+        instructions: ['the scene', 'the garment', 'the lighting'],
+        modelId: 'gpt-image-2.6-sunburst',
+      };
+      let calls = 0;
+      setTextModelProviderForTests(fakeProvider(() => {
+        calls += 1;
+        if (calls === 1) {
+          return Promise.resolve({
+            type: 'ok',
+            text: `a quiet beach${AI_FILL_FIELD_SEPARATOR}${AI_FILL_FIELD_SEPARATOR}warm sunset`,
+          });
+        }
+        return Promise.resolve({
+          type: 'ok',
+          text: `a quiet beach${AI_FILL_FIELD_SEPARATOR}a red bikini${AI_FILL_FIELD_SEPARATOR}warm sunset`,
+        });
+      }));
+      const frames = parseSseText(await (await postAiFill(threeSlotBody)).text());
+      expect(calls).toBe(2);
+      expect(frameData(frames, 'result')).toEqual({
+        prompt: 'A a quiet beach wearing a red bikini in warm sunset.',
+        fills: ['a quiet beach', 'a red bikini', 'warm sunset'],
+      });
+    });
+
+    test.each([
+      '   \n\t ',
+      AI_FILL_FIELD_SEPARATOR,
+      `${AI_FILL_FIELD_SEPARATOR}\n${AI_FILL_FIELD_SEPARATOR}`,
+    ])('treats a whitespace- or separator-only answer as a mismatch (%j)', async (text) => {
+      let calls = 0;
+      setTextModelProviderForTests(fakeProvider(() => {
+        calls += 1;
+        return Promise.resolve({ type: 'ok', text });
+      }));
+      const frames = parseSseText(await (await postAiFill(BODY)).text());
+      expect(calls).toBe(2);
+      expect(frames.some((f) => f.event === 'result')).toBe(false);
+      expect(frameData(frames, 'error').code).toBe('count-mismatch');
+    });
   });
 });
 
@@ -873,6 +951,108 @@ describe('POST /api/prompts/ai-fill/batch', () => {
     expect(runtime.logs.some((line) => (
       JSON.parse(line) as Record<string, unknown>
     ).event === 'ai_fill_batch_mismatch_retry')).toBe(true);
+  });
+
+  test('multi-item group ignores a trailing record separator after the last record without retrying', async () => {
+    let calls = 0;
+    setTextModelProviderForTests(fakeProvider(() => {
+      calls += 1;
+      return Promise.resolve({
+        type: 'ok',
+        text: `red dress\n${AI_FILL_RECORD_SEPARATOR}\nblue coat\n${AI_FILL_RECORD_SEPARATOR}\n`,
+      });
+    }));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [item('First'), item('Second')],
+      modelId: 'gpt-image-2.6-sunburst',
+    })).text());
+    expect(calls).toBe(1);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
+      { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
+    ]);
+  });
+
+  test('multi-item group keeps a leading record separator positional so later records do not shift onto earlier items', async () => {
+    let calls = 0;
+    setTextModelProviderForTests(fakeProvider(() => {
+      calls += 1;
+      return Promise.resolve({
+        type: 'ok',
+        text: `${AI_FILL_RECORD_SEPARATOR}\nblue coat`,
+      });
+    }));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [item('First'), item('Second')],
+      modelId: 'gpt-image-2.6-sunburst',
+    })).text());
+    expect(calls).toBe(1);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: false },
+      { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
+    ]);
+  });
+
+  test('multi-item group ignores a trailing field separator inside the last record without retrying', async () => {
+    let calls = 0;
+    setTextModelProviderForTests(fakeProvider(() => {
+      calls += 1;
+      return Promise.resolve({
+        type: 'ok',
+        text: [
+          `red dress${AI_FILL_FIELD_SEPARATOR}beach`,
+          `blue coat${AI_FILL_FIELD_SEPARATOR}city\n${AI_FILL_FIELD_SEPARATOR}\n`,
+        ].join(AI_FILL_RECORD_SEPARATOR),
+      });
+    }));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [twoSlotItem('First'), twoSlotItem('Second')],
+      modelId: 'gpt-image-2.6-sunburst',
+    })).text());
+    expect(calls).toBe(1);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress in beach.', fills: ['red dress', 'beach'] },
+      { ok: true, prompt: 'Second blue coat in city.', fills: ['blue coat', 'city'] },
+    ]);
+  });
+
+  test('one-item group ignores a trailing field separator without retrying', async () => {
+    let calls = 0;
+    setTextModelProviderForTests(fakeProvider(() => {
+      calls += 1;
+      return Promise.resolve({
+        type: 'ok',
+        text: `red dress\n${AI_FILL_FIELD_SEPARATOR}\nbeach\n${AI_FILL_FIELD_SEPARATOR}\n`,
+      });
+    }));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [twoSlotItem('First')],
+      modelId: 'gpt-image-2.6-sunburst',
+    })).text());
+    expect(calls).toBe(1);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress in beach.', fills: ['red dress', 'beach'] },
+    ]);
+  });
+
+  test.each([
+    '   \n\t ',
+    AI_FILL_RECORD_SEPARATOR,
+    AI_FILL_FIELD_SEPARATOR,
+    `${AI_FILL_RECORD_SEPARATOR}\n${AI_FILL_FIELD_SEPARATOR}`,
+  ])('treats a whitespace- or separator-only batch answer as a mismatch (%j)', async (text) => {
+    let calls = 0;
+    setTextModelProviderForTests(fakeProvider(() => {
+      calls += 1;
+      return Promise.resolve({ type: 'ok', text });
+    }));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [item('First'), item('Second')],
+      modelId: 'gpt-image-2.6-sunburst',
+    })).text());
+    expect(calls).toBe(2);
+    expect(frames.some((f) => f.event === 'result')).toBe(false);
+    expect(frameData(frames, 'error').code).toBe('provider-error');
   });
 
   test('batch routes Krea to Kimi and gpt-image to GPT with one group each and no classification', async () => {

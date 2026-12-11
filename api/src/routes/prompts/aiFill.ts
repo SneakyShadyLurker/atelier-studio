@@ -42,8 +42,21 @@ import type { TextModelRecord } from '../../db/textProviders';
 
 const SAFE_ERROR_MESSAGE = "Couldn't fill the prompt. Please try again.";
 
+function trimTrailingEmpty(parts: readonly string[]): string[] {
+  let end = parts.length;
+  while (end > 0 && parts[end - 1]?.trim() === '') end -= 1;
+  return parts.slice(0, end);
+}
+
 function splitFills(text: string): string[] {
-  return text.split(AI_FILL_FIELD_SEPARATOR).map((s) => s.trim());
+  const parts = trimTrailingEmpty(text.split(AI_FILL_FIELD_SEPARATOR).map((s) => s.trim()));
+  let start = 0;
+  while (start < parts.length && parts[start] === '') start += 1;
+  return parts.slice(start);
+}
+
+function splitRecords(text: string): string[] {
+  return trimTrailingEmpty(text.split(AI_FILL_RECORD_SEPARATOR));
 }
 
 /**
@@ -95,7 +108,7 @@ function parseBatchResponse(
   text: string,
   items: readonly { readonly instructions: readonly string[] }[],
 ): ParsedBatchItem[] | null {
-  const records = text.split(AI_FILL_RECORD_SEPARATOR);
+  const records = splitRecords(text);
   if (records.length > items.length) return null;
   const parsed = items.map((item, index) => {
     const record = records[index];
@@ -386,7 +399,7 @@ export const aiFillRoutes = new Hono<AppEnv>().post('/prompts/ai-fill', async (c
                 textModelId: textModel.id,
                 retryReason: parsedResponse === null ? 'record-count-mismatch' : 'every-item-mismatch',
                 ...(parsedResponse === null
-                  ? { got: result.text.split(AI_FILL_RECORD_SEPARATOR).length, want: group.length }
+                  ? { got: splitRecords(result.text).length, want: group.length }
                   : {}),
                 ...(groups.length > 1 ? { groups: groups.length } : {}),
                 userId,

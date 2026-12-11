@@ -588,12 +588,17 @@ describe('ai-fill text model routing', () => {
     const kimiFrames = parseSseText(await (await post(runtime.app, 'ai-fill', { ...BODY, modelId: 'krea-2-gonzalomo' })).text());
     expect(frameData(kimiFrames, 'backend')).toEqual({ modelId: model.id, label: 'Local Writer' });
     expect(seen[0]?.systemPrompt).toContain("Atelier's Kimi K3 image-prompt compiler");
+    await (await post(runtime.app, 'ai-fill/batch', BATCH)).text();
+    expect(seen[1]?.systemPrompt).toContain("Atelier's Kimi K3 image-prompt compiler");
+    expect(seen[1]?.systemPrompt).not.toContain('Kimi K3 multi-item');
+    expect(seen[1]?.systemPrompt).not.toContain(AI_FILL_RECORD_SEPARATOR);
 
     store.updateModel(model.id, { promptVariant: 'generic' });
     await (await post(runtime.app, 'ai-fill', { ...BODY, modelId: 'krea-2-gonzalomo' })).text();
     await (await post(runtime.app, 'ai-fill/batch', BATCH)).text();
-    expect(seen[1]?.systemPrompt).toContain("Atelier's image-prompt blank-filling engine");
-    expect(seen[2]?.systemPrompt).not.toContain('Kimi K3 multi-item');
+    expect(seen[2]?.systemPrompt).toContain("Atelier's image-prompt blank-filling engine");
+    expect(seen[3]?.systemPrompt).not.toContain('Kimi K3 multi-item');
+    expect(seen[3]?.systemPrompt).toContain("Atelier's image-prompt blank-filling engine");
   });
 
   test('no text model → 409 TEXT_MODEL_NOT_CONFIGURED before any stream, single and batch', async () => {
@@ -1060,6 +1065,8 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
       expect(inFlight).toBe(2);
       expect(seen[0]?.batchSize).toBe(2);
       expect(seen[1]?.batchSize).toBe(2);
+      expect(seen[0]?.systemPrompt).toContain(AI_FILL_RECORD_SEPARATOR);
+      expect(seen[1]?.systemPrompt).toContain(AI_FILL_RECORD_SEPARATOR);
       expect(seen[0]?.userContent.match(/<item number=/g)).toHaveLength(2);
       expect(seen[1]?.userContent.match(/<item number=/g)).toHaveLength(2);
 
@@ -1166,12 +1173,96 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
 
     expect(seen).toHaveLength(1);
     expect(seen[0]?.batchSize).toBe(4);
+    expect(seen[0]?.systemPrompt).toContain(AI_FILL_RECORD_SEPARATOR);
     expect(seen[0]?.userContent.match(/<item number=/g)).toHaveLength(4);
     expect(frameData(frames, 'result').items).toEqual([
       { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
       { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
       { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
       { ok: true, prompt: 'Fourth yellow hat.', fills: ['yellow hat'] },
+    ]);
+  });
+
+  test('maxConcurrency 5 splits a four-item batch into four one-item single-prompt calls merged in request order', async () => {
+    const seen: AiFillProviderInput[] = [];
+    const fillsByPrefix = new Map<string, string>([
+      ['First ', 'red dress'],
+      ['Second ', 'blue coat'],
+      ['Third ', 'green skirt'],
+      ['Fourth ', 'yellow hat'],
+    ]);
+    const gates: { readonly input: AiFillProviderInput; readonly resolve: (result: AiFillResult) => void }[] = [];
+    let startedCount = 0;
+    let allStartedResolve: (() => void) | undefined;
+    const allStarted = new Promise<void>((resolve) => { allStartedResolve = resolve; });
+
+    setTextModelProviderForTests(fakeProvider((input) => {
+      seen.push(input);
+      startedCount += 1;
+      if (startedCount === 4) allStartedResolve?.();
+      return new Promise<AiFillResult>((resolve) => {
+        gates.push({ input, resolve });
+      });
+    }));
+
+    const runtime = await runtimeWithProvider(5);
+    const response = await postBatch(runtime.app, [
+      item('First'),
+      item('Second'),
+      item('Third'),
+      item('Fourth'),
+    ]);
+    const bodyPromise = response.text();
+    await allStarted;
+
+    try {
+      expect(seen).toHaveLength(4);
+      for (const input of seen) {
+        expect(input.batchSize).toBe(1);
+        expect(input.systemPrompt).not.toContain(AI_FILL_RECORD_SEPARATOR);
+        expect(input.userContent).toContain('<skeleton read_only="true">');
+        expect(input.userContent).not.toContain('<item number=');
+      }
+
+      // Finish in reverse order to confirm request-order merging.
+      for (const gate of [...gates].reverse()) {
+        const match = [...fillsByPrefix.entries()].find(([prefix]) => gate.input.userContent.includes(prefix));
+        if (!match) throw new Error(`unexpected userContent: ${gate.input.userContent}`);
+        gate.resolve({ type: 'ok', text: match[1] });
+      }
+    } finally {
+      for (const gate of gates) {
+        gate.resolve({ type: 'failed', kind: 'transient', status: 500, detail: 'cleanup' });
+      }
+    }
+
+    const frames = parseSseText(await bodyPromise);
+    expect(frames.filter((frame) => frame.event === 'backend')).toHaveLength(1);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
+      { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
+      { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
+      { ok: true, prompt: 'Fourth yellow hat.', fills: ['yellow hat'] },
+    ]);
+  });
+
+  test('a one-item batch on a provider without maxConcurrency sends the single-item prompt', async () => {
+    const seen: AiFillProviderInput[] = [];
+    setTextModelProviderForTests(fakeProvider((input) => {
+      seen.push(input);
+      return Promise.resolve({ type: 'ok', text: 'red dress' });
+    }));
+
+    const runtime = await runtimeWithProvider(null);
+    const frames = parseSseText(await (await postBatch(runtime.app, [item('First')])).text());
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.batchSize).toBe(1);
+    expect(seen[0]?.systemPrompt).not.toContain(AI_FILL_RECORD_SEPARATOR);
+    expect(seen[0]?.userContent).toContain('<skeleton read_only="true">');
+    expect(seen[0]?.userContent).not.toContain('<item number=');
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
     ]);
   });
 

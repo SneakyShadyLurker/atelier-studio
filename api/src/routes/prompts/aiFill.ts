@@ -332,18 +332,32 @@ export const aiFillRoutes = new Hono<AppEnv>().post('/prompts/ai-fill', async (c
         const runGroup = async (
           group: readonly PreparedBatchItem[],
         ): Promise<{ readonly parsedResponse: ParsedBatchItem[] | null; readonly failure: AiFillFailedResult | null }> => {
-          const systemPrompt = (usesGenericPrompt
-            ? buildAiFillBatchSystemPrompt
-            : buildKimiAiFillBatchSystemPrompt)({
-            modelId,
-            items: group.map(({ item, perSlotWordBudget }) => ({
-              slotCount: item.instructions.length,
-              perSlotWordBudget,
-            })),
-          });
-          const userContent = buildAiFillBatchUserContent({
-            items: group.map(({ item, skeleton }) => ({ skeleton, instructions: item.instructions })),
-          });
+          const single = group.length === 1 ? group[0] : undefined;
+          const systemPrompt = single !== undefined
+            ? (usesGenericPrompt
+                ? buildAiFillSystemPrompt
+                : buildKimiAiFillSystemPrompt)({
+                modelId,
+                slotCount: single.item.instructions.length,
+                perSlotWordBudget: single.perSlotWordBudget,
+              })
+            : (usesGenericPrompt
+                ? buildAiFillBatchSystemPrompt
+                : buildKimiAiFillBatchSystemPrompt)({
+                modelId,
+                items: group.map(({ item, perSlotWordBudget }) => ({
+                  slotCount: item.instructions.length,
+                  perSlotWordBudget,
+                })),
+              });
+          const userContent = single !== undefined
+            ? buildAiFillUserContent({
+                skeleton: single.skeleton,
+                instructions: single.item.instructions,
+              })
+            : buildAiFillBatchUserContent({
+                items: group.map(({ item, skeleton }) => ({ skeleton, instructions: item.instructions })),
+              });
           const providerInput = {
             systemPrompt,
             userContent,

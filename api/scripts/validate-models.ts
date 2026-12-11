@@ -202,7 +202,9 @@ function checkH3Image(graph: Graph, text: string, kind: string, model: LocalMode
 // (12 steps, mu 1.25, std 2.25, alpha 0.25, shifted by the render size), one
 // pass per step with no CFG and no negative prompt. No attention backend: the
 // official templates set none and a non-default backend is reported to crash
-// on this model. With reference pictures, each picture is resized to a
+// on this model. The guider reads the UNETLoader directly or through
+// LoraLoaderModelOnly nodes, the only model patch a row may add; a LoRA never
+// touches the text encoder. With reference pictures, each picture is resized to a
 // multiple of 32 (one reference token per 32x32 tile) and appended to the
 // positive conditioning by one ReferenceMultiLatent, which ignores the
 // pictures without its VAE. Ideogram46Snapback then restores the pixels the
@@ -210,6 +212,18 @@ function checkH3Image(graph: Graph, text: string, kind: string, model: LocalMode
 // 16,777,216 px per picture and 20,971,520 px (20,480 tokens) across them.
 const IDEOGRAM_REFERENCE_EACH = 16_777_216;
 const IDEOGRAM_REFERENCE_TOTAL = 20_971_520;
+
+// The node a model link starts from, looking back through LoraLoaderModelOnly
+// nodes. A chain that loops ends on a LoRA node, which is no model source.
+function modelSource(graph: Graph, value: unknown): Node | undefined {
+  const seen = new Set<Node>();
+  let node = linkedNode(graph, value);
+  while (node?.class_type === 'LoraLoaderModelOnly' && !seen.has(node)) {
+    seen.add(node);
+    node = linkedNode(graph, node.inputs.model);
+  }
+  return node;
+}
 
 function checkIdeogram(graph: Graph, kind: string, model: LocalModelDef, fail: (reason: string) => void): void {
   if (model.requiredClipType !== 'ideogram4') fail('ideogram rows require requiredClipType ideogram4');
@@ -229,7 +243,7 @@ function checkIdeogram(graph: Graph, kind: string, model: LocalModelDef, fail: (
   }
   const guider = linkedNode(graph, sampler?.inputs.guider);
   if (nodesOf(graph, 'BasicGuider').length !== 1 || nodesOf(graph, 'CFGGuider').length > 0 || guider?.class_type !== 'BasicGuider'
-    || linkedNode(graph, guider.inputs.model)?.class_type !== 'UNETLoader') {
+    || modelSource(graph, guider.inputs.model)?.class_type !== 'UNETLoader') {
     fail('ideogram graphs run one guidance-free BasicGuider on the model');
   }
   const encoders = nodesOf(graph, 'CLIPTextEncode');

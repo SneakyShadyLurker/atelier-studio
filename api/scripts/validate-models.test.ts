@@ -456,6 +456,40 @@ describe('validate-models', () => {
       }
     });
 
+    // The catalog requires every graph of a row to load the same weights, so a
+    // LoRA goes into both graphs.
+    function loraRun(mutate: (graph: IdeogramGraph) => void): { result: ReturnType<typeof run>; dir: string } {
+      const dir = copyFixture(BUILTIN_MODELS_DIR);
+      for (const file of ['workflow.json', 'reference.json']) {
+        const graphPath = join(dir, 'ideogram-4-6', file);
+        const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as IdeogramGraph;
+        mutate(graph);
+        writeFileSync(graphPath, JSON.stringify(graph));
+      }
+      return { result: run(dir), dir };
+    }
+
+    test('graphs whose guider reads the model through LoraLoaderModelOnly nodes pass', () => {
+      const { result } = loraRun((graph) => {
+        graph['30'] = { class_type: 'LoraLoaderModelOnly', inputs: { model: ['1', 0], lora_name: 'style.safetensors', strength_model: 1 } };
+        graph['31'] = { class_type: 'LoraLoaderModelOnly', inputs: { model: ['30', 0], lora_name: 'detail.safetensors', strength_model: 0.6 } };
+        node(graph, '14').inputs.model = ['31', 0];
+      });
+      expect(result).toMatchObject({ code: 0, stderr: '' });
+    });
+
+    test('a LoRA chain that never reaches the UNETLoader exits 1', () => {
+      const { result, dir } = loraRun((graph) => {
+        graph['30'] = { class_type: 'LoraLoaderModelOnly', inputs: { model: ['31', 0], lora_name: 'style.safetensors', strength_model: 1 } };
+        graph['31'] = { class_type: 'LoraLoaderModelOnly', inputs: { model: ['30', 0], lora_name: 'detail.safetensors', strength_model: 1 } };
+        node(graph, '14').inputs.model = ['30', 0];
+      });
+      expect(result.code).toBe(1);
+      for (const file of ['workflow.json', 'reference.json']) {
+        expect(result.stderr).toContain(`${join(dir, 'ideogram-4-6', file)}: ${GUIDER}`);
+      }
+    });
+
     const cases: [string, string, (graph: IdeogramGraph) => void, string][] = [
       ['workflow.json', 'mu off the official recipe', (graph) => { node(graph, '15').inputs.mu = 1.5; }, SCHEDULE],
       ['reference.json', 'alpha off the official recipe', (graph) => { node(graph, '15').inputs.alpha = 0.5; }, SCHEDULE],
@@ -472,6 +506,10 @@ describe('validate-models', () => {
       }, SAMPLER],
       ['workflow.json', 'a CFG guider', (graph) => {
         graph['14'] = { class_type: 'CFGGuider', inputs: { model: ['1', 0], positive: ['4', 0], negative: ['4', 0], cfg: 3 } };
+      }, GUIDER],
+      ['reference.json', 'a guider on a model patch that is not a model-only LoRA', (graph) => {
+        graph['30'] = { class_type: 'ModelSamplingAuraFlow', inputs: { model: ['1', 0], shift: 3 } };
+        node(graph, '14').inputs.model = ['30', 0];
       }, GUIDER],
       ['workflow.json', 'a negative prompt branch', (graph) => {
         graph['5'] = { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 0], text: '' } };

@@ -200,7 +200,9 @@ function checkH3Image(graph: Graph, text: string, kind: string, model: LocalMode
 
 // Ideogram 4.6: the official recipe is euler on the model's own schedule
 // (12 steps, mu 1.25, std 2.25, alpha 0.25, shifted by the render size), one
-// pass per step with no CFG and no negative prompt. No attention backend: the
+// pass per step with no CFG and no negative prompt. A row may tune mu, std and
+// alpha within the scheduler node's own input ranges (a LoRA row can follow its
+// creator's schedule); steps, width and height stay the request's. No attention backend: the
 // official templates set none and a non-default backend is reported to crash
 // on this model. The guider reads the UNETLoader directly or through
 // LoraLoaderModelOnly nodes, the only model patch a row may add; a LoRA never
@@ -210,6 +212,13 @@ function checkH3Image(graph: Graph, text: string, kind: string, model: LocalMode
 // pictures without its VAE. Ideogram46Snapback then restores the pixels the
 // edit left unchanged from the first picture. The model takes at most
 // 16,777,216 px per picture and 20,971,520 px (20,480 tokens) across them.
+// Ideogram4Scheduler's own input ranges (ComfyUI comfy_extras/nodes_ideogram4.py).
+const IDEOGRAM_MU = [-10, 10] as const;
+const IDEOGRAM_STD = [0.1, 5] as const;
+const IDEOGRAM_ALPHA = [0, 2] as const;
+function inRange(value: unknown, [min, max]: readonly [number, number]): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
 const IDEOGRAM_REFERENCE_EACH = 16_777_216;
 const IDEOGRAM_REFERENCE_TOTAL = 20_971_520;
 
@@ -233,8 +242,8 @@ function checkIdeogram(graph: Graph, kind: string, model: LocalModelDef, fail: (
   const sigmas = linkedNode(graph, sampler?.inputs.sigmas);
   if (schedulers.length !== 1 || sigmas?.class_type !== 'Ideogram4Scheduler' || sigmas.inputs.steps !== '{{steps}}'
     || sigmas.inputs.width !== '{{width}}' || sigmas.inputs.height !== '{{height}}'
-    || sigmas.inputs.mu !== 1.25 || sigmas.inputs.std !== 2.25 || sigmas.inputs.alpha !== 0.25) {
-    fail('ideogram sigmas come from one Ideogram4Scheduler at {{steps}}, {{width}} x {{height}}, mu 1.25, std 2.25 and alpha 0.25');
+    || !inRange(sigmas.inputs.mu, IDEOGRAM_MU) || !inRange(sigmas.inputs.std, IDEOGRAM_STD) || !inRange(sigmas.inputs.alpha, IDEOGRAM_ALPHA)) {
+    fail('ideogram sigmas come from one Ideogram4Scheduler at {{steps}}, {{width}} x {{height}}, with mu, std and alpha numbers in the node\'s ranges (mu -10 to 10, std 0.1 to 5, alpha 0 to 2)');
   }
   const select = linkedNode(graph, sampler?.inputs.sampler);
   if (sampler === undefined || nodesOf(graph, 'KSampler').length > 0 || nodesOf(graph, 'KSamplerSelect').length !== 1

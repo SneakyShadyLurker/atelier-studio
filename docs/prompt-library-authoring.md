@@ -214,7 +214,6 @@ Atelier's word budgets, positive-phrasing rules and texture exclusions are local
 | Photoreal | A kind of photograph the user names is kept; with none named, a plain everyday capture (a phone or compact-camera snapshot in ambient light, neutral white balance). No unrequested bokeh, rim light, cinematic grade or boosted saturation. |
 | Exclusions | Stated as the positive visual state ("bareheaded", "the only person in an otherwise empty room"); the model has no negative prompt and naming an unwanted thing summons it. |
 | Text rendering | Each piece of lettering is its own text element with the exact characters; no unrequested lettering. |
-| Adult content | The weights' licence incorporates the vendor's acceptable use policy and forbids circumventing safety measures, and the stock weights are trained to suppress NSFW output. Atelier's writers carry no rule that works around this. |
 | Anti-patterns | Tag lists; quality and realism words ("masterpiece", "8k", "photorealistic"); weight syntax; hedged values ("or", "such as", "various"). |
 
 ## Prompting guidance for the text LLMs (metaprompts + ai-fill)

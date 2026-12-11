@@ -42,10 +42,20 @@ function isBbox(value: unknown): boolean {
   return Array.isArray(value) && value.length === 4 && value.every((entry) => Number.isInteger(entry));
 }
 
+// The trained format writes aesthetics as one string of keywords; writers
+// often send the same keywords as a list. A list becomes that string.
+function keywords(value: unknown): string | undefined {
+  if (isText(value)) return value;
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) return undefined;
+  const words = value.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  return words.length > 0 ? words.join(', ') : undefined;
+}
+
 function styleDescription(value: unknown): JsonRecord | undefined {
   if (!isRecord(value)) return undefined;
-  const { aesthetics, lighting, photo, medium, art_style: artStyle, color_palette: palette } = value;
-  if (!isText(aesthetics) || !isText(lighting) || !isText(medium)) return undefined;
+  const { lighting, photo, medium, art_style: artStyle, color_palette: palette } = value;
+  const aesthetics = keywords(value.aesthetics);
+  if (aesthetics === undefined || !isText(lighting) || !isText(medium)) return undefined;
   if (isText(photo) === isText(artStyle)) return undefined;
   return {
     aesthetics,

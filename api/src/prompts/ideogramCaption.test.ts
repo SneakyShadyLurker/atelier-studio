@@ -61,6 +61,25 @@ describe('normalizeIdeogramCaption: text-to-image captions', () => {
     expect(Object.keys(caption.style_description)).toEqual(['aesthetics', 'lighting', 'medium', 'art_style', 'color_palette']);
   });
 
+  test('joins aesthetics written as a keyword list into the trained string', () => {
+    const caption = normalized({
+      ...PHOTO_CAPTION,
+      style_description: { ...PHOTO_CAPTION.style_description, aesthetics: ['candid', ' quiet ', '', 'off-centre'] },
+    }) as { style_description: Record<string, unknown> };
+    expect(caption.style_description.aesthetics).toBe('candid, quiet, off-centre');
+    expect(Object.keys(caption.style_description)).toEqual(['aesthetics', 'lighting', 'photo', 'medium', 'color_palette']);
+  });
+
+  test('drops a style whose aesthetics list is empty or holds anything but text', () => {
+    for (const aesthetics of [[], ['', ' '], ['candid', 3], [{ mood: 'calm' }]]) {
+      const caption = normalized({
+        ...PHOTO_CAPTION,
+        style_description: { ...PHOTO_CAPTION.style_description, aesthetics },
+      }) as Record<string, unknown>;
+      expect(caption).not.toHaveProperty('style_description');
+    }
+  });
+
   test('drops a style that lacks a field or names both photo and art_style', () => {
     for (const style of [
       { aesthetics: 'calm', lighting: 'flat', medium: 'painting' },

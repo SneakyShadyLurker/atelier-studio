@@ -76,6 +76,9 @@ async function captionIdeogramPrompt(
     task: 'enhance',
     systemPrompt: images.length > 0 ? IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT : IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
     images,
+    // The caption is one JSON object. Asking for JSON mode keeps a writer
+    // that supports it from emitting an unbalanced object.
+    responseFormat: 'json_object',
     timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.IDEOGRAM_CAPTION_TIMEOUT_MS),
     finalize: (text) => {
       const caption = parseIdeogramCaption(text);

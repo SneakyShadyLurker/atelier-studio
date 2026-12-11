@@ -5,6 +5,7 @@ import {
   resetTextLanesForTests,
   setTextLaneCap,
   setTextLaneClockForTests,
+  textLaneBackgroundSlots,
   textLaneIdleMs,
   type TextLaneClass,
   type TextLaneTicket,
@@ -21,6 +22,16 @@ const flushMicrotasks = async (rounds = 4): Promise<void> => {
 };
 
 describe('text provider request lane', () => {
+  test('textLaneBackgroundSlots returns null for no limit and max(1, cap - 1) on the normalised cap', () => {
+    expect(textLaneBackgroundSlots(null)).toBeNull();
+    expect(textLaneBackgroundSlots(1)).toBe(1);
+    expect(textLaneBackgroundSlots(2)).toBe(1);
+    expect(textLaneBackgroundSlots(3)).toBe(2);
+    expect(textLaneBackgroundSlots(3.9)).toBe(2);
+    expect(textLaneBackgroundSlots(2.7)).toBe(1);
+    expect(textLaneBackgroundSlots(0.5)).toBe(1);
+  });
+
   test('never exceeds cap and serves waiting interactive calls before earlier-queued background calls', async () => {
     let now = 1_000;
     setTextLaneClockForTests(() => now);
@@ -367,24 +378,25 @@ describe('text provider request lane', () => {
     h2.release();
   });
 
-  test('setTextLaneCap for an unknown provider id creates no lane', async () => {
+  test('setTextLaneCap for a provider with no lane yet creates it so older-revision acquires admit only the new cap', async () => {
     const sig = new AbortController().signal;
-    setTextLaneCap('p-unknown', 1, 10);
-    expect(textLaneIdleMs('p-unknown')).toBe(Number.POSITIVE_INFINITY);
+    setTextLaneCap('p-unseen', 1, 2);
+    expect(textLaneIdleMs('p-unseen')).toBe(Number.POSITIVE_INFINITY);
 
-    // If setTextLaneCap had created a lane at cap 1 / revision 10, revision 1 acquires with cap 2
-    // would stay pinned at cap 1 and the second call would wait instead of starting immediately.
-    const t1 = await acquireTextLane('p-unknown', 2, 'interactive', sig, 1);
+    const t1 = await acquireTextLane('p-unseen', 4, 'interactive', sig, 1);
+    expect(t1.queuedMs).toBe(0);
+
     let t2Granted = false;
-    const t2Promise = acquireTextLane('p-unknown', 2, 'interactive', sig, 1).then((t) => {
+    const t2Promise = acquireTextLane('p-unseen', 4, 'interactive', sig, 1).then((t) => {
       t2Granted = true;
       return t;
     });
     await flushMicrotasks();
-    expect(t2Granted).toBe(true);
-    const t2 = await t2Promise;
-    expect(t2.queuedMs).toBe(0);
+    expect(t2Granted).toBe(false);
+
     t1.release();
+    const t2 = await t2Promise;
+    expect(t2Granted).toBe(true);
     t2.release();
   });
 

@@ -77,8 +77,8 @@ function canStartInteractive(lane: ProviderLane): boolean {
 
 function canStartBackground(lane: ProviderLane): boolean {
   if (lane.interactiveWaiters.length > 0) return false;
-  if (lane.cap === null) return true;
-  const maxBackground = Math.max(1, lane.cap - 1);
+  const maxBackground = textLaneBackgroundSlots(lane.cap);
+  if (lane.cap === null || maxBackground === null) return true;
   return activeCount(lane) < lane.cap && lane.activeBackground < maxBackground;
 }
 
@@ -122,6 +122,17 @@ function normalizeCap(cap: number | null): number | null {
   return cap === null ? null : Math.max(1, Math.floor(cap));
 }
 
+/**
+ * Maximum concurrent background calls allowed for a provider's concurrency cap.
+ *
+ * Returns `null` when the provider has no limit, otherwise `Math.max(1, cap - 1)`
+ * on the normalised cap (leaving one slot free for interactive calls when cap >= 2).
+ */
+export function textLaneBackgroundSlots(cap: number | null): number | null {
+  const normalizedCap = normalizeCap(cap);
+  return normalizedCap === null ? null : Math.max(1, normalizedCap - 1);
+}
+
 function applyCap(lane: ProviderLane, normalizedCap: number | null, capRevision: number): void {
   if (capRevision >= lane.capRevision) {
     lane.capRevision = capRevision;
@@ -138,20 +149,22 @@ function removeWaiter(queue: Waiter[], waiter: Waiter): void {
 }
 
 /**
- * Updates the active concurrency limit of an existing provider lane.
+ * Sets or updates the active concurrency limit of a provider lane.
  *
- * Applies the same revision and cap rules as `acquireTextLane`, draining
- * waiters when the cap changes. Does nothing when `providerId` has no lane
- * yet, and never interrupts calls already running.
+ * Creates the lane at the given cap and revision when `providerId` has none
+ * yet, so a provider object built before an edit cannot create it with an
+ * older limit afterwards. Applies the same revision and cap rules as
+ * `acquireTextLane`, draining waiters when the cap changes, and never
+ * interrupts calls already running.
  */
 export function setTextLaneCap(
   providerId: string,
   cap: number | null,
   capRevision: number,
 ): void {
-  const lane = lanes.get(providerId);
-  if (lane === undefined) return;
-  applyCap(lane, normalizeCap(cap), capRevision);
+  const normalizedCap = normalizeCap(cap);
+  const lane = getOrCreateLane(providerId, normalizedCap, capRevision);
+  applyCap(lane, normalizedCap, capRevision);
 }
 
 /**

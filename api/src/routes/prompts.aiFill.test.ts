@@ -994,3 +994,273 @@ describe('ai-fill batch terminal errors', () => {
     expect(frameData(frames, 'error').code).toBe('content-filter');
   });
 });
+
+describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
+  const item = (label: string) => ({
+    staticSegments: [`${label} `, '.'],
+    instructions: ['wardrobe'],
+  });
+
+  async function runtimeWithProvider(maxConcurrency: number | null) {
+    const runtime = testRuntime({ PROMPT_LIBRARY_USERS: 'alice', LOG_LEVEL: 'info' });
+    const provider = await runtime.text.store.createProvider({
+      name: 'Local Text',
+      protocol: 'openai-compatible',
+      baseUrl: 'http://127.0.0.1:1/v1',
+      maxConcurrency,
+    });
+    const [model] = runtime.text.store.createModels(provider.id, [
+      { modelId: 'local-writer', displayName: 'Local Writer' },
+    ]);
+    if (!model) throw new Error('model was not created');
+    runtime.text.store.setDefault('default', model.id);
+    return runtime;
+  }
+
+  function postBatch(app: ReturnType<typeof testRuntime>['app'], items: ReturnType<typeof item>[]) {
+    return app.fetch(new Request('http://local/api/prompts/ai-fill/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'Remote-User': 'alice' },
+      body: JSON.stringify({ items, modelId: 'krea-2-gonzalomo' }),
+    }));
+  }
+
+  test('maxConcurrency 3 splits a four-item batch into two concurrent two-item calls merged in request order', async () => {
+    const seen: AiFillProviderInput[] = [];
+    const gates: ((result: AiFillResult) => void)[] = [];
+    let inFlight = 0;
+    let firstStartedResolve: (() => void) | undefined;
+    const firstStarted = new Promise<void>((resolve) => { firstStartedResolve = resolve; });
+
+    setTextModelProviderForTests(fakeProvider((input) => {
+      seen.push(input);
+      inFlight += 1;
+      firstStartedResolve?.();
+      return new Promise<AiFillResult>((resolve) => {
+        gates.push((result) => {
+          inFlight -= 1;
+          resolve(result);
+        });
+      });
+    }));
+
+    const runtime = await runtimeWithProvider(3);
+    const response = await postBatch(runtime.app, [
+      item('First'),
+      item('Second'),
+      item('Third'),
+      item('Fourth'),
+    ]);
+    const bodyPromise = response.text();
+    await firstStarted;
+    await Bun.sleep(10);
+
+    try {
+      expect(seen).toHaveLength(2);
+      expect(inFlight).toBe(2);
+      expect(seen[0]?.batchSize).toBe(2);
+      expect(seen[1]?.batchSize).toBe(2);
+      expect(seen[0]?.userContent.match(/<item number=/g)).toHaveLength(2);
+      expect(seen[1]?.userContent.match(/<item number=/g)).toHaveLength(2);
+
+      // Finish the second group before the first to confirm request-order merging.
+      gates[1]?.({ type: 'ok', text: `green skirt${AI_FILL_RECORD_SEPARATOR}yellow hat` });
+      gates[0]?.({ type: 'ok', text: `red dress${AI_FILL_RECORD_SEPARATOR}blue coat` });
+    } finally {
+      for (const release of gates) {
+        release({ type: 'failed', kind: 'transient', status: 500, detail: 'cleanup' });
+      }
+    }
+
+    const frames = parseSseText(await bodyPromise);
+    expect(frames.filter((frame) => frame.event === 'backend')).toHaveLength(1);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
+      { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
+      { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
+      { ok: true, prompt: 'Fourth yellow hat.', fills: ['yellow hat'] },
+    ]);
+  });
+
+  test('maxConcurrency 3: one group failing upstream still ships the other group items in result', async () => {
+    let call = 0;
+    setTextModelProviderForTests(fakeProvider(() => {
+      call += 1;
+      if (call === 1) {
+        return Promise.resolve({ type: 'failed', kind: 'transient', status: 502, detail: 'upstream down' });
+      }
+      return Promise.resolve({
+        type: 'ok',
+        text: `green skirt${AI_FILL_RECORD_SEPARATOR}yellow hat`,
+      });
+    }));
+
+    const runtime = await runtimeWithProvider(3);
+    const frames = parseSseText(await (await postBatch(runtime.app, [
+      item('First'),
+      item('Second'),
+      item('Third'),
+      item('Fourth'),
+    ])).text());
+
+    expect(call).toBe(2);
+    expect(frames.some((frame) => frame.event === 'error')).toBe(false);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: false },
+      { ok: false },
+      { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
+      { ok: true, prompt: 'Fourth yellow hat.', fills: ['yellow hat'] },
+    ]);
+    const upstreamLog = runtime.logs
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((entry) => entry.event === 'ai_fill_batch_upstream');
+    expect(upstreamLog).toMatchObject({ failureKind: 'transient', status: 502, groups: 2 });
+  });
+
+  test('maxConcurrency 3: every group failing upstream yields the typed error of the first failed group in request order', async () => {
+    let call = 0;
+    setTextModelProviderForTests(fakeProvider(async () => {
+      call += 1;
+      if (call === 1) {
+        // Resolve after the second group to verify request-order selection.
+        await Bun.sleep(15);
+        return { type: 'failed', kind: 'quota', status: 429, detail: 'x', retryAfterSeconds: 300 };
+      }
+      return { type: 'failed', kind: 'permanent', status: 400, detail: 'y' };
+    }));
+
+    const runtime = await runtimeWithProvider(3);
+    const frames = parseSseText(await (await postBatch(runtime.app, [
+      item('First'),
+      item('Second'),
+      item('Third'),
+      item('Fourth'),
+    ])).text());
+
+    expect(call).toBe(2);
+    expect(frames.some((frame) => frame.event === 'result')).toBe(false);
+    expect(frameData(frames, 'error')).toEqual({
+      message: 'Codex quota exhausted',
+      code: 'quota-exhausted',
+      retryAfterSeconds: 300,
+    });
+  });
+
+  test('a provider without maxConcurrency keeps a single upstream call for four items', async () => {
+    const seen: AiFillProviderInput[] = [];
+    setTextModelProviderForTests(fakeProvider((input) => {
+      seen.push(input);
+      return Promise.resolve({
+        type: 'ok',
+        text: ['red dress', 'blue coat', 'green skirt', 'yellow hat'].join(AI_FILL_RECORD_SEPARATOR),
+      });
+    }));
+
+    const runtime = await runtimeWithProvider(null);
+    const frames = parseSseText(await (await postBatch(runtime.app, [
+      item('First'),
+      item('Second'),
+      item('Third'),
+      item('Fourth'),
+    ])).text());
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.batchSize).toBe(4);
+    expect(seen[0]?.userContent.match(/<item number=/g)).toHaveLength(4);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
+      { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
+      { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
+      { ok: true, prompt: 'Fourth yellow hat.', fills: ['yellow hat'] },
+    ]);
+  });
+
+  test('maxConcurrency 3: a throwing group waits for sibling groups to settle before sending the error frame', async () => {
+    const state = {
+      calls: 0,
+      inFlight: 0,
+      secondFinished: false,
+      streamEnded: false,
+      sawErrorBeforeSecondFinished: false,
+    };
+    let secondStartedResolve: (() => void) | undefined;
+    const secondStarted = new Promise<void>((resolve) => { secondStartedResolve = resolve; });
+    let releaseSecond: ((result: AiFillResult) => void) | undefined;
+
+    setTextModelProviderForTests(fakeProvider(() => {
+      state.calls += 1;
+      state.inFlight += 1;
+      if (state.calls === 1) {
+        state.inFlight -= 1;
+        return Promise.reject(new Error('unexpected provider failure'));
+      }
+      secondStartedResolve?.();
+      return new Promise<AiFillResult>((resolve) => {
+        releaseSecond = (result) => {
+          if (state.secondFinished) return;
+          state.secondFinished = true;
+          state.inFlight -= 1;
+          resolve(result);
+        };
+      });
+    }));
+
+    const runtime = await runtimeWithProvider(3);
+    const response = await postBatch(runtime.app, [
+      item('First'),
+      item('Second'),
+      item('Third'),
+      item('Fourth'),
+    ]);
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error('missing stream body');
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let framesRead: ReturnType<typeof parseSseText> = [];
+
+    const readLoop = (async () => {
+      try {
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          const value: unknown = chunk.value;
+          if (!(value instanceof Uint8Array)) throw new Error('expected Uint8Array stream chunk');
+          buffer += decoder.decode(value, { stream: true });
+          framesRead = parseSseText(buffer);
+          if (!state.secondFinished && framesRead.some((frame) => frame.event === 'error')) {
+            state.sawErrorBeforeSecondFinished = true;
+          }
+        }
+        buffer += decoder.decode();
+        framesRead = parseSseText(buffer);
+      } finally {
+        state.streamEnded = true;
+      }
+    })();
+
+    try {
+      await secondStarted;
+      await Bun.sleep(20);
+      expect(state.calls).toBe(2);
+      expect(state.inFlight).toBe(1);
+      expect(state.secondFinished).toBe(false);
+      expect(state.streamEnded).toBe(false);
+      expect(framesRead.some((frame) => frame.event === 'error')).toBe(false);
+
+      releaseSecond?.({
+        type: 'ok',
+        text: `green skirt${AI_FILL_RECORD_SEPARATOR}yellow hat`,
+      });
+      await readLoop;
+    } finally {
+      releaseSecond?.({ type: 'failed', kind: 'transient', status: 500, detail: 'cleanup' });
+    }
+
+    expect(state.secondFinished).toBe(true);
+    expect(state.sawErrorBeforeSecondFinished).toBe(false);
+    expect(state.inFlight).toBe(0);
+    expect(state.streamEnded).toBe(true);
+    expect(framesRead.some((frame) => frame.event === 'result')).toBe(false);
+    expect(frameData(framesRead, 'error').code).toBe('provider-error');
+  });
+});

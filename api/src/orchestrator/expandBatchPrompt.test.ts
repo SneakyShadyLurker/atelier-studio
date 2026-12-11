@@ -443,6 +443,22 @@ describe('Ideogram caption conversion', () => {
     expect(ideogramSkips(runtime)).toEqual(['not-a-caption']);
   });
 
+  test('asks the caption writer for JSON mode with and without pictures; other expansions do not', async () => {
+    const formats: unknown[] = [];
+    setTextModelProviderForTests(fakeProvider(async function* (_prompt, images, _signal, _systemPrompt, opts) {
+      await Promise.resolve();
+      formats.push(opts?.responseFormat ?? 'none');
+      yield { type: 'delta', text: JSON.stringify(images.length > 0 ? EDIT : CAPTION) } satisfies EnhanceChunk;
+      yield { type: 'done' } satisfies EnhanceChunk;
+    }));
+    const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+
+    expect(await expand(runtime, SHORT, IDEOGRAM)).toBe(NORMALIZED);
+    expect(await expand(runtime, 'make her jacket red', IDEOGRAM, undefined, [await picture(16)])).toBe(EDIT_NORMALIZED);
+    await expand(runtime, SHORT, MOSS);
+    expect(formats).toEqual(['json_object', 'json_object', 'none']);
+  });
+
   test('a caption that outgrows the prompt limit once normalised is skipped as over-char-limit', async () => {
     // Normalising adds the four instruction lists, so a reply just inside the limit ends just over it.
     const shell = JSON.stringify({ instruction_caption: { high_level_instruction: '' } });

@@ -3,7 +3,7 @@ import type { Config } from '../config';
 import { errorTypeOf, type AppLogger } from '../observability/logger';
 import { isLikelyModelRefusal } from '../prompts/modelOutput';
 import { countPromptWords } from '../prompts/promptBudget';
-import type { EnhanceImageInput, TextCallFailure } from '../providers/text/featureHelpers';
+import type { ChatResponseFormat, EnhanceImageInput, TextCallFailure } from '../providers/text/featureHelpers';
 import { imageModelRouting, textProviderForResolved } from '../providers/textRouting';
 import type { ResolvedTextModel, ResolveTextModelInput } from '../routing/textModelResolver';
 import type { TextServices } from '../routing/textServices';
@@ -24,6 +24,8 @@ export interface RewriteSpec {
   readonly systemPrompt: string;
   /** Pictures the writer must see; a non-empty list requires a vision model. */
   readonly images?: readonly EnhanceImageInput[];
+  /** Asks the writer for structured output; a model without structured output ignores it. */
+  readonly responseFormat?: ChatResponseFormat;
   readonly timeoutMs: (latencyProfile: TextLatencyProfile) => number;
   /** Accepts the rewrite's word count against the original's. */
   readonly accepts: (afterWords: number, beforeWords: number) => boolean;
@@ -71,6 +73,8 @@ export interface TextRewriteRequest {
   /** Image model the text is written for; selects a prompt writer. */
   readonly routing?: Pick<ResolveTextModelInput, 'imageModelId'>;
   readonly maxOutputTokens?: number;
+  /** Asks the writer for structured output; a model without structured output ignores it. */
+  readonly responseFormat?: ChatResponseFormat;
   /** Deadline of the text call alone, from the resolved model's profile. */
   readonly timeoutMs: (latencyProfile: TextLatencyProfile) => number;
 }
@@ -131,6 +135,7 @@ export async function runTextRewrite(deps: RewriteDeps, request: TextRewriteRequ
       images: request.images,
       systemPrompt: request.systemPrompt,
       ...(request.maxOutputTokens === undefined ? {} : { maxOutputTokens: request.maxOutputTokens }),
+      ...(request.responseFormat === undefined ? {} : { responseFormat: request.responseFormat }),
       ...(resolved.effort === undefined ? {} : { reasoningEffort: resolved.effort }),
     }, signal);
     if (timeoutSignal.aborted) return { type: 'skipped', skipReason: 'timeout', textModelId };
@@ -199,6 +204,7 @@ export async function rewriteBatchPrompt(
     prompt,
     systemPrompt: spec.systemPrompt,
     images: spec.images ?? [],
+    ...(spec.responseFormat === undefined ? {} : { responseFormat: spec.responseFormat }),
     routing: imageModelRouting(deps.config, modelId, deps.userId),
     timeoutMs: spec.timeoutMs,
   });

@@ -112,7 +112,12 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
     systemPrompt = editPrompt ?? (isLocalOpenWeightsTarget(target)
       ? LOCAL_ENHANCE_SYSTEM_PROMPTS[target]
       : isSunburstModel(entry?.model.id) ? SUNBURST_ENHANCE_SYSTEM_PROMPT : undefined);
-    enhanceOpts = { maxOutputTokens: ENHANCE_MAX_OUTPUT_TOKENS };
+    // Both Ideogram writers answer with one JSON caption, as the queued
+    // caption conversion asks for it.
+    enhanceOpts = {
+      maxOutputTokens: ENHANCE_MAX_OUTPUT_TOKENS,
+      ...(target === 'ideogram' ? { responseFormat: 'json_object' as const } : {}),
+    };
   }
   // The image model selects its prompt writer, if one is set.
   const resolved = c.var.text.resolve({

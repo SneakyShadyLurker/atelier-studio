@@ -34,6 +34,7 @@ interface CapturedRequest {
   readonly reasoning_effort?: unknown;
   readonly max_completion_tokens?: unknown;
   readonly verbosity?: unknown;
+  readonly response_format?: unknown;
   readonly messages?: readonly { readonly role?: unknown; readonly content?: unknown }[];
 }
 
@@ -242,6 +243,8 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]?.model).toBe(TEXT_MODELS.kimi);
     expect(systemPromptOf(requests[0] ?? {})).toBe(H3_IMAGE_ENHANCE_SYSTEM_PROMPT);
+    // Prose writers stay free text.
+    expect(requests[0]?.response_format).toBeUndefined();
   });
 
   test('MiniMax H3 Image with a reference picture gets the reference-edit writer and the picture', async () => {
@@ -301,6 +304,8 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
     expect(systemPromptOf(requests[0] ?? {})).toBe(IDEOGRAM_ENHANCE_SYSTEM_PROMPT);
     expect(systemPromptOf(requests[1] ?? {})).toBe(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT);
     expect(JSON.stringify(requests[1]?.messages)).toContain('data:image/jpeg;base64,');
+    // Both caption writers answer with one JSON object, so both ask for JSON mode.
+    expect(requests.map((request) => request.response_format)).toEqual([{ type: 'json_object' }, { type: 'json_object' }]);
   });
 
   test('a non-listed user sends MiniMax H3 Image through the generic prompt', async () => {

@@ -42,6 +42,14 @@ import type { TextModelRecord } from '../../db/textProviders';
 
 const SAFE_ERROR_MESSAGE = "Couldn't fill the prompt. Please try again.";
 
+function separatorPattern(token: string): RegExp {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(escaped.replaceAll('§', '§?'));
+}
+
+const AI_FILL_FIELD_SEPARATOR_RE = separatorPattern(AI_FILL_FIELD_SEPARATOR);
+const AI_FILL_RECORD_SEPARATOR_RE = separatorPattern(AI_FILL_RECORD_SEPARATOR);
+
 function trimTrailingEmpty(parts: readonly string[]): string[] {
   let end = parts.length;
   while (end > 0 && parts[end - 1]?.trim() === '') end -= 1;
@@ -49,14 +57,14 @@ function trimTrailingEmpty(parts: readonly string[]): string[] {
 }
 
 function splitFills(text: string): string[] {
-  const parts = trimTrailingEmpty(text.split(AI_FILL_FIELD_SEPARATOR).map((s) => s.trim()));
+  const parts = trimTrailingEmpty(text.split(AI_FILL_FIELD_SEPARATOR_RE).map((s) => s.trim()));
   let start = 0;
   while (start < parts.length && parts[start] === '') start += 1;
   return parts.slice(start);
 }
 
 function splitRecords(text: string): string[] {
-  return trimTrailingEmpty(text.split(AI_FILL_RECORD_SEPARATOR));
+  return trimTrailingEmpty(text.split(AI_FILL_RECORD_SEPARATOR_RE));
 }
 
 /**

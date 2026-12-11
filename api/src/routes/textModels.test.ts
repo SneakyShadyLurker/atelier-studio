@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { TEXT_TASKS, type TextModelsResponse } from '@atelier/shared';
+import { TEXT_USER_TASKS, type TextModelsResponse } from '@atelier/shared';
 import { bumpTextConfigRevisionForTests } from '../db/textProviders';
 import { listedTextAvailability, testConfig, testRuntime } from '../test/helpers';
 
@@ -53,7 +53,7 @@ describe('GET /api/text-models', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(await res.json()).toEqual({
       models: [],
-      tasks: TEXT_TASKS.map((task) => ({ task })),
+      tasks: TEXT_USER_TASKS.map((task) => ({ task })),
       defaults: { byTask: {} },
       writers: {},
       lockedWriters: [],
@@ -99,7 +99,7 @@ describe('GET /api/text-models', () => {
     expect(Object.values(body.writers).every((id) => id === gpt)).toBe(true);
     expect(Object.keys(body.writers).length).toBeGreaterThan(0);
     // Resolved without vision and without an image model: the writers never apply.
-    expect(body.tasks).toEqual(TEXT_TASKS.map((task) => ({ task, effectiveModelId: kimi })));
+    expect(body.tasks).toEqual(TEXT_USER_TASKS.map((task) => ({ task, effectiveModelId: kimi })));
   });
 
   test('an offline pick is reported with the model the task falls back to', async () => {
@@ -213,6 +213,8 @@ describe('PUT /api/text-models/tasks/:task', () => {
   test('rejects an unknown task, an unknown model and a disabled model', async () => {
     const rt = testRuntime({ seedLegacyText: true });
     expect((await put(rt, 'not-a-task', { modelId: rowId(rt, 'kimi') })).status).toBe(400);
+    // The caption writer is admin-only: nobody picks it for themselves.
+    expect((await put(rt, 'caption', { modelId: rowId(rt, 'kimi') })).status).toBe(400);
     expect((await put(rt, 'enhance', { modelId: crypto.randomUUID() })).status).toBe(400);
     // Legacy keys are not model ids.
     expect((await put(rt, 'enhance', { modelId: 'kimi' })).status).toBe(400);

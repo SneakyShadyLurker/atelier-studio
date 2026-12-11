@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 import { BINARY_SCHEMA_VERSION, migrate } from './migrate';
 import { LEGACY_SEED, legacyTextModelEnvVars, legacyTextSeed, staleLegacyTextModelEnvVars, type TextSeed } from './textSeed';
 import {
@@ -355,18 +355,23 @@ describe('migration 58 - text providers', () => {
     }
   });
 
-  test('task CHECKs accept exactly TEXT_TASKS (and default for text_defaults)', () => {
+  test('task CHECKs accept TEXT_TASKS for text_defaults (and default) and TEXT_USER_TASKS for user picks', () => {
     const { db, dataDir } = openV57WithPins();
     try {
       migrate(db, dataDir, { textSeed: SEED });
       db.run('DELETE FROM user_text_models');
       db.run('DELETE FROM text_defaults');
       const modelId = db.query<{ id: string }, []>("SELECT id FROM text_models WHERE legacy_key = 'kimi'").get()?.id;
-      for (const task of TEXT_TASKS) {
+      for (const task of TEXT_USER_TASKS) {
         db.query("INSERT INTO user_text_models (user_id, task, text_model_id, effort, updated_at) VALUES ('u1', ?, ?, NULL, 1)").run(task, modelId ?? '');
+      }
+      for (const task of TEXT_TASKS) {
         db.query('INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES (?, ?, 1)').run(task, modelId ?? '');
       }
       db.query("INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES ('default', ?, 1)").run(modelId ?? '');
+      // The caption writer is admin-only: nobody can pick it for themselves.
+      expect(() => db.query("INSERT INTO user_text_models (user_id, task, text_model_id, updated_at) VALUES ('u2', 'caption', ?, 1)").run(modelId ?? ''))
+        .toThrow(/CHECK constraint failed/i);
       expect(() => db.query("INSERT INTO user_text_models (user_id, task, text_model_id, updated_at) VALUES ('u2', 'bogus', ?, 1)").run(modelId ?? ''))
         .toThrow(/CHECK constraint failed/i);
       expect(() => db.query("INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES ('bogus', ?, 1)").run(modelId ?? ''))
@@ -507,6 +512,47 @@ describe('migration 63 - shared text routing effort', () => {
       migrate(db, dataDir, { targetVersion: 63 });
       expect(schemaVersion(db)).toBe(63);
       expect(count(db, "SELECT COUNT(*) AS count FROM text_defaults WHERE effort = 'high'")).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('migration 65 - caption writer task', () => {
+  interface DefaultRow { scope: string; text_model_id: string; updated_at: number; effort: string | null }
+  const defaults = (db: Database): DefaultRow[] =>
+    db.query<DefaultRow, []>('SELECT scope, text_model_id, updated_at, effort FROM text_defaults ORDER BY scope').all();
+
+  test('existing assignments keep their model, timestamp and effort, and the scope CHECK admits caption', () => {
+    const { db, dataDir } = openV57WithPins();
+    try {
+      migrate(db, dataDir, { textSeed: SEED, targetVersion: 64 });
+      expect(schemaVersion(db)).toBe(64);
+      const modelId = db.query<{ id: string }, []>('SELECT id FROM text_models ORDER BY id').get()?.id ?? '';
+      db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at, effort) VALUES ('rescue', ?, 7, 'high') ON CONFLICT(scope) DO NOTHING", [modelId]);
+      expect(() => db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES ('caption', ?, 1)", [modelId]))
+        .toThrow(/CHECK constraint failed/i);
+      const before = defaults(db);
+      expect(before.some((row) => row.scope === 'default')).toBe(true);
+      expect(before.some((row) => row.effort === 'high')).toBe(true);
+
+      migrate(db, dataDir, { targetVersion: 65 });
+      expect(schemaVersion(db)).toBe(65);
+      expect(defaults(db)).toEqual(before);
+      db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at, effort) VALUES ('caption', ?, 9, 'low')", [modelId]);
+      expect(() => db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES ('bogus', ?, 1)", [modelId]))
+        .toThrow(/CHECK constraint failed/i);
+      expect(() => db.run("UPDATE text_defaults SET effort = 'loud' WHERE scope = 'caption'")).toThrow(/CHECK constraint failed/i);
+      // The text_models foreign key survives the rebuild.
+      db.run('DELETE FROM text_defaults');
+      expect(() => db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES ('caption', 'missing', 1)"))
+        .toThrow(/FOREIGN KEY constraint failed/i);
+
+      // Replay keeps the widened CHECK and the rows.
+      db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES ('caption', ?, 3)", [modelId]);
+      db.run('DELETE FROM schema_versions WHERE version = 65');
+      migrate(db, dataDir, { targetVersion: 65 });
+      expect(defaults(db)).toEqual([{ scope: 'caption', text_model_id: modelId, updated_at: 3, effort: null }]);
     } finally {
       db.close();
     }

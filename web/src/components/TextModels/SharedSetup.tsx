@@ -1,5 +1,5 @@
-import type { AdminModel, AdminProvider, TextReasoningEffort, TextTask, TextWriterMode, TextWriterPutRequest } from '@atelier/shared';
-import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_TASKS } from '@atelier/shared';
+import type { AdminModel, AdminProvider, TextReasoningEffort, TextTask, TextUserTask, TextWriterMode, TextWriterPutRequest } from '@atelier/shared';
+import { isTextUserTask, TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_USER_TASKS } from '@atelier/shared';
 import { describeError } from '../../lib/errorCopy';
 import {
   EFFORT_FIXED_LABEL,
@@ -21,6 +21,7 @@ import styles from './index.module.css';
 
 // Model ids are never empty, so '' stands for "Default model" / "No default" / "No writer".
 const NONE = '';
+const SAME_AS_ENHANCE_LABEL = 'Same as Enhance';
 
 const WRITER_MODES: readonly { readonly mode: TextWriterMode; readonly label: string }[] = [
   { mode: 'lock', label: 'Always' },
@@ -76,7 +77,8 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
   const byId = new Map<string, AdminModel>(providers.flatMap((provider) => provider.models.map((model) => [model.id, model] as const)));
   const nameOf = (id: string | undefined, fallback: string) =>
     id === undefined ? fallback : byId.get(id)?.displayName ?? 'Removed model';
-  const unassigned = TEXT_TASKS.filter((task) => data.defaults.byTask[task] === undefined).length;
+  // The caption writer is left out: without an assignment it follows Enhance, which is normal.
+  const unassigned = TEXT_USER_TASKS.filter((task) => data.defaults.byTask[task] === undefined).length;
   const defaultModel = data.defaults.default === undefined ? undefined : byId.get(data.defaults.default);
   const defaultNote = ![...byId.values()].some((model) => model.enabled)
     ? 'Turn on a model to choose a default.'
@@ -128,7 +130,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
     if (writer === undefined) return;
     saveWriter(imageModelId, { modelId: writer.modelId, mode: writer.mode, effort: effortValue(next) });
   };
-  const clearOwnPick = (task: TextTask) => {
+  const clearOwnPick = (task: TextUserTask) => {
     if (pendingPicks.has(task)) return;
     setPick.mutateAsync({ task, modelId: null })
       .catch(fail('Couldn’t save the text model.'));
@@ -154,7 +156,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
   };
 
   const listing = personal.data;
-  const ownPickName = (task: TextTask): string | undefined => {
+  const ownPickName = (task: TextUserTask): string | undefined => {
     const pick = listing?.tasks.find((row) => row.task === task)?.pick;
     return pick === undefined ? undefined : listing?.models.find((model) => model.id === pick)?.displayName;
   };
@@ -162,6 +164,8 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
   const defaultName = nameOf(data.defaults.default, NO_DEFAULT_LABEL);
   const inheritedName = data.defaults.default === undefined ? undefined : defaultName;
   const taskOptions = modelOptions(providers, defaultModelLabel(inheritedName));
+  // An unassigned caption writer is routed as Enhance, not straight to the default model.
+  const captionOptions = modelOptions(providers, SAME_AS_ENHANCE_LABEL);
   const writerOptions = modelOptions(providers, NO_WRITER_LABEL);
 
   return (
@@ -190,16 +194,19 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
             {group.tasks.map((task) => {
               const label = TEXT_TASK_LABELS[task];
               const assigned = data.defaults.byTask[task];
-              const display = assigned === undefined ? defaultModelLabel(inheritedName) : nameOf(assigned, '');
-              const own = ownPickName(task);
-              const ownPending = pendingPicks.has(task);
-              const title = assigned === undefined ? inheritedName : display;
+              // Admin-only tasks have no personal pick to point at.
+              const pickTask = isTextUserTask(task) ? task : undefined;
+              const unsetLabel = pickTask === undefined ? SAME_AS_ENHANCE_LABEL : defaultModelLabel(inheritedName);
+              const display = assigned === undefined ? unsetLabel : nameOf(assigned, '');
+              const own = pickTask === undefined ? undefined : ownPickName(pickTask);
+              const ownPending = pickTask !== undefined && pendingPicks.has(pickTask);
+              const title = assigned === undefined ? (pickTask === undefined ? SAME_AS_ENHANCE_LABEL : inheritedName) : display;
               return (
                 <FeatureRow
                   key={task}
                   label={label}
                   description={TEXT_TASK_DESCRIPTIONS[task]}
-                  note={own === undefined ? undefined : (
+                  note={pickTask === undefined || own === undefined ? undefined : (
                     <p className={styles.featureNote}>
                       {`Your own pick here is ${own}. `}
                       <button
@@ -207,7 +214,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
                         className={styles.textAction}
                         aria-disabled={ownPending ? true : undefined}
                         aria-busy={ownPending ? true : undefined}
-                        onClick={() => { clearOwnPick(task); }}
+                        onClick={() => { clearOwnPick(pickTask); }}
                       >
                         Use the shared model
                       </button>
@@ -216,9 +223,11 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
                   model={(
                     <ChipSelect<string>
                       ariaLabel={`Model for ${label}, currently ${display}`}
-                      valueDisplay={assigned === undefined ? <ChipText value={sharedUnsetChip(inheritedName)} /> : display}
+                      valueDisplay={assigned !== undefined ? display
+                        : pickTask === undefined ? <ChipText value={{ text: SAME_AS_ENHANCE_LABEL, quiet: true, inherited: false }} />
+                          : <ChipText value={sharedUnsetChip(inheritedName)} />}
                       {...(title === undefined ? {} : { valueTitle: title })}
-                      options={taskOptions}
+                      options={pickTask === undefined ? captionOptions : taskOptions}
                       value={assigned ?? NONE}
                       disabled={saving}
                       onChange={(next) => { saveDefault(task, next); }}

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import type { AdminProvider, TextModelsResponse, TextRoutingResponse } from '@atelier/shared';
-import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_TASKS } from '@atelier/shared';
+import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 import { textAdminKeys } from '../../api/textProviders';
 import { textModelKeys } from '../../api/textModels';
 import { useAtelierStore } from '../../store/atelier';
@@ -110,9 +110,10 @@ describe('SharedSetup', () => {
     expect(screen.getByText(note)).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Features' })).toBeTruthy();
     expect(screen.getByText(FEATURES_NOTE)).toBeTruthy();
-    // The count line is gone; the chips themselves show one assignment and ten inherited rows.
+    // The count line is gone; the chips show one assignment, ten inherited rows and the caption writer following Enhance.
     expect(screen.queryByText(/assigned, \d+ use the default/)).toBeNull();
     expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.includes('currently Default model'))).toHaveLength(10);
+    expect(screen.getByRole('button', { name: 'Model for Caption writer, currently Same as Enhance' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Model for AI fill, currently Kimi K3' })).toBeTruthy();
     expect(puts(calls)).toEqual([]);
   });
@@ -135,14 +136,16 @@ describe('SharedSetup', () => {
     expect([...puts(calls), ...puts(second.calls)]).toEqual([]);
   });
 
-  test.each([0, 1, TEXT_TASKS.length - 1, TEXT_TASKS.length])('without a default, %i feature assignments leave factual notes', (assigned) => {
-    const byTask = Object.fromEntries(TEXT_TASKS.slice(0, assigned).map((task) => [task, 'm-kimi']));
-    const unassigned = TEXT_TASKS.length - assigned;
+  test.each([0, 1, TEXT_USER_TASKS.length - 1, TEXT_USER_TASKS.length])('without a default, %i feature assignments leave factual notes', (assigned) => {
+    const byTask = Object.fromEntries(TEXT_USER_TASKS.slice(0, assigned).map((task) => [task, 'm-kimi']));
+    // The caption writer stays unassigned and never counts: without an assignment it follows Enhance.
+    const unassigned = TEXT_USER_TASKS.length - assigned;
     const { calls } = renderPanel({ ...ROUTING, defaults: { byTask } });
     // Replaces the old "N assigned, M unassigned." line: the chips carry the counts.
     expect(screen.queryByText(`${assigned} assigned, ${unassigned} unassigned.`)).toBeNull();
     expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.endsWith('currently Kimi K3'))).toHaveLength(assigned);
     expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.endsWith('currently Default model'))).toHaveLength(unassigned);
+    expect(screen.getByRole('button', { name: 'Model for Caption writer, currently Same as Enhance' })).toBeTruthy();
     expect(screen.getByText(unassigned === 0 ? 'All features have assignments.' : `No default yet. Choose one for the ${unassigned} unassigned ${unassigned === 1 ? 'feature' : 'features'}.`)).toBeTruthy();
     expect(puts(calls)).toEqual([]);
   });
@@ -176,26 +179,26 @@ describe('SharedSetup', () => {
     expect(client.getQueryState(textModelKeys.all())?.status).toBe('success');
   });
 
-  test('feature rows list all eleven features, "Default model (…)" first', async () => {
+  test('feature rows list all twelve features, the inherited ones as "Default model (…)"', async () => {
     renderPanel();
     await screen.findByRole('region', { name: 'Features' });
     for (const task of TEXT_TASKS) {
       const label = TEXT_TASK_LABELS[task];
-      const expected = task === 'ai-fill' ? 'Kimi K3' : 'Default model (Kimi K3)';
+      const expected = task === 'ai-fill' ? 'Kimi K3' : task === 'caption' ? 'Same as Enhance' : 'Default model (Kimi K3)';
       expect(screen.getByRole('button', { name: `Model for ${label}, currently ${expected}` })).toBeTruthy();
     }
-    expect(featureChips()).toHaveLength(11);
+    expect(featureChips()).toHaveLength(TEXT_TASKS.length);
 
     fireEvent.click(screen.getByRole('button', { name: 'Model for Enhance, currently Default model (Kimi K3)' }));
     expect(screen.getAllByRole('option')[0]?.textContent).toBe('Default model (Kimi K3)');
   });
 
-  test('feature rows sit under Composer, Stories and Prompt Library, in order, each with its description', async () => {
+  test('feature rows sit under Composer, Stories, Prompt Library and Prompt formatting, in order, each with its description', async () => {
     renderPanel();
     const features = await screen.findByRole('region', { name: 'Features' });
     const groups = within(features).getAllByRole('group');
     expect(groups.map((group) => group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent))
-      .toEqual(['Composer', 'Stories', 'Prompt Library']);
+      .toEqual(['Composer', 'Stories', 'Prompt Library', 'Prompt formatting']);
     groups.forEach((group, index) => {
       const chips = within(group).getAllByRole('button', { name: /^Model for / });
       expect(chips.map((chip) => chip.getAttribute('aria-label')?.replace(/^Model for (.+), currently .*$/, '$1')))
@@ -237,6 +240,17 @@ describe('SharedSetup', () => {
     expect(puts(calls).map((call) => [call.url, call.body])).toEqual([
       ['/api/text-routing/defaults/enhance', { modelId: 'm-scout' }],
       ['/api/text-routing/defaults/ai-fill', { modelId: null }],
+    ]);
+  });
+
+  test('an unassigned caption writer reads as following Enhance and is assignable like any feature', async () => {
+    const { calls } = renderPanel(ROUTING, echoTask);
+    fireEvent.click(await screen.findByRole('button', { name: 'Model for Caption writer, currently Same as Enhance' }));
+    expect(screen.getByRole('option', { name: 'Same as Enhance' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Llama 4 Scout' }));
+    await screen.findByRole('button', { name: 'Model for Caption writer, currently Llama 4 Scout' });
+    expect(puts(calls).map((call) => [call.url, call.body])).toEqual([
+      ['/api/text-routing/defaults/caption', { modelId: 'm-scout' }],
     ]);
   });
 
@@ -423,7 +437,7 @@ describe('SharedSetup effort', () => {
       ...screen.getAllByRole('button', { name: /^(Default model,|Model for |Prompt writer for |Reasoning effort for )/ }),
       ...screen.getAllByRole('radio'),
     ];
-    expect(controls.length).toBe(1 + 11 + 2 + 3 + 2);
+    expect(controls.length).toBe(1 + 12 + 2 + 3 + 2);
     for (const control of controls) expect(control.hasAttribute('disabled')).toBe(true);
 
     release?.();

@@ -9,7 +9,7 @@ import type {
   TaskRow,
   TextModelsResponse,
 } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import { promptKeys } from '../../api/prompts';
 import { textModelKeys } from '../../api/textModels';
 import { useAtelierStore, type PromptManagerTab } from '../../store/atelier';
@@ -30,7 +30,7 @@ const MODELS: readonly PublicTextModel[] = [
 function settings(rows: Partial<Record<string, Omit<TaskRow, 'task'>>> = {}): TextModelsResponse {
   return {
     models: MODELS,
-    tasks: TEXT_TASKS.map((task) => ({ task, effectiveModelId: 'kimi', ...rows[task] })),
+    tasks: TEXT_USER_TASKS.map((task) => ({ task, effectiveModelId: 'kimi', ...rows[task] })),
     defaults: { default: 'kimi', byTask: {} },
     writers: {}, lockedWriters: [],
   };

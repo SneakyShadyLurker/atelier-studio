@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { namedArtifactDir, namedArtifactRoot } from '../storage/files';
 import type { AppLogger } from '../observability/logger';
 import { LEGACY_SEED, type TextSeed } from './textSeed';
 
-export const BINARY_SCHEMA_VERSION = 64;
+export const BINARY_SCHEMA_VERSION = 65;
 export const REBUILD_TABLE_PREFIX = '__atelier_rebuild_';
 
 export class MigrationError extends Error {
@@ -619,6 +619,10 @@ const migration63Sql = loadMigration('0063_text_routing_effort.sql');
 // Per-user preferences (2026-11-23): the "Condense long prompts" switch for
 // Krea rows. NULL means on, the default.
 const migration64Sql = loadMigration('0064_user_preferences.sql');
+// Admin-only caption writer task (2026-12-11): widens the text_defaults scope
+// CHECK to 'caption'. User picks never hold it, so user_text_models keeps its
+// CHECK.
+const migration65Sql = loadMigration('0065_text_caption_task.sql');
 
 // Two plain ADD COLUMNs, each guarded on its own table so a replay or a
 // partial schema adds only what is missing.
@@ -629,6 +633,22 @@ function migration63Run(db: Database): void {
   }
   addColumnIfMissing(db, 'text_defaults', 'effort', defaultsSql);
   addColumnIfMissing(db, 'image_model_writers', 'effort', writersSql);
+}
+
+// SQLite cannot alter a CHECK in place, so text_defaults is rebuilt through
+// rebuildTable with every column and row carried. No table references
+// text_defaults, so the rebuild has no child foreign keys to repair; it never
+// renames the live table either, which keeps it clear of the platform split
+// in how RENAME rewrites child references.
+function migration65Run(db: Database): void {
+  if (tableColumns(db, 'text_defaults').size === 0) return;
+  withForeignKeysOff(db, () => {
+    rebuildTable(db, {
+      table: 'text_defaults',
+      createSql: (name) => migration65Sql.replace('CREATE TABLE text_defaults', `CREATE TABLE ${name}`),
+      columns: ['scope', 'text_model_id', 'updated_at', 'effort'],
+    });
+  });
 }
 
 // Wraps migration 19 with a conditional `tile_ref_images` rebuild and the
@@ -1514,7 +1534,8 @@ function migration58Run(db: Database, ctx: MigrationContext): void {
       .get(LEGACY_SEED.provider.preset) !== null;
     if (seed !== undefined && !seeded) seedLegacyTextProvider(db, seed);
     if (!hasLegacyPins) return;
-    const taskList = TEXT_TASKS.map(() => '?').join(', ');
+    // Legacy pins only ever named user-pickable tasks.
+    const taskList = TEXT_USER_TASKS.map(() => '?').join(', ');
     const carriedPins = `
       FROM user_text_backends u
       JOIN text_models m ON m.legacy_key = u.backend
@@ -1523,11 +1544,11 @@ function migration58Run(db: Database, ctx: MigrationContext): void {
     const total = db.query<{ count: number }, []>('SELECT COUNT(*) AS count FROM user_text_backends').get()?.count ?? 0;
     const carried = db
       .query<{ count: number }, string[]>(`SELECT COUNT(*) AS count ${carriedPins}`)
-      .get(...TEXT_TASKS)?.count ?? 0;
+      .get(...TEXT_USER_TASKS)?.count ?? 0;
     db.query<unknown, string[]>(`
       INSERT INTO user_text_models (user_id, task, text_model_id, effort, updated_at)
       SELECT u.user_id, u.workload, m.id, u.effort, u.updated_at ${carriedPins}
-    `).run(...TEXT_TASKS);
+    `).run(...TEXT_USER_TASKS);
     db.run('DROP TABLE user_text_backends');
     const dropped = total - carried;
     if (dropped > 0) {
@@ -1774,6 +1795,7 @@ const migrations: readonly Migration[] = [
   { version: 62, fn: (db) => { addColumnIfMissing(db, 'text_models', 'screen_policy', migration62Sql); } },
   { version: 63, fn: migration63Run },
   { version: 64, sql: migration64Sql },
+  { version: 65, fn: migration65Run },
 ];
 
 export function migrate(

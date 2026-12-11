@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 import type { AdminProvider, Batch, CollectionsResponse, ConnectionReport, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextModelsResponse } from '@atelier/shared';
-import { TEXT_TASKS } from '@atelier/shared';
+import { TEXT_USER_TASKS } from '@atelier/shared';
 import type * as ReactApi from 'react';
 import type * as ReactDomApi from 'react-dom/client';
 import type * as StateViewApi from '../src/components/StateView';
@@ -1078,7 +1078,7 @@ async function withSettingsOwnership(page: Page, holdTask?: string): Promise<voi
       return response;
     };
     Object.defineProperty(window, 'fetch', { configurable: true, get: () => fetchSettings, set: (value: typeof fetch) => { inner = value; } });
-  }, { tasks: TEXT_TASKS, holdTask });
+  }, { tasks: TEXT_USER_TASKS, holdTask });
 }
 
 async function expectSettingsInk(value: ReturnType<Page['locator']>, token: '--ink' | '--ink-3'): Promise<void> {

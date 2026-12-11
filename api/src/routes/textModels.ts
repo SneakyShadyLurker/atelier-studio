@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { TEXT_TASKS, type PublicTextModel, type TaskRow, type TextModelsResponse } from '@atelier/shared';
+import { TEXT_USER_TASKS, type PublicTextModel, type TaskRow, type TextModelsResponse } from '@atelier/shared';
 import { EFFORT_NEEDS_MODEL_ERROR, EFFORT_NOT_OFFERED_ERROR } from '../db/textProviders';
 import { resolveTextModel } from '../routing/textModelResolver';
 import type { TextServices } from '../routing/textServices';
@@ -24,7 +24,8 @@ function textModelsResponse(text: TextServices, userId: string): TextModelsRespo
   }));
   // One picks read for all tasks rather than one per resolve.
   const deps = { snapshot: text.snapshot, availability: text.availability, store: { readUserPicks: () => picks } };
-  const tasks: TaskRow[] = TEXT_TASKS.map((task) => {
+  // Rows only for tasks a person can pick; the caption writer is admin-only.
+  const tasks: TaskRow[] = TEXT_USER_TASKS.map((task) => {
     const pick = picks[task];
     const resolved = resolveTextModel(deps, { userId, task });
     // A stored effort counts only while the picked model still offers it.

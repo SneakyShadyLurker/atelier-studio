@@ -73,7 +73,9 @@ async function captionIdeogramPrompt(
   if (images === null) return prompt;
   const kind: IdeogramCaptionKind = images.length > 0 ? 'edit' : 'text-to-image';
   return rewriteBatchPrompt(prompt, modelId, deps, {
-    task: 'enhance',
+    // The caption writer: an admin's assignment locks it, and without one the
+    // task resolves as Enhance.
+    task: 'caption',
     systemPrompt: images.length > 0 ? IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT : IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
     images,
     // The caption is one JSON object. Asking for JSON mode keeps a writer

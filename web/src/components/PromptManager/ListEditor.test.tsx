@@ -3,7 +3,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { PromptLibraryResponse, TextModelsResponse, VariableList } from '@atelier/shared';
-import { MAX_OPTIONS_PER_LIST, TEXT_TASKS } from '@atelier/shared';
+import { MAX_OPTIONS_PER_LIST, TEXT_USER_TASKS } from '@atelier/shared';
 import { promptKeys } from '../../api/prompts';
 import { useAtelierStore } from '../../store/atelier';
 import Toast from '../Toast';
@@ -321,7 +321,7 @@ const LISTING: TextModelsResponse = {
     { id: 'writer-a', displayName: 'Writer A', providerName: 'Provider', vision: false, reasoningLevels: ['low', 'high'], status: 'available' },
     { id: 'writer-b', displayName: 'Writer B', providerName: 'Provider', vision: false, reasoningLevels: ['low', 'high'], status: 'available' },
   ],
-  tasks: TEXT_TASKS.map((task) => (task === 'list-draft'
+  tasks: TEXT_USER_TASKS.map((task) => (task === 'list-draft'
     ? { task, pick: 'writer-a', effectiveModelId: 'writer-a', pickState: 'active' }
     : { task, effectiveModelId: 'writer-a' })),
   defaults: { default: 'writer-a', byTask: {} },

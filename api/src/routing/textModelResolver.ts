@@ -1,4 +1,4 @@
-import type { TextReasoningEffort, TextTask } from '@atelier/shared';
+import type { TextReasoningEffort, TextTask, TextUserTask } from '@atelier/shared';
 import type { TextModelRecord, TextProviderRecord, TextProviderStore } from '../db/textProviders';
 import type { TextAvailabilityHandle } from '../lifecycle/text-availability';
 import type { TextConfigSnapshot } from './textConfigSnapshot';
@@ -6,7 +6,14 @@ import type { TextConfigSnapshot } from './textConfigSnapshot';
 // Which configured text model serves a call (spec § 7). Precedence, first
 // eligible wins: locked prompt writer, request pin, user pick, preferred
 // prompt writer, task assignment, default model. A locked writer never falls
-// through; every other step skips an ineligible candidate. The effort is the
+// through; every other step skips an ineligible candidate.
+//
+// The admin-only 'caption' task is a lock of its own. With an assignment, that
+// model alone serves it: no pin, pick, writer or default is consulted and an
+// ineligible model fails 'pin-unavailable' instead of falling back, so the
+// captions an image model is trained on never depend on someone's Enhance pick.
+// Without an assignment it resolves exactly as 'enhance', so an install with
+// no dedicated caption model keeps working. The effort is the
 // winning step's stored effort when the served model offers it, else the
 // user's own effort when their pick names the served model and it is offered,
 // else none (the model's default); a request pin carries none. Config comes from
@@ -60,7 +67,7 @@ export function resolveTextModel(deps: TextModelResolverDeps, input: ResolveText
   const config = deps.snapshot.current();
   const excluded = new Set(input.excludeModelIds ?? []);
 
-  // `ignoreOffline` is for the locked writer: "always use this model" means a
+  // `ignoreOffline` is for the locks (writer and caption): "always use this model" means a
   // listing gap must not reroute or block it; the call itself reports a real outage.
   const check = (modelId: string | undefined, ignoreOffline = false): Eligibility => {
     if (modelId === undefined || excluded.has(modelId)) return 'ineligible';
@@ -70,7 +77,12 @@ export function resolveTextModel(deps: TextModelResolverDeps, input: ResolveText
     return input.visionRequired === true && !model.vision ? 'vision-only' : 'eligible';
   };
 
-  const pick = deps.store.readUserPicks(input.userId)[input.task];
+  // An assigned caption writer reads no user pick: nobody can pick 'caption',
+  // and the 'enhance' pick it would otherwise fall back to must not touch a
+  // locked call, not even its effort.
+  const captionModelId = input.task === 'caption' ? config.defaults.byTask.caption : undefined;
+  const task: TextUserTask = input.task === 'caption' ? 'enhance' : input.task;
+  const pick = captionModelId === undefined ? deps.store.readUserPicks(input.userId)[task] : undefined;
   const pickState: TextPickState | undefined = pick ? (check(pick.modelId) === 'eligible' ? 'active' : 'offline') : undefined;
   const withPick = pickState ? { pickState } : {};
 
@@ -87,6 +99,13 @@ export function resolveTextModel(deps: TextModelResolverDeps, input: ResolveText
     return { ok: true, model, provider, source, ...(effort ? { effort } : {}), ...withPick };
   };
 
+  // Like the locked writer, an offline listing must not block the caption lock.
+  if (captionModelId !== undefined) {
+    return check(captionModelId, true) === 'eligible'
+      ? serve(captionModelId, 'task', config.defaultEfforts.byTask.caption)
+      : { ok: false, reason: 'pin-unavailable' };
+  }
+
   const writer = input.imageModelId === undefined ? undefined : config.writers[input.imageModelId];
   if (writer?.mode === 'lock') {
     return check(writer.modelId, true) === 'eligible'
@@ -99,7 +118,7 @@ export function resolveTextModel(deps: TextModelResolverDeps, input: ResolveText
     [input.requestPin, 'request', undefined],
     [pick?.modelId, 'user', pick?.effort],
     [writer?.modelId, 'writer', writer?.effort],
-    [config.defaults.byTask[input.task], 'task', config.defaultEfforts.byTask[input.task]],
+    [config.defaults.byTask[task], 'task', config.defaultEfforts.byTask[task]],
     [config.defaults.default, 'default', config.defaultEfforts.default],
   ];
   let visionBlocked = false;
@@ -121,8 +140,9 @@ export type ResolvedTextModelOk = Extract<ResolvedTextModel, { readonly ok: true
 
 /**
  * One-shot transient failover partner (spec § 2.3): the resolver's next choice
- * with `primary` excluded. A locked writer has none (the resolver fails rather
- * than cross it), and the partner must screen at least as strictly as `primary`.
+ * with `primary` excluded. A locked writer and an assigned caption writer have
+ * none (the resolver fails rather than cross them), and the partner must
+ * screen at least as strictly as `primary`.
  */
 export function resolveFailoverTextModel(
   resolve: (input: ResolveTextModelInput) => ResolvedTextModel,

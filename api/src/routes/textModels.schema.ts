@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { TEXT_REASONING_EFFORT_VALUES, TEXT_TASKS, type TextModelTaskPutRequest } from '@atelier/shared';
+import { TEXT_REASONING_EFFORT_VALUES, TEXT_USER_TASKS, type TextModelTaskPutRequest } from '@atelier/shared';
 import type { AssertWire, MatchesWire } from '../validation/wireBinding';
 
+// Only user-pickable tasks: the admin-only caption writer answers 400.
 export const TextModelTaskParam = z.object({
-  task: z.enum(TEXT_TASKS),
+  task: z.enum(TEXT_USER_TASKS),
 });
 
 // `modelId` is a text model row id; null clears the pick and its effort. An

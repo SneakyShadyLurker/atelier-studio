@@ -1,4 +1,4 @@
-import type { TextModelsResponse, TextModelTaskPutRequest, TextTask } from '@atelier/shared';
+import type { TextModelsResponse, TextModelTaskPutRequest, TextUserTask } from '@atelier/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { apiPath, requestJson, retryGatedQuery } from './client';
 
@@ -19,7 +19,7 @@ export const textModelsOpts = () =>
     retry: retryGatedQuery,
   });
 
-export function putTaskPick(task: TextTask, { modelId, effort }: TextModelTaskPutRequest): Promise<TextModelsResponse> {
+export function putTaskPick(task: TextUserTask, { modelId, effort }: TextModelTaskPutRequest): Promise<TextModelsResponse> {
   return requestJson<TextModelsResponse>(apiPath('/text-models/tasks/:task', { task }), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

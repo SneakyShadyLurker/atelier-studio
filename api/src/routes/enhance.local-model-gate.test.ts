@@ -308,6 +308,40 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
     expect(requests.map((request) => request.response_format)).toEqual([{ type: 'json_object' }, { type: 'json_object' }]);
   });
 
+  test("an assigned caption writer serves both Ideogram writers over the user's Enhance pick", async () => {
+    restoreFetch();
+    const requests: CapturedRequest[] = [];
+    const upstream = serveCapture(requests);
+    const runtime = testRuntime({
+      ...VIDEO_ON,
+      CLIPROXY_BASE_URL: upstream,
+      CLIPROXY_TOKEN: 'sk-x',
+      LOCAL_MODELS_USERS: 'alice',
+    });
+    runtime.db.run('INSERT OR IGNORE INTO users (id, created_at) VALUES (?, ?)', ['alice', Date.now()]);
+    runtime.text.store.writeUserPick('alice', 'enhance', { modelId: legacyTextModelId(runtime.db, 'mimo'), effort: 'high' });
+    runtime.text.store.setDefault('caption', legacyTextModelId(runtime.db, 'grok'), 'xhigh');
+    const { data: bytes } = await sharp({ create: { width: 16, height: 16, channels: 3, background: '#336699' } }).png().toUint8Array();
+    const upload = await storeUpload({ db: runtime.db, dataDir: runtime.config.DATA_DIR,
+      logger: runtime.logger, userId: 'alice', bytes, signal: new AbortController().signal });
+
+    // Each stream is drained before the next call, so the captured order is the call order.
+    const finished = async (response: Response) => {
+      expect(response.status).toBe(200);
+      expect((await parseSse(response)).at(-1)?.event).toBe('done');
+    };
+    await finished(await postEnhance(runtime.app, 'alice', 'ideogram-4-6'));
+    await finished(await runtime.app.fetch(new Request('http://local/api/enhance-prompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Remote-User': 'alice' },
+      body: JSON.stringify({ prompt: 'make the jacket red', modelId: 'ideogram-4-6', refImageIds: [upload.id] }),
+    })));
+    // Another image model still follows the user's Enhance pick.
+    await finished(await postEnhance(runtime.app, 'alice', 'minimax-h3-image'));
+    expect(requests.map((request) => request.model)).toEqual([TEXT_MODELS.grok, TEXT_MODELS.grok, TEXT_MODELS.mimo]);
+    expect(requests.map((request) => request.reasoning_effort)).toEqual(['xhigh', 'xhigh', 'high']);
+  });
+
   test('a non-listed user sends MiniMax H3 Image through the generic prompt', async () => {
     restoreFetch();
     const requests: CapturedRequest[] = [];

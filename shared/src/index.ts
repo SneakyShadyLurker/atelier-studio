@@ -815,10 +815,10 @@ export { validateTextProviderBaseUrl } from './textProviderUrl';
 export type { TextProviderBaseUrlResult } from './textProviderUrl';
 
 /**
- * Features that call a text model. Single source for the routing DB CHECK, the
- * per-task user picks and the admin task assignments.
+ * Features a person can pick their own text model for. Single source for the
+ * user picks API and the user_text_models CHECK.
  */
-export const TEXT_TASKS = [
+export const TEXT_USER_TASKS = [
   'enhance',
   'motion',
   'ai-fill',
@@ -831,7 +831,22 @@ export const TEXT_TASKS = [
   'list-draft',
   'template-draft',
 ] as const;
+export type TextUserTask = (typeof TEXT_USER_TASKS)[number];
+
+/**
+ * Every feature that calls a text model. Single source for the admin task
+ * assignments and the text_defaults CHECK. 'caption' is admin-only: an
+ * assignment locks it, so nobody's own pick decides how captions are written.
+ */
+export const TEXT_TASKS = [...TEXT_USER_TASKS, 'caption'] as const;
 export type TextTask = (typeof TEXT_TASKS)[number];
+
+const TEXT_USER_TASK_SET: ReadonlySet<TextTask> = new Set(TEXT_USER_TASKS);
+
+/** Whether a person can pick their own model for the task. */
+export function isTextUserTask(task: TextTask): task is TextUserTask {
+  return TEXT_USER_TASK_SET.has(task);
+}
 
 export const TEXT_TASK_LABELS = {
   enhance: 'Enhance',
@@ -845,6 +860,7 @@ export const TEXT_TASK_LABELS = {
   rescue: 'Dimension rescue',
   'list-draft': 'List drafts',
   'template-draft': 'Template drafts',
+  caption: 'Caption writer',
 } as const satisfies Record<TextTask, string>;
 
 /** One sentence per feature, shown under its label in Text models. */
@@ -860,6 +876,8 @@ export const TEXT_TASK_DESCRIPTIONS = {
   'list-draft': 'Drafts, extends and reworks variable lists.',
   infer: 'Proposes dimensions and tags for list options.',
   rescue: 'Proposes a list option when new tags leave a template with no valid roll.',
+  caption:
+    'Turns prompts into the structured captions some image models are trained on (Ideogram). Locked: when assigned, it overrides everyone\'s picks and never falls back.',
 } as const satisfies Record<TextTask, string>;
 
 export interface TextTaskGroup {
@@ -880,6 +898,7 @@ export const TEXT_TASK_GROUPS = [
     tasks: ['ai-fill', 'brainstorm', 'template-draft', 'list-draft', 'infer', 'rescue'],
     needsPromptLibrary: true,
   },
+  { id: 'formatting', label: 'Prompt formatting', tasks: ['caption'], needsPromptLibrary: false },
 ] as const satisfies readonly TextTaskGroup[];
 
 // A task added to TEXT_TASKS without a group fails here.
@@ -950,7 +969,7 @@ export interface PublicTextModel {
 
 /** One task row of the user's text-model settings. */
 export interface TaskRow {
-  readonly task: TextTask;
+  readonly task: TextUserTask;
   /** The user's own pick (model id). */
   readonly pick?: string;
   readonly effort?: TextReasoningEffort;

@@ -4,8 +4,9 @@ Atelier uses a text model (an LLM) for every feature that writes words
 instead of pixels. That covers **Enhance**, `{{ai-fill: …}}` blanks,
 **Brainstorm**, story planning, the motion writer for video, Krea prompt
 condensing, the automatic expansion of short MiniMax H3 Image and MOSS
-prompts (it uses the **Enhance** model, not a task of its own) and the AI
-helpers in the Prompt Library. Image generation works
+prompts (it uses the **Enhance** model, not a task of its own), the caption
+writer that turns prompts into the structured captions Ideogram is trained on,
+and the AI helpers in the Prompt Library. Image generation works
 without one. Until an admin connects a text model and sets a default, most of
 those features fail with "No text model is set up". Krea condensing,
 MiniMax H3 Image and MOSS expansion and automatic motion rewriting keep the
@@ -278,8 +279,16 @@ with reasoning levels.
    features are grouped under **Composer** (Enhance, Motion writer, Krea
    condense), **Stories** (Story planner, Story segments) and **Prompt
    Library** (AI fill, Brainstorm, Template drafts, List drafts, Dimension
-   inference, Dimension rescue). An unassigned feature shows the default
-   model after a ↳; **Default model (…)** in the menu clears an assignment.
+   inference, Dimension rescue) and **Prompt formatting** (Caption writer).
+   An unassigned feature shows the default model after a ↳; **Default model
+   (…)** in the menu clears an assignment.
+
+   The **Caption writer** is set here only; people cannot pick their own.
+   Assigned, it is a lock: it writes every Ideogram caption, in Enhance and in
+   the automatic conversion, whatever anyone picked, and if it is turned off
+   or cannot take an attached image the request fails instead of moving to
+   another model. Left unassigned, captions use the model Enhance would use,
+   and the row reads **Same as Enhance**, so leaving it empty is fine.
 3. **Prompt writers**, in the **Image models** panel: pick a model to write
    every prompt for one image model. After you pick one, choose how firmly
    it applies:

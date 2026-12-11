@@ -415,7 +415,7 @@ describe('validate-models', () => {
 
   describe('ideogram recipe', () => {
     type IdeogramGraph = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
-    const SCHEDULE = 'ideogram sigmas come from one Ideogram4Scheduler at {{steps}}, {{width}} x {{height}}, mu 1.25, std 2.25 and alpha 0.25';
+    const SCHEDULE = 'ideogram sigmas come from one Ideogram4Scheduler at {{steps}}, {{width}} x {{height}}, with mu, std and alpha numbers in the node\'s ranges (mu -10 to 10, std 0.1 to 5, alpha 0 to 2)';
     const SAMPLER = 'ideogram graphs run one SamplerCustomAdvanced on one KSamplerSelect euler and no KSampler';
     const GUIDER = 'ideogram graphs run one guidance-free BasicGuider on the model';
     const ENCODE = 'ideogram graphs encode the prompt once, through a CLIPTextEncode reading the CLIPLoader directly';
@@ -469,6 +469,15 @@ describe('validate-models', () => {
       return { result: run(dir), dir };
     }
 
+    test('a row may tune mu, std and alpha within the scheduler ranges', () => {
+      const { result } = loraRun((graph) => {
+        node(graph, '15').inputs.mu = 1;
+        node(graph, '15').inputs.std = 2.2;
+        node(graph, '15').inputs.alpha = 0;
+      });
+      expect(result).toMatchObject({ code: 0, stderr: '' });
+    });
+
     test('graphs whose guider reads the model through LoraLoaderModelOnly nodes pass', () => {
       const { result } = loraRun((graph) => {
         graph['30'] = { class_type: 'LoraLoaderModelOnly', inputs: { model: ['1', 0], lora_name: 'style.safetensors', strength_model: 1 } };
@@ -491,8 +500,10 @@ describe('validate-models', () => {
     });
 
     const cases: [string, string, (graph: IdeogramGraph) => void, string][] = [
-      ['workflow.json', 'mu off the official recipe', (graph) => { node(graph, '15').inputs.mu = 1.5; }, SCHEDULE],
-      ['reference.json', 'alpha off the official recipe', (graph) => { node(graph, '15').inputs.alpha = 0.5; }, SCHEDULE],
+      ['workflow.json', 'mu above the node range', (graph) => { node(graph, '15').inputs.mu = 10.5; }, SCHEDULE],
+      ['workflow.json', 'std below the node range', (graph) => { node(graph, '15').inputs.std = 0; }, SCHEDULE],
+      ['reference.json', 'alpha above the node range', (graph) => { node(graph, '15').inputs.alpha = 2.5; }, SCHEDULE],
+      ['reference.json', 'mu as a placeholder', (graph) => { node(graph, '15').inputs.mu = '{{steps}}'; }, SCHEDULE],
       ['workflow.json', 'a fixed width on the scheduler', (graph) => {
         node(graph, '15').inputs.width = 1024;
         node(graph, '16').inputs.parked = '{{width}}';

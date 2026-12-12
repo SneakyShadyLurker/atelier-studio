@@ -6,7 +6,7 @@
   min-height: min(380px, calc(100dvh - 32px));
   background: var(--bg-elev);
   color: var(--ink);
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-3);
   z-index: var(--z-popover);
 }
 
@@ -116,6 +116,10 @@
   flex: 0 0 auto;
   padding: 14px 16px 12px;
   border-bottom: 1px solid var(--line);
+  background: color-mix(in oklab, var(--accent-soft) 38%, var(--bg-elev));
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -129,6 +133,7 @@
   font-family: var(--serif);
   font-size: var(--text-lg);
   font-weight: 500;
+  letter-spacing: -0.025em;
   line-height: 1.25;
 }
 
@@ -185,9 +190,9 @@
   width: 100%;
   min-height: 72px;
   resize: vertical;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
-  background: var(--bg);
+  background: var(--bg-elev);
   color: var(--ink);
   padding: 8px 10px;
   font: inherit;
@@ -323,10 +328,11 @@
   transition: background var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
 }
 
-.templateButton:hover,
-.templateButton:focus-visible {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
+@media (hover: hover) {
+  .templateButton:hover:not(:disabled) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
 }
 
 .templateButton:active {
@@ -334,13 +340,15 @@
 }
 
 .templateButton:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .templateButton span {
   font-size: var(--text-sm);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .templateButton code {
@@ -450,8 +458,6 @@
   font-family: var(--sans);
   font-size: var(--text-xs);
   font-weight: 500;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.04em;
 }
 
 .pillRow {
@@ -475,8 +481,15 @@
   transform: scale(var(--m-press));
 }
 
-.pill:hover:not(:disabled),
-.pill:focus-visible {
+@media (hover: hover) {
+  .pill:hover:not(:disabled, .pillActive) {
+    background: var(--bg-sunk);
+    border-color: var(--line-2);
+    color: var(--ink);
+  }
+}
+
+.pill:focus-visible:not(.pillActive) {
   background: var(--bg-sunk);
   border-color: var(--line-2);
   color: var(--ink);
@@ -488,9 +501,9 @@
 }
 
 .pillActive {
-  border-color: var(--ink);
-  background: var(--bg-sunk);
-  color: var(--ink);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .pill:disabled {
@@ -869,8 +882,6 @@
   font-family: var(--sans);
   font-size: var(--text-xs);
   font-weight: 500;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.04em;
 }
 
 .menuPanel {
@@ -924,8 +935,6 @@
   font-family: var(--sans);
   font-size: var(--text-xs);
   font-weight: 500;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.04em;
 }
 
 /* The shared icon action (hover, focus ring, press, disabled) at 24px. */
@@ -1171,8 +1180,6 @@
   font-family: var(--sans);
   font-size: var(--text-xs);
   font-weight: 500;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.04em;
   cursor: pointer;
   transition: color var(--dur-hover) var(--ease-out);
 }

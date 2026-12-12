@@ -76,11 +76,23 @@ describe('feed row estimates', () => {
       .toBe(estimateBatchHeight({ ratio: '9:16', tiles: tiles(1) }, desktop));
   });
 
-  test('the room cap applies to a lone tile at four columns only', () => {
-    // Two tiles at four columns keep the 72dvh shell cap: a 9:16 column is shorter than both caps here.
-    const columnWidth = (1000 - 32 - 3 * 14) / 4;
-    expect(estimateBatchHeight({ ratio: '9:16', tiles: tiles(2) }, { ...desktop, composerTop: 600 }))
-      .toBe(36 + 32 + Math.min(columnWidth * (2048 / 1152), 900 * 0.72) + 28);
+  test('a tablet pair uses both halves of a three-track feed', () => {
+    const tablet = { ...desktop, containerWidth: 748, viewportWidth: 820, viewportHeight: 1040, touch: true };
+    expect(feedColumns(tablet)).toBe(3);
+    expect(estimateBatchHeight({ ratio: '1:1', tiles: tiles(2) }, tablet))
+      .toBe(30 + 44 + 8 + 32 + (748 - 32 - 14) / 2 + 28);
+  });
+
+  test('a wide pair or triple fills one row with a cap independent of the composer', () => {
+    for (const count of [2, 3]) {
+      const columnWidth = (1000 - 32 - (count - 1) * 14) / count;
+      const landscape = { ratio: '16:9' as const, tiles: tiles(count) };
+      const portrait = { ratio: '9:16' as const, tiles: tiles(count) };
+      expect(estimateBatchHeight(landscape, desktop)).toBe(36 + 32 + columnWidth * (1152 / 2048) + 28);
+      expect(estimateBatchHeight(portrait, desktop)).toBe(36 + 32 + 450 + 28);
+      expect(estimateBatchHeight(portrait, { ...desktop, composerTop: 600 })).toBe(36 + 32 + 450 + 28);
+      expect(estimateBatchHeight(portrait, { ...desktop, viewportHeight: 390 })).toBe(36 + 32 + 200 + 28);
+    }
   });
 
   test('without geometry the flat fallback estimate applies', () => {

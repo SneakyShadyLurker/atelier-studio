@@ -36,6 +36,7 @@
 }
 
 .row[data-danger='true'] {
+  --row-hover-bg: var(--danger-soft);
   color: var(--danger);
 }
 

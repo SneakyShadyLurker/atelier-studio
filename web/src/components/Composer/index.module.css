@@ -16,7 +16,7 @@
   z-index: var(--z-composer);
   anchor-name: --atelier-composer;
   min-height: 56px;
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-sheet);
   background: var(--bg-elev);
   box-shadow: var(--shadow-3);
 }
@@ -44,11 +44,12 @@
   border-radius: inherit;
   pointer-events: none;
   z-index: 1;
-  transition: border-color var(--dur-overlay) var(--ease-out);
+  transition: border-color var(--dur-overlay) var(--ease-out), box-shadow var(--dur-overlay) var(--ease-out);
 }
 
 .wrap:has(.composer:focus-within)::before {
   border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus-ring) 14%, transparent);
 }
 
 .wrap[data-tone='danger']::before {
@@ -196,7 +197,19 @@
 }
 
 .collapsedPrompt[data-empty='true'] {
-  color: var(--ink-3);
+  color: var(--ink-2);
+}
+
+.writeIcon,
+.expandIcon {
+  color: var(--accent);
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.expandIcon {
+  transform: rotate(180deg);
 }
 
 .collapsedRefBadge,
@@ -255,25 +268,52 @@
 
 .attach {
   width: 32px;
-  height: 32px;
-  border: 1px solid var(--line);
+  min-height: 32px;
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
-  background: var(--bg);
-  color: var(--ink-3);
+  background: var(--bg-elev);
+  color: var(--ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
 }
 
+.attach svg {
+  flex-shrink: 0;
+}
+
+.attachLabel {
+  display: none;
+}
+
+/* Preserve the square Attach slot beside thumbnails or the compact
+   prompt. On its own line the button can name the action in full. */
+@media (width < 768px), (height > 620px) {
+  .refRow .attach:has(.attachLabel) {
+    width: auto;
+    max-width: 100%;
+    padding: 6px 10px;
+    gap: 7px;
+    font-weight: 500;
+    font-size: var(--text-sm);
+  }
+
+  .attachLabel {
+    display: block;
+  }
+}
+
 .attach:active:not(:disabled) {
   transform: scale(var(--m-press-icon));
 }
 
-.attach:hover:not(:disabled) {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
-  color: var(--ink);
+@media (hover: hover) {
+  .attach:hover:not(:disabled) {
+    background: var(--bg-sunk);
+    border-color: var(--accent);
+    color: var(--ink);
+  }
 }
 
 .attach:focus-visible {
@@ -600,7 +640,7 @@
 }
 
 /* Active "Composing motion…" status during the enhancement window: a
-   small-caps label echoing .sourceTitle, in active --ink so it reads as live
+   section label echoing .sourceTitle, in active --ink so it reads as live
    work (vs the muted --ink-3 helper hint). */
 .composing {
   composes: label from '../../styles/type.module.css';
@@ -648,17 +688,20 @@
   border: none;
   outline: none;
   background: transparent;
+  color: var(--ink);
   resize: none;
-  font-size: var(--text-md);
+  font-size: var(--text-base);
   line-height: 1.5;
   min-height: 48px;
   max-height: 180px;
   font-family: var(--sans);
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
 }
 
 .textarea::placeholder {
   color: var(--ink-3);
+  font-style: italic;
+  opacity: 1;
 }
 
 /* The composer surface owns the focus signal via :focus-within; a second ring
@@ -677,11 +720,24 @@
 
 .footer {
   display: flex;
+  position: relative;
   /* Stretch the divider when controls wrap; dock actions align with the last row. */
   align-items: stretch;
   gap: 14px;
   /* When the controls need more room, the dock drops below them. */
   flex-wrap: wrap;
+}
+
+/* Divide the writing area from its instruments without changing the
+   measured height of the footer or its loading reserve. */
+.footer::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  inset-inline: 0;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
 }
 
 .controls {
@@ -829,21 +885,20 @@
   }
 }
 
-/* Chips name their setting in small caps with lining numerals. */
+/* Chips name their setting in sentence case with lining numerals. */
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
+  gap: 5px;
+  padding: 6px 9px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--bg);
   font-family: var(--sans);
   font-variant-numeric: tabular-nums lining-nums;
-  font-variant-caps: all-small-caps;
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   color: var(--ink-2);
   cursor: pointer;
   position: relative;
@@ -853,10 +908,12 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
 }
 
-.chip:hover:not(:disabled) {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
-  color: var(--ink);
+@media (hover: hover) {
+  .chip:hover:not(:disabled, [aria-disabled='true'], [aria-expanded='true']) {
+    background: var(--bg-sunk);
+    border-color: var(--line-2);
+    color: var(--ink);
+  }
 }
 
 .chip:active:not(:disabled) {
@@ -875,9 +932,9 @@
 }
 
 .chip[aria-expanded='true'] {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
-  color: var(--ink);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .chipVal {
@@ -886,6 +943,10 @@
 
 .chip svg {
   color: var(--ink-3);
+}
+
+.chip[aria-expanded='true'] :is(svg, .chipVal) {
+  color: var(--accent);
 }
 
 /* Locked-value indicator: the value display gets a small lock glyph next to
@@ -1003,9 +1064,9 @@
 }
 
 .menuOptionSelected {
-  background: var(--bg-sunk);
-  color: var(--ink);
-  box-shadow: inset 2px 0 0 var(--ink);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .menuOptionSelected.menuOptionActive {
@@ -1170,13 +1231,14 @@
 .go {
   box-sizing: border-box;
   width: 11.75em;
-  background: var(--ink);
-  color: var(--bg);
-  border: 1px solid var(--ink);
+  background: var(--accent);
+  color: var(--bg-elev);
+  border: 1px solid var(--accent);
   border-radius: var(--radius-control);
   padding: 8px 14px 8px 16px;
   font-family: var(--sans);
   font-size: var(--text-sm);
+  font-weight: 600;
   letter-spacing: -0.005em;
   display: inline-flex;
   align-items: center;
@@ -1198,11 +1260,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.go:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--ink-2);
-  border-color: var(--ink-2);
-}
-
 /* Stop variant: while the queue is draining a neutral, hollow Stop joins
    Generate (never replaces it, so presses keep queueing) and doesn't read as
    the accent "go" action. It sizes to its label, at every width, beside the
@@ -1212,22 +1269,40 @@
   flex: 0 0 auto;
   width: auto;
   background: transparent;
+  border-color: var(--ink);
   color: var(--ink);
 }
 
-.go[data-stop]:hover {
-  background: var(--ink);
-  color: var(--bg);
-  border-color: var(--ink);
+@media (hover: hover) {
+  .go:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .go[data-stop]:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
 }
 
 .go:disabled,
 .go[aria-disabled='true'] {
-  opacity: 0.4;
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--ink-3);
   cursor: not-allowed;
 }
 
-/* Inline-fill button: the ink-on-ink default outline would be invisible.
+@media (forced-colors: active) {
+  .go:disabled,
+  .go[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}
+
+/* Separate the focus ring from the matching button fill.
    --focus-ring sits on the page background with 3px offset to clear the radius. */
 .go:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -1235,8 +1310,7 @@
 }
 
 /* Working state: the label is joined by this ring spinner while a
-   submission resolves (ai-fill round-trip + batch POST). currentColor = --bg,
-   the on-ink foreground, so the ring reads against the filled button. The
+   submission resolves (ai-fill round-trip + batch POST). The ring inherits the button label colour. The
    button's fixed width absorbs it, so the layout does not shift. */
 .spinner {
   composes: ring from '../../styles/spinner.module.css';
@@ -1353,7 +1427,7 @@
   }
 
   .chip {
-    padding: 10px 12px;
+    padding: 10px 9px;
   }
 
   .go {
@@ -1592,7 +1666,11 @@
 @media (hover: none), (any-pointer: coarse) {
   .attach {
     width: 44px;
-    height: 44px;
+    min-height: 44px;
+  }
+
+  .chip {
+    min-width: 44px;
   }
 
   .chip,

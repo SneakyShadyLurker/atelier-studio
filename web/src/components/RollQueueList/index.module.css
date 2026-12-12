@@ -87,8 +87,6 @@
   color: var(--ink-3);
   font-size: var(--text-xs);
   font-weight: 500;
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.04em;
 }
 
 .pinned > span:nth-child(3) {

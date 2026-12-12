@@ -1,5 +1,5 @@
 import type { Tile } from '@atelier/shared';
-import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { resetMediaCacheForTests, retainMedia } from '../../../lib/mediaCache';
 import ImageTile from './index';
@@ -198,6 +198,18 @@ describe('ImageTile session media cache', () => {
 });
 
 describe('ImageTile media failure', () => {
+  test('recovers a broken image when the error preceded ref attachment', async () => {
+    // happy-dom reports a complete image with no pixels at mount.
+    const decode = spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new Error('broken image'));
+    try {
+      render(<ImageTile tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
+      await settle();
+      expect(screen.getByRole('button', { name: 'Image 1 failed to load. Retry' })).toBeTruthy();
+    } finally {
+      decode.mockRestore();
+    }
+  });
+
   test('keeps the mat until decode settles and ignores a stale image after fallback', async () => {
     await seedThumb('http://atelier.test/thumb');
     const { container } = render(<ImageTile tile={{ ...tile, thumbUrl: 'http://atelier.test/thumb' }} index={0} ratio="1:1" aspectRatio="1 / 1" seen onOpen={mock()} onDownload={mock()} onDelete={mock()} />);

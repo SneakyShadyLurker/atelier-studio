@@ -52,12 +52,12 @@
   max-width: 100%;
 }
 
-/* Batch prompt heading: data, so the sans at --text-md 500 (the serif is kept
-   for the four display moments). */
+/* Keep the prompt distinct from its quieter technical readout. */
 .prompt {
   font-family: var(--sans);
-  font-size: var(--text-md);
-  font-weight: 500;
+  font-size: var(--text-base);
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ink);
   line-height: 1.45;
   flex: 999 1 240px;
@@ -214,8 +214,8 @@
 }
 
 .modelName {
-  color: var(--ink-2);
-  font-weight: 500;
+  color: var(--ink);
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -240,6 +240,8 @@
   max-width: 100%;
   margin-left: auto;
   gap: 4px;
+  background: var(--bg);
+  border-radius: var(--radius-control);
 }
 
 .grid {
@@ -252,11 +254,38 @@
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-min)), 1fr));
   }
+
+  /* Collapse the unused third track on tablets, while retaining a
+     single column when two minimum-width tiles would not fit. */
+  .grid[data-tile-count='2'] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tile-min)), 1fr));
+  }
 }
 
 @container feed (min-width: 920px) {
   .grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  /* Match estimateBatchHeight. Small editions fill their own row. Keep
+     their scale independent of the yielding dock, so a press on a tile
+     does not change the height of every previous pair in the feed. */
+  .grid[data-tile-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    --tile-cap: max(200px, 50dvh);
+  }
+
+  .grid[data-tile-count='3'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    --tile-cap: max(200px, 50dvh);
+  }
+
+  .grid[data-tile-count='2'] > :first-child {
+    margin-inline-end: 0;
+  }
+
+  .grid[data-tile-count='2'] > :last-child {
+    margin-inline-start: 0;
   }
 
   .grid[data-tile-count='1'] > * {

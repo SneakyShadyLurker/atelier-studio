@@ -85,8 +85,9 @@
   background: var(--ink);
   color: var(--bg);
   padding: 9px 16px;
-  border-radius: var(--radius-panel);
-  font-size: var(--text-xs);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--shadow-1);
+  font-size: var(--text-sm);
   font-family: var(--sans);
   font-weight: 500;
   line-height: 1.3;

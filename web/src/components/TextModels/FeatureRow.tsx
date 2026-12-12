@@ -12,7 +12,7 @@ interface FeaturePanelProps {
   readonly children?: ReactNode;
 }
 
-/** A `--bg-elev` sheet: a small-caps label head with one note, then the rows. */
+/** A `--bg-elev` sheet: a sentence-case label head with one note, then the rows. */
 export function FeaturePanel({ label, note, children }: FeaturePanelProps) {
   const headingId = useId();
   return (
@@ -31,7 +31,7 @@ interface FeatureGroupProps {
   readonly children: ReactNode;
 }
 
-/** Group name inside a panel body: a small-caps label with space above, no hairline. */
+/** Group name inside a panel body: a sentence-case label with space above, no hairline. */
 export function FeatureGroup({ label, children }: FeatureGroupProps) {
   const labelId = useId();
   return (

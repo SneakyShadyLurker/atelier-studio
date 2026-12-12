@@ -50,6 +50,7 @@
   composes: shell from '../tile/shell.module.css';
   width: auto;
   margin-inline: 0;
+  box-shadow: var(--shadow-1);
   cursor: zoom-in;
   animation: none;
 }
@@ -145,7 +146,8 @@
 .identity .prompt {
   overflow: hidden;
   color: var(--ink);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
+  font-weight: 600;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -622,9 +622,7 @@ function Sidebar({
               <span className={styles.libGrip} aria-hidden="true"><I.grip /></span>
               <span className={styles.libFolder} aria-hidden="true"><I.folder /></span>
             </>
-          ) : (
-            <I.folder />
-          )}
+          ) : row.kind === 'pinned' ? <I.star /> : <I.inbox />}
         </span>
         <span className={styles.libLabel}>{label}</span>
         <span className={styles.libCount}>{count}</span>
@@ -672,7 +670,7 @@ function Sidebar({
       inert={inertClosed || undefined}
     >
       <header className={styles.header}>
-        <img className={styles.mark} src={atelierMark} width={22} height={22} alt="" />
+        <img className={styles.mark} src={atelierMark} width={30} height={30} alt="" />
         <div className={styles.title}>Atelier</div>
         {onCollapse && !isPhone && (
           <button

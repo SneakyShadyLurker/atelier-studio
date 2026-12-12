@@ -10,7 +10,7 @@ function icon(children: ReactNode, props: IconProps) {
       viewBox="0 0 14 14"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -23,6 +23,7 @@ function icon(children: ReactNode, props: IconProps) {
 }
 
 export const I = {
+  inbox: (props: IconProps = {}) => icon(<><path d="M1.5 8 3.4 2.5h7.2L12.5 8v3.5h-11Z" /><path d="M1.5 8h3.3l.9 1.4h2.6L9.2 8h3.3" /></>, props),
   arrow: (props: IconProps = {}) => icon(<><path d="M2 7h9" /><path d="M7 3l4 4-4 4" /></>, props),
   close: (props: IconProps = {}) => icon(<><path d="M3 3l8 8" /><path d="M11 3l-8 8" /></>, props),
   menu: (props: IconProps = {}) => icon(<><path d="M2.5 3.5h9" /><path d="M2.5 7h9" /><path d="M2.5 10.5h9" /></>, props),

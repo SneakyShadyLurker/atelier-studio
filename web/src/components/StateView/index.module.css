@@ -39,7 +39,7 @@
   animation: global(atelier-fade-in) var(--dur-overlay) var(--ease-out) both;
 }
 
-/* The plate: a debossed mat that frames the etching (design 1.1, 4.4). */
+/* Use a recessed paper mat for small illustrations and loading plates. */
 .plate {
   display: flex;
   align-items: center;
@@ -47,8 +47,27 @@
   max-width: 100%;
   padding: 24px;
   background: var(--bg-sunk);
-  border-radius: var(--radius-tile);
+  border-radius: var(--radius-panel);
   box-shadow: var(--plate-mark);
+}
+
+/* On the first canvas, frame the original etching as an arched print.
+   The offset inner rule is paint only and leaves short-window layout alone. */
+.plate:has(> [data-etching='empty-canvas']) {
+  position: relative;
+  border-radius: 50% 50% var(--radius-panel) var(--radius-panel) / 66% 66% var(--radius-panel) var(--radius-panel);
+  background-color: var(--accent-soft);
+  background-image: radial-gradient(ellipse at 50% 65%, var(--bg-elev), transparent 68%);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 24%, transparent), var(--shadow-1);
+}
+
+.plate:has(> [data-etching='empty-canvas'])::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-radius: inherit;
+  border: 1px solid color-mix(in oklab, var(--accent) 25%, transparent);
+  pointer-events: none;
 }
 
 @media (width < 768px) {
@@ -83,7 +102,7 @@
   font-family: var(--serif);
   font-weight: 400;
   font-size: var(--text-display);
-  letter-spacing: 0.005em;
+  letter-spacing: -0.035em;
   line-height: 1.15;
   text-wrap: balance;
   color: var(--ink);
@@ -95,7 +114,7 @@
   max-width: 420px;
   line-height: 1.55;
   margin: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   text-wrap: pretty;
 }
 

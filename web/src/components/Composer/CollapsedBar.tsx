@@ -1,5 +1,6 @@
 import { ViewTransition, type KeyboardEvent, type Ref } from 'react';
 import { isImeComposing } from '../../lib/ime';
+import { I } from '../icons/I';
 import EnhanceControl from './EnhanceControl';
 import styles from './index.module.css';
 
@@ -82,6 +83,7 @@ export function CollapsedBar({
           onType?.(character);
         }}
       >
+        {!prompt.trim() && !refCount && !queueLength && <I.penLine className={styles.writeIcon} />}
         <span className={styles.collapsedPrompt} data-empty={prompt.trim() ? undefined : 'true'}>
           {prompt.trim() || placeholder}
         </span>
@@ -100,6 +102,7 @@ export function CollapsedBar({
             </span>
           </ViewTransition>
         )}
+        {!canSubmit && !draining && <I.caret className={styles.expandIcon} />}
       </button>
       {draining && (
         <button

@@ -4,7 +4,7 @@
    these classes and set --menu-width; the sheet padding and the phone row
    geometry are shared here so every menu sheet reads the same.
    `.row` is the one menu row variant (geometry, hover mat, focus ring,
-   press, disabled, touch floor) and `.groupLabel` its small-caps group
+   press, disabled, touch floor) and `.groupLabel` its sentence-case group
    label; owners compose both and keep only their own states (OverflowMenu's
    danger and submenu chevron, MovePopover's current row and rename input). */
 
@@ -73,12 +73,12 @@
 }
 
 .row:focus-visible {
-  background: var(--bg-sunk);
+  background: var(--row-hover-bg, var(--accent-soft));
 }
 
 @media (hover: hover) {
   .row:hover:where(:not(:disabled, [aria-disabled='true'])) {
-    background: var(--bg-sunk);
+    background: var(--row-hover-bg, var(--accent-soft));
   }
 }
 

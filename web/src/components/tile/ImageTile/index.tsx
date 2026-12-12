@@ -220,7 +220,26 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
             key={`${source}:${mediaAttempt}`}
             ref={(image) => {
               imageRef.current = image;
-              if (image?.complete && image.naturalWidth > 0) void reveal(image, { cached: true, decoded: true });
+              if (!image) return;
+              // Observe both outcomes on the node. A cold lazy image can
+              // finish before React delivers the event or attaches the ref.
+              const loaded = () => { void reveal(image, { cached: repaint, decoded: false }); };
+              const failed = () => {
+                if (imageRef.current !== image) return;
+                // The completion check and a queued error can describe the same request.
+                setMedia((current) => current === media ? (current === 'thumb' ? 'full' : 'failed') : current);
+              };
+              image.addEventListener('load', loaded);
+              image.addEventListener('error', failed);
+              if (image.complete) {
+                if (image.naturalWidth > 0) void reveal(image, { cached: true, decoded: true });
+                else if (image.currentSrc) void image.decode().catch(failed);
+              }
+              return () => {
+                image.removeEventListener('load', loaded);
+                image.removeEventListener('error', failed);
+                if (imageRef.current === image) imageRef.current = null;
+              };
             }}
             {...(isAboveFold ? HIGH_PRIORITY_IMAGE_PROPS : {})}
             src={source}
@@ -228,11 +247,6 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
             loading={isAboveFold ? 'eager' : 'lazy'}
             decoding="async"
             draggable={false}
-            onLoad={(event) => { void reveal(event.currentTarget, { cached: repaint, decoded: false }); }}
-            onError={(event) => {
-              if (imageRef.current !== event.currentTarget) return;
-              setMedia((current) => (current === 'thumb' ? 'full' : 'failed'));
-            }}
           />
         ) : null}
         {!isVideo && !mediaFailed && <div className={styles.reveal} aria-hidden="true" />}

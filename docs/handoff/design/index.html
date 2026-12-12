@@ -63,41 +63,42 @@
        space reserves max(240px, 50% of the header) before meta/actions wrap.
        Phone meta keeps its 96px minimum.
        These scoped extensions introduce no palette, size or motion tokens. */
-    --bg: #ebeae6;
-    --bg-elev: #f7f7f3;
-    --bg-sunk: #dedcd6;
-    --ink: #1b1d20;
-    --ink-2: #44474b;
-    --ink-3: #5c5f63;
-    --line: #d6d4ce;
-    --line-2: #c2c0b9;
+    --bg: #f4f4ee;
+    --bg-elev: #fffffc;
+    --bg-sunk: #e8ede8;
+    --ink: #112e30;
+    --ink-2: #354f51;
+    --ink-3: #526669;
+    --line: #dce3db;
+    --line-2: #c2cfc8;
     /* Resting boundary for INTERACTIVE controls only (buttons, icon
        buttons). --line/--line-2 are decorative dividers and exempt from
-       WCAG 1.4.11; a control boundary is not. Lightest cool grey clearing
+       WCAG 1.4.11; a control boundary is not. Keep
        3:1 against every surface a control boundary touches: --bg,
        --bg-elev, and --bg-sunk (which is .icon's own fill, i.e. the
        border's INNER neighbour). */
-    --line-control: #777a7e;
-    --accent: oklch(46% 0.085 195);
-    --accent-soft: oklch(93% 0.025 195);
-    --glass-surface: color-mix(in oklab, var(--bg-elev) 90%, transparent);
+    --line-control: #748481;
+    --accent: #046854;
+    --accent-soft: #dff2e9;
+    --accent-hover: #035443;
+    --glass-surface: color-mix(in oklab, var(--bg-elev) 96%, transparent);
     --glass-blur: blur(28px) saturate(0.6);
     --danger: oklch(50% 0.15 28);
     --danger-soft: oklch(94% 0.025 28);
     /* --good: calibrated for graphical/dot use on light surfaces; not for inline text without a contrast check (use --good-on-ink for text on the --ink toast surface) */
     --good: oklch(55% 0.11 150);
     --good-on-ink: oklch(78% 0.14 150);
-    --radius-control: 3px;
-    --radius-tile: 5px;
-    --radius-panel: 8px;
-    --radius-sheet: 12px;
-    --shadow-1: 0 0 0 1px rgba(27,29,32,0.05), 0 1px 1px rgba(27,29,32,0.08);
-    --shadow-2: 0 1px 2px rgba(27,29,32,0.10), 0 10px 24px -14px rgba(27,29,32,0.28);
-    --shadow-3: 0 1px 2px rgba(27,29,32,0.12), 0 24px 48px -24px rgba(27,29,32,0.40);
-    --shadow-2-up: 0 -1px 2px rgba(27,29,32,0.10), 0 -10px 24px -14px rgba(27,29,32,0.28);
+    --radius-control: 8px;
+    --radius-tile: 11px;
+    --radius-panel: 16px;
+    --radius-sheet: 22px;
+    --shadow-1: 0 0 0 1px rgba(17,46,48,0.07), 0 3px 8px -4px rgba(17,46,48,0.12);
+    --shadow-2: 0 2px 6px rgba(17,46,48,0.06), 0 14px 36px -12px rgba(17,46,48,0.22);
+    --shadow-3: 0 4px 10px -2px rgba(17,46,48,0.08), 0 24px 60px -18px rgba(17,46,48,0.26);
+    --shadow-2-up: 0 -2px 6px rgba(17,46,48,0.05), 0 -14px 36px -12px rgba(17,46,48,0.20);
     --plate-mark: inset 0 1px 1px rgba(27,29,32,0.14), inset 0 0 0 1px rgba(27,29,32,0.06), 0 1px 0 rgba(255,255,255,0.75);
-    --etch-ink: color-mix(in oklab, var(--ink) 72%, transparent);
-    --scrim: rgba(27,29,32,0.4);
+    --etch-ink: color-mix(in oklab, var(--ink) 85%, var(--accent));
+    --scrim: rgba(8,28,30,0.4);
     --scrim-soft: rgba(27,29,32,0.32);
     --scrim-tile: rgba(27,29,32,0.55);
     --scrim-control: rgba(27,29,32,0.6);
@@ -120,10 +121,7 @@
     --glass-on-dark-90: rgba(255,255,255,0.9);
     --glass-on-dark-100: rgba(255,255,255,1);
     --shadow-photo: 0 40px 100px -20px rgba(0,0,0,0.5);
-    /* Focus ring color. Light mode = --ink (lamp black on plate paper).
-       Dark theme overrides to --ink-2 so focus stays clearly active without
-       flashing near-white against the graphite surface. */
-    --focus-ring: var(--ink);
+    --focus-ring: var(--accent);
     --z-popover: 50;
     --z-lightbox: 100;
     --z-toast: 200;
@@ -173,9 +171,12 @@
     --text-md: 0.9375rem;
     --text-base: 1rem;
     --text-lg: 1.125rem;
-    --text-xl: 1.375rem;
+    --text-xl: 1.5rem;
     --text-display: 2rem;
     --bp-phone: 767px;
+  }
+  @media (hover: none), (any-pointer: coarse) {
+    :root { --radius-control: 5px; }
   }
   @media (max-width: 767px) {
     :root {

@@ -66,6 +66,9 @@ const TILE_MIN_PX = { min: 220, vw: 0.18, max: 320 } as const;
 /** `--tile-cap: 72dvh`, 70dvh below 768px (tokens.css). */
 const TILE_CAP_VH = 0.72;
 const TILE_CAP_PHONE_VH = 0.70;
+/** Wide pairs and triples share a row capped at max(200px, 50dvh). */
+const EDITION_CAP_VH = 0.5;
+const EDITION_FLOOR_PX = 200;
 /** The lone-tile cap's fixed chrome: the title bar's 14px margin, then canvas padding, gaps, sheet padding and batch header (136px). */
 const LONE_TILE_TITLE_MARGIN_PX = 14;
 const LONE_TILE_CHROME_PX = 136;
@@ -138,7 +141,9 @@ export function estimateBatchHeight(batch: Pick<Batch, 'ratio' | 'tiles'> | unde
   const gridGap = geometry.phone ? GRID_GAP_PHONE_PX : GRID_GAP_PX;
   const gridWidth = geometry.containerWidth === null ? null : geometry.containerWidth - 2 * padding;
   const tiles = Math.max(1, batch?.tiles.length ?? 1);
-  const columns = feedColumns(geometry);
+  const capacity = feedColumns(geometry);
+  const smallEdition = capacity === 4 && (tiles === 2 || tiles === 3);
+  const columns = tiles === 2 || tiles === 3 ? Math.min(tiles, capacity) : capacity;
   const rows = Math.ceil(tiles / columns);
   let tileHeight = FALLBACK_TILE_HEIGHT_PX;
   if (gridWidth !== null && batch) {
@@ -147,7 +152,10 @@ export function estimateBatchHeight(batch: Pick<Batch, 'ratio' | 'tiles'> | unde
     const loneAtFour = tiles === 1 && columns === 4;
     const tileWidth = loneAtFour ? columnWidth * 2 + gridGap : columnWidth;
     const ratio = getRatioDefinition(batch.ratio);
-    tileHeight = Math.min(tileWidth * (ratio.h / ratio.w), tileCap(geometry, loneAtFour));
+    const cap = smallEdition
+      ? Math.max(EDITION_FLOOR_PX, geometry.viewportHeight * EDITION_CAP_VH)
+      : tileCap(geometry, loneAtFour);
+    tileHeight = Math.min(tileWidth * (ratio.h / ratio.w), cap);
   }
   // Each grid row is as tall as its tallest card. On a phone a failed tile is
   // a compact card, so a row of failed tiles (one column: every tile) is short.

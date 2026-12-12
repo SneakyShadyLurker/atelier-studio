@@ -1,6 +1,6 @@
 /* Enhance and generate: the btn.ai vocabulary rendered flat (accent ink and
    sparkle on --bg, not the filled accent pill), so it never competes with the
-   ink-filled Generate beside it. Composes buttons.secondary; the doubled class
+   filled Generate beside it. Composes buttons.secondary; the doubled class
    outranks it without relying on source order. Height and font size match
    Composer .go so the two sit on one baseline; the width is the label's, and
    the spinner takes the sparkle's footprint, so nothing moves between states. */

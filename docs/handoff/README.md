@@ -70,16 +70,16 @@ There is one screen with overlay states. Below, every visible component document
 The sidebar is a sheet laid on the table: `var(--bg-elev)` on `var(--bg)` with a 1px `var(--line)` edge.
 
 **Header** — `min-height: var(--app-header-h)` (56px), 18px sides; flex row with gap 10; bottom border `1px solid var(--line)`.
-- **Brand mark**: the engraved capital A in its plate (`web/src/assets/atelier-mark.png`, 128×128 source) shown at 22×22 with `--radius-control`. See Brand mark.
-- **Title** "Atelier": sans `--text-md`, weight 500, letter-spacing -0.01em, margin-right auto. The brand stands alone: no version or other label beside it.
+- **Brand mark**: the engraved capital A in its plate (`web/src/assets/atelier-mark.png`, 128×128 source) shown at 30×30 with `--radius-control`. See Brand mark.
+- **Title** "Atelier": serif `--text-xl`, weight 500, letter-spacing -0.04em, margin-right auto. The brand stands alone: no version or other label beside it.
 
-**Section header**: padding 14px 18px 8px, the small-caps label: sans `--text-xs` 500, `font-variant-caps: all-small-caps`, `letter-spacing: 0.04em`, `var(--ink-3)`, from sentence-case text ("Library", or the history section's scope title). Right side hosts an "Archive all" archive icon (only shown when batches exist) — clearing history archives every live item rather than hard-deleting it.
+**Section headers** use the shared sentence-case label for "Library" or the history scope, with 14px 18px 8px padding. When batches exist, the "Archive all" icon on the right moves every live item to the archive. Users can restore them there.
 
 **History list**: flex 1, vertically scrollable, with the 14px scroll-edge fade (top edge open at rest, see Canvas). Rows drop in once per batch id (`seenBatches`), never on a virtual remount. Empty state: `--text-xs` copy in `var(--ink-3)` reading "Nothing here yet. Your generations will appear here."
 
-**History item**: 10px padding, `--radius-control`, grid `32px 1fr` with 10px gap, 1px transparent border. Hover: `background: var(--bg-sunk)`. Active (the current batch: the one last generated or chosen on the rail, not the one in view): same bg plus the 2px `--ink` selected bar (`railActiveBar`), `aria-current="true"` and a "Current batch" tip.
+**History item**: 10px padding, `--radius-control`, grid `32px 1fr` with 10px gap, 1px transparent border. Hover: `background: var(--bg-sunk)`. Active (the current batch: the one last generated or chosen on the rail, not the one in view): `--accent-soft` background with the `--accent` selected bar (`railActiveBar`), `aria-current="true"` and a "Current batch" tip.
 - **Thumbnail**: 32×32, `--radius-tile`, overflow hidden. Shows the first ready image of the batch, `object-fit: cover`. With no image ready it shows the plate at rest: `var(--bg-sunk)` with `box-shadow: var(--plate-mark)`.
-- **Prompt text**: `--text-xs`, `-webkit-line-clamp: 2`, line-height 1.35.
+- **Prompt text** uses `--text-sm`, a 1.24 line height and a two-line clamp.
 - **Meta line**: a `Meta` list (`{count}×`, `{ratio}`, `{modelLabel}`): sans `--text-xs`, `var(--ink-3)`, tabular figures, fields separated by a 10px gap, no punctuation.
 
 **Footer**: top border `1px solid var(--line)`, 10px 14px padding, `var(--ink-3)`. Contains a 6×6 green dot (`var(--good)`) with a 3px ring of `--good` at 18%, then a `Meta` list "{N} models", "{M} backends", then the API keys and theme icon buttons (26×26 `buttons.iconAction`, 44px under the touch gate).
@@ -90,11 +90,11 @@ The sidebar is a sheet laid on the table: `var(--bg-elev)` on `var(--bg)` with a
 
 A second section above the history section. Main, Archive, and Prompt Library all keep the same Library rail *chrome* (position, row geometry, section header, active-bar, keyboard model); full-screen managed views hide the feed list below the rail, but the rail itself remains present. Collapsing, restructuring, or jumping the rail chrome between modes is not an option in v1. The rail *content* adapts to context: in Archive, rows route to archive-scoped views and use archived counts, collection rows with no archived content are hidden (gated like Pinned), and New collection is omitted — Archive is a terminal 30-day deletion bin, not a place to organize live work.
 
-**Library section header** — the same small-caps label as the history section. Right side hosts the **search icon-toggle** (lucide `search`, 14×14, 2px stroke). Click expands an inline search input below the section header on desktop; mobile shows a full-width search row that is always expanded.
+**Library search** uses a 14×14 search icon with a 1.5px stroke on the right of the section header. On desktop it toggles the inline search input below the header. Mobile keeps the full-width search row open.
 
-**Library row**: 36px tall, 44px on touch devices (HIG/MD touch target). 10px horizontal padding, `--radius-control`, 1px transparent border. Layout: leading 14×14 folder glyph in `var(--ink-3)`, name, trailing count as a sans tabular numeral (`--text-xs`, `var(--ink-3)`).
+**Library row**: 36px tall, 44px on touch devices (HIG/MD touch target). 10px horizontal padding, `--radius-control`, 1px transparent border. Layout: leading 16×16 inbox, star or folder glyph in `var(--ink-3)`, name, trailing count as a sans tabular numeral (`--text-xs`, `var(--ink-3)`).
 - **Hover**: `background: var(--bg-sunk)`, no accent.
-- **Active**: 2px left accent bar in `var(--ink)` via `::before` pseudo-element (absolutely positioned; **no layout shift** between active and inactive states — Linear/VS Code pattern). `aria-current="page"` + `aria-pressed="true"`.
+- **Active**: An accent bar and a tinted background mark the selected row without moving its contents. `aria-current="page"` + `aria-pressed="true"`.
 
 **Conditional rows** (driven by `LibrarySummary` returned by `GET /api/collections`):
 
@@ -103,7 +103,7 @@ A second section above the history section. Main, Archive, and Prompt Library al
 | `Unsorted` | Always (main: the default scope; Archive: the archived-unsorted scope) |
 | `Pinned` | Main: `summary.pinnedCount > 0`; Archive: `summary.archivedPinnedCount > 0` |
 | `<name>` | Main: one per user collection, sorted by `sort_order, name`. Archive: only collections with `archivedCount > 0` |
-| New collection (plus glyph) | Main only (dashed `var(--line-2)` border); omitted in Archive |
+| New collection (plus glyph) | Main only (solid `--line` border and `--accent` text); omitted in Archive |
 
 **Inline create + rename + delete** (no modal, no context menu):
 - New collection row (plus glyph and label): click → swaps in place to `<input>` with visually-hidden `<label>Collection name</label>`. Enter or blur commits; Esc cancels.
@@ -112,7 +112,7 @@ A second section above the history section. Main, Archive, and Prompt Library al
 
 **Per-scope history label** (the history section title changes per active scope): it is the scope title, `scopeTitle(view, collections)` in `web/src/lib/viewChrome.ts`, the same words as the active rail row and the Canvas title.
 
-Labels are sentence-case source text rendered in small caps.
+Labels use sentence case.
 
 | view | Section label | Empty-state copy |
 |---|---|---|
@@ -144,9 +144,9 @@ At widths of 768px and above, only these two editor panels gain an overflow-only
 **Container (`.canvas`)**: the table (`var(--bg)`), vertical scroll with a 14px fade at both edges; where scroll-driven animations exist the top fade opens at scroll 0 and returns over the first 28px of scroll, padding `28px 36px 180px` (the bottom 180 reserves space under the floating composer).
 
 **Empty state**: `StateView` (`web/src/components/StateView`), a flex column with gap 18px. Passive Canvas states centre above a stable bottom reserve: 241px on desktop and 77px plus the safe-area inset on phone. Composer resizing and view remounts leave the artwork in place. Populated feeds and actionable history errors retain the live Composer reserve so their controls remain reachable by scrolling. When the Canvas is at least 560px wide but shorter than 440px above that reserve, an actionable etched state becomes one centred row: a 64px plate (the etching at 48px with 8px padding), the heading over the body (4px apart, start-aligned, type unchanged), then the action, with 18px between columns, starting at the top of the content box. Passive states, narrower Canvases and taller ones keep the stacked state. Without body text, the heading centres beside the plate. Long error text can grow the row and remains scrollable. The plate, heading and body fade in together over `--dur-overlay`; the navigation stage owns spatial motion.
-- **Plate**: the `empty-canvas` etching (360px wide on desktop, 240px on phone) inside `.plate`: `var(--bg-sunk)`, `box-shadow: var(--plate-mark)`, `--radius-tile`, 24px padding (16px on phone). See The plate and etched art.
+- **Plate**. The first canvas frames the `empty-canvas` etching in an arch with a fine inset rule. A radial highlight fades into `--accent-soft`. The two lower corners use `--radius-panel`. Other empty states use a recessed `--bg-sunk` mat. Padding is 24px on desktop and 16px on phones.
 - **Heading** "What would you like to make?": serif `--text-display`, weight 400, line-height 1.15, `text-wrap: balance`, color `var(--ink)`, max-width 520px.
-- **Body** "Write a prompt, pick a model, press ⌘ ↵.": sans `--text-sm`, line-height 1.55, max-width 420px, color `var(--ink-3)`. Under exactly `(hover: none) and (pointer: coarse)`, the first-run Canvas (an empty Unsorted feed) instead shows "Write a prompt, pick a model, tap Generate.", matching Composer help. CSS selects one visible, accessible variant. The keys are `<kbd>` caps: mono `--text-2xs`, `var(--bg-elev)` background, `1px solid var(--line)` border with a 2px bottom border, `--radius-control`.
+- **Body** "Write a prompt, pick a model, press ⌘ ↵.": sans `--text-md`, line-height 1.55, max-width 420px, color `var(--ink-3)`. Under exactly `(hover: none) and (pointer: coarse)`, the first-run Canvas (an empty Unsorted feed) instead shows "Write a prompt, pick a model, tap Generate.", matching Composer help. CSS selects one visible, accessible variant. The keys are `<kbd>` caps: mono `--text-2xs`, `var(--bg-elev)` background, `1px solid var(--line)` border with a 2px bottom border, `--radius-control`.
 - **Scope-aware empty states** (same plate, heading and body styles): an empty Pinned view reads "Nothing pinned yet" with "Pin a batch from its menu to keep it here."; an empty collection reads "This collection is empty" with "Move batches here from Unsorted." Neither shows the generate hint; only the empty Unsorted feed keeps the invitation above.
 - A search with no matches shows `empty-search` art, "No results found" and a one-line suggestion; a history error shows `state-error` art with a Retry secondary button; loading shows the plate at rest (`restPlate`: a 96px 3:2 empty plate breathing with `atelier-pulse`).
 
@@ -155,18 +155,18 @@ At widths of 768px and above, only these two editor panels gain an overflow-only
 **Container (`.batch`)**: a sheet laid on the table: `var(--bg-elev)`, `var(--shadow-1)`, `--radius-panel`, 16px padding and a 28px top margin between batches (12px and 20px on phone; no margin on the first batch). The sheet's edge marks the break between batches; there is no divider rule. Entrance once per batch id (`seenBatches`), never replayed.
 
 **Header**: flex row, baseline-aligned, 14px gap, 8px bottom margin; no rule under it. Below 768px the prompt takes the first row alone and the meta line and actions share the second, centred on each other.
-- **Prompt**: the batch heading is data, so it sets in the sans: `--text-md`, weight 500, line-height 1.45, color `var(--ink)`, flex 1, single-line ellipsis. While the prompt is truncated, the batch More menu offers Show full prompt (first in its Prompt group), which opens the `BatchPrompt` prose card under the prompt (`--bg`, 1px `--line-2`, `--radius-panel`, `--shadow-photo`); hovering, focusing or tapping the prompt opens nothing.
-- **Meta cluster**: a `Meta` list with `lead` (sans `--text-xs`, `var(--ink-3)`, tabular figures, 10px gaps, no separators): model name (first field in `var(--ink-2)`), ratio, an optional sequence or story chip (`Part 2 of 3, 0:10`, `Part 2 of 3, stitching…`, `Story failed`; 1px `--line`, `--radius-control`, `var(--ink-2)`), the queue state while queued (`Queued, 3 ahead`, `Queued, next`), relative time ("just now", "5m ago", "2h ago", or locale date), then, when `batch.collectionId` is set, a borderless folder-glyph + collection-name button that opens the Move popover, and the template provenance (sparkle + template name, seed in its tooltip). The relative-time field is hidden below 768px to prevent meta wrap on phones.
+- **Prompt**: the batch heading uses sans `--text-base`, weight 600, line-height 1.45, color `var(--ink)`, flex 1, single-line ellipsis. While the prompt is truncated, the batch More menu offers Show full prompt (first in its Prompt group), which opens the `BatchPrompt` prose card under the prompt (`--bg`, 1px `--line-2`, `--radius-panel`, `--shadow-photo`); hovering, focusing or tapping the prompt opens nothing.
+- **Meta cluster**: a `Meta` list with `lead` (sans `--text-xs`, `var(--ink-3)`, tabular figures, 10px gaps, no separators): model name (first field in `--ink`, weight 600), ratio, an optional sequence or story chip (`Part 2 of 3, 0:10`, `Part 2 of 3, stitching…`, `Story failed`; 1px `--line`, `--radius-control`, `var(--ink-2)`), the queue state while queued (`Queued, 3 ahead`, `Queued, next`), relative time ("just now", "5m ago", "2h ago", or locale date), then, when `batch.collectionId` is set, a borderless folder-glyph + collection-name button that opens the Move popover, and the template provenance (sparkle + template name, seed in its tooltip). The relative-time field is hidden below 768px to prevent meta wrap on phones.
 - **Actions**: 28×28 `buttons.iconAction` buttons (44×44 under the touch gate; transparent at rest in `var(--ink-3)`; hover `var(--bg-sunk)` fill and `var(--ink)`), 4px apart, in order: a filled pin star only while pinned (`aria-pressed`, "Unpin batch"), Play master on a sequence tail with a ready master, Copy prompt (below 768px it moves into More), Re-roll, Move to collection (folder-plus, filled while the batch is in a collection; opens the Move popover anchored to itself), Archive batch, and More (⋯) with the remaining actions, omitted when empty. None uses `--accent`. At viewport widths at least 768px, the one-line prompt reserves `max(240px, 50% of the header)` before meta and actions wrap below, with actions end-aligned. The intrinsic flex layout keeps one row when the cluster fits; below 768px the meta list keeps 96px before the actions wrap. Re-roll and Move honor read-only actions; Copy stays enabled. More retains Reopen in picker, sequence/story actions, Save to templates and Pin with their existing availability. The archive button uses the archive (box-with-slot) icon; main-feed removals are soft deletes that move tiles to the Archive view for 30 days before permanent deletion.
 
-**Grid (`.grid`)**: CSS grid `repeat(auto-fill, minmax(260px, 1fr))`, 14px gap.
+**Grid (`.grid`)**: At a feed width of 920px or more, pairs and triples fill their own row with a 14px gap and a height cap of `max(200px, 50dvh)`. Larger batches use four columns. On tablets, pairs drop unused tracks. Keep [the height estimate](../../web/src/lib/feedEstimate.ts) in sync with [the grid](../../web/src/components/Batch/index.module.css).
 
 ### Move popover
 
 Anchored to the batch-header Move icon. Opens on Move-icon click or collection-meta-token click; each anchors to the trigger that opened it.
 
 **Desktop (≥768px)** — popover layer:
-- The shared menu panel (`styles/menuShell.module.css`): 220px wide, `--radius-panel`, `var(--bg-elev)` background, `1px solid var(--line)`, `--shadow-2`, 6px padding; rows `--radius-control`, 36px, `var(--bg-sunk)` on hover and focus.
+- The shared menu panel (`styles/menuShell.module.css`): 220px wide, `--radius-panel`, `var(--bg-elev)` background, `1px solid var(--line)`, `--shadow-2`, 6px padding; rows `--radius-control`, 36px, `var(--accent-soft)` on hover and focus. Destructive actions use `--danger` on `--danger-soft` in those states.
 - Placed by native anchor positioning (`hooks/useNativeAnchor.ts`, `styles/anchors.module.css`; see [Native anchors](../native-anchors.md)): below the trigger by default, flipping above when there isn't enough room.
 - Enter: opacity and `translateY(var(--m-shift))` → 0 over `--dur-overlay` `--ease-out`; leave: fades and settles 2px over `--dur-overlay` `--ease-exit`.
 - `--z-popover: 50` (between canvas content and the lightbox layer at 100).
@@ -183,7 +183,7 @@ Anchored to the batch-header Move icon. Opens on Move-icon click or collection-m
 
 **Markup**:
 - `role="dialog"`, `aria-label="Move to collection"`.
-- Header label "Move to collection" in the small-caps label (the menu group label).
+- Header label "Move to collection" in the sentence-case label (the menu group label).
 - `<ul role="list">` of rows. **`(Unsorted)` is ALWAYS the first list item.** Each row is a `<button>` with the same geometry as Library rail rows. ✓ (lucide `check`) marks the row matching `batch.collectionId` — including the `null` / Unsorted case.
 - Divider, then a New collection row (plus glyph and label).
 
@@ -211,7 +211,7 @@ Anchored to the batch-header Move icon. Opens on Move-icon click or collection-m
 **Readiness mat (`.reveal`)**: every still-image tile keeps a sibling mat (absolute fill, `pointer-events: none`, `background-color: var(--bg-sunk)`) at opacity 0.8 until pixels are ready, then dissolves it over `--dur-reveal` `--ease-out`. This matches the LoadingTile veil for a continuous loading-to-done handoff. The wipe stops when generation finishes. `completedAt` freshness (`Date.now() - tile.completedAt < 2000` at mount), together with the batch's seen state, gates the developing filter. Cached remounts skip both transitions, so history navigation does not replay the reveal.
 
 **Hover overlay**: absolute fill, gradient `linear-gradient(180deg, transparent 60%, var(--scrim-tile) 100%)`, opacity 0 → 1 on hover and focus-within over `--dur-overlay`.
-- **Bottom row**: on the left a `Meta` list of the tile number and ratio (`1`, `1:1`; sans `--text-2xs` 500 in `--glass-on-dark-85`, text shadow), with a film glyph on video; on the right the `buttons.tileAction` glass buttons (`--scrim-control`, 1px `--glass-on-dark-12`, `--radius-control`, blur 8px; hover `--scrim-strong`). Icons: download, archive, expand, plus the optional edit, animate and extend actions. (The archive icon — box-with-slot — replaces the conventional trash because main-feed removals soft-delete to the Archive view; reserve the trash icon for the Archive view's "Delete permanently" action.)
+- **Bottom row**: on the left a `Meta` list of the tile number and ratio (`1`, `1:1`; sans `--text-2xs` 500 in `--glass-on-dark-85`, text shadow), with a film glyph on video; on the right the `buttons.tileAction` glass buttons (`--scrim-control`, 1px `--glass-on-dark-15`, `--radius-tile` or `--radius-control` on touch, blur 8px, hover `--scrim-strong`). Icons: download, archive, expand, plus the optional edit, animate and extend actions. (The archive icon — box-with-slot — replaces the conventional trash because main-feed removals soft-delete to the Archive view; reserve the trash icon for the Archive view's "Delete permanently" action.)
 
 ### Tile (Loading)
 
@@ -237,7 +237,7 @@ The veil persists through the loading→done handoff (see "Fresh-completion reve
 **Frame**: the tile ratio is the preferred size and the content the floor (the automatic minimum of an aspect-ratio box that is not a scroll container), so a shallow tile (16:9 in a narrow column) grows to its message and actions instead of clipping them.
 **Body**: in flow, filling the frame, 18px padding, on the plate the queued and loading tiles share (`var(--bg-sunk)` mat, `--plate-mark`, `--radius-tile`); no etching. A failure that replaces its loading plate in place fades its body in over `--dur-overlay` `--ease-out` without a second shell entrance.
 - **Icon**: alert-triangle, color `var(--danger)`.
-- **Title** "Generation failed": the small-caps label in `var(--danger)`.
+- **Title** "Generation failed": the sentence-case label in `var(--danger)`.
 - **Message**: sans `--text-xs`, `var(--ink-2)`, line-height 1.5. Categorized copy chosen from the failure category (content safety, rejected, connection, server, unavailable), never the raw provider or backend text.
 - **Actions**: two compact buttons (Retry, Dismiss) — sans `--text-xs` 500 with an icon, `1px solid var(--line-control)`, `--radius-control`, 5px 9px padding (44px tall on touch devices). Hover: invert to `var(--ink)` bg, `var(--bg)` text.
 - **Phone** (`width < 768px`): no image footprint; the tile is as tall as its content: icon and title on one line, the message, then the actions in one row.
@@ -270,23 +270,23 @@ Longer videos are built by extending: a done video tile grows a clip-chain, one 
 
 **Wrapper (`.wrap`)**: position absolute, bottom 24px, centred with auto inline margins between zero left/right insets, `width: calc(100% - 72px)`, `max-width: 920px`, `z-index: var(--z-composer)`. The wrapper owns the surface, shadow and radius; its `::before` edge follows the live animated footprint through collapse and reversal.
 
-**Card (`.composer`)**: padding `14px 14px 10px`, flex column gap 10, with a transparent border reserving the edge's space. The wrapper paints ground glass (`--glass-surface` + `--glass-blur`, opaque `var(--bg-elev)` fallback), a 1px `--line-2` edge, `--radius-panel` and `--shadow-3`. Focus within the expanded form changes that edge to `--focus-ring`. On phone the wrapper is a fixed-bottom sheet with `--radius-sheet` top corners and `--shadow-2-up`; the form retains safe-area bottom padding.
+**Card (`.composer`)**: padding `14px 14px 10px`, flex column gap 10, with a transparent border reserving the edge's space. The wrapper paints ground glass (`--glass-surface` + `--glass-blur`, opaque `var(--bg-elev)` fallback), a 1px `--line-2` edge, `--radius-sheet` and `--shadow-3`. Focus within the expanded form changes that edge to `--focus-ring`. On phone the wrapper is a fixed-bottom sheet with `--radius-sheet` top corners and `--shadow-2-up`; the form retains safe-area bottom padding.
 
-**Textarea**: borderless, transparent bg, no resize handle, sans `--text-md` (`--text-base` on phone), line-height 1.5, min-height 48, max-height 180. Grows with its content (`field-sizing: content` where supported). Placeholder "Describe an image…" in `var(--ink-3)`.
+**Textarea**: borderless, transparent bg, no resize handle, sans `--text-base`, line-height 1.5, min-height 48, max-height 180. Grows with its content (`field-sizing: content` where supported). Placeholder "Describe an image…" in `var(--ink-3)`.
 
 **Limited-height image Composer**: only `@media (width >= 768px) and (height <= 620px)` compacts the image-mode body, excluding inventory/error-only cards and video mode. Top padding becomes 10px; horizontal padding, the 10px row gap, 10px bottom padding, 10px footer-to-status gap and 22px status rail stay unchanged, keeping Generate anchored. A grid uses `auto minmax(0, 1fr)` columns with all flow children spanning both. Without reference chips, Attach and the image prompt share the first row; the textarea's actual width reserves the existing absolute Minimize hit region by subtracting its canonical 28px width plus 16px from the grid cell's end, using 44px plus 16px under the touch gate. With references, when the Composer content box is at least 640px, the reference row (Attach and chips) takes the first column, top-aligned, capped at 40cqi and wrapping inside it, with 4px end padding so 44px coarse-pointer remove targets keep clear of the prompt. The prompt takes the second column with the same Minimize reservation. Narrower Composers keep separate rows. Chip part motion and footprint animation are unchanged. The prompt has a 32px minimum, raised to 44px under `@media (hover: none), (any-pointer: coarse)`, and `max-height: calc(3lh + 10px)` with natural vertical scrolling beyond three lines. Minimize position, handlers, focus and the existing mode ViewTransition remain. Phone widths below 768px retain their layout. The prototype has only the image textarea and footer, so it mirrors the matching padding and textarea rules without adding Attach, reference, Minimize, video or dock surfaces; the target reservation applies only to production's compact shared row. The approved reference, Move and copy exceptions are recorded in matching root comments across all three CSS owners; existing token values are unchanged. These scoped extensions reuse existing sizes and introduce no tokens; the root comment is synchronized across all root owners.
 
 **Chip row (`.composer-row`)**: flex row, 8px gap, wraps.
 
-**Chip (`.chip`)**: `1px solid var(--line)` border, `--radius-control`, `var(--bg)` bg, padding 6px 10px, sans `--text-xs` 500 in small caps (`all-small-caps`, `letter-spacing: 0.04em`) with tabular lining figures, `var(--ink-2)`; the value span in `var(--ink)`. Press scales; hover and selection change colour over `--dur-hover`. The chip wraps a hidden absolute-positioned `<select>` (opacity 0, fills the chip) so the native dropdown appears on click. Hover: `var(--bg-sunk)` bg, `var(--line-2)` border, `var(--ink)` text.
+**Chip (`.chip`)**: `1px solid var(--line)` border, `--radius-control`, `var(--bg)` bg, padding 6px 9px, sans `--text-sm` 500 in sentence case with tabular lining figures, `var(--ink-2)`; the value span in `var(--ink)`. Press scales; hover and selection change colour over `--dur-hover`. The chip wraps a hidden absolute-positioned `<select>` (opacity 0, fills the chip) so the native dropdown appears on click. Hover: `var(--bg-sunk)` bg, `var(--line-2)` border, `var(--ink)` text.
 
 Three chips: Model (grouped by `<optgroup>` for Local/Cloud), Ratio (1:1, 4:5, 3:4, 16:9, 9:16), Count (1–4).
 
-**In-flight indicator (`.inFlight`)**: a small neutral badge at the right of the status rail while tiles are in flight: sans `--text-2xs` 500 tabular numerals, `var(--ink-2)` on `var(--bg-sunk)` with a 1px `var(--line-2)` edge, `--radius-control`, 3px 6px padding (`--accent` stays reserved for AI actions), format `N/cap` plus `M queued` when batches wait (an AI fill or burst preparation shows the text model's name instead). Hidden when nothing runs. At capacity it fills `var(--danger)` with `var(--bg)` text. The per-click rejection (toast) carries the exact failure reason, so the indicator stays a simple capacity gauge instead of trying to predict which click will fail (re-roll and retry use derived counts, not the Composer's count chip). Colour changes over `--dur-transform` `--ease-out`; a polite live region carries the full sentence ("3 of 4 tile slots in use, 1 queued").
+**In-flight indicator (`.inFlight`)**: a small neutral badge at the right of the status rail while tiles are in flight: sans `--text-2xs` 500 tabular numerals, `var(--ink-2)` on `var(--bg-sunk)` with a 1px `var(--line-2)` edge, `--radius-control`, 3px 6px padding, format `N/cap` plus `M queued` when batches wait (an AI fill or burst preparation shows the text model's name instead). Hidden when nothing runs. At capacity it fills `var(--danger)` with `var(--bg)` text. The per-click rejection (toast) carries the exact failure reason, so the indicator stays a simple capacity gauge instead of trying to predict which click will fail (re-roll and retry use derived counts, not the Composer's count chip). Colour changes over `--dur-transform` `--ease-out`; a polite live region carries the full sentence ("3 of 4 tile slots in use, 1 queued").
 
-**Help line**: under the footer, a `Meta` list (`--text-xs`, `var(--ink-3)`): "⌘ ↵ to generate" with the keys as `.kbd` caps (mono `--text-2xs` 500 on `var(--bg-sunk)`, 1px `--line-2`, `--radius-control`), then the polite status message. The shortcut field is hidden on touch-only devices (`hover: none` and `pointer: coarse`).
+**Help line**: under the footer, a `Meta` list (`--text-xs`, `var(--ink-3)`): "⌘ ↵ to generate" with the keys as `.kbd` caps (mono `--text-2xs` 500 on `var(--bg)`, 1px `--line-2`, `calc(var(--radius-control) / 2)`), then the polite status message. The shortcut field is hidden on touch-only devices (`hover: none` and `pointer: coarse`).
 
-**Generate button (`.go`)**: `var(--ink)` bg, `var(--bg)` text, `--radius-control`, padding `8px 14px 8px 16px`, fixed 11.75em width (sized to its label when the desktop composer is narrower than 560px, so the toolbar beside the open rail at 820px keeps two rows), sans `--text-sm`; the label is the plain verb "Generate" ("Animate", "Extend" in video modes), never an arrow. Hover `var(--ink-2)`; press `scale(0.98)`. Disabled (no prompt or no available model inventory): opacity 0.4. A failed background inventory refresh retains cached models. On phone it fills the dock in `--text-md`; on touch devices it is 44px tall. Stays *enabled* while generations are in flight: multi-flight is the rule, and a batch submitted at capacity queues (see § Concurrency cap).
+**Generate button (`.go`)**: `var(--accent)` bg, `var(--bg-elev)` text, `--radius-control`, padding `8px 14px 8px 16px`, fixed 11.75em width (sized to its label when the desktop composer is narrower than 560px, so the toolbar beside the open rail at 820px keeps two rows), sans `--text-sm`; the label is the plain verb "Generate" ("Animate", "Extend" in video modes), never an arrow. Hover uses `--accent-hover`. With no prompt or model inventory, the disabled button uses `--ink-3` on `--accent-soft`. A failed background inventory refresh retains cached models. On phone it fills the dock in `--text-md`; on touch devices it is 44px tall. Stays *enabled* while generations are in flight: multi-flight is the rule, and a batch submitted at capacity queues (see § Concurrency cap).
 
 **Composer command dock (project-side extension)**
 
@@ -306,9 +306,9 @@ Enhance is a post-launch addition never present in the prototype. The shipped fo
 
 **Nav buttons (`.lb-nav`)**: vertically centered, 24px from each edge, 44×44 circles, similar glass treatment. Disabled at array bounds.
 
-**Bottom bar**: position fixed, bottom 28, centered. `var(--scrim-panel)` + `backdrop-filter: blur(20px)` + `1px solid var(--glass-on-dark-8)`, `--radius-panel`, 6px padding.
-- **Info segment**: 12px horizontal padding, right-bordered with `--glass-on-dark-10`, 28px tall. A `Meta` list with `lead` on dark: sans `--text-xs`, fields in `--glass-on-dark-65` (`--meta-ink`), the model name first in white weight 500 (`--meta-ink-strong`), one line, each field ellipsizing. Fields: model name, ratio, natural `{w}×{h}`, `{n} of {count}`. On phone the segment takes its own row above the buttons.
-- **Buttons**: sans `--text-xs` 500 in `--glass-on-dark-85`, `--radius-control`, hover `--glass-on-dark-10`. Download, then a context-sensitive remove button using the `.danger` modifier. In the **history** lightbox it renders as **Archive** with the archive icon (soft delete → Archive view); in the **archive** lightbox it renders as **Delete** with the trash icon (permanent removal of an already-archived tile).
+**Bottom bar**: position fixed, bottom 28, centered. `var(--scrim-strong)` + `backdrop-filter: blur(20px)` + `1px solid var(--glass-on-dark-15)`, `--radius-panel`, 6px padding.
+- **Info segment**: 12px horizontal padding, right-bordered with `--glass-on-dark-10`, 28px tall. A `Meta` list with `lead` on dark: sans `--text-xs`, fields in `--glass-on-dark-75` (`--meta-ink`), the model name first in white weight 500 (`--meta-ink-strong`), one line, each field ellipsizing. Fields: model name, ratio, natural `{w}×{h}`, `{n} of {count}`. On phone the segment takes its own row above the buttons.
+- **Buttons**: sans `--text-xs` 600 in `--glass-on-dark-100`, `--radius-control`, hover `--glass-on-dark-10`. Download, then a context-sensitive remove button using the `.danger` modifier. In the **history** lightbox it renders as **Archive** with the archive icon (soft delete → Archive view); in the **archive** lightbox it renders as **Delete** with the trash icon (permanent removal of an already-archived tile).
 
 **Keyboard**: Esc closes, ←/→ navigates between done tiles only (skips loading and failed).
 
@@ -331,7 +331,7 @@ Geometry and clamping live in `web/src/lib/imageZoom.ts` (pure, unit-tested); ge
 
 **Stack**: toasts stack in a grid (8px gap) that hangs 16px above the Composer card, centred on it, through native anchor positioning on `--atelier-composer`; without anchor support or a mounted Composer it rests top-centre of the content column. Confirmations land next to the surface the user just acted on. The stack never takes the pointer; a toast with an action does.
 
-**Toast (`web/src/components/Toast`)**: an ink sheet: `var(--ink)` bg, `var(--bg)` text, `--radius-panel`, padding 9px 16px, sans `--text-xs` 500 in sentence case, line-height 1.3, with a 14×14 check glyph in `--good-on-ink`. Error toasts fill `var(--danger)`; soft toasts are a `var(--bg-elev)` sheet with a 1px `--line` edge. It rises `var(--m-shift)` with `--ease-tactile` over `--dur-settle` and leaves fading 2px down over `--dur-overlay` `--ease-exit`. Auto-dismiss: 2000ms (soft 3500ms, error 6000ms, actionable toasts set their own). An action (Undo) is an outlined button in the toast's own colour, `--radius-control`, at least 44×44 on touch devices. Identical (text, tone) toasts without an action dedupe. While the phone drawer is open the stack fades out over `--dur-overlay`, each visible toast goes inert and `aria-hidden` (the polite and assertive live regions stay exposed), and every toast holds its timer; closing the drawer brings them back with the time they had left. An actionable toast raised while the drawer covers the stack is announced through the polite live region and stays there (its visible copy drops its own status role), so it is announced once.
+**Toast (`web/src/components/Toast`)**: an ink sheet: `var(--ink)` bg, `var(--bg)` text, `--radius-tile`, padding 9px 16px, sans `--text-sm` 500 in sentence case, line-height 1.3, with a 14×14 check glyph in `--good-on-ink`. Error toasts fill `var(--danger)`; soft toasts are a `var(--bg-elev)` sheet with a 1px `--line` edge. It rises `var(--m-shift)` with `--ease-tactile` over `--dur-settle` and leaves fading 2px down over `--dur-overlay` `--ease-exit`. Auto-dismiss: 2000ms (soft 3500ms, error 6000ms, actionable toasts set their own). An action (Undo) is an outlined button in the toast's own colour, `--radius-control`, at least 44×44 on touch devices. Identical (text, tone) toasts without an action dedupe. While the phone drawer is open the stack fades out over `--dur-overlay`, each visible toast goes inert and `aria-hidden` (the polite and assertive live regions stay exposed), and every toast holds its timer; closing the drawer brings them back with the time they had left. An actionable toast raised while the drawer covers the stack is announced through the polite live region and stays there (its visible copy drops its own status role), so it is announced once.
 
 Trigger toasts on: download success ("Downloaded"), main-feed soft-delete ("Archived" — single tile, batch, or full clear-all), prompt copy ("Prompt copied"), archive restore ("Restored"), archive permanent delete ("Deleted").
 
@@ -443,30 +443,9 @@ type AppState = {
 
 ## Design Tokens
 
-Re-identified on 2026-11-01 to the "print room" identity: plate paper, lamp-black ink, verdigris accent, the Atelier type family (renamed subsets of Adobe's Source Sans 3, Source Serif 4 and Source Code Pro). `web/src/styles/tokens.css` is the source; the prototype's `design/index.html :root` mirrors its main `:root` byte for byte (`web/test/tokens.test.ts`).
+[The shared tokens](../../web/src/styles/tokens.css) define the print studio palette, type scale, radii, shadows and motion. The prototype mirrors the main `:root` byte for byte. [The parity test](../../web/test/tokens.test.ts) checks this on every web test run.
 
-```css
---bg:            #ebeae6;               /* table: the page the app sits on */
---bg-elev:       #f7f7f3;               /* sheet: sidebar, batch frames, dialogs, menus (1.12:1 over --bg) */
---bg-sunk:       #dedcd6;               /* mat: input wells, hover rows, icon-button fill */
---ink:           #1b1d20;               /* lamp black, primary text (14.0:1 on --bg) */
---ink-2:         #44474b;               /* secondary text (7.8:1) */
---ink-3:         #5c5f63;               /* tertiary / meta (5.3:1 --bg, 6.0:1 --bg-elev, 4.7:1 --bg-sunk) */
---line:          #d6d4ce;               /* divider (decorative) */
---line-2:        #c2c0b9;               /* emphasized divider (decorative) */
---line-control:  #777a7e;               /* interactive control boundary (3.1:1 or better on all three surfaces) */
---accent:        oklch(46% 0.085 195);  /* verdigris, AI actions only; 5.6:1 on --bg */
---accent-soft:   oklch(93% 0.025 195);  /* paired with --accent (5.6:1) */
---danger:        oklch(50% 0.15 28);    /* sanguine; 5.4:1 on --bg and on --danger-soft */
---danger-soft:   oklch(94% 0.025 28);
---good:          oklch(55% 0.11 150);   /* proof green, graphical use only (3.8:1) */
---good-on-ink:   oklch(78% 0.14 150);   /* toast check glyph on --ink (8.9:1) */
---focus-ring:    var(--ink);
---plate-mark:    inset 0 1px 1px rgba(27,29,32,0.14), inset 0 0 0 1px rgba(27,29,32,0.06), 0 1px 0 rgba(255,255,255,0.75);  /* debossed plate frame */
---etch-ink:      color-mix(in oklab, var(--ink) 72%, transparent);  /* tint for etched art masks */
-```
-
-Ratios are sRGB relative luminance. Text pairs clear WCAG AA and control boundaries clear 3:1 (WCAG 1.4.11) in both themes. `--accent` stays reserved for AI actions; selected state is the 2px `--ink` bar.
+Light mode pairs ivory paper with petrol ink. Dark mode lifts the text against blue-black. Use `--accent` for creation, selection and keyboard focus. Selected rows also carry an edge marker on `--accent-soft`. Keep counts aligned as plain tabular figures.
 
 **Focus.** Buttons, chips, links, menu rows, tiles and other non-text controls take the 2px `--focus-ring` outline at a 2px offset. Text-entry controls (text and number inputs, textareas, selects) never do: focus is one crisp edge that hugs the field, its 1px border turning `--focus-ring` with a flush 1px `--focus-ring` outline at offset 0, so the two read as a single 2px edge on the field's own radius. A wrapper that frames a borderless field (the dialog well) draws that edge itself and the field inside draws none; a borderless inline field with no frame (the editor's inline title, the rail search) shows a 2px `--focus-ring` underline instead. Invalid and tuned fields keep their edge colour at rest, and focus wins while typing. Under `prefers-contrast: more` the outline is 2px; under forced colours the edge is `Highlight`. The rules live once in `web/src/styles/field.module.css`, and every field composes them. The Composer prompt is the one exception: its card edge turns `--focus-ring` and the textarea draws no edge.
 
@@ -479,7 +458,7 @@ Every surface token names what the surface is in a print room. Pick by material,
 | Table | `--bg` | the page the app sits on; the canvas scrolls over it |
 | Sheet | `--bg-elev` | paper laid on the table: sidebar, batch frames, tiles, dialogs, menus, panels |
 | Mat | `--bg-sunk` | under a sheet: input wells, hover rows, icon-button fill, the plate |
-| Ink | `--ink`, `--ink-2`, `--ink-3` | lamp black at three dilutions; also the toast and tooltip sheets |
+| Ink | `--ink`, `--ink-2`, `--ink-3` | petrol ink at three strengths; also the toast and tooltip sheets |
 | Plate | `--bg-sunk` + `--plate-mark` | the debossed frame for etched art, the loading and queued tiles, empty thumbnails |
 | Ground glass | `--glass-surface`, `--glass-blur` | the two floating Composer-plane surfaces only (see Frosted floating chrome) |
 
@@ -487,27 +466,13 @@ Shadows are contact shadows: a sheet at rest casts `--shadow-1`, a lifted surfac
 
 **Dark theme deltas (project-side extension)**
 
-The exempt `tokens.css :root[data-theme='dark']` block is "the plate": graphite surfaces with the same jobs and pale ink.
-
-| Token | Dark value | Contrast |
-|---|---|---|
-| `--bg` / `--bg-elev` / `--bg-sunk` | `#1a1c1f` / `#222527` / `#111315` | |
-| `--ink` / `--ink-2` / `--ink-3` | `#ecebe6` / `#c0c1bc` / `#95979a` | 14.3 / 9.4 / 5.8:1 on `--bg` |
-| `--line` / `--line-2` / `--line-control` | `#2d3033` / `#3b3f43` / `#767a7e` | control 3.6:1 or better |
-| `--accent` / `--accent-soft` | `oklch(74% 0.09 195)` / `oklch(26% 0.03 195)` | 7.7:1 on `--bg`, 6.9:1 on soft |
-| `--danger` / `--danger-soft` | `oklch(72% 0.14 28)` / `oklch(24% 0.04 28)` | 6.5:1, 6.3:1 on soft |
-| `--good` / `--good-on-ink` | `oklch(72% 0.11 150)` / `oklch(49% 0.13 150)` | 7.2:1; 4.9:1 on `--ink` |
-| `--focus-ring` | `var(--ink-2)` | near-white `--ink` would flash on every focus move |
-| `--shadow-1/2/3/2-up` | pure black alphas | ink tint is invisible on graphite |
-| `--plate-mark` | `inset 0 1px 1px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.05), 0 1px 0 rgba(255,255,255,0.05)` | |
-| `--etch-ink` | `color-mix(in oklab, var(--ink) 62%, transparent)` | one mask asset serves both themes |
-| `--scrim-scan` | `var(--glass-on-dark-6)` | the ink sweep would read dark-on-dark |
+Use the dark overrides in `tokens.css` for surfaces, type, boundaries, status colours and shadows. Both themes tint the same mask through `--etch-ink`. The dark scan sweep uses `--glass-on-dark-6` to stay visible on the plate.
 
 **Frosted floating chrome (project-side extension)**
 
 The Composer card and the desktop Prompt Picker popover are ground glass: they diffuse and desaturate the canvas behind them. Two main-`:root` tokens carry it (mirrored in the prototype `:root`, unused by `app.js`):
 
-- `--glass-surface: color-mix(in oklab, var(--bg-elev) 90%, transparent)`: 90% keeps `--ink-3` at its on-`--bg-elev` contrast. Derived from `--bg-elev`, so it follows the dark theme without a separate value.
+- `--glass-surface: color-mix(in oklab, var(--bg-elev) 96%, transparent)` leaves the image beneath the panel just visible. Derived from `--bg-elev`, so it follows the dark theme without a separate value.
 - `--glass-blur: blur(28px) saturate(0.6)`: desaturates so a saturated tile behind the panel reads as grey, not a colour bleed.
 
 Applied to `.composer` (incl. the mobile fixed-bottom variant), `.collapsedBar`, the desktop picker `.popover` and the Prompt Library `.helpPopover`, each behind `@supports (backdrop-filter | -webkit-backdrop-filter)` with an opaque fallback and opaque again under `@media (prefers-reduced-transparency: reduce)`.
@@ -534,39 +499,34 @@ Same byte-parity contract as the glass tokens: these live in both `tokens.css :r
 - `--z-composer: 5` / `--z-overlay-max: 1000`. Full z-scale: `--z-composer` 5, `--z-popover` 50, chip menu `calc(--z-popover + 10)`, `--z-lightbox` 100, `--z-toast` 200, `--z-confirm` 250, `--z-overlay-max` 1000.
 - `--shadow-2-up`: shadow-2 mirrored upward for the mobile fixed-bottom Composer edge.
 - `--good-on-ink`: green for the Toast check glyph on the `--ink` surface.
-- `--line-control`: resting boundary for interactive controls (`buttons.secondary`, `buttons.icon`, the prototype's `.btn-mini` / `.chip`). `--line` / `--line-2` are decorative dividers and exempt from WCAG 1.4.11; a control's own boundary is not.
-- `--scrim*`: ink-tinted overlays, `rgba(27,29,32,x)` at alphas 0.4, 0.32, 0.55, 0.6, 0.7, 0.85 and 0.06 (scan).
-- `--plate-mark`, `--etch-ink`: the plate frame and the art-mask tint (see the dark table).
+- `--line-control`: resting boundary for interactive controls (`buttons.secondary`, `buttons.icon`, the prototype's `.btn-mini`). `--line` / `--line-2` are decorative dividers and exempt from WCAG 1.4.11; a control's own boundary is not.
+- Use `--scrim` for the base overlay. The `--scrim-*` variants control legibility on images and the loading sweep.
+- `--plate-mark`, `--etch-ink`: the plate frame and the art-mask tint.
 - Motion: `--dur-*`, `--ease-*` and `--m-*` (see Easing).
-- `--serif`: display face for four moments only: StateView heading, ManagedViewHeader title, dialog title, PromptPicker header ("Templates", the selected template's name in the refine phase, "Brainstorm"; the refine and Brainstorm titles carry a back icon button beside them, never a line under them).
+- `--serif`: display face for the wordmark, template name, StateView heading, ManagedViewHeader title, dialog title, PromptPicker header ("Templates", the selected template's name in the refine phase, "Brainstorm"; the refine and Brainstorm titles carry a back icon button beside them, never a line under them).
 
 **Typography**
 
 One superfamily, self-hosted variable WOFF2 (see Assets):
 
 - Sans (UI, labels, meta, numerals): `'Atelier Sans', -apple-system, 'Helvetica Neue', Arial, sans-serif`
-- Serif (four display moments): `'Atelier Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif`, optical size pinned at 20
+- Serif (wordmark and display type): `'Atelier Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif`, optical size pinned at 20
 - Mono (kbd, template tokens, resolved-prompt body): `'Atelier Code', ui-monospace, SFMono-Regular, Menlo, monospace`
 
-Ramp (`--text-*`, every `font-size` uses one; `web/test/typeScale.test.ts`): `2xs` 0.6875rem, `xs` 0.75, `sm` 0.8125, `md` 0.9375 (body), `base` 1 (phone inputs), `lg` 1.125 (dialog title, picker header), `xl` 1.375 (managed-view title), `display` 2 (StateView heading).
+Ramp (`--text-*`, every `font-size` uses one; `web/test/typeScale.test.ts`): `2xs` 0.6875rem, `xs` 0.75, `sm` 0.8125, `md` 0.9375 (body), `base` 1 (phone inputs), `lg` 1.125 (dialog title, picker header), `xl` 1.5 (managed-view title), `display` 2 (StateView heading).
 
-Labels are sans `--text-xs` 500 in real small caps (`font-variant-caps: all-small-caps`, `letter-spacing: 0.04em`, `--ink-3`) from sentence-case text, never tracked uppercase. No subtitles: a title or heading stands alone, with no small-caps or muted fragment, identifier, count or instruction under or beside it; field labels, dialog and empty-state body copy and one-sentence panel notes are not subtitles. Meta is a list (`<Meta items>`, `web/src/components/Meta`), not a `·`-joined string. Shared primitives: `web/src/styles/type.module.css` (`.label`, `.meta`, `.numeral`, `.kbd`).
+Shared section labels use sentence case in sans `--text-sm` 600 with `--ink-3`. No subtitles: a title or heading stands alone, with no small-caps or muted fragment, identifier, count or instruction under or beside it; field labels, dialog and empty-state body copy and one-sentence panel notes are not subtitles. Meta is a list (`<Meta items>`, `web/src/components/Meta`), not a `·`-joined string. Shared primitives: `web/src/styles/type.module.css` (`.label`, `.meta`, `.numeral`, `.kbd`).
 
-**Radius** (by hierarchy)
+**Corners and shadows**
 
-- `--radius-control` 3px: buttons, chips, kbd, inputs, menu rows, icon buttons
-- `--radius-tile` 5px: image tiles, sidebar thumbnails, archive frames
-- `--radius-panel` 8px: composer card, dialog card, popover panel, toast
-- `--radius-sheet` 12px: phone sheet top corners only
+| Token | Size | Uses |
+| --- | --- | --- |
+| `--radius-control` | 8px, 5px on touch devices | Buttons, chips, keycaps, fields and menu rows |
+| `--radius-tile` | 11px | Tiles, thumbnails and toasts |
+| `--radius-panel` | 16px | Content panels, popovers and illustration frames |
+| `--radius-sheet` | 22px | Composer, dialogs and the top corners of phone sheets |
 
-Pick by the element's role, not by size: content panels (Text models providers, Prompt Library settings and AI result cards) take `--radius-panel`; wells and rows inside them take `--radius-control`. No other radius tokens exist.
-
-**Shadow** (contact shadows, ink-tinted in light; black in dark)
-
-- 1: `0 0 0 1px rgba(27,29,32,0.05), 0 1px 1px rgba(27,29,32,0.08)` (sheet at rest)
-- 2: `0 1px 2px rgba(27,29,32,0.10), 0 10px 24px -14px rgba(27,29,32,0.28)` (lifted: hover, popover)
-- 3: `0 1px 2px rgba(27,29,32,0.12), 0 24px 48px -24px rgba(27,29,32,0.40)` (floating: composer, dialog)
-- 2-up: `0 -1px 2px rgba(27,29,32,0.10), 0 -10px 24px -14px rgba(27,29,32,0.28)` (mobile fixed-bottom composer edge)
+Use `--shadow-1` for sheets at rest and toasts. Popovers use `--shadow-2`. The floating composer and dialogs use `--shadow-3`. On phones, `--shadow-2-up` separates the composer from the content above it. The shared tokens supply the colour and blur for each theme.
 
 **Spacing**: Generally 4 / 6 / 8 / 10 / 14 / 18 / 24 / 36 px. Canvas padding 28×36×180. Sidebar 18px sides. Composer 14px sides.
 
@@ -611,7 +571,7 @@ Press: `scale(var(--m-press))` (0.98) on buttons, `--m-press-icon` (0.94) on ico
 
 No external image, icon, or font assets beyond:
 - **Atelier Sans** (roman + italic), **Atelier Serif** (roman) and **Atelier Code** (roman): subset variable WOFF2 builds of Adobe's Source Sans 3, Source Serif 4 and Source Code Pro (OFL 1.1), renamed because the OFL reserves "Source" for modified versions. Files in `web/public/fonts/`, declared in `tokens.css` with `font-display: swap`; only the sans roman is preloaded. Release tags, build script and license text: `web/public/fonts/LICENSE-fonts.txt`. No font CDN (the CSP allows `font-src 'self'` only).
-- **Inline SVG icons** drawn in `app.js` under the `I` object. They are 14×14, 2px stroke, `currentColor`, lucide-style. List: arrow, close, download, trash, archive (box-with-slot — used for main-feed soft-delete actions), copy, reroll (refresh), alert (triangle), check, expand (corners), cloud, chip. The trash icon is reserved for the Archive view's "Delete permanently" action; everywhere else (tile overlay, batch header, sidebar Archive-all, lightbox-in-history) uses the archive icon. **Replace these with whatever icon library your codebase already uses** — lucide-react, heroicons, your design system's Icon component, etc. Match the 14×14 / 2px-stroke visual weight.
+- **Inline SVG icons**. Use the shared [icon set](../../web/src/components/icons/I.tsx) in the app. Its default is a 14×14 view box with a 1.5px stroke in `currentColor`. The prototype uses its own `I` object with a 24×24 view box. In the feed and viewer, the archive box moves work to the Archive. The trash icon there means **Delete permanently**.
 
 ### The plate and etched art
 
@@ -619,7 +579,7 @@ Every empty, error and crash surface shows an etched still life in a plate; noth
 
 - **Medium**: copperplate-style line art of studio instruments, black line on transparent, no figures, no lettering, no frame. Each asset is a lossy WebP alpha mask at 2x its largest display width in `web/src/assets/etch/`, imported through Vite so the hash busts the cache.
 - **Owner**: `web/src/components/Etching` is the only component that sets an artwork mask: `<Etching id>` maps an `EtchingId` to its URL, aspect ratio and desktop/phone widths. The element is `aria-hidden`, filled with `var(--etch-ink)` and masked by the asset (`mask: url(…) center / contain no-repeat`, `mask-mode: alpha`), so one file serves both themes; under `forced-colors` the fill is `CanvasText`.
-- **Plate**: `StateView`'s `art` prop puts the etching in `.plate` (`var(--bg-sunk)`, `box-shadow: var(--plate-mark)`, `--radius-tile`, 24px padding, 16px on phone, 8px in the short actionable row). `restPlate` is the empty plate at rest for loading states and `LazyFallback`.
+- **Plate**: `StateView`'s `art` prop puts the etching in `.plate`. It uses the arched first-run frame described above for `empty-canvas` and a recessed mat with `--radius-panel` corners for other illustrations. The short actionable row reduces padding to 8px. `restPlate` is the empty plate at rest for loading states and `LazyFallback`.
 
 | id | Surface | Width desktop / phone |
 |---|---|---|
@@ -637,7 +597,7 @@ Every empty, error and crash surface shows an etched still life in a plate; noth
 
 ### Brand mark
 
-The mark is a capital A engraved in a small plate, the one letterform in the art set. The sidebar shows `web/src/assets/atelier-mark.png` at 22×22. The favicons (`web/public/favicon-16.png`, `web/public/favicon-32.png`) and the iOS icon (`web/public/apple-touch-icon.png`, 180×180) carry the same mark; `web/index.html` links them with a `?v=` cache-busting query.
+The mark is a capital A engraved in a small plate, the one letterform in the art set. The sidebar shows `web/src/assets/atelier-mark.png` at 30×30. The favicons (`web/public/favicon-16.png`, `web/public/favicon-32.png`) and the iOS icon (`web/public/apple-touch-icon.png`, 180×180) carry the same mark; `web/index.html` links them with a `?v=` cache-busting query.
 
 The placeholder images shown in the prototype are deterministic SVG gradients generated client-side by `generateMockImage()`. Delete that function — production will receive real image URLs from the backend.
 

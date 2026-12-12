@@ -50,6 +50,7 @@ export function RefImageRow({
         }}
       >
         <I.paperclip />
+        {files.length === 0 && <span className={styles.attachLabel}>Attach reference images</span>}
       </button>
       <input
         className={styles.fileInput}

@@ -38,6 +38,7 @@
   font-family: var(--serif);
   font-size: var(--text-xl);
   font-weight: 500;
+  letter-spacing: -0.035em;
   line-height: 1.2;
   text-wrap: balance;
   /* User-chosen collection names can be one long token; wrap rather than clip. */
@@ -51,6 +52,8 @@
   flex: 0 0 auto;
   padding: 6px 12px 6px 8px;
   white-space: nowrap;
+  background: var(--bg-elev);
+  color: var(--ink-2);
 }
 
 .backIcon {
@@ -85,6 +88,22 @@
 @media (width >= 768px) {
   :global([data-sidebar-collapsed='true']) .header {
     padding-left: 52px;
+  }
+
+  /* Keep Help beside the library title when the tab strip needs its
+     own line. Allow for the 52px rail toggle inside the header. */
+  @container (max-width: 812px) {
+    .header:has(> .titleAction) > .actions {
+      order: 1;
+      flex-basis: 100%;
+      justify-content: flex-start;
+    }
+  }
+}
+
+@media (width < 370px) {
+  .title {
+    font-size: var(--text-lg);
   }
 }
 

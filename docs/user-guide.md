@@ -54,6 +54,11 @@ you run the server yourself.
 
 ## Open, download and reuse results
 
+When there’s room, two or three images share a row so you can compare
+them side by side. On narrow screens, scroll down to see the rest of the
+batch. Hover over an image to reveal its actions. On a touchscreen, the
+actions stay visible along the bottom of the image.
+
 Click a finished tile to open the lightbox. Use the arrows to move between
 images in the batch and **Escape** to close it. You can zoom an image and
 download the finished file. A download is a decrypted copy on your computer;
@@ -68,6 +73,10 @@ scroll the feed, or after a few seconds of not touching it while images are
 generating, so your results get the whole view. Your prompt, references and
 queue stay as they are, and the bar keeps **Generate**. Click the bar, press
 Enter, or start typing while the bar is focused to bring it back.
+
+On a phone, tap the prompt bar at the bottom of the screen to expand the
+composer. Tap the down arrow at the top of the composer to see more of
+your results.
 
 The feed keeps your place. New results appear at the bottom, and the view
 follows them only while you are already there. When you scroll more than a
@@ -86,11 +95,11 @@ cancel operation; use the batch's cancel control when you want to stop work.
 
 ## Work with reference images
 
-Attach a reference in the composer, then write what you want the model to do
-with it. The selected model determines the reference count and supported
-workflow: GPT accepts up to four, Gemini up to ten, the bundled Krea
-reference graph uses one face reference, and MiniMax H3 Image and Ideogram 4.6
-take up to three pictures. MOSS does not accept references.
+Choose **Attach reference images** in the composer, then describe what you
+want to do with the picture. Look for the paperclip when space is tight or
+you’ve already added a picture. GPT accepts up to four references and Gemini
+up to ten. The bundled Krea reference graph uses one face reference. MiniMax
+H3 Image and Ideogram 4.6 take up to three pictures. MOSS does not accept references.
 
 On **MiniMax H3 Image** the pictures are numbered in the order you attached
 them, and the prompt can name them `<Picture 1>`, `<Picture 2>` and
@@ -117,10 +126,10 @@ files in `DATA_DIR`.
 
 ## Organise your work
 
-The **Library** sidebar contains your collections, **Unsorted** work and
-**Pinned** batches. Create a collection with **New collection**, then use
-**Move to collection** on a batch to file it. Pin a batch to make it easier to find, and use search to look
-for prompt text.
+In the **Library** sidebar, the inbox marks **Unsorted** work and the star
+marks **Pinned** batches. Folders are your collections. Choose **New collection**,
+then use **Move to collection** on a batch to file it. Pin a batch to make
+it easier to find, or use search to look for prompt text.
 
 Each batch header has **Re-roll**, **Move to collection** and **Archive batch**
 actions. **Copy prompt** is beside them on larger screens and under **More** on
@@ -157,7 +166,7 @@ New installations do not include the operator's personal Prompt Library.
   sidebar (see below).
 
 Start with a simple reusable template, then add variables as you need them.
-The **Library** chip in the composer opens the picker. A roll queue lets
+Choose **Templates** in the composer to open the picker. A roll queue lets
 you prepare multiple prompts before generating them.
 
 Reordering templates, variable lists or dimensions keeps the current editor

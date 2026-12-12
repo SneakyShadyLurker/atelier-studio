@@ -42,8 +42,7 @@ summary {
    with hue-appropriate tints (Lightbox uses white-on-dark, Composer routes
    through --focus-ring). Any interactive that forgets to declare its own
    focus state still receives a visible ring — WCAG 2.4.7. Uses --focus-ring
-   so the color is theme-aware (light --ink, dark --ink-2); a stark near-white
-   against the dark surface flashes the eye on every keystroke. Modern
+   so the color is theme-aware. Modern
    browsers (Chrome 94+, Firefox 88+, Safari 16.4+) already render outline
    following the element's own border-radius, so we don't touch it here —
    overriding it would mutate the element's corners on focus, not the
@@ -70,7 +69,7 @@ summary {
   }
 }
 
-/* Rail active-bar primitive — the 2px ink accent marking the active row in
+/* Rail active-bar primitive for the active row in
    the Sidebar Library rail and the PromptManager resource list. Single
    source of truth; apply the literal class `railActiveBar` alongside the
    component's own active class. No layout shift (absolute ::before). */
@@ -84,9 +83,9 @@ summary {
   top: 6px;
   bottom: 6px;
   left: 0;
-  width: 2px;
-  background: var(--ink);
-  border-radius: 1px;
+  width: 3px;
+  background: var(--accent);
+  border-radius: var(--radius-control);
 }
 
 /* 14px top/bottom fade on scrolling lists (PromptPicker, PromptManager,
@@ -493,6 +492,6 @@ div[data-toast-host='contained'] {
   }
 
   .railActiveBar::before {
-    width: 3px;
+    width: 4px;
   }
 }

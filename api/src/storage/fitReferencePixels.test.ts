@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import fc from 'fast-check';
 import sharp from 'sharp';
 import { fitReferenceDimensions, fitReferencePixels } from './fitReferencePixels';
 
@@ -40,6 +41,31 @@ describe('fitReferenceDimensions', () => {
 });
 
 describe('fitReferencePixels', () => {
+  test('preserves slot colours and shapes across parallel and serial batches', async () => {
+    const slot = fc.record({ portrait: fc.boolean(), scale: fc.constantFrom(1, 2, 4) });
+    await fc.assert(fc.asyncProperty(fc.array(slot, { minLength: 2, maxLength: 4 }), async (slots) => {
+      // Each slot fits exactly at 8x4 or 4x8. The red channel identifies its position.
+      const pictures = await Promise.all(slots.map(async ({ portrait, scale }, index) => {
+        const width = (portrait ? 4 : 8) * scale;
+        const height = (portrait ? 8 : 4) * scale;
+        const background = { r: index * 64, g: 0, b: 0 };
+        const { data } = await sharp({ create: { width, height, channels: 3, background } }).png().toUint8Array();
+        return { bytes: data, mime: 'image/png' as const };
+      }));
+      const out = await fitReferencePixels(pictures, { each: 32, total: 128 });
+      expect(out).toHaveLength(slots.length);
+      for (const [index, picture] of out.entries()) {
+        const slot = slots[index];
+        const input = pictures[index];
+        if (!slot || !input) throw new Error('unexpected output slot');
+        if (slot.scale === 1) expect(picture).toBe(input);
+        const { info, data } = await sharp(picture.bytes).raw().toBuffer({ resolveWithObject: true });
+        expect([info.width, info.height]).toEqual(slot.portrait ? [4, 8] : [8, 4]);
+        expect(data[0]).toBe(index * 64);
+      }
+    }), { numRuns: 30 });
+  });
+
   test('passes pictures inside both limits through byte-identical', async () => {
     const pictures = [{ bytes: await jpeg(64, 32), mime: 'image/jpeg' as const }, { bytes: await jpeg(32, 32), mime: 'image/jpeg' as const }];
     const out = await fitReferencePixels(pictures, { each: 4096, total: 8192 });
@@ -98,6 +124,32 @@ describe('fitReferencePixels', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(Error);
+  });
+
+  test('honours cancellation during metadata even when every picture fits', async () => {
+    const controller = new AbortController();
+    const picture = { bytes: await jpeg(8, 8), mime: 'image/jpeg' as const };
+    const pending = fitReferencePixels([picture, picture], { each: 64, total: 128 }, controller.signal);
+    const reason = new Error('stop during metadata');
+    controller.abort(reason);
+    expect(await pending.catch((error: unknown) => error)).toBe(reason);
+  });
+
+  test('honours cancellation after parallel encodes have started', async () => {
+    const controller = new AbortController();
+    const reason = new Error('stop during encode');
+    const bytes = await jpeg(32, 32);
+    let reads = 0;
+    const picture = {
+      mime: 'image/jpeg' as const,
+      get bytes() {
+        // The second read supplies the encoder after metadata has settled.
+        if (++reads === 2) queueMicrotask(() => { controller.abort(reason); });
+        return bytes;
+      },
+    };
+    const pending = fitReferencePixels([picture, { bytes, mime: 'image/jpeg' }], { each: 64, total: 128 }, controller.signal);
+    expect(await pending.catch((error: unknown) => error)).toBe(reason);
   });
 
   test('rejects an undecodable picture', async () => {

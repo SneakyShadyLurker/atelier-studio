@@ -430,14 +430,15 @@ describe('validate-models', () => {
       file: string,
       mutate: (graph: IdeogramGraph) => void,
       manifestEdit?: (manifest: Record<string, unknown>) => void,
+      id = 'ideogram-4-6',
     ): { result: ReturnType<typeof run>; graphPath: string } {
       const dir = copyFixture(BUILTIN_MODELS_DIR);
-      const graphPath = join(dir, 'ideogram-4-6', file);
+      const graphPath = join(dir, id, file);
       const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as IdeogramGraph;
       mutate(graph);
       writeFileSync(graphPath, JSON.stringify(graph));
       if (manifestEdit !== undefined) {
-        const manifestPath = join(dir, 'ideogram-4-6', 'model.json');
+        const manifestPath = join(dir, id, 'model.json');
         const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>;
         manifestEdit(manifest);
         writeFileSync(manifestPath, JSON.stringify(manifest));
@@ -456,10 +457,32 @@ describe('validate-models', () => {
       }
     });
 
+    const ckCases: [string, (graph: IdeogramGraph) => void][] = [
+      ['missing backend', (graph) => {
+        Reflect.deleteProperty(graph, '10');
+        node(graph, '14').inputs.model = ['1', 0];
+      }],
+      ['extra backend', (graph) => { graph['30'] = node(graph, '10'); }],
+      ['disconnected backend', (graph) => { node(graph, '14').inputs.model = ['1', 0]; }],
+      ['other attention', (graph) => { node(graph, '10').inputs.attention = 'pytorch attention'; }],
+      ['other model source', (graph) => { node(graph, '10').inputs.model = ['2', 0]; }],
+      ['wrong backend output', (graph) => { node(graph, '14').inputs.model = ['10', 1]; }],
+      ['bypassed sampler', (graph) => { node(graph, '8').inputs.samples = ['6', 0]; }],
+    ];
+    test.each(ckCases)('CK rejects %s', (_label, mutate) => {
+      const { result, graphPath } = ideogramRun('workflow.json', mutate, undefined, 'ideogram-4-6-ck');
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(`${graphPath}: ideogram-4-6-ck requires its 8 MP text-only graph`);
+    });
+
     // The catalog requires every graph of a row to load the same weights, so a
     // LoRA goes into both graphs.
     function loraRun(mutate: (graph: IdeogramGraph) => void): { result: ReturnType<typeof run>; dir: string } {
       const dir = copyFixture(BUILTIN_MODELS_DIR);
+      // The LoRA fixture loads different weights from the bundled CK row.
+      const path = join(dir, 'ideogram-4-6', 'model.json');
+      const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+      writeFileSync(path, JSON.stringify({ ...manifest, residencyKey: 'ideogram-4-6-lora' }));
       for (const file of ['workflow.json', 'reference.json']) {
         const graphPath = join(dir, 'ideogram-4-6', file);
         const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as IdeogramGraph;
@@ -526,6 +549,10 @@ describe('validate-models', () => {
         graph['5'] = { class_type: 'CLIPTextEncode', inputs: { clip: ['2', 0], text: '' } };
       }, ENCODE],
       ['workflow.json', 'an attention backend', (graph) => {
+        graph['30'] = { class_type: 'ModelAttentionBackend', inputs: { model: ['1', 0], attention: 'comfy kitchen attention' } };
+        node(graph, '14').inputs.model = ['30', 0];
+      }, ATTENTION],
+      ['reference.json', 'an attention backend', (graph) => {
         graph['30'] = { class_type: 'ModelAttentionBackend', inputs: { model: ['1', 0], attention: 'comfy kitchen attention' } };
         node(graph, '14').inputs.model = ['30', 0];
       }, ATTENTION],

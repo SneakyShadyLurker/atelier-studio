@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import type { useAtelierStore as AtelierStore } from '../src/store/atelier';
+import type { batches as StudioBatches } from './studio/fixture';
 
 /*
  * The motion system (styles/motion.css): one reduced-motion rule set, exits
@@ -2431,6 +2432,63 @@ test.describe('feed micro-interactions', () => {
     expect(focusedRow).toBeTruthy();
     expect(focusedRow).not.toBe('studio-batch-4');
   });
+
+  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`a live tile holds its preview through decode and fades only that layer (${reducedMotion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      await page.goto('/e2e/studio/index.html?modalMotion=1');
+      await expect(page.locator(FEED_BATCH('studio-batch-4'))).toBeVisible();
+      await page.evaluate(() => { window.__studioMotion?.insert('handoff'); });
+      const batch = page.locator(FEED_BATCH('handoff'));
+      await expect(batch.getByRole('button', { name: 'Cancel generation' })).toBeVisible();
+      const release = await page.evaluateHandle(async () => {
+        const storeUrl = '/src/store/atelier.ts';
+        const fixtureUrl = '/e2e/studio/fixture.ts';
+        const { useAtelierStore } = await import(/* @vite-ignore */ storeUrl) as { useAtelierStore: typeof AtelierStore };
+        const { batches } = await import(/* @vite-ignore */ fixtureUrl) as { batches: typeof StudioBatches };
+        // Studio copies this still into completed rows. Hold its thumbnail
+        // in the offline fetcher until the preview has actually painted.
+        const still = batches[3]?.tiles[0];
+        if (still?.status !== 'done') throw new Error('Missing Studio still');
+        useAtelierStore.getState().setTilePreview('handoff-tile', { index: 1, url: still.url });
+        const thumb = '/e2e/handoff.svg';
+        still.thumbUrl = thumb;
+        const pending = Promise.withResolvers<Response>();
+        const original = window.fetch.bind(window);
+        window.fetch = Object.assign((...args: Parameters<typeof fetch>) =>
+          args[0] === thumb ? pending.promise : original(...args), original);
+        return () => {
+          pending.resolve(new Response('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="blue"/></svg>', {
+            headers: { 'Content-Type': 'image/svg+xml' },
+          }));
+        };
+      });
+      const partial = batch.locator('img[data-pass="1"]');
+      await expect(partial).toHaveCSS('animation-duration', reducedMotion === 'reduce' ? '0s' : '0.16s');
+      await expect(partial).toHaveCSS('transition-duration', reducedMotion === 'reduce' ? '0s' : '0.28s');
+      await page.evaluate(() => { window.__studioMotion?.complete('handoff'); });
+      const preview = batch.locator('img[data-preview]');
+      await expect(preview).toHaveCSS('opacity', '1');
+      await expect(preview).toHaveCSS('transition-duration', reducedMotion === 'reduce' ? '0.08s' : '0.16s');
+      const final = batch.locator('img[alt^="Generated image"]');
+      await expect(final).toHaveCount(0);
+      const underlay = await preview.evaluate((layer, deliver) => new Promise((resolve) => {
+        layer.addEventListener('transitionrun', () => {
+          const image = layer.parentElement?.querySelector('img:not([data-preview])');
+          const mat = layer.previousElementSibling;
+          if (!image || !mat) throw new Error('Missing decoded image or mat');
+          const style = getComputedStyle(image);
+          resolve([style.opacity, style.filter, style.transitionDuration, getComputedStyle(mat).opacity]);
+        }, { once: true });
+        deliver();
+      }), release);
+      expect(underlay).toEqual(['1', 'none', '0s', '0']);
+      await expect(preview).toHaveCount(0);
+      await expect(final).toHaveJSProperty('naturalWidth', 64);
+      await expect(final).toHaveCSS('opacity', '1');
+      await expect(final).toHaveCSS('filter', 'none');
+    });
+  }
 
   test('a loading tile that finishes develops in place without a second shell entrance', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });

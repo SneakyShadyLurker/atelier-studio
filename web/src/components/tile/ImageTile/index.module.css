@@ -93,12 +93,12 @@
   object-fit: cover;
   display: block;
   opacity: 0;
-  transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-reveal) var(--ease-out);
+  transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-overlay) var(--ease-out);
 }
 
 .frame[data-develop='true'] img {
   filter: grayscale(1) blur(var(--m-blur));
-  transition-duration: var(--dur-reveal);
+  transition-duration: var(--dur-overlay);
 }
 
 .frame[data-media-ready='true'] img {
@@ -106,6 +106,10 @@
   filter: none;
 }
 
+/* A held preview covers the mat. At decode, put the finished image at
+   full opacity underneath it and let only the preview fade. */
+.frame:has(> .preview) img:not(.preview),
+.frame:has(> .preview) .reveal,
 .frame[data-cached='true'] img,
 .frame[data-cached='true'] .reveal {
   transition: none;
@@ -121,7 +125,7 @@
   pointer-events: none;
   background-color: var(--bg-sunk);
   opacity: 0.8;
-  transition: opacity var(--dur-reveal) var(--ease-out);
+  transition: opacity var(--dur-overlay) var(--ease-out);
 }
 
 .frame[data-media-ready='true'] .reveal {
@@ -227,7 +231,7 @@
    and press to 0, the develop to --dur-reduced), so the readiness mat and the
    cached-image skip keep working; only the blur develop is removed. */
 @media (prefers-reduced-motion: reduce) {
-  .frame img {
+  .frame[data-develop='true'] img {
     filter: none;
   }
 
@@ -247,7 +251,7 @@
   opacity: 1;
   filter: none;
   pointer-events: none;
-  transition: opacity var(--dur-reveal) var(--ease-out);
+  transition: opacity var(--dur-overlay) var(--ease-out);
 }
 
 .frame[data-media-ready='true'] img.preview {

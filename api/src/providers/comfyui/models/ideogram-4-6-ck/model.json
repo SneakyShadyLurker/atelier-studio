@@ -1,0 +1,39 @@
+{
+  "id": "ideogram-4-6-ck",
+  "name": "Ideogram 4.6 CK · 8 MP",
+  "family": "ideogram",
+  "order": 98,
+  "enabled": false,
+  "residencyKey": "ideogram-4-6",
+  "saveImageNodeId": "9",
+  "requiredPlaceholders": [
+    "{{prompt}}",
+    "{{seed}}",
+    "{{width}}",
+    "{{height}}",
+    "{{steps}}"
+  ],
+  "defaultSteps": 12,
+  "ratioMap": "ideogram-8mp",
+  "supportedRatios": [
+    "1:1",
+    "4:5",
+    "3:4",
+    "16:9",
+    "9:16"
+  ],
+  "defaultRatio": "3:4",
+  "size": "≈8MP · INT8 ConvRot",
+  "latency": "medium",
+  "batched": false,
+  "defaultCount": 1,
+  "graphs": {
+    "base": "workflow.json"
+  },
+  "requiredModelFiles": [
+    "ideogram_4.6_int8_convrot.safetensors",
+    "qwen3vl_8b_int8_convrot.safetensors",
+    "flux2-vae.safetensors"
+  ],
+  "requiredClipType": "ideogram4"
+}

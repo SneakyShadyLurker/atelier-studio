@@ -82,7 +82,9 @@ export function useHistoryRefresh(view: AppView, q: string, data: HistoryData | 
     initialData: null,
     staleTime: Infinity,
     gcTime: 0,
-    refetchOnWindowFocus: false,
+    // A render can finish while background polling is suspended, even
+    // while the list is fresh. Let a list GET already in flight cover focus.
+    refetchOnWindowFocus: () => client.getQueryState(sourceKey)?.fetchStatus === 'fetching' ? false : 'always',
     queryFn: async ({ signal, client: queryClient }) => {
       const sourceKey = historyKeys.scoped(view, q);
       const sourceQuery = queryClient.getQueryCache().find({ queryKey: sourceKey, exact: true });

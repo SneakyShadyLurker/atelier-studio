@@ -39,6 +39,49 @@ const tickRefresh = async (client: QueryClient) => {
 };
 
 describe('active history refresh', () => {
+  test('focus picks up a completed render immediately while the history list is fresh', async () => {
+    const active = batch();
+    const { client } = setup([{ items: [active], nextCursor: null }]);
+    const requests: string[] = [];
+    globalThis.fetch = mock((input: RequestInfo | URL) => {
+      requests.push(urlOf(input));
+      return Promise.resolve(Response.json({ items: [done(active)], missingBatchIds: [] }));
+    }) as unknown as typeof fetch;
+    const { result } = renderHook(() => useHistory(), { wrapper: wrap(client) });
+    expect(requests).toEqual([]);
+    await act(async () => {
+      client.getQueryCache().onFocus();
+      await flushQueryNotifications();
+    });
+    expect(requests).toEqual(['/api/history/refresh']);
+    await waitFor(() => { expect(result.current.batches[0]?.tiles[0]?.status).toBe('done'); });
+    client.clear();
+  });
+
+  test('focus lets an in-flight list GET finish the render without a refresh POST', async () => {
+    const active = batch();
+    const { client } = setup([{ items: [active], nextCursor: null }]);
+    const list = Promise.withResolvers<Response>();
+    const requests: string[] = [];
+    globalThis.fetch = mock((input: RequestInfo | URL) => {
+      requests.push(urlOf(input));
+      return list.promise;
+    }) as unknown as typeof fetch;
+    const { result } = renderHook(() => useHistory(), { wrapper: wrap(client) });
+    await act(async () => {
+      const read = client.refetchQueries({ queryKey: historyKeys.list(), exact: true });
+      expect(client.getQueryState(historyKeys.list())?.fetchStatus).toBe('fetching');
+      client.getQueryCache().onFocus();
+      list.resolve(Response.json({ items: [done(active)], nextCursor: null }));
+      await read;
+      await flushQueryNotifications();
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toStartWith('/api/history?');
+    await waitFor(() => { expect(result.current.batches[0]?.tiles[0]?.status).toBe('done'); });
+    client.clear();
+  });
+
   test('surfaces active polling errors through the existing history error interface', async () => {
     const { client } = setup([{ items: [batch()], nextCursor: null }]);
     globalThis.fetch = mock(() => Promise.resolve(Response.json({ error: 'Polling unavailable' }, { status: 400 }))) as unknown as typeof fetch;

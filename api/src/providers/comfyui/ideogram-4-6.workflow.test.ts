@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { RATIO_VALUES } from '@atelier/shared';
 import { buildWorkflow } from './template';
-import { loadBuiltinCatalog } from './catalog';
+import { BUILTIN_MODELS_DIR, loadBuiltinCatalog, loadLocalModelCatalog } from './catalog';
 import { RATIO_MAPS, type RatioDims } from './ratioMaps';
 
 // The row is an enabled bundled row: the default catalog registers it.
@@ -59,6 +59,29 @@ function expectLinksResolve(graph: Record<string, Node>): void {
 }
 
 describe('Ideogram 4.6 row', () => {
+  test('the opt-in CK row shares weights and changes only the 8 MP base graph attention path', () => {
+    const id = 'ideogram-4-6-ck';
+    expect(loadBuiltinCatalog().byId.has(id)).toBe(false);
+    const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN_MODELS_DIR, enableModels: [id] });
+    const ck = catalog.byId.get(id);
+    if (!ck) throw new Error('opt-in CK row missing');
+    expect(ck).toMatchObject({
+      name: 'Ideogram 4.6 CK · 8 MP', family: 'ideogram', order: 98, residencyKey: row.id,
+      ratioMap: 'ideogram-8mp', ratioDims: RATIO_MAPS['ideogram-8mp'], defaultRatio: row.defaultRatio,
+      defaultSteps: 12, defaultCount: 1, batched: false, saveImageNodeId: row.saveImageNodeId,
+      requiredClipType: row.requiredClipType, requiredModelFiles: row.requiredModelFiles,
+      requiredPlaceholders: row.requiredPlaceholders, supportedRatios: row.supportedRatios,
+    });
+    expect(ck.referenceWorkflowPath).toBeUndefined();
+    expect(ck.resolutionDims).toBeUndefined();
+    const dimensions = ck.ratioDims['3:4'];
+    expect(dimensions).toEqual({ width: 2496, height: 3328 });
+    const expected = build(workflowText, dimensions);
+    expected['10'] = { class_type: 'ModelAttentionBackend', inputs: { model: ['1', 0], attention: 'comfy kitchen attention' } };
+    nodeOf(expected, '14').inputs.model = ['10', 0];
+    expect(build(readFileSync(ck.workflowPath, 'utf8'), dimensions, ck.requiredPlaceholders)).toEqual(expected);
+  });
+
   test('is an enabled, unbatched local image row in its own family', () => {
     expect(row).toMatchObject({
       name: 'Ideogram 4.6',

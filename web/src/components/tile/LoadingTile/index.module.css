@@ -61,12 +61,19 @@
   transform: scale(1.06);
   --pass-blur: 16px;
   filter: blur(var(--pass-blur));
-  /* Smooth filter tween so each new partial reads as "sharpening into focus"
-     rather than a hard repaint. These two timings are loader-internal preview
-     choreography (paced against the plate wipe above), not part of the
-     --dur-* interaction scale — intentionally off-scale, do not tokenize. */
-  transition: filter 600ms var(--ease-out);
+  /* The static video source keeps its slower entrance. */
   animation: global(atelier-fade-in) 320ms var(--ease-out) both;
+}
+
+/* Uncover the first partial at the same pace that it fades in. Subsequent
+   passes sharpen in place without restarting the entrance. */
+.preview:where([data-pass]) {
+  transition: filter var(--dur-settle) var(--ease-out);
+  animation-duration: var(--dur-overlay);
+}
+
+.preview[data-pass] + .loading {
+  transition-duration: var(--dur-overlay);
 }
 
 .preview[data-pass="1"] { --pass-blur: 12px; }

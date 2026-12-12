@@ -1,5 +1,6 @@
 """Private transport for a dedicated ComfyUI worker. Fail closed by default."""
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 import io
@@ -46,6 +47,8 @@ IDLE_UNLOAD_SECONDS = 10 * 60
 # and so the GPU queue, longer for a small size gain; 1 would push native 16 MP
 # outputs toward the MAX_PNG_BYTES cap.
 PNG_COMPRESS_LEVEL = 4
+# Bound simultaneous pixel arrays and encoder buffers to the Krea batch size.
+PARALLEL_PNG_MAX_PIXELS = 2048 * 2048
 CLIENT_MAX_SIZE = 2 * 1024 * 1024
 PROTOCOL_VERSION = 2
 MAX_IMAGE_PIXELS = 32_000_000
@@ -149,6 +152,12 @@ class AtelierSaveVideo:
         return {'ui': {'videos': [{'filename': asset, 'subfolder': job_id, 'type': 'atelier-memory'}]}}
 
 
+def encode_png(pixels):
+    with BoundedBuffer(MAX_PNG_BYTES) as buffer:
+        Image.fromarray(pixels).save(buffer, format='PNG', compress_level=PNG_COMPRESS_LEVEL)
+        return str(uuid.uuid4()), buffer.getvalue()
+
+
 class AtelierSaveImages:
     @classmethod
     def INPUT_TYPES(cls):
@@ -162,12 +171,15 @@ class AtelierSaveImages:
         STORE.image_output_job(job_id)
         if len(images.shape) != 4 or not 1 <= images.shape[0] <= MAX_IMAGES or not 0 < images.shape[1] * images.shape[2] <= MAX_IMAGE_PIXELS:
             raise ValueError('image batch limit')
-        outputs = []
-        for image in images:
-            pixels = np.clip(image.cpu().numpy() * 255.0, 0, 255).astype(np.uint8)
-            with BoundedBuffer(MAX_PNG_BYTES) as buffer:
-                Image.fromarray(pixels).save(buffer, format='PNG', compress_level=PNG_COMPRESS_LEVEL)
-                outputs.append((str(uuid.uuid4()), buffer.getvalue()))
+        # Consume tensors on the prompt thread. Only independent byte arrays
+        # reach Pillow, and map returns them in batch order before publication.
+        pixels = (np.clip(image.cpu().numpy() * 255.0, 0, 255).astype(np.uint8) for image in images)
+        count, height, width, _ = images.shape
+        if count > 1 and height * width <= PARALLEL_PNG_MAX_PIXELS:
+            with ThreadPoolExecutor(max_workers=count) as pool:
+                outputs = list(pool.map(encode_png, pixels))
+        else:
+            outputs = [encode_png(frame) for frame in pixels]
         STORE.put_images(job_id, outputs)
         return {'ui': {'images': [{'filename': asset, 'subfolder': job_id, 'type': 'atelier-memory'}
                                   for asset, _ in outputs]}}

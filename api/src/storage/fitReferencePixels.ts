@@ -56,28 +56,30 @@ function uprightDims(metadata: Metadata): Dims {
  * lossless 8-bit RGB PNG. Alpha is discarded, as the worker's loader discards
  * it, which bounds a fitted picture at three bytes a pixel.
  *
- * Abort and pixel-limit hygiene mirror downscaleForVision.ts: libvips cannot
- * interrupt an encode in flight, so the signal is checked before each picture,
- * and `limitInputPixels` bounds every decode.
+ * libvips cannot interrupt encodes in flight. Drain every started encode
+ * before releasing the render slot, even on failure or cancellation.
  */
 export async function fitReferencePixels(
   pictures: readonly ReferencePicture[],
   limits: ReferencePixelLimits,
   signal?: AbortSignal,
 ): Promise<ReferencePicture[]> {
-  if (signal?.aborted) throw abortReason(signal);
+  function checkAbort(): void {
+    if (signal?.aborted) throw abortReason(signal);
+  }
+  checkAbort();
   const dims = await Promise.all(pictures.map(async ({ bytes }) =>
     uprightDims(await sharp(bytes, { limitInputPixels: MAX_IMAGE_PIXELS }).metadata())));
+  checkAbort();
   const fitted = fitReferenceDimensions(dims, limits);
-  const out: ReferencePicture[] = [];
-  for (const [index, picture] of pictures.entries()) {
+
+  async function fit(picture: ReferencePicture, index: number): Promise<ReferencePicture> {
+    checkAbort();
     const from = dims[index];
     const to = fitted[index];
     if (from === undefined || to === undefined || (to.width === from.width && to.height === from.height)) {
-      out.push(picture);
-      continue;
+      return picture;
     }
-    if (signal?.aborted) throw abortReason(signal);
     const { data } = await sharp(picture.bytes, { limitInputPixels: MAX_IMAGE_PIXELS })
       .rotate()
       .resize(to.width, to.height, { fit: 'fill', kernel: 'lanczos3' })
@@ -85,7 +87,21 @@ export async function fitReferencePixels(
       .toColourspace('srgb')
       .png()
       .toUint8Array();
-    out.push({ bytes: data, mime: 'image/png' });
+    return { bytes: data, mime: 'image/png' };
   }
+
+  // Overlap at most one worker's three input slots and two full-size decodes.
+  const pixels = dims.reduce((sum, { width, height }) => sum + width * height, 0);
+  if (pictures.length > 1 && pictures.length <= 3 && pixels <= 2 * MAX_IMAGE_PIXELS) {
+    const results = await Promise.allSettled(pictures.map(fit));
+    checkAbort();
+    return results.map((result) => {
+      if (result.status === 'rejected') throw result.reason;
+      return result.value;
+    });
+  }
+  const out: ReferencePicture[] = [];
+  for (const [index, picture] of pictures.entries()) out.push(await fit(picture, index));
+  checkAbort();
   return out;
 }

@@ -3,6 +3,7 @@
 No media libraries or ComfyUI install are needed. test_worker.py also runs these
 scenarios through aiohttp and the native PromptQueue on staging.
 """
+from functools import partial
 import importlib.util
 import io
 import json
@@ -153,24 +154,61 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
         restarted, _ = load_worker()
         self.assertNotEqual(json.loads((await restarted.privacy(None)).body)['boot_id'], first)
 
-    async def test_png_outputs_use_native_save_image_compression(self):
-        worker, identity = self.worker, str(uuid.uuid4())
-        worker.STORE.create(identity, image_outputs=True, execution_timeout_seconds=TEST_EXECUTION_SECONDS)
-        saved = []
+    def save_batch(self, identity, shape, save):
+        self.worker.STORE.create(identity, image_outputs=True, execution_timeout_seconds=TEST_EXECUTION_SECONDS)
+        caller = threading.current_thread()
 
-        class Encoded:
-            def save(self, buffer, **options):
-                saved.append(options)
-                buffer.write(b'png')
+        def clip(value, low, high):
+            self.assertIs(threading.current_thread(), caller)
+            return SimpleNamespace(astype=lambda kind: int(value))
 
-        pixels = SimpleNamespace(astype=lambda kind: 'pixels')
-        image = SimpleNamespace(cpu=lambda: SimpleNamespace(numpy=lambda: 1.0))
-        with patch.multiple(worker, np=SimpleNamespace(clip=lambda value, low, high: pixels, uint8='uint8'),
-                            Image=SimpleNamespace(fromarray=lambda value: Encoded())):
-            batch = type('Batch', (), {'shape': (2, 2, 2, 3), '__iter__': lambda self: iter([image, image])})()
-            worker.AtelierSaveImages().save(batch, identity)
-        self.assertEqual(saved, [{'format': 'PNG', 'compress_level': 4}] * 2)
-        self.assertEqual(len(worker.STORE.status(identity)['outputs']), 2)
+        class Batch(list):
+            pass
+
+        batch = Batch(SimpleNamespace(cpu=lambda i=i: SimpleNamespace(numpy=lambda: i)) for i in range(shape[0]))
+        batch.shape = shape
+        image = SimpleNamespace(fromarray=lambda value: SimpleNamespace(save=partial(save, value)))
+        with patch.multiple(self.worker, np=SimpleNamespace(clip=clip, uint8='uint8'), Image=image):
+            return self.worker.AtelierSaveImages().save(batch, identity)
+
+    async def test_png_encodes_overlap_but_publish_in_batch_order(self):
+        identity = str(uuid.uuid4())
+        second_saved = threading.Event()
+
+        def save(value, buffer, **options):
+            self.assertEqual(options, {'format': 'PNG', 'compress_level': 4})
+            if value == 0:
+                self.assertTrue(second_saved.wait(3))
+            buffer.write(bytes([value]))
+            second_saved.set()
+
+        result = self.save_batch(identity, (2, 2048, 2048, 3), save)
+        outputs = self.worker.STORE.jobs[identity].outputs
+        self.assertEqual(list(outputs.values()), [b'\x00', b'\xff'])
+        self.assertEqual([item['filename'] for item in result['ui']['images']], list(outputs))
+
+    async def test_png_failure_publishes_no_images(self):
+        identity = str(uuid.uuid4())
+
+        def save(value, buffer, **options):
+            if value:
+                raise ValueError('encode failed')
+            buffer.write(b'png')
+
+        with self.assertRaisesRegex(ValueError, 'encode failed'):
+            self.save_batch(identity, (2, 2, 2, 3), save)
+        self.assertEqual(self.worker.STORE.jobs[identity].outputs, {})
+
+    async def test_single_and_large_pngs_encode_serially(self):
+        caller = threading.current_thread()
+
+        def save(value, buffer, **options):
+            self.assertIs(threading.current_thread(), caller)
+            buffer.write(b'png')
+
+        for shape in ((1, 2, 2, 3), (2, 2049, 2048, 3)):
+            result = self.save_batch(str(uuid.uuid4()), shape, save)
+            self.assertEqual(len(result['ui']['images']), shape[0])
 
     async def test_startup_self_test_failure_keeps_worker_not_ready_and_names_the_check(self):
         worker = self.worker

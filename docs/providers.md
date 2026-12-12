@@ -455,9 +455,9 @@ Every local row (Krea, MOSS, MiniMax H3 Image and Ideogram rows, MiniMax H3 vide
 
 **Render size is a per-user setting on rows that offer it.** A row whose manifest declares `resolutionMaps` (today `minimax-h3-image` and `ideogram-4-6`) lets each user pick 4, 8 or 16 MP in Prompt Library → Settings → Render resolution, separately for text-to-image and for requests with reference pictures. Overrides are stored in `user_model_resolution` (schema v60), one nullable column per mode; NULL, or a value equal to the mode's default, means the default. The choice is read once per batch at dispatch, after the batch's references are resolved, so their presence selects the mode. It changes only the render size: delivery keeps the row's `outputLongEdge`, and `{{outputScale}}` follows the chosen size. Beside the sizes, a row with `outputLongEdge` offers a "Downsize to 2K" switch (the label follows `outputLongEdge`), on by default. Turning it off is stored as `downscale = 0` in the same row (schema v61; NULL means on), read in the same dispatch step, and sets `{{outputScale}}` to 1, so the image is delivered at the size it was rendered (`buildWorkflow` then leaves the identity `ImageScaleBy` out of the graph and points its consumer at the decode): about 16 MP PNGs of 20 to 34 MB for text-to-image at the default size. A size above the mode's default scales the local timeout by the megapixel ratio (4, 8, 16), after any step scaling; a smaller size keeps the default budget. Measured on MiniMax H3 Image on 2026-11-10 (RTX 4090, 3:4, delivered at 1536x2048): text-to-image took 8 s at 4 MP, 14 s at 8 MP and 26 s at 16 MP; with one 2K reference picture, 14 s at 4 MP and 18 s at 8 MP, both clean, and 29 s at 16 MP, which came out blotchy and over-sharpened, so 4 MP is that mode's default and 16 MP with pictures is offered but not recommended.
 
-Atelier's private transport uses `/atelier/v1/*` job leases and memory outputs together with `/system_stats`, `/object_info`, `/prompt`, `/free`, and `/ws`. Every graph evicts the previous resident model before a model switch, and every graph but the Ideogram row's patches attention through the core `ModelAttentionBackend` node. Private image sinks are always `AtelierSaveImages`; native workflow JSON keeps `SaveImageWebsocket` for portability.
+Atelier's private transport uses `/atelier/v1/*` job leases and memory outputs together with `/system_stats`, `/object_info`, `/prompt`, `/free`, and `/ws`. A switch between rows with the same residency key can reuse the loaded weights. The standard `ideogram-4-6` graphs use the model's default attention. The other bundled graphs select a backend through the core `ModelAttentionBackend` node. Private image sinks are always `AtelierSaveImages`; native workflow JSON keeps `SaveImageWebsocket` for portability.
 
-**Attention is a core node, not KJNodes.** ComfyUI core ships `ModelAttentionBackend` with a `comfy kitchen attention` option (quantized INT8 attention). It matches SageAttention's speed and quality on Krea stills and H3 frames without a third-party pack, while plain PyTorch attention is markedly slower (about 30% on stills, about 70% on video). Private dispatch uses the worker's memory sinks; it does not load the bundled websocket image saver. There is no application S3 output transport. The eviction step runs on every model switch.
+**Attention is a core node, not KJNodes.** ComfyUI core ships `ModelAttentionBackend` with a `comfy kitchen attention` option (quantized INT8 attention). It matches SageAttention's speed and quality on Krea stills and H3 frames without a third-party pack, while plain PyTorch attention is markedly slower (about 30% on stills, about 70% on video). Private dispatch uses the worker's memory sinks; it does not load the bundled websocket image saver. There is no application S3 output transport. The worker receives an eviction request when the residency key changes or another producer intervenes.
 
 ### Krea 2 GonzaLomo (`krea-2-gonzalomo`)
 
@@ -520,6 +520,40 @@ Verified on the RTX 4090 host on 2026-12-10, ComfyUI 0.48.1, through the adapter
 - Reference pictures (`models/ideogram-4-6/reference.json`): one to three `LoadImage` slots, published as `supportsReferenceImages: true, maxRefImages: 3`. Each picture goes through a `ResizeImageMaskNode` (`stretch to multiple`, 32, `lanczos`) and one `ReferenceMultiLatent` (`keep resolution`, VAE connected) appends them to the positive conditioning; without the VAE the pictures are silently ignored. `Ideogram46Snapback` (`change_threshold` 15, `blur` 8, `feather` 60, `shade_match` on) restores the pixels the edit left unchanged from the first picture and passes the image through when the sizes differ. An empty slot's loader and resize node are both removed before submission. The model accepts at most 4096×4096 px per picture and 20,480 reference tokens (one per 32×32 px tile) per render, so the manifest's `referencePixelLimits` (`each` 16,777,216, `total` 20,971,520) makes the adapter scale an oversized picture, and then all of them when together they exceed the total, before the worker's input check and the upload. Pictures inside both limits are sent byte-identical, which keeps a tile edit pixel-exact; scaled ones are Lanczos-resized and re-encoded as 8-bit RGB PNG without alpha, which keeps each under the worker's input byte limit. Uploads may be up to 24 MP each, so without this three phone photos would exceed the reference budget several times over.
 - Prompt format: the model is trained on structured JSON captions, a text-to-image caption (`high_level_description`, `style_description`, `compositional_deconstruction` with a `background` and `elements`) or an instruction caption for edits (`instruction_caption` with a high-level instruction and four change and keep lists). Plain prose works, but the vendor documents the caption as giving the best results and its own pipeline runs every prompt through an LLM first. `prompts/ideogramCaption.ts` recognises either kind, tolerating code fences and surrounding prose, and rewrites it into the trained key order with unknown keys dropped (an `aesthetics` keyword list becomes the trained comma-separated string); the adapter applies it to every prompt of this row, so a written or pasted caption reaches the model in that order and prose passes through as written.
 - Text routing: `classifyImageModelTarget` returns `'ideogram'` for an id containing `ideogram`. It is a local open-weights lane (`isLocalOpenWeightsTarget`) with its own writers: `IDEOGRAM_ENHANCE_SYSTEM_PROMPT` and, when pictures are attached, `IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT`, both following the vendor's prompting guide and its published magic-prompt system prompts and returning one minified caption. Both run on the `caption` task, in manual Enhance and in the queued conversion alike, so an admin's caption writer assignment decides the model for everyone and an unassigned one falls back to Enhance routing (see [Routing](#routing)); and the ai-fill and brainstorm hints, which write plain prose for the caption writer. It has no word budget and is never condensed; every prompt that is not already a caption is converted before dispatch (see [Krea 2 prompt budget](#krea-2-prompt-budget), the queued preparation paragraphs).
+
+### Ideogram 4.6 CK
+
+For 8 MP text-to-image jobs, add `ideogram-4-6-ck` to the API's
+`COMFYUI_ENABLE_MODELS` list and restart the API. Select **Ideogram 4.6 CK · 8 MP**
+in the model picker. Keep the standard row for reference pictures, other
+resolutions or reproducing previous seeds. The two rows share weights and
+the 12-step schedule. CK uses Comfy Kitchen INT8 attention, which can change
+composition, lettering and fine detail even at the same seed.
+
+On an RTX 4090 with ComfyUI 0.48.1 and comfy-kitchen 0.2.43, ten matched
+8 MP pairs across all five ratios averaged 50.94 seconds on the standard row
+and 37.04 seconds on CK (27.3% less time). We timed warm prompt submission
+through PNG download on the worker, excluding caption writing and storage.
+Each pair used the same caption, seed, dimensions and 12 steps.
+
+For counted subjects, give each object its own entry and position in the
+caption, as Atelier's writer does. See the [Ideogram prompting guide](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md).
+With three leaves grouped in one entry, CK drew four and the standard row
+drew three. With separate entries, both drew three at the original seed
+(720). Four pairs with separate subject entries averaged 27.1% less time
+on CK. Both rows wrapped a one-line price onto two lines and added a second
+sail to each boat. Check counts and layout before choosing CK for a batch.
+
+Test a render on your GPU before enabling CK for users. The worker must
+offer `comfy kitchen attention` on `ModelAttentionBackend`. A successful
+inventory check alone cannot establish kernel compatibility.
+[ComfyUI issue 18334](https://github.com/Comfy-Org/ComfyUI/issues/18334)
+documents a failure on older hardware. Remove the CK id from the list
+and restart the API to withdraw the option.
+
+If you maintain external rows, reserve order `98` for CK even when disabled.
+An override that changes the standard row's weights needs its own
+`residencyKey` to keep those weights separate from CK.
 
 ## Krea 2 prompt budget
 

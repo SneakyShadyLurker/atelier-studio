@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_MODELS_DIR, loadLocalModelCatalog, type LocalModelDef } from './catalog';
 
-// Every bundled row, including the disabled H3 templates.
+// Every bundled row, including the disabled H3 templates and Ideogram CK.
 const { models: LOCAL_MODELS, residencyKey: localResidencyKey } = loadLocalModelCatalog({
   builtinDir: BUILTIN_MODELS_DIR,
   includeDisabled: true,
@@ -57,18 +57,18 @@ describe('residency keys', () => {
     }
   });
 
-  test('both MiniMax H3 video rows share one key; every other row keys on its own id', () => {
-    const videoIds = new Set(['minimax-h3-i2v', 'minimax-h3-t2v']);
-    for (const id of videoIds) expect(localResidencyKey(id)).toBe('minimax-h3');
+  test('only the MiniMax H3 video pair and the Ideogram pair share keys', () => {
+    expect(byKey.get('minimax-h3')?.map((row) => row.id)).toEqual(['minimax-h3-i2v', 'minimax-h3-t2v']);
+    expect(byKey.get('ideogram-4-6')?.map((row) => row.id)).toEqual(['ideogram-4-6', 'ideogram-4-6-ck']);
     expect(localResidencyKey('minimax-h3-image')).toBe('minimax-h3-image');
-    for (const model of LOCAL_MODELS) {
-      if (!videoIds.has(model.id)) expect(localResidencyKey(model.id)).toBe(model.id);
+    for (const [key, models] of byKey) {
+      if (key !== 'minimax-h3' && key !== 'ideogram-4-6') expect(models.map((row) => row.id)).toEqual([key]);
     }
     expect(localResidencyKey('gpt-image-2.6-sunburst')).toBe('gpt-image-2.6-sunburst');
   });
 
   test('rows sharing a residency key load identical weight nodes and weight files', () => {
-    expect(sharedGroups.length).toBeGreaterThan(0);
+    expect(sharedGroups).toHaveLength(2);
     for (const models of sharedGroups) {
       const [reference, ...others] = models;
       if (!reference) throw new Error('empty residency group');

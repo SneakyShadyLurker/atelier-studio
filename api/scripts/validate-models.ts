@@ -202,11 +202,10 @@ function checkH3Image(graph: Graph, text: string, kind: string, model: LocalMode
 // (12 steps, mu 1.25, std 2.25, alpha 0.25, shifted by the render size), one
 // pass per step with no CFG and no negative prompt. A row may tune mu, std and
 // alpha within the scheduler node's own input ranges (a LoRA row can follow its
-// creator's schedule); steps, width and height stay the request's. No attention backend: the
-// official templates set none and a non-default backend is reported to crash
-// on this model. The guider reads the UNETLoader directly or through
-// LoraLoaderModelOnly nodes, the only model patch a row may add; a LoRA never
-// touches the text encoder. With reference pictures, each picture is resized to a
+// creator's schedule); steps, width and height stay the request's. The official
+// templates set no attention backend. Only the opt-in CK base graph uses one.
+// Other guiders read the UNETLoader directly or through LoraLoaderModelOnly
+// nodes. A LoRA never touches the text encoder. With reference pictures, each picture is resized to a
 // multiple of 32 (one reference token per 32x32 tile) and appended to the
 // positive conditioning by one ReferenceMultiLatent, which ignores the
 // pictures without its VAE. Ideogram46Snapback then restores the pixels the
@@ -251,15 +250,28 @@ function checkIdeogram(graph: Graph, kind: string, model: LocalModelDef, fail: (
     fail('ideogram graphs run one SamplerCustomAdvanced on one KSamplerSelect euler and no KSampler');
   }
   const guider = linkedNode(graph, sampler?.inputs.guider);
+  const ck = model.id === 'ideogram-4-6-ck' && kind === 'base';
+  const backends = nodesOf(graph, 'ModelAttentionBackend');
+  if (ck) {
+    const backend = graph['10'];
+    if (model.ratioMap !== 'ideogram-8mp' || model.resolutionDims !== undefined || model.referenceWorkflowPath !== undefined
+      || backends.length !== 1 || backend?.class_type !== 'ModelAttentionBackend'
+      || Object.keys(backend.inputs).length !== 2 || backend.inputs.attention !== 'comfy kitchen attention'
+      || !sameLink(backend.inputs.model, ['1', 0]) || graph['1']?.class_type !== 'UNETLoader'
+      || !sameLink(guider?.inputs.model, ['10', 0]) || !sameLink(sampler?.inputs.guider, ['14', 0])
+      || !sameLink(graph['8']?.inputs.samples, ['7', 0]) || graph['7'] !== sampler || graph['8']?.class_type !== 'VAEDecode'
+      || !sameLink(graph[model.saveImageNodeId]?.inputs.images, ['8', 0])) {
+      fail('ideogram-4-6-ck requires its 8 MP text-only graph with one comfy kitchen attention backend between the UNETLoader and BasicGuider');
+    }
+  } else if (backends.length > 0) fail('ideogram graphs carry no ModelAttentionBackend');
   if (nodesOf(graph, 'BasicGuider').length !== 1 || nodesOf(graph, 'CFGGuider').length > 0 || guider?.class_type !== 'BasicGuider'
-    || modelSource(graph, guider.inputs.model)?.class_type !== 'UNETLoader') {
+    || (!ck && modelSource(graph, guider.inputs.model)?.class_type !== 'UNETLoader')) {
     fail('ideogram graphs run one guidance-free BasicGuider on the model');
   }
   const encoders = nodesOf(graph, 'CLIPTextEncode');
   if (encoders.length !== 1 || linkedNode(graph, encoders[0]?.inputs.clip)?.class_type !== 'CLIPLoader') {
     fail('ideogram graphs encode the prompt once, through a CLIPTextEncode reading the CLIPLoader directly');
   }
-  if (nodesOf(graph, 'ModelAttentionBackend').length > 0) fail('ideogram graphs carry no ModelAttentionBackend');
   const conditioning = linkedNode(graph, guider?.inputs.conditioning);
   if (kind !== 'reference') {
     if (conditioning?.class_type !== 'CLIPTextEncode') fail('ideogram base graphs condition the BasicGuider on the CLIPTextEncode');

@@ -14,7 +14,7 @@ import styles from './index.module.css';
 // Reveal is the loading→done handoff polish — only meaningful on the SSE-driven
 // transition. History remounts (initial page load, fetchNextPage) re-mount
 // ImageTile with completedAt many seconds in the past; suppressing the reveal
-// there avoids a 500ms mat flash over every historical image.
+// there avoids blurring and desaturating every historical image.
 const REVEAL_FRESHNESS_MS = 2000;
 const HIGH_PRIORITY_IMAGE_PROPS = { fetchPriority: 'high' } as const;
 

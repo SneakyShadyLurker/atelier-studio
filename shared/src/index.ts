@@ -660,7 +660,12 @@ export type ArchivePage = ArchivePageWire;
 // ─── Generate request (client → server) ─────────────────────────────────
 
 export interface GenerateRequest {
+  /** Empty only while the server must fill the prompt before rendering. */
   prompt: string;
+  /** A local still accepts a single fill as part of its durable submission. */
+  aiFill?: AiFillBatchItem;
+  /** Re-roll an unfilled batch without returning its instructions to history. */
+  retryAiFillBatchId?: string;
   modelId: string;
   ratio: Ratio;
   /** Tile count: 1..MAX_TILE_COUNT (validated server-side). */

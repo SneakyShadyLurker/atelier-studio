@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState, ViewTransition } from '
 import { refImageThumbUrl } from '../../api/uploads';
 import { sequenceMasterUrl } from '../../api/sequences';
 import { findI2VModel } from '../../lib/i2v';
-import { queueLabel } from '../../lib/queueLabel';
+import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
 import { sameRows, useMotionSnapshot } from '../../lib/feedMotion';
 import { runWhenReachable } from '../../lib/focus';
 import { announceBatchSettled } from '../../lib/queueLiveAnnouncer';
@@ -270,7 +270,8 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   const aspectRatio = `${ratio.w} / ${ratio.h}`;
   const batchModel = modelById.get(batch.modelId);
   const modelName = batchModel?.name ?? batch.modelLabel;
-  const headingPrompt = batch.prompt.length > 80 ? `${batch.prompt.slice(0, 77)}…` : batch.prompt;
+  const promptLabel = batchPromptLabel(batch);
+  const headingPrompt = promptLabel.length > 80 ? `${promptLabel.slice(0, 77)}…` : promptLabel;
   // Any registered image→video model makes the Animate action eligible (it is
   // hidden on tiles that are already video). Derived from the same model map
   // the header reads, so it costs nothing extra and stays memo-stable.
@@ -381,7 +382,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
         moreFocusRef.current = null;
       }}>
         <BatchPrompt
-          prompt={batch.prompt}
+          prompt={promptLabel}
           open={promptOpen}
           onClose={() => { setPromptOpen(false); }}
           onTruncatedChange={setPromptTruncated}
@@ -469,7 +470,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
             </ViewTransition>
           ) : null}
           {!isPhone && (
-            <button className={buttons.iconAction} data-size="28" type="button" aria-label="Copy prompt" data-tip="Copy prompt" onClick={() => { onBatchAction('copy', batch); }}>
+            <button className={buttons.iconAction} data-size="28" type="button" aria-label="Copy prompt" data-tip="Copy prompt" disabled={!batch.prompt} onClick={() => { onBatchAction('copy', batch); }}>
               <I.copy />
             </button>
           )}

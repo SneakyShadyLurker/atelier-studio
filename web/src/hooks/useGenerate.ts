@@ -21,6 +21,7 @@ import { getBatch, registerBatch, unregisterBatch } from './inFlightBatches';
 import { isPhoneViewport } from './useIsPhone';
 import { useBackgroundCompletionTitle } from './useBackgroundCompletionTitle';
 import { announceBatchSettled, announceGenerationStarted } from '../lib/queueLiveAnnouncer';
+import { classifySubmissionFailure } from '../lib/rollQueueSubmit/request';
 import { isDrainOwned } from '../lib/drainOwnership';
 
 function modelLabel(modelById: ReadonlyMap<string, Model>, modelId: string): string {
@@ -301,7 +302,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
                 ?? (selectedModel?.supportedDurations !== undefined ? selectedModel.defaultDuration : undefined);
               const batch: Batch = {
                 id: event.data.batchId,
-                prompt: request.prompt,
+                prompt: request.prompt === '' ? (event.data.prompt ?? cachedRow?.prompt ?? '') : request.prompt,
                 ratio: request.ratio,
                 modelId: request.modelId,
                 modelLabel: modelLabel(modelById, request.modelId),
@@ -364,6 +365,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
               for (const key of scopesWithBatch(batchId)) {
                 updateBatchStatus(queryClient, key, batchId, {
                   status: 'running',
+                  ...(request.prompt === '' && event.data.prompt ? { prompt: event.data.prompt } : {}),
                   ...(event.data.startedAt === undefined ? {} : { startedAt: event.data.startedAt }),
                 });
               }
@@ -560,6 +562,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
       // historyOpts refetchInterval (separate change) will reconcile the
       // cache. Silent, consistent with the AbortError branch above.
       if (error instanceof StreamTruncatedError) return;
+      if (isDrainOwned(variables.request) && classifySubmissionFailure(error, variables.request).kind === 'uncertain') return;
       if (error instanceof DOMException && error.name === 'TimeoutError') {
         if (!isDrainOwned(variables.request)) addToast('Submission timed out. Check history before retrying.', 'error');
         return;

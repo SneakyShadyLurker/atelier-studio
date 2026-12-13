@@ -12,7 +12,7 @@ export function quotaToastMessage(retryAfterSeconds: number | null): string {
 }
 
 export const UNCERTAIN_SUBMISSION_NOTICE = {
-  text: 'Submission timed out. Your prompt is saved in the queue. Resuming also submits other queued prompts.',
+  text: 'Submission not confirmed. Your prompt is saved in the queue. Resuming also submits other queued prompts.',
   actionLabel: 'Resume queue',
 } as const;
 

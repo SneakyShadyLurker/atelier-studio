@@ -28,8 +28,8 @@ import {
 } from '@atelier/shared/ai-fill';
 import { nextSeed } from '../lib/seed';
 import { UNCERTAIN_SUBMISSION_NOTICE } from '../lib/errorCopy';
-import { inFlightRollIds } from '../lib/rollQueuePersist';
-import { makeSubmissionRequest } from '../lib/rollQueueSubmit/request';
+import { beginInFlight, inFlightRollIds, insertWaitingRoll, settleInFlight } from '../lib/rollQueuePersist';
+import { composerRoll, makeSubmissionRequest } from '../lib/rollQueueSubmit/request';
 import { enhanceFieldsOf, prepareItem } from '../lib/rollQueueSubmit/prepare';
 import { runCoalescedFlush } from '../lib/rollQueueSubmit/coalesced';
 import {
@@ -241,14 +241,17 @@ export function useRollQueueSubmit({
     // Clear or a template switch retires this press, including while Resume
     // waits to adopt a standalone replay's unanswered POST.
     const pressEpoch = store().queueEpoch;
+    // Resume and a press behind a stopped drain can wait without holding
+    // an admission turn. A lost receipt pauses those waiters too.
+    const { paused } = sequencer.snapshot();
     const standalone = queueOnly ? standaloneAdmissionRef.current : null;
     if (standalone) {
       const resumeController = new AbortController();
       pressControllersRef.current.add(resumeController);
       standalone.controller.abort();
       try {
-        await turnOrAbort({ ready: standalone.settled, release: () => undefined }, resumeController.signal);
-        if (resumeController.signal.aborted || !mountedRef.current || store().queueEpoch !== pressEpoch) return;
+        await turnOrAbort({ ready: standalone.settled }, resumeController.signal);
+        if (resumeController.signal.aborted || !mountedRef.current || store().queueEpoch !== pressEpoch || paused()) return;
       } finally {
         pressControllersRef.current.delete(resumeController);
       }
@@ -313,6 +316,9 @@ export function useRollQueueSubmit({
       motionFields: preparedRequest === undefined ? motionFields : {},
       ...(preparedRequest === undefined ? {} : { prepared: true as const }),
       ...(wantsEnhance ? { wantsEnhance: true } : {}),
+      ...(preparedRequest === undefined && !wantsEnhance && !wantsMotion && effectiveModel?.pool === 'local'
+        && !effectiveModel.outputsVideo && !effectiveModel.supportsI2V && library !== undefined
+        ? { queueAiFill: true as const } : {}),
     };
     // Library rolls queued without settings (stash, sweep, older saved rolls)
     // bind to the press whose drain first takes them (DrainPumpContext.defaultSubmission).
@@ -399,28 +405,21 @@ export function useRollQueueSubmit({
     // The press may still be sent.
     const live = (): boolean => !pressController.signal.aborted && owned();
 
-    // The roll keeps the item's idempotency key as its id and its press's
-    // settings, so the drain that later submits it re-POSTs the same logical roll.
-    const composerRoll = (item: FireItem): QueuedRoll => ({
-      id: item.key,
-      text: item.text,
-      seed: nextSeed(),
-      source: 'composer',
-      ...(item.provenance ? { provenance: item.provenance } : {}),
-      ...(item.submission ? { submission: item.submission } : {}),
-    });
     // Puts a composer item at the end of the queue. A paid item is a system
     // requeue: it bypasses the admission cap, because the item may carry a fill
     // already paid for and refusing it would lose that work. Anything else is
     // a user stash: it obeys the cap (the store toasts a refusal). A press no
     // longer owned (Clear, a template switch, unmount) queues nothing, even
     // when its POST is refused only now.
+    let waitingAfter: ReadonlySet<string> | undefined;
     const enqueue = (item: FireItem, paid: boolean): boolean => {
       if (!owned()) return false;
-      if (!paid) return store().stashRoll(composerRoll(item));
+      if (!paid && !waitingAfter) return store().stashRoll(composerRoll(item));
       const roll = composerRoll(item);
       if (store().draft.rollQueue.some((queued) => queued.id === roll.id)) {
         store().setDraft({ rollQueue: store().draft.rollQueue.map((queued) => queued.id === roll.id ? roll : queued) });
+      } else if (waitingAfter) {
+        store().setDraft({ rollQueue: insertWaitingRoll(store().draft.rollQueue, roll, waitingAfter) });
       } else store().requeueRoll(roll);
       return true;
     };
@@ -452,8 +451,15 @@ export function useRollQueueSubmit({
         pinFeedScope();
       },
       onSaved: () => {
-        addToast(UNCERTAIN_SUBMISSION_NOTICE.text, 'error', 30_000, {
-          label: UNCERTAIN_SUBMISSION_NOTICE.actionLabel, onClick: () => { ensureDrain(pinFeedScope, false); },
+        // Only presses already waiting on this answer pause with it. A later
+        // deliberate Generate or standalone replay retains its usual authority.
+        sequencer.pauseWaiting();
+        const noticeId = addToast(UNCERTAIN_SUBMISSION_NOTICE.text, 'error', 30_000, {
+          label: UNCERTAIN_SUBMISSION_NOTICE.actionLabel,
+          onClick: () => {
+            store().dismissToast(noticeId);
+            ensureDrain(pinFeedScope, false);
+          },
         });
       },
     };
@@ -530,7 +536,19 @@ export function useRollQueueSubmit({
         if (queue.some((roll) => roll.submission === undefined)) store().setDraft({ rollQueue: [...queue] });
       }
     }
+    let savedFill = false;
+    // Keep the original seed, settings and identity if this page reloads
+    // while waiting for an earlier POST or this submission's receipt.
+    const savePendingFill = (item: FireItem, after: ReadonlySet<string>) => {
+      const request = item.submission?.request;
+      const localFill = item.submission?.queueAiFill && hasAiFillTokens(stripCardNotesToken(item.text));
+      if ((!request?.aiFill && !request?.retryAiFillBatchId && !localFill) || !live()) return false;
+      waitingAfter = after;
+      beginInFlight([composerRoll(item)], after);
+      return true;
+    };
     const finishPress = () => {
+      if (savedFill) settleInFlight([pressKey]);
       libraryPressesRef.current.delete(pressKey);
       pressControllersRef.current.delete(pressController);
       unfinishedPressKeysRef.current.delete(pressKey);
@@ -541,6 +559,7 @@ export function useRollQueueSubmit({
       !queueOnly
       && preparedRequest === undefined
       && !byok
+      && !submission.queueAiFill
       && !store().draining
       // A stopped drain may still hold an unanswered roll; this press waits for it.
       && drainSettledRef.current === null
@@ -569,6 +588,7 @@ export function useRollQueueSubmit({
         settle,
         turn: {
           ready: turn.ready,
+          paused: turn.paused,
           release: () => {
             turn.release();
             finishPress();
@@ -604,15 +624,15 @@ export function useRollQueueSubmit({
     // in-flight copies), and earlier presses not yet finished, which a
     // capacity refusal may requeue later. Rolls stashed while this press waits
     // for its turn or for that drain to settle go after its head.
-    const queuedBeforeHead: ReadonlySet<string> = new Set(byok || direct || activeItem === null ? [] : [
+    const queuedBeforeHead: ReadonlySet<string> = new Set(byok || activeItem === null ? [] : [
       ...inFlightRollIds(),
       ...liveQueue.map((roll) => roll.id),
       ...earlierPressKeys,
     ]);
     // Every direct press takes a turn, and so does any press made while turns
     // are still held: it must not pass an earlier press that is preparing or
-    // waiting for its answer. A queue-only press never waits, because the press
-    // ahead of it is the one that queued its work.
+    // waiting for its answer. A queue-only press takes ownership immediately
+    // so the turns that queued its work can join the drain.
     const turn: AdmissionTurn | null = !byok && !queueOnly && (preparedRequest !== undefined || direct || sequencer.pending() > 0)
       ? sequencer.reserve()
       : null;
@@ -689,6 +709,9 @@ export function useRollQueueSubmit({
       if (preparedRequest !== undefined) {
         if (activeItem === null || turn === null) return;
         const replayItem = activeItem;
+        // A replay posts independently but recovery must retain older paused
+        // rows ahead of it, both before and after a lost receipt.
+        savedFill = savePendingFill(replayItem, queuedBeforeHead);
         endResolvingOnce();
         if (sequencer.pending() > 1) {
           addToast('Replay is waiting for an earlier request. Stop cancels waiting replays.', 'soft');
@@ -697,8 +720,12 @@ export function useRollQueueSubmit({
         if (!live()) return;
         const stoppedDrain = !store().draining ? drainSettledRef.current : null;
         if (stoppedDrain) {
-          await turnOrAbort({ ready: stoppedDrain, release: () => undefined }, pressController.signal);
+          await turnOrAbort({ ready: stoppedDrain }, pressController.signal);
           if (!live()) return;
+        }
+        if (turn.paused() && !store().draining) {
+          enqueue(replayItem, savedFill);
+          return;
         }
         const epochController = new AbortController();
         const removalController = new AbortController();
@@ -756,6 +783,9 @@ export function useRollQueueSubmit({
       // until the server answers, never for the generation stream.
       if (direct) {
         if (activeItem === null || turn === null) return;
+        // Reserve the reload position before a synchronous replay can join.
+        // The prepared payload replaces this copy under the same press key.
+        savedFill = savePendingFill(activeItem, queuedBeforeHead);
         let head: SingleFillOutcome;
         try {
           head = await prepareItem(prepareContext(pressController.signal), activeItem);
@@ -764,6 +794,7 @@ export function useRollQueueSubmit({
           if (isAbortError(error)) return;
           throw error;
         }
+        if (head && 'text' in head) savedFill = savePendingFill(head, queuedBeforeHead) || savedFill;
         // The working state covers preparation, not the wait for earlier presses.
         endResolvingOnce();
         await turnOrAbort(turn, pressController.signal);
@@ -771,6 +802,11 @@ export function useRollQueueSubmit({
         if (!live()) return;
         if (head === null) { addToast(fillError.message ?? "Couldn't prepare the prompt — nothing to generate.", 'error'); return; }
         if ('preserve' in head) return;                                    // quota: toast already shown
+        if (turn.paused() && !store().draining) {
+          if ('backpressure' in head) enqueue(head.advancedItem ?? activeItem, true);
+          else enqueue(head, savedFill || head.text !== stripCardNotesToken(activeItem.text));
+          return;
+        }
         if ('backpressure' in head) {
           // Capacity at fill: the drain retries it in its place.
           if (enqueue(head.advancedItem ?? activeItem, true)) {
@@ -779,15 +815,13 @@ export function useRollQueueSubmit({
           }
           return;
         }
-        if (head.text.length > MAX_PROMPT_CHARS) {
+        if (!head.submission?.request.aiFill && head.text.length > MAX_PROMPT_CHARS) {
           addToast(`Prompt is too long — ${head.text.length} / ${MAX_PROMPT_CHARS} chars.`, 'error');
           return;
         }
-        // A drain that took the queue since joins its queue instead. The
-        // prepared text goes there, so a paid fill is kept (the model's
-        // formatting may still run again); a press whose preparation changed
-        // nothing is a user admission under the cap.
-        const paid = head.text !== stripCardNotesToken(activeItem.text);
+        // A saved press joining a drain already counts toward the cap, even
+        // when server preparation leaves the text unchanged.
+        const paid = savedFill || head.text !== stripCardNotesToken(activeItem.text);
         const admitted = await admitPrepared(admission, { item: head, paid });
         // A press Stop retired after its POST was sent stays queued, as a
         // stopped drain leaves its rolls, for the next press.
@@ -801,30 +835,47 @@ export function useRollQueueSubmit({
         return;
       }
 
+      // The pump has not taken this head yet. Persist its exact local fill
+      // while an earlier turn or a stopped drain still owns admission.
+      if (activeItem && (turn ?? drainSettledRef.current)) savedFill = savePendingFill(activeItem, queuedBeforeHead);
+      if (savedFill && activeItem) {
+        const prepared = await prepareItem(prepareContext(pressController.signal), activeItem);
+        if (!live()) return;
+        if (prepared && 'text' in prepared) {
+          activeItem = prepared;
+          savePendingFill(activeItem, queuedBeforeHead);
+        }
+      }
       if (turn !== null) {
         await turnOrAbort(turn, pressController.signal);
         // Stop, Clear or a template switch meanwhile discards this press, as it
         // would the head of a running drain.
         if (!live()) return;
-        // A press ahead may have started a drain: join it.
-        if (store().draining) {
-          if (activeItem !== null) joinDrain(activeItem);
-          return;
-        }
       }
 
       // ── Non-BYOK with a QUEUE: the durable single-owner drain (pump.ts) ──
-      const previousDrain = drainSettledRef.current;
+      const previousDrain = !store().draining && !paused() ? drainSettledRef.current : null;
       if (previousDrain) {
-        await previousDrain;
+        await turnOrAbort({ ready: previousDrain }, pressController.signal);
         // Clear or a template switch meanwhile discards this press, as it would
         // the head of a running drain.
         if (!live()) return;
-        // Another press may have taken the queue while this one waited.
-        if (store().draining) {
-          if (activeItem !== null) joinDrain(activeItem);
-          return;
-        }
+      }
+      // Transfer the saved head exactly once. It already counts towards
+      // admission and must not be refused for taking its own last slot.
+      if (savedFill && activeItem) {
+        enqueue(activeItem, true);
+        settleInFlight([pressKey]);
+        savedFill = false;
+        activeItem = null;
+      }
+      if (store().draining) {
+        if (activeItem !== null) joinDrain(activeItem);
+        return;
+      }
+      if (paused()) {
+        if (activeItem !== null) enqueue(activeItem, false);
+        return;
       }
       const drainSettled = Promise.withResolvers<undefined>();
       drain.settled = drainSettled;
@@ -839,6 +890,13 @@ export function useRollQueueSubmit({
       store().setDraining(true);
       // Presses behind this one now see the drain and join its queue.
       turn?.release();
+      // Take ownership synchronously, but let already reserved fills transfer
+      // their rows before the pump consumes later stashes. A capacity retry
+      // must also retire its press copy before the pump saves the same key.
+      if (sequencer.pending() > 0 && inFlightRollIds().length > 0) {
+        await turnOrAbort(sequencer.snapshot(), drainController.signal);
+        if (drainController.signal.aborted || !owned() || paused()) return;
+      }
 
       // The first fireable item collapses the composer, pins the view to Unsorted,
       // and ends the button working state — triggered by the first actual fire.
@@ -855,6 +913,7 @@ export function useRollQueueSubmit({
         get defaultSubmission() { return drainLibraryRef.current ?? undefined; },
         generate,
         addToast,
+        onUncertain: sequencer.pauseWaiting,
         onFirstFire: () => {
           if (firstFired) return;
           firstFired = true;

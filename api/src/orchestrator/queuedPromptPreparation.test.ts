@@ -2,8 +2,11 @@ import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import sharp from 'sharp';
 import { H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT } from '../prompts/enhanceSystemPrompt';
 import { storeUpload } from '../storage/uploadStore';
+import * as storage from '../storage/crypto';
+import * as files from '../storage/files';
 import { setTextModelProviderForTests } from '../providers/text/registry';
-import { testRuntime } from '../test/helpers';
+import { jsonRequest, openBatchEvents, parseSse, submitGenerate, testRuntime } from '../test/helpers';
+import { createMockProvider } from '../providers/mock';
 import { findModel } from '../providers/registry';
 import { type TestTextFeatureProvider } from '../providers/text/featureHelpers';
 import { configureQueuedPromptPreparation, prepareQueuedPrompts, stopQueuedPromptPreparation } from './queuedPromptPreparation';
@@ -58,7 +61,7 @@ function seed(runtime: ReturnType<typeof setup>, id: string, prompt = original, 
     VALUES (?,?,?,?,'Krea','1:1',1,'queued','local')`, [id, userId, prompt, modelId]);
   runtime.db.run(`INSERT INTO tiles (id,batch_id,user_id,tile_index,seed,status)
     VALUES (?,?,?,0,1,'loading')`, [`tile-${id}`, id, userId]);
-  queue.enqueue('local', { batchId: id, userId, modelId, count: 1, queuedAt: 1 });
+  queue.enqueue('local', { batchId: id, userId, modelId, count: 1, queuedAt: 1, ...(prompt === '' ? { requiresFill: true } : {}) });
 }
 
 async function until(check: () => boolean): Promise<void> {
@@ -86,6 +89,211 @@ afterEach(async () => {
   resetLlmAdmissionForTests();
   resetRegistryForTests();
   queue.resetQueueForTests();
+});
+
+const fillConfig = {
+  seedLegacyText: true, LOCAL_MODELS_USERS: 'alice,bob', PROMPT_LIBRARY_USERS: 'alice,bob', IDEOGRAM_AUTO_CAPTION: 'false',
+};
+const fillRequest = {
+  prompt: '', modelId: 'ideogram-4-6', ratio: '1:1', count: 1, idempotencyKey: 'press',
+  aiFill: { staticSegments: ['a ', '!'], instructions: ['private instruction'.repeat(400)] },
+};
+
+function mockRendering(runtime: ReturnType<typeof testRuntime>) {
+  const model = findModel(fillRequest.modelId, runtime.config);
+  if (!model) throw new Error('missing local model');
+  const provider = createMockProvider({ slowDelayMs: 1, tileDelays: undefined });
+  const render = spyOn(provider, 'generate');
+  const binding = spyOn(model, 'bind').mockReturnValue(provider);
+  return { render, restore: () => { binding.mockRestore(); render.mockRestore(); } };
+}
+
+test('a disconnected client can recover an accepted fill from history and only the filled prompt renders', async () => {
+  const runtime = testRuntime(fillConfig);
+  const mock = mockRendering(runtime);
+  const gate = Promise.withResolvers<undefined>();
+  let fills = 0;
+  setTextModelProviderForTests({
+    ...heldProvider(),
+    aiFill: async () => { fills++; await gate.promise; return { type: 'ok', text: 'fox' }; },
+  });
+  try {
+    const { batchId } = await submitGenerate(runtime.app, fillRequest, 'alice');
+    await until(() => fills === 1);
+    const stream = await openBatchEvents(runtime.app, batchId, 'alice');
+    await stream.body?.cancel();
+    expect((await submitGenerate(runtime.app, fillRequest, 'alice')).batchId).toBe(batchId);
+    expect(localTilesInFlight()).toBe(0);
+    const history = await runtime.fetch('/api/history', { headers: { 'Remote-User': 'alice' } });
+    const body = await history.text();
+    expect(body).toContain(batchId);
+    expect(body).not.toContain('private instruction');
+    expect(runtime.db.query('SELECT prompt, status, queued_ai_fill FROM batches WHERE id=?').get(batchId))
+      .toEqual({ prompt: '', status: 'queued', queued_ai_fill: JSON.stringify(fillRequest.aiFill) });
+    const replay = { ...fillRequest, aiFill: undefined, retryAiFillBatchId: batchId, idempotencyKey: 'retry' };
+    expect((await jsonRequest(runtime.app, '/api/generate', replay, 'bob')).status).toBe(404);
+    const connected = await openBatchEvents(runtime.app, batchId, 'alice');
+    gate.resolve(undefined);
+    const live = await parseSse(connected);
+    expect(live.find((frame) => frame.event === 'queue')?.data).toMatchObject({ status: 'running', prompt: 'a fox!' });
+    const snapshot = await parseSse(await openBatchEvents(runtime.app, batchId, 'alice'));
+    expect(snapshot[0]?.data).toMatchObject({ prompt: 'a fox!' });
+    expect(JSON.stringify([...live, ...snapshot])).not.toContain('private instruction');
+    await until(() => localTilesInFlight() === 0 && mock.render.mock.calls.length === 1);
+    expect(mock.render.mock.calls[0]?.[0].prompt).toBe('a fox!');
+    expect(runtime.db.query('SELECT prompt, status, queued_ai_fill FROM batches WHERE id=?').get(batchId))
+      .toEqual({ prompt: 'a fox!', status: 'done', queued_ai_fill: null });
+    await submitGenerate(runtime.app, replay, 'alice');
+    await until(() => localTilesInFlight() === 0 && mock.render.mock.calls.length === 2);
+    expect(mock.render.mock.calls[1]?.[0].prompt).toBe('a fox!');
+    expect(fills).toBe(1);
+    expect(runtime.logs.join('')).not.toContain('private instruction');
+  } finally { gate.resolve(undefined); mock.restore(); }
+});
+
+test('exhausted AI Fill retries settle the batch and stream before GPU admission and permit owner retry', async () => {
+  const runtime = testRuntime(fillConfig);
+  const mock = mockRendering(runtime);
+  let fills = 0;
+  setTextModelProviderForTests({
+    ...heldProvider(),
+    aiFill: () => Promise.resolve({ type: 'ok', text: ++fills <= 2 ? '' : 'owl' }),
+  });
+  try {
+    const { batchId } = await submitGenerate(runtime.app, fillRequest, 'alice');
+    const events = await parseSse(await openBatchEvents(runtime.app, batchId, 'alice'));
+    expect(events.at(-1)?.event).toBe('done');
+    expect(JSON.stringify(events)).not.toContain('private instruction');
+    expect(runtime.db.query('SELECT status FROM tiles WHERE batch_id=?').get(batchId)).toEqual({ status: 'failed' });
+    expect(mock.render).not.toHaveBeenCalled();
+    expect(fills).toBe(2);
+    const replay = { ...fillRequest, aiFill: undefined, retryAiFillBatchId: batchId, idempotencyKey: 'retry' };
+    await submitGenerate(runtime.app, replay, 'alice');
+    await until(() => localTilesInFlight() === 0 && mock.render.mock.calls.length === 1);
+    expect(mock.render.mock.calls[0]?.[0].prompt).toBe('a owl!');
+    expect(fills).toBe(3);
+  } finally { mock.restore(); }
+});
+
+test('deleting a batch aborts its fill and a late provider result cannot start a render', async () => {
+  const runtime = testRuntime(fillConfig);
+  const mock = mockRendering(runtime);
+  const gate = Promise.withResolvers<undefined>();
+  setTextModelProviderForTests({
+    ...heldProvider(),
+    aiFill: async (_input, signal) => {
+      signals.push(signal);
+      await gate.promise;
+      return { type: 'ok', text: 'late result' };
+    },
+  });
+  try {
+    const { batchId } = await submitGenerate(runtime.app, fillRequest, 'alice');
+    await until(() => signals.length === 1);
+    const done = snapshotBatchDonePromises();
+    const response = await runtime.fetch(`/api/history/${batchId}`, { method: 'DELETE', headers: { 'Remote-User': 'alice' } });
+    expect(response.status).toBe(204);
+    expect(signals[0]?.aborted).toBe(true);
+    gate.resolve(undefined);
+    await Promise.all(done);
+    expect(runtime.db.query('SELECT id FROM batches WHERE id=?').get(batchId)).toBeNull();
+    expect(queue.entries('local')).toHaveLength(0);
+    expect(mock.render).not.toHaveBeenCalled();
+  } finally { gate.resolve(undefined); mock.restore(); }
+});
+
+function seedFill(runtime: ReturnType<typeof setup>, id: string, user: string): void {
+  seed(runtime, id, '', fillRequest.modelId, user);
+  runtime.db.run('UPDATE batches SET queued_ai_fill=? WHERE id=?', [JSON.stringify(fillRequest.aiFill), id]);
+}
+
+test('a read failure keeps all required fills blocked and retries without another queue change', async () => {
+  const runtime = setup(fillConfig);
+  seedFill(runtime, 'held', 'alice');
+  seedFill(runtime, 'other', 'bob');
+  setTextModelProviderForTests({ ...heldProvider(), aiFill: () => Promise.resolve({ type: 'ok', text: 'fox' }) });
+  queue.rebuildFromDb(runtime.db);
+  const query = spyOn(runtime.db, 'query').mockImplementationOnce(() => { throw new Error('injected read failure'); });
+  try {
+    prepareQueuedPrompts(runtime.db);
+    expect(queue.entries('local').map((entry) => entry.promptPreparation)).toEqual(['pending', 'pending']);
+    expect(queue.peekNext('local')).toBeUndefined();
+  } finally { query.mockRestore(); }
+  await until(() => queue.entries('local').every((entry) => entry.promptPreparation === 'ready'));
+  expect(runtime.db.query("SELECT COUNT(*) AS n FROM batches WHERE prompt = 'a fox!'").get()).toEqual({ n: 2 });
+});
+
+test('preparation rotates across waiting users before admitting another job from a burst', async () => {
+  const runtime = setup({ ...fillConfig, LOCAL_MODELS_USERS: 'alice,bob,cat', PROMPT_LIBRARY_USERS: 'alice,bob,cat' });
+  setTextModelProviderForTests({
+    ...heldProvider(),
+    aiFill: async () => {
+      await new Promise<void>((resolve) => { gates.push(resolve); });
+      return { type: 'ok', text: 'fox' };
+    },
+  });
+  for (const id of ['one', 'two', 'three']) seedFill(runtime, id, 'alice');
+  seedFill(runtime, 'four', 'bob');
+  seedFill(runtime, 'five', 'cat');
+  prepareQueuedPrompts(runtime.db);
+  await until(() => gates.length === 2);
+  expect(getBatchForUser('one', 'alice')).toBeDefined();
+  expect(getBatchForUser('four', 'bob')).toBeDefined();
+  gates[0]?.();
+  await until(() => gates.length === 3);
+  expect(getBatchForUser('five', 'cat')).toBeDefined();
+  expect(getBatchForUser('two', 'alice')).toBeUndefined();
+});
+
+test('blocked user admission leaves both preparers free for other users', async () => {
+  const runtime = setup({ ...fillConfig, MAX_CONCURRENT_LLM_ENHANCE_PER_USER: '1' });
+  configureLlmAdmissionPools(runtime.config);
+  const slot = enhancePool.acquire('alice');
+  if (!slot.ok) throw new Error('expected enhance slot');
+  try {
+    seedFill(runtime, 'one', 'alice');
+    seedFill(runtime, 'two', 'alice');
+    seed(runtime, 'other', original, 'krea-2-gonzalomo', 'bob');
+    prepareQueuedPrompts(runtime.db);
+    await until(() => gates.length === 1);
+    expect(snapshotBatchControllers()).toHaveLength(1);
+    expect(getBatchForUser('other', 'bob')).toBeDefined();
+  } finally { slot.release(); }
+});
+
+test('a rebuilt fill waits for admission and commits before captioning without refilling on restart', async () => {
+  const runtime = setup({ ...fillConfig, MAX_CONCURRENT_LLM_ENHANCE_PER_USER: '1', IDEOGRAM_AUTO_CAPTION: 'true' });
+  configureLlmAdmissionPools(runtime.config);
+  const slot = enhancePool.acquire('alice');
+  if (!slot.ok) throw new Error('expected enhance slot');
+  let fills = 0;
+  setTextModelProviderForTests({
+    ...heldProvider(),
+    aiFill: () => { fills++; return Promise.resolve({ type: 'ok', text: 'fox' }); },
+  });
+  seed(runtime, 'held', '', fillRequest.modelId);
+  runtime.db.run('UPDATE batches SET queued_ai_fill=? WHERE id=?', [JSON.stringify(fillRequest.aiFill), 'held']);
+  queue.rebuildFromDb(runtime.db);
+  try {
+    prepareQueuedPrompts(runtime.db);
+    await Bun.sleep(5);
+    expect(queue.entries('local')[0]?.promptPreparation).toBe('pending');
+    expect(fills).toBe(0);
+    expect(localTilesInFlight()).toBe(0);
+  } finally { slot.release(); }
+  await until(() => gates.length === 1);
+  expect(runtime.db.query('SELECT prompt, queued_ai_fill FROM batches WHERE id=?').get('held'))
+    .toEqual({ prompt: 'a fox!', queued_ai_fill: null });
+  const stopped = stopQueuedPromptPreparation();
+  gates[0]?.();
+  await stopped;
+  queue.rebuildFromDb(runtime.db);
+  configureQueuedPromptPreparation({ ...runtime, kickLocalQueue: () => undefined });
+  prepareQueuedPrompts(runtime.db);
+  await until(() => gates.length === 2);
+  gates[1]?.();
+  await until(() => queue.entries('local')[0]?.promptPreparation === 'ready');
+  expect(fills).toBe(1);
 });
 
 test('preparation caps work at two and blocks same-user ready tails while other users progress', async () => {
@@ -342,6 +550,25 @@ async function seedWithPictures(runtime: ReturnType<typeof setup>, id: string, p
   }
   queue.enqueue('local', { batchId: id, userId: 'alice', modelId: 'minimax-h3-image', count: 1, queuedAt: 1 });
 }
+
+test('with expansion disabled a required fill waits for unseal and never loads reference bytes', async () => {
+  const runtime = setup({ ...fillConfig, H3_IMAGE_AUTO_EXPAND: 'false' });
+  setTextModelProviderForTests({ ...heldProvider(), aiFill: () => Promise.resolve({ type: 'ok', text: 'fox' }) });
+  const sealed = spyOn(storage, 'isStorageSealed').mockReturnValue(true);
+  const read = spyOn(files, 'readArtifactBytes');
+  try {
+    await seedWithPictures(runtime, 'h3', '', [48]);
+    runtime.db.run('UPDATE batches SET queued_ai_fill=? WHERE id=?', [JSON.stringify(fillRequest.aiFill), 'h3']);
+    prepareQueuedPrompts(runtime.db);
+    expect(queue.entries('local')[0]?.promptPreparation).toBe('pending');
+    expect(snapshotBatchControllers()).toHaveLength(0);
+    sealed.mockReturnValue(false);
+    prepareQueuedPrompts(runtime.db);
+    await until(() => queue.entries('local')[0]?.promptPreparation === 'ready');
+    expect(read).not.toHaveBeenCalled();
+    expect(runtime.db.query("SELECT prompt FROM batches WHERE id='h3'").get()).toEqual({ prompt: 'a fox!' });
+  } finally { sealed.mockRestore(); read.mockRestore(); }
+});
 
 test('a queued short H3 Image prompt with pictures goes to the reference-edit writer with the batch pictures in order', async () => {
   reply = expandedH3;

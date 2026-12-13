@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import type { AdminProvider, Batch, CollectionsResponse, ConnectionReport, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextModelsResponse } from '@atelier/shared';
+import type { AdminProvider, Batch, CollectionsResponse, ConnectionReport, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextModelsResponse } from '@atelier/shared';
 import { TEXT_USER_TASKS } from '@atelier/shared';
 import type * as ReactApi from 'react';
 import type * as ReactDomApi from 'react-dom/client';
@@ -123,6 +123,67 @@ async function resourceRecoveryFixture(page: Page, library: PromptLibraryRespons
     Object.defineProperty(window, 'fetch', { configurable: true, get: () => fixture, set: (value: typeof fetch) => { inner = value; } });
   }, { library, inventory });
 }
+
+test('phone Generate submits each local AI Fill before preparation and reload recovers both batches', async ({ browser }) => {
+  const context = await browser.newContext(devices['iPhone 13']);
+  try {
+    const page = await context.newPage();
+    const local = recoveryModels[1];
+    if (!local) throw new Error('Missing local model fixture');
+    const model = { ...local, id: 'ideogram-4-6', name: 'Ideogram' };
+    const posts: GenerateRequest[] = [];
+    const rows: Batch[] = [];
+    let clientFills = 0;
+    // Keep batches outside the page, with preparation still pending when
+    // the page and its open event streams are discarded.
+    await page.route((url) => url.pathname === '/api/generate', async (route) => {
+      const request = route.request().postDataJSON() as GenerateRequest;
+      posts.push(request);
+      const id = `pending-${String(posts.length)}`;
+      rows.unshift({
+        id, prompt: '', ratio: request.ratio, modelId: model.id, modelLabel: model.name, status: 'queued',
+        collectionId: null, pinned: false, createdAt: Date.now(),
+        tiles: [{ id: `${id}-tile`, seed: request.seed ?? 1, status: 'loading' }],
+      });
+      await route.fulfill({ status: 201, json: { batchId: id } });
+    });
+    await page.route((url) => url.pathname === '/api/history' || url.pathname === '/api/history/refresh',
+      (route) => route.fulfill({ json: { items: rows, nextCursor: null, missingBatchIds: [] } }));
+    await page.route((url) => url.pathname.startsWith('/api/prompts/ai-fill'), (route) => { clientFills++; return route.abort(); });
+    await page.addInitScript((model) => {
+      const nativeFetch = window.fetch.bind(window);
+      let inner = nativeFetch;
+      const fixture = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.origin);
+        if (pathname === '/api/models') return Promise.resolve(Response.json([model]));
+        if (pathname.endsWith('/events')) return Promise.resolve(new Response(new ReadableStream(), { headers: { 'Content-Type': 'text/event-stream' } }));
+        if (pathname === '/api/generate' || pathname.startsWith('/api/history') || pathname.startsWith('/api/prompts/ai-fill')) return nativeFetch(input, init);
+        return inner(input, init);
+      };
+      Object.defineProperty(window, 'fetch', { configurable: true, get: () => fixture, set: (value: typeof fetch) => { inner = value; } });
+    }, model);
+    await page.goto('/e2e/studio/index.html');
+    const composer = page.locator('#atelier-composer');
+    const prompt = composer.getByRole('textbox', { name: 'Prompt', exact: true });
+    const expand = composer.getByRole('button', { name: 'Expand composer', exact: true });
+    await expect(expand.or(prompt)).toBeVisible();
+    if (await expand.isVisible()) await expand.tap();
+    await prompt.fill('a {{ai-fill: subject}}');
+    const generate = composer.getByRole('button', { name: 'Generate', exact: true });
+    await generate.tap();
+    await generate.tap();
+    await expect.poll(() => posts.length).toBe(2);
+    for (const post of posts) {
+      expect(post).toMatchObject({ modelId: model.id, prompt: '', aiFill: { staticSegments: ['a ', ''], instructions: ['subject'] } });
+      expect(post.idempotencyKey).toBeTruthy();
+    }
+    expect(posts[0]?.idempotencyKey).not.toBe(posts[1]?.idempotencyKey);
+    await page.reload();
+    for (const row of rows) await expect(page.locator(`section[data-batch-id="${row.id}"]`)).toContainText('Preparing prompt…');
+    expect(clientFills).toBe(0);
+    expect(posts).toHaveLength(2);
+  } finally { await context.close(); }
+});
 
 test.describe('resource list capacity:', () => {
   for (const colorScheme of ['light', 'dark'] as const) {

@@ -21,6 +21,15 @@ function batch(overrides: Partial<Batch> = {}): Batch {
 }
 
 describe('buildHistoricalRequest', () => {
+  test('retries unfinished fills by owner-scoped batch id instead of rendering a placeholder', () => {
+    const source = batch({ prompt: '' });
+    expect(buildHistoricalRequest(source, { kind: 'retry', tile: failedTile, seed: 1 })).toMatchObject({
+      prompt: '', retryAiFillBatchId: source.id,
+    });
+    expect(buildHistoricalRequest(source, { kind: 'reroll' }).retryAiFillBatchId).toBe(source.id);
+    expect(buildHistoricalRequest(batch(), { kind: 'reroll' }).retryAiFillBatchId).toBeUndefined();
+  });
+
   test('draws exactly one fresh seed per Re-roll click, while Retry keeps its seed', () => {
     let next = 10;
     const random = spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {

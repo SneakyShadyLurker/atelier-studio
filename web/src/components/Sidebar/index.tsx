@@ -14,6 +14,7 @@ import { FEED_VIRTUALIZER_ANCHORING, measureFeedScrollMargin, settleFeedScrollMa
 import { markBatchesSeen, useSeenBatches } from '../../lib/seenBatches';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
 import { describeError } from '../../lib/errorCopy';
+import { batchPromptLabel } from '../../lib/queueLabel';
 import { scopeTitle } from '../../lib/viewChrome';
 import type { Theme } from '../../hooks/useTheme';
 import { useCachedThumb } from '../../hooks/useCachedMedia';
@@ -164,7 +165,7 @@ const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, seen, rea
       <button
         type="button"
         className={isActive ? `${styles.item} ${styles.itemActive} railActiveBar` : styles.item}
-        aria-label={`Open batch: ${batch.prompt.slice(0, 80)}`}
+        aria-label={`Open batch: ${batchPromptLabel(batch).slice(0, 80)}`}
         // The batch the canvas was last pointed at (generate or rail
         // selection), not the batch in view.
         aria-current={isActive ? 'true' : undefined}
@@ -200,7 +201,7 @@ const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, seen, rea
           )}
         </div>
         <div className={styles.text}>
-          <div className={styles.prompt}>{batch.prompt}</div>
+          <div className={styles.prompt}>{batchPromptLabel(batch)}</div>
           <Meta className={styles.meta} items={[`${String(batch.tiles.length)}×`, batch.ratio, batch.modelLabel]} />
         </div>
       </button>

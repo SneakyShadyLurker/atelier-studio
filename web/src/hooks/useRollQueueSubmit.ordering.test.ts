@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { act, renderHook } from '@testing-library/react';
 import type {
   AiFillBatchRequest,
@@ -23,7 +23,7 @@ import {
   type QueuedRoll,
   type ToastAction,
 } from '../store/atelier';
-import { loadRollQueue, rollQueueStorageKey, setRollQueueScope } from '../lib/rollQueuePersist';
+import { inFlightRollIds, loadRollQueue, MAX_ROLL_QUEUE_ENTRIES, rollQueueStorageKey, setRollQueueScope } from '../lib/rollQueuePersist';
 
 // Mock the ai-fill SSE client before the hook module is loaded (mock.module is
 // not auto-hoisted in bun, so the hook is dynamic-imported below).
@@ -168,6 +168,391 @@ function resetState(): void {
     items: req.items.map((item) => ({ ok: true as const, ...filled(item) })),
   }));
 }
+
+describe('local still-image AI Fill admission', () => {
+  beforeEach(resetState);
+  const local: Props = { model: { ...modelA, id: 'ideogram-4-6', pool: 'local', maxCountPerBatch: 1 }, ratio: '1:1' };
+  const retry: GenerateRequest = {
+    modelId: 'ideogram-4-6', prompt: '', ratio: '1:1', count: 1, seed: 9,
+    retryAiFillBatchId: '22222222-2222-4222-8222-222222222222',
+  };
+  const stashed = (id: string): QueuedRoll => ({ id, seed: 1, source: 'template', text: id });
+
+  for (const discard of ['clear', 'switch']) {
+    test(`${discard} immediately retires unanswered and waiting fills from reload storage`, async () => {
+      const { posts, generate } = controlledGenerate();
+      store().setDraft({ prompt: 'a {{ai-fill: subject}}' });
+      const h = setup(generate, local);
+      try {
+        await act(async () => {
+          if (discard === 'clear') h.press();
+          else h.replay(retry);
+          await waitUntil(() => posts.length === 1);
+          h.press();
+          h.replay(retry);
+          store().stashRoll(stashed('one'));
+          h.press();
+          await tick();
+        });
+        expect(posts).toHaveLength(1);
+        expect(loadRollQueue()).toHaveLength(5);
+        if (discard === 'clear') store().clearRollQueue();
+        else store().setPickerTemplate('another-template');
+        expect(loadRollQueue()).toEqual([]);
+        expect(inFlightRollIds()).toEqual([]);
+        store().stashRoll(stashed('new'));
+        await act(async () => { posts[0]?.refuse(new TypeError('Load failed')); await tick(); });
+        expect(posts).toHaveLength(1);
+        expect(loadRollQueue()).toEqual([stashed('new')]);
+      } finally { await settle(h, posts); }
+    });
+  }
+
+  for (const blocker of ['replay', 'stopped drain']) {
+    test(`a fill waiting for a ${blocker} survives reload in press order and transfers once`, async () => {
+      const { posts, generate } = controlledGenerate();
+      store().setDraft({ prompt: '', rollQueue: [stashed('first')] });
+      const h = setup(generate, local);
+      try {
+        await act(async () => {
+          if (blocker === 'replay') h.replay(retry);
+          else h.press();
+          await waitUntil(() => posts.length === 1);
+          if (blocker === 'stopped drain') h.stop();
+          store().stashRoll(stashed('before'));
+        });
+        h.switchTo(local, { prompt: 'a {{ai-fill: subject}}' });
+        await act(async () => {
+          h.press();
+          store().stashRoll(stashed('after'));
+          await tick();
+        });
+        const saved = loadRollQueue();
+        const head = saved.find((roll) => roll.submission?.request.aiFill);
+        if (!head) throw new Error('missing waiting fill');
+        const earlier = blocker === 'replay' ? ['first', 'before'] : ['before'];
+        const key = posts[0]?.request.idempotencyKey;
+        if (!key) throw new Error('missing first POST key');
+        const prefix = blocker === 'replay' ? ['first', key] : ['first'];
+        expect(saved.map((row) => row.id)).toEqual([...prefix, 'before', head.id, 'after']);
+        expect(posts).toHaveLength(1);
+        for (let i = 0; i < earlier.length + 2; i++) {
+          await act(async () => { posts[i]?.accept(); await waitUntil(() => posts.length === i + 2); });
+        }
+        expect(posts.slice(1).map((post) => post.request.idempotencyKey)).toEqual([...earlier, head.id, 'after']);
+        expect(typeof head.submission?.lockedSeed).toBe('number');
+        expect(head.submission?.lockedSeed).toBe(posts.at(-2)?.request.seed);
+        await act(async () => { posts.at(-1)?.accept(); await tick(); });
+        expect(loadRollQueue()).toEqual([]);
+      } finally { await settle(h, posts); }
+    });
+  }
+
+  test('a lost replay receipt keeps the same order between an older stash and a waiting fill', async () => {
+    const { posts, generate } = controlledGenerate();
+    store().setDraft({ prompt: 'a {{ai-fill: subject}}', rollQueue: [stashed('first')] });
+    const h = setup(generate, local);
+    try {
+      await act(async () => { h.replay(retry); h.press(); await tick(); });
+      store().stashRoll(stashed('tail'));
+      const saved = loadRollQueue();
+      const head = saved.find((roll) => roll.submission?.request.aiFill);
+      if (!head) throw new Error('missing waiting fill');
+      const key = posts[0]?.request.idempotencyKey;
+      if (!key) throw new Error('missing replay key');
+      const order = ['first', key, head.id, 'tail'];
+      expect(saved.map((roll) => roll.id)).toEqual(order);
+      await act(async () => { posts[0]?.refuse(new TypeError('Load failed')); await tick(); });
+      expect(posts).toHaveLength(1);
+      expect(store().draft.rollQueue.map((roll) => roll.id)).toEqual(order);
+      expect(loadRollQueue().map((roll) => roll.id)).toEqual(order);
+    } finally { await settle(h, posts); }
+  });
+
+  test('a waiting fill keeps its reserved last slot when the earlier receipt is lost', async () => {
+    const { posts, generate } = controlledGenerate();
+    const queued = Array.from({ length: MAX_ROLL_QUEUE_ENTRIES - 2 }, (_, index) => stashed(String(index)));
+    store().setDraft({ prompt: 'a {{ai-fill: subject}}', rollQueue: queued });
+    const h = setup(generate, local);
+    try {
+      await act(async () => { h.replay(retry); h.press(); await tick(); });
+      const saved = loadRollQueue();
+      expect(saved).toHaveLength(MAX_ROLL_QUEUE_ENTRIES);
+      const head = saved.at(-1);
+      expect(head?.submission?.request.aiFill?.instructions).toEqual(['subject']);
+      expect(store().stashRoll(stashed('overflow'))).toBe(false);
+      await act(async () => { posts[0]?.refuse(new TypeError('Load failed')); await tick(); });
+      expect(posts).toHaveLength(1);
+      expect(store().draft.rollQueue).toHaveLength(MAX_ROLL_QUEUE_ENTRIES);
+      expect(loadRollQueue().at(-1)?.id).toBe(head?.id);
+      expect(loadRollQueue().at(-1)?.submission).toEqual(head?.submission);
+      expect(inFlightRollIds()).toEqual([]);
+    } finally { await settle(h, posts); }
+  });
+
+  for (const response of ['lost', 'capacity']) {
+    test(`two direct fills keep their reserved places ahead of later stashes at the cap on ${response}`, async () => {
+      const { posts, generate } = controlledGenerate();
+      store().setDraft({ prompt: 'a {{ai-fill: subject}}' });
+      const h = setup(generate, local);
+      try {
+        await act(async () => { h.press(); h.press(); await waitUntil(() => posts.length === 1); });
+        const keys = loadRollQueue().map((row) => row.id);
+        expect(keys).toHaveLength(2);
+        const tail = Array.from({ length: MAX_ROLL_QUEUE_ENTRIES - 3 }, (_, index) => stashed(`later-${index}`));
+        store().setDraft({ rollQueue: tail });
+        expect(store().stashRoll(stashed('last'))).toBe(true);
+        expect(store().stashRoll(stashed('overflow'))).toBe(false);
+        const order = [...keys, ...store().draft.rollQueue.map((row) => row.id)];
+        expect(loadRollQueue().map((row) => row.id)).toEqual(order);
+        await act(async () => {
+          posts[0]?.refuse(response === 'lost' ? new TypeError('Load failed') : queueFull429());
+          await waitUntil(() => response === 'lost' ? inFlightRollIds().length === 0 : posts.length === 2);
+        });
+        expect(loadRollQueue().map((row) => row.id)).toEqual(order);
+        if (response === 'lost') {
+          expect(posts).toHaveLength(1);
+          expect(store().draft.rollQueue.map((row) => row.id)).toEqual(order);
+          await act(async () => { h.actions[0]?.onClick(); await waitUntil(() => posts.length === 2); });
+        }
+        for (let i = 1; i < 3; i++) {
+          await act(async () => { posts[i]?.accept(); await waitUntil(() => posts.length === i + 2); });
+        }
+        expect(posts.slice(1).map((post) => post.request.idempotencyKey)).toEqual([...keys, 'later-0']);
+        expect(loadRollQueue().map((row) => row.id)).toEqual(order.slice(2));
+      } finally { await settle(h, posts); }
+    });
+  }
+
+  for (const firstWaiting of ['generate', 'replay']) {
+    test(`a lost stopped-drain receipt pauses a waiting ${firstWaiting} and following taps until Resume`, async () => {
+      const { posts, generate } = controlledGenerate();
+      store().setDraft({ prompt: '', rollQueue: [{ ...stashed('first'), text: 'a {{ai-fill: first}}' }] });
+      const h = setup(generate, local);
+      try {
+        await act(async () => { h.press(); await waitUntil(() => posts.length === 1); h.stop(); });
+        h.switchTo(local, { prompt: 'a {{ai-fill: second}}' });
+        await act(async () => {
+          if (firstWaiting === 'generate') { h.press(); h.replay(retry); }
+          else { h.replay(retry); h.press(); }
+          await waitUntil(() => loadRollQueue().length === 3);
+        });
+        const order = loadRollQueue().map((row) => row.id);
+        expect(order).toHaveLength(3);
+        expect(order[0]).toBe('first');
+        await act(async () => {
+          posts[0]?.refuse(new TypeError('Load failed'));
+          await waitUntil(() => inFlightRollIds().length === 0 || posts.length > 1);
+        });
+        expect(posts).toHaveLength(1);
+        expect(store().draining).toBe(false);
+        expect(h.actions).toHaveLength(1);
+        expect(store().draft.rollQueue.map((row) => row.id)).toEqual(order);
+        expect(loadRollQueue().map((row) => row.id)).toEqual(order);
+        await act(async () => { h.actions[0]?.onClick(); await waitUntil(() => posts.length === 2); });
+        expect(posts[1]?.request).toEqual(posts[0]?.request);
+        for (let i = 1; i < 3; i++) {
+          await act(async () => { posts[i]?.accept(); await waitUntil(() => posts.length === i + 2); });
+        }
+        expect(posts.slice(1).map((post) => post.request.idempotencyKey)).toEqual(order);
+      } finally { await settle(h, posts); }
+    });
+  }
+
+  test('an earlier Resume waiting on a stopped POST cannot retry a newly lost receipt', async () => {
+    const { posts, generate } = controlledGenerate();
+    store().setDraft({ prompt: 'a {{ai-fill: subject}}' });
+    const h = setup(generate, local);
+    try {
+      await act(async () => {
+        h.press();
+        await waitUntil(() => posts.length === 1);
+        posts[0]?.refuse(new TypeError('Load failed'));
+        await waitUntil(() => h.actions.length === 1);
+      });
+      h.switchTo(local, { prompt: '' });
+      await act(async () => {
+        h.press();
+        await waitUntil(() => posts.length === 2);
+        h.stop();
+        await waitUntil(() => store().draft.rollQueue.length === 1);
+        h.actions[0]?.onClick();
+        posts[1]?.refuse(new TypeError('Load failed'));
+        await waitUntil(() => h.actions.length === 2);
+      });
+      expect(h.actions).toHaveLength(2);
+      expect(store().draining).toBe(false);
+      expect(posts).toHaveLength(2);
+      const saved = loadRollQueue();
+      expect(saved).toHaveLength(1);
+      expect(saved[0]?.id).toBe(posts[0]?.request.idempotencyKey);
+      await act(async () => { h.actions[1]?.onClick(); await waitUntil(() => posts.length === 3); });
+      expect(posts[2]?.request).toEqual(posts[0]?.request);
+    } finally { await settle(h, posts); }
+  });
+
+  test('each press posts independently in order, preserving long instructions and drawing its own image seed', async () => {
+    const { posts, generate } = controlledGenerate();
+    const instruction = 'x'.repeat(7000);
+    store().setDraft({ prompt: `sky {{ai-fill: ${instruction}}}!` });
+    const h = setup(generate, local);
+    let next = 11;
+    const random = spyOn(crypto, 'getRandomValues').mockImplementation(<T extends ArrayBufferView | null>(array: T): T => {
+      if (!(array instanceof Uint32Array)) throw new Error('expected a seed draw');
+      array[0] = next++;
+      return array;
+    });
+    try {
+      await act(async () => { h.press(); h.press(); await tick(); });
+      expect(posts).toHaveLength(1);
+      expect(posts[0]?.request).toMatchObject({
+        modelId: 'ideogram-4-6', prompt: '', aiFill: { staticSegments: ['sky ', '!'], instructions: [instruction] },
+      });
+      expect(loadRollQueue()[0]?.submission?.request.aiFill).toEqual(posts[0]?.request.aiFill);
+      await act(async () => { posts[0]?.accept(); await waitUntil(() => posts.length === 2); });
+      expect(posts).toHaveLength(2);
+      expect(posts[0]?.request.seed).toBeGreaterThan(1);
+      expect(posts[1]?.request.seed).toBeGreaterThan(1);
+      expect(posts[0]?.request.seed).not.toBe(posts[1]?.request.seed);
+      expect(posts[0]?.request.idempotencyKey).not.toBe(posts[1]?.request.idempotencyKey);
+      expect(resolveAiFillMock).not.toHaveBeenCalled();
+      expect(resolveAiFillBatchMock).not.toHaveBeenCalled();
+    } finally {
+      random.mockRestore();
+      await settle(h, posts);
+    }
+  });
+
+  test('queued rolls keep a locked seed and use the same server preparation as the active roll', async () => {
+    const { posts, generate } = controlledGenerate();
+    useAtelierStore.setState({ promptPickerDraft: { ...store().promptPickerDraft, lockSeed: true, seed: 123 } });
+    store().setDraft({ prompt: 'head {{ai-fill: action}}', rollQueue: [
+      { id: 'one', seed: 7, source: 'template', text: 'a {{ai-fill: subject}}' },
+      { id: 'two', seed: 8, source: 'template', text: 'a {{ai-fill: place}}' },
+    ] });
+    const h = setup(generate, local);
+    try {
+      await act(async () => { h.press(); await waitUntil(() => posts.length === 1); });
+      const saved = loadRollQueue();
+      expect(saved.map((roll) => roll.submission?.request.aiFill?.instructions)).toEqual([['subject'], ['place'], ['action']]);
+      expect(saved[2]?.submission?.lockedSeed).toBe(123);
+      for (let i = 0; i < 2; i++) {
+        await act(async () => { posts[i]?.accept(); await waitUntil(() => posts.length === i + 2); });
+      }
+      expect(loadRollQueue()).toHaveLength(1);
+      expect(loadRollQueue()[0]?.id).toBe(posts[2]?.request.idempotencyKey);
+      expect(posts[2]?.request.idempotencyKey).toBe(saved[2]?.id);
+      await act(async () => { posts[2]?.accept(); await tick(); });
+      expect(loadRollQueue()).toEqual([]);
+      expect(posts.map(({ request }) => request.aiFill?.instructions)).toEqual([['subject'], ['place'], ['action']]);
+      expect(posts.map(({ request }) => request.seed)).toEqual([123, 123, 123]);
+      expect(resolveAiFillMock).not.toHaveBeenCalled();
+      expect(resolveAiFillBatchMock).not.toHaveBeenCalled();
+    } finally { await settle(h, posts); }
+  });
+
+  test('an earlier lost receipt restores the prepared composer head once in its original place', async () => {
+    const { posts, generate } = controlledGenerate();
+    store().setDraft({ prompt: 'a {{ai-fill: subject}}', rollQueue: [
+      { id: 'one', seed: 1, source: 'template', text: 'first {{ai-fill: place}}' },
+    ] });
+    const h = setup(generate, local);
+    try {
+      await act(async () => { h.press(); await waitUntil(() => posts.length === 1); });
+      const head = loadRollQueue()[1];
+      expect(head?.submission?.request.aiFill?.instructions).toEqual(['subject']);
+      await act(async () => {
+        store().stashRoll({ id: 'tail', seed: 2, source: 'template', text: 'tail' });
+        posts[0]?.refuse(new TypeError('Load failed'));
+        await waitUntil(() => !store().draining);
+      });
+      expect(posts).toHaveLength(1);
+      if (!head) throw new Error('missing saved head');
+      expect(loadRollQueue().map((row) => row.id)).toEqual(['one', head.id, 'tail']);
+      await act(async () => { h.actions[0]?.onClick(); await waitUntil(() => posts.length === 2); });
+      for (let i = 1; i < 3; i++) {
+        await act(async () => { posts[i]?.accept(); await waitUntil(() => posts.length === i + 2); });
+      }
+      expect(posts.slice(1).map((post) => post.request.idempotencyKey)).toEqual(['one', head.id, 'tail']);
+      expect(typeof head.submission?.lockedSeed).toBe('number');
+      expect(head.submission?.lockedSeed).toBe(posts[2]?.request.seed);
+    } finally { await settle(h, posts); }
+  });
+
+  for (const first of ['direct', 'replay']) {
+    test(`losing a ${first} receipt pauses waiting presses in order until explicit resume`, async () => {
+      const { posts, generate } = controlledGenerate();
+      store().setDraft({ prompt: 'a {{ai-fill: subject}}' });
+      const h = setup(generate, local);
+      const replay: GenerateRequest = {
+        modelId: 'ideogram-4-6', prompt: '', ratio: '1:1', count: 1, seed: 9,
+        retryAiFillBatchId: '22222222-2222-4222-8222-222222222222',
+      };
+      try {
+        await act(async () => {
+          if (first === 'direct') h.press();
+          else h.replay(replay);
+          await waitUntil(() => posts.length === 1);
+          h.press();
+          h.replay(replay);
+          h.press();
+          await tick();
+        });
+        const keys = loadRollQueue().map((row) => row.id);
+        expect(keys).toHaveLength(4);
+        await act(async () => { posts[0]?.refuse(new TypeError('Load failed')); await tick(); });
+        expect(posts).toHaveLength(1);
+        expect(h.toasts.filter((text) => text.includes('Submission not confirmed'))).toHaveLength(1);
+        const rows = store().draft.rollQueue;
+        expect(rows.map((row) => row.submission?.request.retryAiFillBatchId)).toEqual([
+          first === 'replay' ? replay.retryAiFillBatchId : undefined, undefined, replay.retryAiFillBatchId, undefined,
+        ]);
+        expect(loadRollQueue().map((row) => row.id)).toEqual(rows.map((row) => row.id));
+        expect(rows.map((row) => row.id)).toEqual(keys);
+        await act(async () => { h.actions[0]?.onClick(); await waitUntil(() => posts.length === 2); });
+        expect(posts[1]?.request).toEqual(posts[0]?.request);
+        for (let i = 1; i < 4; i++) {
+          await act(async () => { posts[i]?.accept(); await waitUntil(() => posts.length === i + 2); });
+        }
+        expect(posts.slice(1).map((post) => post.request.idempotencyKey)).toEqual(rows.map((row) => row.id));
+      } finally { await settle(h, posts); }
+    });
+  }
+
+  test('replaying an unprepared history batch preserves its server source across reload', async () => {
+    const { posts, generate } = controlledGenerate();
+    const h = setup(generate, local);
+    try {
+      const request: GenerateRequest = {
+        modelId: 'ideogram-4-6', prompt: '', ratio: '1:1', count: 1, seed: 9,
+        retryAiFillBatchId: '22222222-2222-4222-8222-222222222222',
+      };
+      await act(async () => { h.replay(request); await waitUntil(() => posts.length === 1); });
+      expect(posts[0]?.request).toMatchObject(request);
+      expect(loadRollQueue()).toMatchObject([{
+        id: posts[0]?.request.idempotencyKey, text: '',
+        submission: { prepared: true, request: { retryAiFillBatchId: request.retryAiFillBatchId } },
+      }]);
+      await act(async () => { posts[0]?.accept(); await tick(); });
+      expect(loadRollQueue()).toEqual([]);
+    } finally { await settle(h, posts); }
+  });
+
+  test('a lost acceptance response saves the exact request and resumes with its original key', async () => {
+    const { posts, generate } = controlledGenerate();
+    store().setDraft({ prompt: 'a {{ai-fill: subject}}' });
+    const h = setup(generate, local);
+    try {
+      await act(async () => { h.press(); await tick(); posts[0]?.refuse(new TypeError('Load failed')); await tick(); });
+      const saved = loadRollQueue()[0];
+      expect(saved?.id).toBe(posts[0]?.request.idempotencyKey);
+      expect(saved?.submission?.lockedSeed).toBe(posts[0]?.request.seed);
+      expect(saved?.submission?.request.aiFill?.instructions).toEqual(['subject']);
+      await act(async () => { h.actions[0]?.onClick(); await waitUntil(() => posts.length === 2); });
+      expect(posts[1]?.request).toEqual(posts[0]?.request);
+    } finally { await settle(h, posts); }
+  });
+});
 
 describe('useRollQueueSubmit — POSTs follow press order', () => {
   beforeEach(resetState);

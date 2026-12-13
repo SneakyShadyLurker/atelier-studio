@@ -1,29 +1,24 @@
-import { Hono, type Context } from 'hono';
+import { Hono } from 'hono';
 import {
   MAX_PROMPT_CHARS,
   type AiFillBackendFrame,
   type AiFillBatchSseEvent,
 } from '@atelier/shared';
 import {
-  AI_FILL_FIELD_SEPARATOR,
-  AI_FILL_RECORD_SEPARATOR,
   assembleAiFillPrompt,
   buildAiFillSkeleton,
-  staticSegmentsLength,
 } from '@atelier/shared/ai-fill';
-import type { AppLogger } from '../../observability/logger';
+import {
+  logRefusal, perSlotWordBudgetFor, refusedFillIndex, resolveAiFillModel, runSingleFill,
+  SAFE_ERROR_MESSAGE, singleFillTimeout, splitFills, splitRecords,
+} from '../../orchestrator/singleAiFill';
 import type { AppEnv } from '../../server-env';
 import { withLlmSlot } from '../../lifecycle/withLlmSlot';
 import { enhancePool } from '../../orchestrator/llmAdmission';
-import { imageModelRouting, textModelFailureBody, textProviderForResolved } from '../../providers/textRouting';
+import { textModelFailureBody, textProviderForResolved } from '../../providers/textRouting';
 import type { AiFillResult } from '../../providers/text/featureHelpers';
 import { textLaneBackgroundSlots } from '../../providers/text/lane';
-import type { ResolvedTextModel } from '../../routing/textModelResolver';
-import {
-  aiFillBatchRouteTimeoutMs,
-  aiFillPerAttemptTimeoutMs,
-  aiFillRouteTimeoutMs,
-} from '../../providers/text/textBudgets';
+import { aiFillBatchRouteTimeoutMs } from '../../providers/text/textBudgets';
 import { parseBody } from '../_http';
 import { AiFillBatchRequestSchema, AiFillRequestSchema } from './aiFill.schema';
 import { partitionAiFillBatch } from './aiFillGroups';
@@ -35,75 +30,8 @@ import {
   buildKimiAiFillBatchSystemPrompt,
   buildKimiAiFillSystemPrompt,
 } from '../../prompts/aiFillSystemPrompt';
-import { isLikelyModelRefusal } from '../../prompts/modelOutput';
 import { textFailureToSseError, WRITER_REFUSAL_SSE_ERROR } from '../../lifecycle/llm-error';
-import { promptCharBudgetForModel, promptMinPerSlotWordsForModel } from '../../prompts/promptBudget';
 import type { TextModelRecord } from '../../db/textProviders';
-
-const SAFE_ERROR_MESSAGE = "Couldn't fill the prompt. Please try again.";
-
-function separatorPattern(token: string): RegExp {
-  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(escaped.replaceAll('§', '§?'));
-}
-
-const AI_FILL_FIELD_SEPARATOR_RE = separatorPattern(AI_FILL_FIELD_SEPARATOR);
-const AI_FILL_RECORD_SEPARATOR_RE = separatorPattern(AI_FILL_RECORD_SEPARATOR);
-
-function trimTrailingEmpty(parts: readonly string[]): string[] {
-  let end = parts.length;
-  while (end > 0 && parts[end - 1]?.trim() === '') end -= 1;
-  return parts.slice(0, end);
-}
-
-function splitFills(text: string): string[] {
-  const parts = trimTrailingEmpty(text.split(AI_FILL_FIELD_SEPARATOR_RE).map((s) => s.trim()));
-  let start = 0;
-  while (start < parts.length && parts[start] === '') start += 1;
-  return parts.slice(start);
-}
-
-function splitRecords(text: string): string[] {
-  return trimTrailingEmpty(text.split(AI_FILL_RECORD_SEPARATOR_RE));
-}
-
-/**
- * A fill that is really the writer refusing. Left unchecked it is assembled into
- * the prompt and rendered as unreadable paragraphs of prose by the image model.
- * Refusals are deterministic, not a transient format miss, so they are never
- * retried — the roll fails and the attempt is logged for moderation review.
- */
-function refusedFillIndex(fills: readonly string[]): number {
-  return fills.findIndex((fill) => isLikelyModelRefusal(fill));
-}
-
-/** Operational counts only; refused prompts must never enter logs. */
-function logRefusal(
-  logger: AppLogger,
-  input: {
-    readonly event: 'ai_fill_refusal' | 'ai_fill_batch_refusal';
-    readonly userId: string;
-    readonly textModelId: string;
-    readonly modelId: string;
-    readonly slot: number;
-    readonly itemIndex?: number;
-    readonly skeleton: string;
-    readonly instructions: readonly string[];
-    readonly refusal: string;
-  },
-): void {
-  const { event, refusal, instructions, skeleton, ...rest } = input;
-  logger.warn(
-    {
-      event,
-      ...rest,
-      skeletonChars: skeleton.length,
-      instructionCount: instructions.length,
-      refusalChars: refusal.length,
-    },
-    'ai-fill refused — prompt withheld from the image model',
-  );
-}
 
 interface ParsedBatchItem {
   readonly fills: string[];
@@ -138,177 +66,33 @@ function parseBatchResponse(
 
 type BatchItemResult = Extract<AiFillBatchSseEvent, { event: 'result' }>['data']['items'][number];
 
-// The ai-fill text model for an image-model target: its prompt writer when
-// one is set, else the user's pick, the task assignment or the default.
-function resolveAiFillModel(c: Context<AppEnv>, modelId: string): ResolvedTextModel {
-  return c.var.text.resolve({ userId: c.var.userId, task: 'ai-fill', ...imageModelRouting(c.var.config, modelId, c.var.userId) });
-}
-
 /** The advisory `backend` frame naming the serving row. */
 function backendFrame(model: TextModelRecord): AiFillBackendFrame {
   return { modelId: model.id, label: model.displayName };
 }
 
-// Words each slot may use: the model's prompt budget left after the static
-// text, split across the slots (~6 chars per word), floored at the model's
-// per-slot minimum.
-function perSlotWordBudgetFor(modelId: string, staticSegments: readonly string[], slotCount: number): number {
-  return Math.max(
-    promptMinPerSlotWordsForModel(modelId),
-    Math.floor((promptCharBudgetForModel(modelId) - staticSegmentsLength(staticSegments)) / Math.max(1, slotCount) / 6),
-  );
-}
-
 export const aiFillRoutes = new Hono<AppEnv>().post('/prompts/ai-fill', async (c) => {
   const parsed = await parseBody(c, AiFillRequestSchema);
   if (!parsed.ok) return parsed.response;
-  const { staticSegments, instructions, modelId, simulate } = parsed.value;
-
-  const config = c.var.config;
-  const logger = c.var.logger;
-  const userId = c.var.userId;
-  const skeleton = buildAiFillSkeleton(staticSegments);
-  const resolved = resolveAiFillModel(c, modelId);
+  const resolved = resolveAiFillModel(c.var, parsed.value.modelId);
   if (!resolved.ok) return c.json(textModelFailureBody(resolved.reason), 409);
-  const textModel = resolved.model;
-  const reasoningEffort = resolved.effort;
-  const usesGenericPrompt = textModel.promptVariant === 'generic';
-  // Generate and Simulate use the same centralized route. One provider owns
-  // the full fill request and its format retry; it never falls through to
-  // another model.
-  const provider = textProviderForResolved(config, c.var.text, textModel);
-  const perSlotWordBudget = perSlotWordBudgetFor(modelId, staticSegments, instructions.length);
-  const buildSystemPrompt = usesGenericPrompt
-    ? buildAiFillSystemPrompt
-    : buildKimiAiFillSystemPrompt;
-  const systemPrompt = buildSystemPrompt({
-    modelId,
-    slotCount: instructions.length,
-    perSlotWordBudget,
-  });
-  const userContent = buildAiFillUserContent({ skeleton, instructions });
-  const perAttemptTimeoutMs = aiFillPerAttemptTimeoutMs(textModel.latencyProfile, config.AI_FILL_PER_ATTEMPT_TIMEOUT_MS);
-  const timeoutMs = aiFillRouteTimeoutMs(
-    [perAttemptTimeoutMs, perAttemptTimeoutMs],
-    config.RESILIENT_MAX_BACKOFF_MS,
-  );
-
-  // The client retries QUEUE_FULL transparently (multi-submit backpressure).
-  // Keep the SSE owner alive through both policy-wrapped provider calls (the
-  // second is the format retry); CLOUD_TIMEOUT_MS governs image tiles instead.
-  return withLlmSlot(c, enhancePool, userId, 2, () => ({
-    timeoutMs,
+  return withLlmSlot(c, enhancePool, c.var.userId, 2, () => ({
+    timeoutMs: singleFillTimeout(c.var.config, resolved),
     disconnect: c.req.raw.signal,
     run: async ({ send, signal, timedOut, clientDisconnected }) => {
-        try {
-          send('backend', backendFrame(textModel));
-          // Either path can come back malformed — wrong field count or an empty
-          // blank — most often when a reasoning run truncated the answer before
-          // the field separator (finish_reason:'length' → got:1).
-          // A successful-but-malformed response is NOT a transient error, so the
-          // resilience policy never retries it; we retry once HERE instead so a
-          // single bad roll self-heals rather than being silently dropped.
-          // Both attempts stay on the selected model with the same prompt and
-          // request knobs. Bounded to one extra call either way.
-          const mismatched = (fills: readonly string[]): boolean =>
-            fills.length !== instructions.length || fills.some((f) => f.length === 0);
-          const aborted = (): boolean => signal.aborted || clientDisconnected();
-
-          let result = await provider.aiFill(
-            {
-              systemPrompt,
-              userContent,
-              ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-            },
-            signal,
-          );
-          if (aborted()) return;
-
-          let fills: string[] = result.type === 'ok' ? splitFills(result.text) : [];
-          // A refusal is a deliberate, deterministic decision — retrying only
-          // burns a second upstream call on the same answer. Fail the roll the
-          // moment one appears so the prose never reaches the image model, and
-          // record the attempt. Checked again after the format retry, which can
-          // come back refusing where the first answer was merely malformed.
-          const refusedAndReported = (): boolean => {
-            const slot = refusedFillIndex(fills);
-            if (slot < 0) return false;
-            const refusal = fills[slot] ?? '';
-            logRefusal(logger, {
-              event: 'ai_fill_refusal',
-              userId,
-              textModelId: textModel.id,
-              modelId,
-              slot,
-              skeleton,
-              instructions,
-              refusal,
-            });
-            send('error', WRITER_REFUSAL_SSE_ERROR);
-            return true;
-          };
-          if (refusedAndReported()) return;
-          if (result.type === 'ok' && mismatched(fills)) {
-            const retryReason = fills.length !== instructions.length
-              ? 'count-mismatch'
-              : 'empty-fill';
-            logger.info(
-              {
-                event: simulate ? 'ai_fill_simulate_retry' : 'ai_fill_mismatch_retry',
-                textModelId: textModel.id,
-                retryReason,
-                ...(fills.length !== instructions.length ? { got: fills.length } : {}),
-                want: instructions.length,
-                userId,
-              },
-              'ai-fill format miss — retrying',
-            );
-            result = await provider.aiFill({
-              systemPrompt,
-              userContent,
-              ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
-            }, signal);
-            if (aborted()) return;
-            fills = result.type === 'ok' ? splitFills(result.text) : [];
-          }
-
-          if (result.type === 'failed') {
-            logger.warn(
-              { event: 'ai_fill_upstream', textModelId: textModel.id, failureKind: result.kind, status: result.status, userId },
-              'ai-fill upstream error',
-            );
-            send('error', textFailureToSseError(result, SAFE_ERROR_MESSAGE));
-            return;
-          }
-          // Before the mismatch return, mirroring the first pass: a refusal
-          // collapses several slots into one paragraph, so it reads as a count
-          // mismatch and would otherwise exit unlogged and mislabelled.
-          if (refusedAndReported()) return;
-          if (mismatched(fills)) {
-            logger.warn(
-              { event: 'ai_fill_count_mismatch', got: fills.length, want: instructions.length, userId },
-              'ai-fill count mismatch',
-            );
-            send('error', { message: SAFE_ERROR_MESSAGE, code: 'count-mismatch' });
-            return;
-          }
-          const prompt = assembleAiFillPrompt(staticSegments, fills);
-          if (prompt.length > MAX_PROMPT_CHARS) {
-            send('error', {
-              message: `Filled prompt is too long — ${prompt.length} / ${MAX_PROMPT_CHARS} chars.`,
-              code: 'over-length',
-            });
-            return;
-          }
-          send('result', { prompt, fills });
-        } catch (error) {
-          if (clientDisconnected()) return;
-          logger[timedOut() ? 'warn' : 'error'](
-            { err: error, event: timedOut() ? 'ai_fill_timeout' : 'ai_fill_crash', userId },
-            'ai-fill failed',
-          );
-          send('error', textFailureToSseError(null, SAFE_ERROR_MESSAGE));
-        }
+      try {
+        send('backend', backendFrame(resolved.model));
+        const result = await runSingleFill(c.var, { ...parsed.value, simulate: parsed.value.simulate === true }, resolved, signal);
+        send(result.event, result.data);
+      } catch (error) {
+        // The stream reader can cancel before the request signal aborts.
+        if (clientDisconnected() || (signal.aborted && !timedOut())) return;
+        c.var.logger[timedOut() ? 'warn' : 'error'](
+          { err: error, event: timedOut() ? 'ai_fill_timeout' : 'ai_fill_crash', userId: c.var.userId },
+          'ai-fill failed',
+        );
+        send('error', textFailureToSseError(null, SAFE_ERROR_MESSAGE));
+      }
     },
   }));
 }).post('/prompts/ai-fill/batch', async (c) => {
@@ -326,7 +110,7 @@ export const aiFillRoutes = new Hono<AppEnv>().post('/prompts/ai-fill', async (c
     perSlotWordBudget: perSlotWordBudgetFor(modelId, item.staticSegments, item.instructions.length),
   }));
   // The whole batch shares one image-model target, so one model serves it.
-  const resolved = resolveAiFillModel(c, modelId);
+  const resolved = resolveAiFillModel(c.var, modelId);
   if (!resolved.ok) return c.json(textModelFailureBody(resolved.reason), 409);
   const textModel = resolved.model;
   const reasoningEffort = resolved.effort;

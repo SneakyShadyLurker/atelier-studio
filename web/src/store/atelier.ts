@@ -169,7 +169,9 @@ export interface RollSubmission {
   /** The model takes an h3-motion enhanced prompt. */
   readonly wantsMotion: boolean;
   readonly motionFields: Pick<EnhancePromptRequest, 'sourcePrompt' | 'durationFrames' | 'extendContext'>;
-  /** Historical replay: submit these inputs without resolving or enhancing them again. */
+  /** Local still generation owns fill work after server acceptance. */
+  readonly queueAiFill?: true;
+  /** Already prepared for submission, including replay and server-owned fills. */
   readonly prepared?: true;
   /**
    * An Enhance press: each item's resolved text goes through the enhance
@@ -1074,8 +1076,11 @@ export const useAtelierStore = create<AtelierState>()((...a) => ({
 }));
 
 useAtelierStore.subscribe((state, previousState) => {
-  if (state.draft.rollQueue === previousState.draft.rollQueue) return;
-  persistRollQueue(state.draft.rollQueue);
+  // Clear and template switches invalidate waiting presses too, even if a
+  // POST has not answered yet and its caller cannot reach cleanup.
+  const discarded = state.queueEpoch !== previousState.queueEpoch;
+  if (!discarded && state.draft.rollQueue === previousState.draft.rollQueue) return;
+  persistRollQueue(state.draft.rollQueue, discarded);
 });
 
 // Exported for test isolation. Use as:

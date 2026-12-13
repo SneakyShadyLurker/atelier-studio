@@ -162,9 +162,24 @@ export async function fillItem(
   const ctx = itemContext(pressCtx, item);
   const stripped = stripCardNotesToken(item.text);
   const strippedItem: FireItem = stripped === item.text ? item : { ...item, text: stripped };
-  if (!hasAiFillTokens(stripped) || ctx.library === undefined) return strippedItem;
+  if (!hasAiFillTokens(stripped)) return strippedItem;
+  if (ctx.library === undefined) return item.submission?.queueAiFill ? null : strippedItem;
   const build = buildAiFillWithWarnings(item.text, ctx.library, ctx.effectiveModelId, ctx.addToast);
   if (!build) return strippedItem;
+  if (item.submission?.queueAiFill) {
+    // Resolve local variables exactly once. The durable batch owns the slow
+    // fill, even if the browser goes away immediately after acceptance.
+    const { staticSegments, instructions } = build.request;
+    return {
+      ...strippedItem,
+      submission: {
+        ...item.submission,
+        lockedSeed: item.submission.lockedSeed ?? nextSeed(),
+        prepared: true,
+        request: { ...item.submission.request, aiFill: { staticSegments, instructions } },
+      },
+    };
+  }
   let announced: string | null = null;
   const announcedModelId = (): string | null => announced;
   try {
@@ -366,6 +381,7 @@ export function buildPreparationUnits(
     if (
       ctx.library !== undefined
       && passItem.item.submission?.prepared !== true
+      && passItem.item.submission?.queueAiFill !== true
       && hasAiFillTokens(stripCardNotesToken(passItem.item.text))
       && (passItem.sourceRoll === null || !singleFillOnly(passItem.sourceRoll.id))
     ) {

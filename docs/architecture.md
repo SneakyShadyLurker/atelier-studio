@@ -63,7 +63,7 @@ Public endpoints (mounted under `/api/`):
 | `POST /api/_metrics` | Authenticated browser telemetry ingest for web vitals and render-error reports. Strict schema, per-user token bucket, CSRF-protected with the rest of `/api`; logs only sanitized/allowlisted fields |
 | `GET  /api/models` | Unified model registry. Entries with `pool === 'local'` are returned only for `LOCAL_MODELS_USERS`; other users receive cloud rows only |
 | `POST /api/models/:modelId/probe` | Immediately re-probe one visible model and return the full refreshed `Model[]` with `Cache-Control: no-store`. Per-user token bucket → 429 `QUEUE_FULL`; unknown and gated local IDs return the same leak-safe 404 |
-| `POST /api/generate` | Submit a batch. Local model IDs are resolved as unknown for users outside `LOCAL_MODELS_USERS`, before host or availability checks. Returns 201 JSON `{ batchId, tiles, status, pool, queueLengthAhead? }`, or 200 with the same shape plus `replayed: true` when the request's optional `idempotencyKey` already names one of the caller's batches; subscribe via `GET /api/batches/:batchId/events` for live updates. The route performs no LLM call and answers in milliseconds: a Krea-bound prompt over `KREA_PROMPT_CONDENSE_TRIGGER_WORDS` (270) is condensed in the **batch worker**, which writes the result back onto the batch row, so the stored prompt settles on what actually rendered (it is the prompt as submitted until the worker gets there). A MiniMax H3 Image prompt under `H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS` (60) is expanded the same way with `H3_IMAGE_ENHANCE_SYSTEM_PROMPT` while `H3_IMAGE_AUTO_EXPAND` is on, and the row then holds the expanded prompt; a MOSS Image prompt under `MOSS_PROMPT_EXPAND_BELOW_WORDS` (60) takes the same pass with `MOSS_ENHANCE_SYSTEM_PROMPT` while `MOSS_AUTO_EXPAND` is on. These passes are fail-open at every step and never block or fail a roll (`docs/providers.md § Krea 2 prompt budget`) |
+| `POST /api/generate` | Submit a batch. Local model IDs are resolved as unknown for users outside `LOCAL_MODELS_USERS`, before host or availability checks. Returns 201 JSON `{ batchId, tiles, status, pool, queueLengthAhead? }`, or 200 with the same shape plus `replayed: true` when the request's optional `idempotencyKey` already names one of the caller's batches. Subscribe via `GET /api/batches/:batchId/events` for live updates. Local still images can queue AI Fill with the batch. The handler returns before any text model work completes. A required fill must succeed before rendering. Optional condensation, expansion and captioning can fall back to the filled or submitted text. |
 | `GET  /api/batches/:batchId/events` | SSE stream for batch updates. Replays current batch/tile state, then attaches to the in-process event bus |
 | `POST /api/enhance-prompt` | Rewrite a resolved prompt (an Enhance press, which then generates from the rewrite) through the text model the routing resolver picks for the Enhance task (motion formats use the Motion writer task). Returns SSE - see [Enhance stream contract](#enhance-stream-contract). Reachable by all authenticated users; the Krea, MOSS, MiniMax H3 Image and Ideogram enhance prompts and the `h3-motion` prompt format are selected only for `LOCAL_MODELS_USERS` |
 | `GET  /api/history` | List the authenticated user's batches. Returns `HistoryPage<Batch>` = `{ items, nextCursor }`. Cursor is opaque (server-encoded `createdAt + batchId`); pass back via `?cursor=` to page. Newest first. Composable filters: `?collectionId=<uuid>` (in-collection), `?collectionId=null` (literal — unsorted), `?pinned=true`, `?q=<substring>` (case-insensitive prompt match with `%`/`_`/`\\` escaped) |
@@ -169,7 +169,9 @@ Internals:
 
 Blocking storage claims, deferred unknown-user claims, and terminal database settlements retain ownership in independent retry domains per pool, backing off from 250 ms to 30 seconds (at most nine timers). Neither a settlement delay nor an unrelated user's unknown failure can postpone a new storage-claim retry; healthy unrelated claims do not reset outstanding failure history. Uncoded failures also recover automatically: waiting failed users retain FIFO while other users progress, and every due settlement pass attempts all parked rows. Corruption diagnostics report damage without abandoning owned work: claims, terminal writes and retry inspections remain eligible for bounded recovery after repair. A claimed error is settled before returning; owned partial-settlement retries still deliver their outstanding `done` frame after finalization. Failed claim timestamps distinguish this attempt's committed-but-unacknowledged transition from another owner's running row. Successful recovery or deletion clears the owned retry state. An unavailable queue position displays **Queued**, without claiming head position.
 
-`POST /api/generate` submits the batch and returns JSON. Server-side IDs are authoritative — the frontend learns them from the response, never invents them. `status` is `running` when slots were acquired immediately and `queued` when the batch was persisted behind earlier work in the same pool. `queueLengthAhead` is present for queued batches and reports the projected dispatch position, not the insertion index. An optional `idempotencyKey` (1–64 chars) names one logical submission per user. When the key already belongs to one of the caller's batches (archived included), the route answers `200 OK` with that batch in the same shape plus `replayed: true` — `status` may then be `done` — and runs no admission, reservation, enqueue or dispatch. The key is not a payload fingerprint (a retried roll may carry a new seed). It lives on `batches.idempotency_key` under a per-user partial UNIQUE index (schema v54), looked up before validation, again inside the write transaction, with the index as the final guard. A hard-deleted batch frees its key, so a later re-POST creates a new batch. Server-internal submissions (stories) carry no key.
+`POST /api/generate` returns the server's batch and tile IDs as JSON. The status is `running` when slots were acquired immediately and `queued` while the batch waits for prompt preparation or dispatch. When available, `queueLengthAhead` reports the projected dispatch position.
+
+An `idempotencyKey` (1–64 characters) names one logical submission per user. Reusing the key returns the existing batch, even if archived or already done, with `200 OK` and `replayed: true`. The server skips admission, reservation and dispatch. The key identifies a roll independently of the payload. It lives on `batches.idempotency_key` under a per-user partial UNIQUE index (schema v54), looked up before validation, again inside the write transaction, with the index as the final guard. A hard-deleted batch frees its key, so a later re-POST creates a new batch. Server-internal submissions (stories) carry no key.
 
 ```
 HTTP/1.1 201 Created   (200 OK with "replayed": true on an idempotent replay)
@@ -192,7 +194,7 @@ Sent first on the events stream, before any replayed or live `tile` event. Queue
 event: queue
 data: { "batchId": "<uuid>", "status": "running" }
 ```
-Sent when a queued batch is dequeued and starts running.
+Sent when a queued batch starts running. The initial `batch` event and the running `queue` event can include the saved `prompt` when available. This lets a client that submitted an empty prompt display the resolved text before the first tile finishes. Neither event includes fill instructions.
 
 ```
 event: tile
@@ -347,34 +349,32 @@ toast and skip the active item instead of failing silently: resolves-to-empty
 (comment/noop only), still-loading `{{var::}}`, and post-expansion length over
 `MAX_PROMPT_CHARS`.
 
-**LLM-resolved prompt tokens.** An `{{ai-fill: <instruction>}}` blank is resolved by
-the text model the routing resolver picks for the `ai-fill` task.
-`useRollQueueSubmit` injects one async step at the same submit
-chokepoint: for each fire item still carrying ai-fill tokens, `buildAiFillRequest`
-(`web/src/lib/resolveAiFillItem.ts`) masks the tokens with NUL sentinels, runs the
-synchronous resolver over the surrounding text, splits on the sentinels to recover
-the resolved static segments, resolves each instruction separately (so nested
-`{{var}}`/`{{random}}` inside an instruction work), and POSTs `{ staticSegments,
-instructions, modelId }` to `POST /api/prompts/ai-fill` (SSE). Batchable
-items in one drain pass (those carrying ai-fill tokens) are grouped up to 4 per
-`POST /api/prompts/ai-fill/batch` call. The server classifies the complete batch
-once and partitions the provider work without exposing routing logic to the
-client, using one call group per background slot when the provider sets a request limit; `{ok:false}` items defer to single-call retries on the
-drain's next pass so fallbacks never exceed the fill-concurrency cap. Rapid
-Generate presses on ai-fill prompts coalesce client-side (300 ms debounce per
-press, 900 ms hard cap, flush at 4) into a drain-free batched fast path — the
-composer button stays Generate, and only a QUEUE_FULL rejection (ai-fill or
-generate-stage) escalates the affected items into composer rolls plus a drain. The
-server fills the blanks and splices; the client submits the returned finished
-string to `/api/generate` (contract unchanged). Active-item identity is preserved
-so the BYOK head still fires the composer prompt, not a queued roll. A failed fill
-keeps the roll in the queue — skipped for the rest of that drain — with an error
-toast carrying a Retry action. Gated users keep the literal token (no call). The PromptPicker
-preview renders ai-fill tokens as inert chips (the literal instruction) — they only
-resolve at Generate, so preview never drifts from output. Code owns the splice
-(`assembleAiFillPrompt` in `@atelier/shared/ai-fill`); the static text never
-round-trips the model. The refine-view **Simulate** preview reuses this exact path
-but POSTs `simulate: true`. Which model fills the blanks follows the routing
+**LLM-resolved prompt tokens.** `buildAiFillRequest` resolves surrounding
+variables and random choices, then resolves nested choices in each
+`{{ai-fill: <instruction>}}` separately. The resulting static segments and
+instructions stay paired. `assembleAiFillPrompt` inserts the returned fills
+into those slots. The text model writes only the missing parts.
+
+For **Generate** on a local still image, the client sends each roll directly
+to `POST /api/generate` with its own seed and idempotency key. The server
+stores the fill input in `batches.queued_ai_fill` (migration 67) in the same
+transaction as the batch and tiles. History shows an empty prompt until
+text is available. The pending instructions stay out of history and SSE.
+
+`queuedPromptPreparation` rotates among users with pending work. At most two
+preparations run at once. A fill also needs an `enhancePool` slot. When a
+slot is unavailable the scheduler defers that user without holding a
+preparer or a GPU slot. A successful fill saves the prompt and clears the
+instructions atomically before optional model-specific rewrites. Restart
+recovery can resume from that saved prompt. A failed fill fails the batch
+before GPU dispatch and retains its input for a retry by its owner.
+
+Other generation paths can still resolve fills before submitting the
+image request. The client calls `POST /api/prompts/ai-fill` or groups up
+to four eligible items for `POST /api/prompts/ai-fill/batch`. A missed
+batch item can retry individually. **Simulate** uses the single-fill route
+with `simulate: true` and creates no image batch. Which model fills the
+blanks follows the routing
 precedence (locked prompt writer, the user's pick, preferred prompt writer, task
 assignment, default model; [`providers.md` § Routing](./providers.md#routing)),
 and the model's own settings decide the system-prompt variant, effort, sampling
@@ -522,7 +522,7 @@ Generation is long-lived (seconds to minutes) and crosses three trust boundaries
 
 - **Per-tile timeout.** Every provider call has a configurable upper bound. Defaults: cloud `300s`, local `600s`, **local video `1200s`** (`outputKind:'video'` registry entries return `LOCAL_VIDEO_TIMEOUT_MS` — an H3 clip plus cold model staging can run several minutes on a 24 GB GPU). On expiry, the AbortController fires, the tile row transitions to `failed` with `error: "timed out"`, and the `tile` SSE event is emitted.
 - **Client disconnect.** A lost SSE connection detaches the subscriber; workers continue and persist terminal rows. `useHistoryRefresh` reconciles tracked active batches, stitching masters and rendering/pending stories every 3–30 seconds through the bounded refresh endpoint, without refetching cold history pages. History writes pause and cancel this poll; per-batch snapshot comparison preserves newer SSE results without blocking unrelated jobs. Batches this tab streams are excluded (their events converge them); the poll keeps running through fetch errors, so it recovers work after a server restart, and once every running batch has passed the 30-minute stuck cap it drops to a two-minute reconcile instead of stopping. Background tabs pause polling and converge on focus. Ordinary history invalidation/focus refetch remains authoritative.
-- **Unacknowledged submissions.** The client's 30-second watchdog raises `TimeoutError`, distinct from deliberate `AbortError` cancellation. Before known server acceptance, the queue keeps the prepared prompt, exact request settings and original idempotency key. Its notice explicitly offers **Resume queue** and explains that resuming also submits other queued prompts. After acceptance, stream failure reconciles history without submitting another billable batch. History rows retain the effective `motionPrompt` so Story I2V Retry/Re-roll uses the original motion instructions after live updates, reload and persistence.
+- **Unacknowledged submissions.** The client's 30-second watchdog raises `TimeoutError`, distinct from deliberate `AbortError` cancellation. A transport error during a local fill submission also leaves acceptance uncertain. The client pauses waiting submissions and saves pending rolls in tab-scoped session storage when available. Before known server acceptance, the queue keeps the prepared prompt, exact request settings and original idempotency key and seed. Its notice explicitly offers **Resume queue** and explains that resuming also submits other queued prompts. After acceptance, stream failure reconciles history without submitting another billable batch. History rows retain the effective `motionPrompt` so Story I2V Retry/Re-roll uses the original motion instructions after live updates, reload and persistence.
 - **User cancel.** A user can abort an in-flight generation via the LoadingTile's Cancel button (per-tile) or the batch-header Archive button (per-batch). The frontend's `useCancel` hook fires `DELETE /api/history/:batchId[:/tileId]`; the route looks up the in-flight controller in an owner-scoped registry (`api/src/orchestrator/registry.ts`) and aborts it with a `UserCanceledError` reason BEFORE the DB transaction. The orchestrator's tile worker observes the abort via the composed signal's `.reason`, emits `tile { status: 'canceled' }`, and exits cleanly. The DB row is hard-deleted (no archive trail). A per-tile cancel leaves the batch's events stream open on the client (the other tiles keep streaming); only a batch cancel aborts it. Cross-tab propagation rides on `BroadcastChannel('atelier-history')` — Tab A's optimistic update posts an invalidation that Tab B's `useGenerate` listener consumes to refetch history; every other settled history write and each accepted generation post one as well (`docs/web-conventions.md`). Same-origin same-profile only; cross-device cancel is out of scope for v1 (other devices see the cancel on their next refetch/focus).
 - **Atomic artifact writes.** Image bytes are written to `<userId>/<tileId>.<ext>.tmp`, the file is fsynced, renamed to the final name, **the parent directory is fsynced** (so the rename's directory entry is durable on POSIX filesystems), then the DB row updates to `done`. A crash at any point leaves no half-readable artifact and no `done` row pointing at missing bytes. The temp file (if present after a crash) is unreferenced and gets cleaned by startup reconciliation.
 - **Boot integrity check.** Before reconciliation, `logDbIntegrity` (`api/src/db/integrity.ts`) runs `PRAGMA integrity_check` and logs the grep-able `db_corruption_detected` event on damage (`db_integrity_check_failed` when the check could not run at all). Non-fatal for serving — damage can be confined to a derived index, so refusing to boot would escalate partial degradation into an outage — but the result gates the destructive half of reconciliation below. See [`deployment.md`](./deployment.md) § Database corruption.
@@ -550,7 +550,8 @@ Out of scope for v1: retrying in-flight provider calls after restart and multi-i
 
 Every public route validates input with [Zod](https://zod.dev) before touching DB or providers. Schemas colocate with routes (`api/src/routes/<name>.schema.ts`).
 
-- `POST /api/generate` — prompt non-empty + max length (6000 chars), `modelId` in registry, `ratio` in the selected model's `supportedRatios`, `count` ∈ {1,2,3,4}, optional `seed` ≥ 0 integer, and optional `idempotencyKey` string of 1–64 chars.
+- `POST /api/generate` accepts a non-empty prompt up to 6000 characters, a registered `modelId`, a supported `ratio`, a `count` of 1–4, an optional nonnegative integer `seed` and an optional `idempotencyKey` of 1–64 characters. The 1 MiB JSON request limit applies to the whole encoded request.
+  For a local still image, callers with Prompt Library access may instead send an empty `prompt`, a required `idempotencyKey` and exactly one of `aiFill: { staticSegments, instructions }` or `retryAiFillBatchId`. A retry uses an unarchived batch owned by the caller for the same model. If the original fill has since finished, the server reuses its saved prompt.
 - `DELETE /api/history/:batchId(/:tileId)` — path params validated as UUIDs.
 - `GET /api/history` — `cursor` (if present) parsed as opaque string; `limit` ≤ 50.
 

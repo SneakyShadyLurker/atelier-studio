@@ -63,6 +63,7 @@ const MIGRATION_STATEMENT_COUNTS: Readonly<Record<string, number>> = {
   '0064_user_preferences.sql': 1,
   '0065_text_caption_task.sql': 1,
   '0066_text_providers_concurrency.sql': 2,
+  '0067_queued_ai_fill.sql': 1,
 };
 
 const CORPUS_BOOTSTRAP_SQL = `

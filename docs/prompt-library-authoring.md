@@ -82,7 +82,7 @@ Supporting rails: the ai-fill system prompt (`api/src/prompts/aiFillSystemPrompt
 
 **The fill-boundary coherence rule.** Var picks nested inside an `{{ai-fill}}` instruction resolve in their OWN context: `buildAiFillRequest` (`web/src/lib/resolveAiFillItem.ts`) resolves the masked static text with one seed and each instruction separately with `seed + i + 1`. SAT coherence therefore never crosses a fill boundary: a tagged-dimension pairing split between static text and a fill (or between two fills) is silently unenforced at runtime, even though the audit's SAT pass validates the whole body as one joint context. **Keep coherence-critical tagged slots in ONE context: all static, or all inside the same single instruction.** The audit CLI's `FILL BOUNDARIES` section flags every non-vacuous cross-context pairing; keep it at 0 warnings.
 
-**Cost model.** A template with at least one ai-fill token fires exactly ONE routed text-model call per roll regardless of slot count (≤ `AI_FILL_MAX_SLOTS` = 8), so once a template pays the call, additional instructions are free. Templates with zero fills are the zero-token fast path.
+**Cost model.** The text model fills up to eight blanks together. More instructions can use more tokens. Each local still-image roll has its own fill, shared by all images in the batch. A retry can require another call. Templates without blanks skip AI Fill.
 
 **Batches multiply copies, rolls multiply characters.** `/api/generate` takes one resolved prompt + `count`; all `count` tiles share the identical prompt and fills. Variety comes from firing many rolls (Sweep) at low count, never from raising count.
 
@@ -241,7 +241,8 @@ At **Generate** the surrounding `{{var}}`/`{{random}}` resolve as usual, then al
 - **Nested grammar works inside an instruction:** `{{ai-fill: an outfit in {{random::red::blue}}}}` resolves the random first, then fills.
 - **One fill per batch** (all `count` tiles share it), **≤ 8 blanks per prompt** (`AI_FILL_MAX_SLOTS`), and the assembled prompt is still bound by `MAX_PROMPT_CHARS`.
 - **Gated** with the rest of Prompt Library (`PROMPT_LIBRARY_USERS`); each fill costs an LLM call.
-- **Failure behavior:** backpressure preserves and retries a queued roll; a genuine provider, refusal or format failure drops only that item with a toast, never a silent partial. The PromptPicker preview shows the literal instruction as an inert chip; it resolves only at Generate.
+- **Local still images.** Generate queues the batch before the text model fills the blanks. You can leave the tab once the batch appears in the feed. If the fill fails, the batch shows the failure in history. Retry runs the fill again. The image model never receives a partially filled template.
+- **Preview.** The picker shows each instruction as a chip. Simulate lets you inspect a fill without queuing an image. Generate rolls the template again.
 
 ## Retired `{{card-notes}}` token
 

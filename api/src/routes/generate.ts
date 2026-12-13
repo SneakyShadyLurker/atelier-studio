@@ -34,6 +34,7 @@ import {
   type RegistryEntry,
 } from '../providers/registry';
 import type { AppEnv } from '../server-env';
+import { isPromptLibraryAllowed } from './prompts.gate';
 import { GenerateRequestSchema } from './generate.schema';
 import { buildReplayResponse } from './generate.replay';
 import {
@@ -152,6 +153,27 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
 
   const supportsI2V = entry.model.supportsI2V === true;
   const isVideoModel = entry.model.outputsVideo === true;
+  // Keep the fill private to this owner. Empty prompts fail validation on
+  // older servers, so a client can never accidentally render a placeholder.
+  const { aiFill, retryAiFillBatchId } = parsed.value;
+  let queuedFill = aiFill === undefined ? null : JSON.stringify(aiFill);
+  let prompt = parsed.value.prompt;
+  if (queuedFill !== null || retryAiFillBatchId !== undefined) {
+    if (!isPromptLibraryAllowed(c)) return c.json({ error: 'not found' }, 404);
+    if (entry.model.pool !== 'local' || isVideoModel || supportsI2V) {
+      return invalidFieldResponse(c, 'aiFill', 'queued fills require a local image model');
+    }
+    if (retryAiFillBatchId !== undefined) {
+      // The submitted prompt may already have been filled since this view
+      // read history. In that case reuse the actual text without another fill.
+      const source = c.var.db.query<{ prompt: string; queued_ai_fill: string | null }, [string, string, string]>(
+        'SELECT prompt, queued_ai_fill FROM batches WHERE id = ? AND user_id = ? AND model_id = ? AND archived_at IS NULL',
+      ).get(retryAiFillBatchId, userId, entry.model.id);
+      if (!source || (!source.prompt && !source.queued_ai_fill)) return c.json({ error: 'not found' }, 404);
+      queuedFill = source.queued_ai_fill;
+      prompt = source.prompt;
+    }
+  }
   // T2V and I2V share one per-user in-flight budget: both hold the single
   // local GPU slot for minutes, so the cap counts every video model.
   const videoModelIds = isVideoModel ? videoModelIdsForConfig(c.var.config) : [];
@@ -270,7 +292,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
   // orchestrator/condenseBatchPrompt for why it now runs in the worker instead.
   try {
     const request: ResolvedGenerateRequest = {
-      prompt: parsed.value.prompt,
+      prompt,
       modelId: parsed.value.modelId,
       ratio: parsed.value.ratio,
       count: parsed.value.count,
@@ -346,6 +368,10 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
         extension = checked;
       }
       const prepared = createBatch(c.var.db, userId, request, registryEntry);
+      if (queuedFill !== null) {
+        c.var.db.query('UPDATE batches SET queued_ai_fill = ? WHERE id = ? AND user_id = ?')
+          .run(queuedFill, prepared.batch.id, userId);
+      }
       if (extension) {
         let sequenceId = extension.source.sequence_id;
         if (sequenceId === null) {
@@ -378,10 +404,10 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     const prepared = created.prepared;
     // Sealed artifact storage queues instead of starting: the batch may need
     // to read stored refs/sources, and dequeue resumes it on unseal.
-    const needsPreparation = pool === 'local' && needsQueuedPromptPreparation(
+    const needsPreparation = queuedFill !== null || (pool === 'local' && needsQueuedPromptPreparation(
       c.var.config, request.modelId, request.prompt, request.refImageIds?.length ?? 0,
       () => condensePrompts,
-    );
+    ));
     // Every pool keeps this user's accepted queue order even if a newer,
     // smaller request could acquire capacity before its queued predecessor.
     // Pools with a global cap also hold freed capacity for the entry the
@@ -425,6 +451,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
         modelId: parsed.value.modelId,
         count: acquireCount,
         queuedAt: prepared.batch.created_at,
+        ...(queuedFill !== null ? { requiresFill: true } : {}),
       });
       queued = true;
     }

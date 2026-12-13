@@ -1,4 +1,5 @@
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
+import { hasAiFillTokens, stripCardNotesToken } from '@atelier/shared/ai-fill';
 import { delay, IDLE_BACKPRESSURE_BUDGET_MS, jitterRetryDelayMs, nextBackpressureDelayMs } from '../../api/queueFullRetry';
 import { holdSubmissionUploads, useAtelierStore } from '../../store/atelier';
 import { isAbortError } from '../abort';
@@ -22,7 +23,7 @@ import {
   takeRecords,
   type RollRecords,
 } from './records';
-import { classifySubmissionFailure, uncertainSubmissionItem } from './request';
+import { classifySubmissionFailure, composerRoll, uncertainSubmissionItem } from './request';
 import type { DrainPumpContext, FillOutcome, FireItem, PassItem, PrepareContext, RollRecord } from './types';
 
 // Max concurrent ai-fill units when a burst of queued rolls is submitted at
@@ -250,9 +251,16 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
       // The head trails the rolls queued before its press, matching the
       // pre-drain fire order, and leads every roll queued after it.
       const headAt = queuedItems.findLastIndex(({ item }) => queuedBeforeHead.has(item.key)) + 1;
-      const passItems: PassItem[] = pendingHead
-        ? [...queuedItems.slice(0, headAt), { item: pendingHead, sourceRoll: null }, ...queuedItems.slice(headAt)]
-        : queuedItems;
+      const passItems: PassItem[] = [...queuedItems];
+      if (pendingHead) {
+        // Take a local fill as a real roll in its press position. Its
+        // in-flight copy then follows the same carry/restore/settle lifecycle
+        // as its neighbours, including while it waits for an earlier POST.
+        const sourceRoll = pendingHead.submission?.queueAiFill && hasAiFillTokens(stripCardNotesToken(pendingHead.text))
+          ? composerRoll(pendingHead) : null;
+        passItems.splice(headAt, 0, { item: pendingHead, sourceRoll });
+        if (sourceRoll) pendingHead = null;
+      }
       if (passItems.length === 0) {
         // Nothing eligible: done once no accepted stream still runs. Otherwise
         // stay the owner and wait for a queue change, a completion or Stop.
@@ -350,7 +358,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
         }, (error: unknown) => {
           record.stream = null;
           if (submission.answer !== null) return;
-          const failure = classifySubmissionFailure(error);
+          const failure = classifySubmissionFailure(error, request);
           if (failure.kind === 'started') {
             markAccepted(record, null);
             answer({ kind: 'started' });
@@ -394,8 +402,13 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
             }
             markRefused(record, { kind: 'failed' });
             if (store().queueEpoch === pumpEpoch) {
-              addToast(UNCERTAIN_SUBMISSION_NOTICE.text, 'error', 30_000, {
-                label: UNCERTAIN_SUBMISSION_NOTICE.actionLabel, onClick: ctx.submitQueueOnly,
+              ctx.onUncertain();
+              const noticeId = addToast(UNCERTAIN_SUBMISSION_NOTICE.text, 'error', 30_000, {
+                label: UNCERTAIN_SUBMISSION_NOTICE.actionLabel,
+                onClick: () => {
+                  store().dismissToast(noticeId);
+                  ctx.submitQueueOnly();
+                },
               });
             }
             m.submissionsBlocked = true;
@@ -444,7 +457,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
           markRefused(record, { kind: 'deferSingle' });
           return;
         }
-        if (outcome.text.length > MAX_PROMPT_CHARS && record.source !== null) {
+        if (!outcome.submission?.request.aiFill && outcome.text.length > MAX_PROMPT_CHARS && record.source !== null) {
           markDropped(record, { kind: 'overLength' });
           totals.overLength += 1;
           m.progressThisPass += 1;

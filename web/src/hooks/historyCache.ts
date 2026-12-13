@@ -540,7 +540,7 @@ export function updateBatchStatus(
   queryClient: QueryClient,
   key: QueryKey,
   batchId: string,
-  patch: Pick<Batch, 'status'> & Partial<Pick<Batch, 'queueLengthAhead' | 'startedAt'>>,
+  patch: Pick<Batch, 'status'> & Partial<Pick<Batch, 'queueLengthAhead' | 'startedAt' | 'prompt'>>,
 ): void {
   setHistory(queryClient, key, (data) => {
     const idx = findPageIndex(data, batchId);
@@ -553,6 +553,7 @@ export function updateBatchStatus(
       return {
         ...rest,
         status: patch.status,
+        ...(patch.prompt ? { prompt: patch.prompt } : {}),
         ...(patch.queueLengthAhead === undefined ? {} : { queueLengthAhead: patch.queueLengthAhead }),
         ...(patch.startedAt === undefined ? {} : { startedAt: patch.startedAt }),
       };

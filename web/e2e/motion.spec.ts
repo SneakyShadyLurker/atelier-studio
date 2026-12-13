@@ -368,6 +368,30 @@ test.describe('motion polish continuity', () => {
     await expect.poll(bottom).toBe(874);
   });
 
+  test.describe('landscape phone keyboard', () => {
+    test.use({ hasTouch: true, viewport: { width: 874, height: 402 }, reducedMotion: 'reduce' });
+
+    test('the Templates sheet follows a late keyboard pan', async ({ page }) => {
+      await page.goto('/e2e/studio/index.html');
+      await page.getByRole('button', { name: 'Templates', exact: true }).tap();
+      const sheet = page.getByRole('dialog', { name: 'Templates' });
+      await expect(sheet).toHaveAttribute('data-sheet', 'true');
+      await sheet.getByRole('searchbox', { name: 'Search templates' }).tap();
+      const beforePan = await sheet.evaluate(async (el) => {
+        const vv = window.visualViewport;
+        if (!vv) throw new Error('Missing visual viewport');
+        Object.defineProperty(vv, 'height', { configurable: true, value: 200 });
+        vv.dispatchEvent(new Event('resize'));
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const bottom = Math.round(el.getBoundingClientRect().bottom);
+        Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 80 });
+        return bottom;
+      });
+      expect(beforePan).toBe(200);
+      await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(280);
+    });
+  });
+
   test('a short phone composer reopens with its prompt in view after scrolling to Generate', async ({ page }) => {
     await page.setViewportSize({ width: 402, height: 150 });
     await page.goto('/e2e/studio/index.html?emptyHistory=1');

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { RefObject } from 'react';
-import { isPhoneViewport } from './useIsPhone';
+import { isPhoneViewport, isTouchViewport } from './useIsPhone';
 
 // A keyboard pan can finish several frames after the last viewport event.
 const KEYBOARD_SETTLE_MS = 500;
@@ -38,7 +38,8 @@ export function useComposerViewportInsets(wrapRef: RefObject<HTMLElement | null>
       frame = performance.now() < settleUntil ? window.requestAnimationFrame(tick) : 0;
     };
     const scheduleUpdate = () => {
-      if (vv && isPhoneViewport()) settleUntil = performance.now() + KEYBOARD_SETTLE_MS;
+      // A landscape phone can use the wide composer but still open a keyboard over a sheet.
+      if (vv && (isPhoneViewport() || isTouchViewport())) settleUntil = performance.now() + KEYBOARD_SETTLE_MS;
       if (frame === 0) frame = window.requestAnimationFrame(tick);
     };
     update();

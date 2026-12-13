@@ -26,7 +26,7 @@ export function useComposerViewportInsets(wrapRef: RefObject<HTMLElement | null>
     };
     const update = () => {
       if (vv) {
-        setPropertyIfChanged(wrapEl, '--composer-visual-height', `${vv.height}px`);
+        setPropertyIfChanged(root, '--keyboard-available-height', `calc(${vv.height}px - env(safe-area-inset-top))`);
         // The dock and portalled sheets resolve 100% against their fixed
         // containing block. innerHeight can shrink ahead of that block.
         setPropertyIfChanged(root, '--keyboard-inset', `max(0px, 100% - ${visualBottom()}px)`);
@@ -42,14 +42,19 @@ export function useComposerViewportInsets(wrapRef: RefObject<HTMLElement | null>
       if (vv && (isPhoneViewport() || isTouchViewport())) settleUntil = performance.now() + KEYBOARD_SETTLE_MS;
       if (frame === 0) frame = window.requestAnimationFrame(tick);
     };
+    // Sheet inputs live in portals outside the composer. A focus change
+    // can move the keyboard without any corresponding viewport event.
+    const onFieldFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) scheduleUpdate();
+    };
     update();
     // The height limit can resize the dock itself. Only measure it here.
     const ro = new ResizeObserver(updateReserve);
     ro.observe(wrapEl);
     window.addEventListener('resize', scheduleUpdate);
     window.addEventListener('scroll', scheduleUpdate);
-    wrapEl.addEventListener('focusin', scheduleUpdate);
-    wrapEl.addEventListener('focusout', scheduleUpdate);
+    document.addEventListener('focusin', onFieldFocus, true);
+    document.addEventListener('focusout', onFieldFocus, true);
     vv?.addEventListener('resize', scheduleUpdate);
     vv?.addEventListener('scroll', scheduleUpdate);
     return () => {
@@ -57,11 +62,11 @@ export function useComposerViewportInsets(wrapRef: RefObject<HTMLElement | null>
       ro.disconnect();
       window.removeEventListener('resize', scheduleUpdate);
       window.removeEventListener('scroll', scheduleUpdate);
-      wrapEl.removeEventListener('focusin', scheduleUpdate);
-      wrapEl.removeEventListener('focusout', scheduleUpdate);
+      document.removeEventListener('focusin', onFieldFocus, true);
+      document.removeEventListener('focusout', onFieldFocus, true);
       vv?.removeEventListener('resize', scheduleUpdate);
       vv?.removeEventListener('scroll', scheduleUpdate);
-      wrapEl.style.removeProperty('--composer-visual-height');
+      root.style.removeProperty('--keyboard-available-height');
       root.style.removeProperty('--keyboard-inset');
       root.style.removeProperty('--composer-top');
     };

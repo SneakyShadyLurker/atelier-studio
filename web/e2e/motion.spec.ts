@@ -376,7 +376,9 @@ test.describe('motion polish continuity', () => {
       await page.getByRole('button', { name: 'Templates', exact: true }).tap();
       const sheet = page.getByRole('dialog', { name: 'Templates' });
       await expect(sheet).toHaveAttribute('data-sheet', 'true');
-      await sheet.getByRole('searchbox', { name: 'Search templates' }).tap();
+      const search = sheet.getByRole('searchbox', { name: 'Search templates' });
+      await search.tap();
+      await expect(search).toBeFocused();
       const beforePan = await sheet.evaluate(async (el) => {
         const vv = window.visualViewport;
         if (!vv) throw new Error('Missing visual viewport');
@@ -389,6 +391,24 @@ test.describe('motion polish continuity', () => {
       });
       expect(beforePan).toBe(200);
       await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(280);
+      for (const element of [sheet, search]) {
+        const bounds = await element.boundingBox();
+        if (!bounds) throw new Error('Missing Templates sheet or search input');
+        expect(bounds.y).toBeGreaterThanOrEqual(80);
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(280);
+      }
+
+      // Let the resize settle window expire. Only the portalled input's
+      // focusout can signal this keyboard dismissal.
+      await page.waitForTimeout(600);
+      await search.evaluate((el) => {
+        const vv = window.visualViewport;
+        if (!vv) throw new Error('Missing visual viewport');
+        el.blur();
+        Reflect.deleteProperty(vv, 'height');
+        Reflect.deleteProperty(vv, 'offsetTop');
+      });
+      await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(402);
     });
   });
 

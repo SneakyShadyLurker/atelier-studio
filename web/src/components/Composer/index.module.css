@@ -1345,7 +1345,7 @@
 
   .expandedClip {
     align-self: start;
-    max-height: calc(var(--composer-visual-height, 100dvh) - env(safe-area-inset-top));
+    max-height: var(--keyboard-available-height, calc(100dvh - env(safe-area-inset-top)));
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -1457,7 +1457,7 @@
     inset: auto 0 var(--keyboard-inset, 0) 0;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding: 4px 8px calc(12px + env(safe-area-inset-bottom));
-    max-height: 60dvh;
+    max-height: min(60dvh, var(--keyboard-available-height, 100dvh));
     overflow-y: auto;
     --surface-from: translateY(var(--sheet-shift, 100%));
     --surface-to: translateY(var(--sheet-shift, 100%));

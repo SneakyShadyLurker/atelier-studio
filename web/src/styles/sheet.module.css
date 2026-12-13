@@ -18,7 +18,8 @@
   left: 0;
   right: 0;
   bottom: var(--keyboard-inset, 0);
-  max-height: var(--sheet-max-h, 60dvh);
+  --sheet-height-limit: min(var(--sheet-max-h, 60dvh), var(--keyboard-available-height, 100dvh));
+  max-height: var(--sheet-height-limit);
   border-top: 1px solid var(--sheet-border, var(--line));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   padding: var(--sheet-pad, 0px) var(--sheet-pad, 0px) calc(var(--sheet-pad-bottom, 0px) + env(safe-area-inset-bottom));

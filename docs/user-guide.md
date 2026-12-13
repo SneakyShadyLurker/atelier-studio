@@ -74,9 +74,10 @@ generating, so your results get the whole view. Your prompt, references and
 queue stay as they are, and the bar keeps **Generate**. Click the bar, press
 Enter, or start typing while the bar is focused to bring it back.
 
-On a phone, tap the prompt bar at the bottom of the screen to expand the
-composer. Tap the down arrow at the top of the composer to see more of
-your results.
+On a phone, tap the prompt bar at the bottom of the screen to start typing.
+The composer opens above the keyboard. If the controls don’t all fit, scroll
+inside the composer to reach **Generate**. Tap the down arrow at the top to
+collapse it. When you tap the bar again, the prompt comes back into view.
 
 The feed keeps your place. New results appear at the bottom, and the view
 follows them only while you are already there. When you scroll more than a

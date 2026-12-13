@@ -453,6 +453,35 @@ describe('useGenerate', () => {
     });
   });
 
+  for (const attached of ['queued', 'running']) {
+    test(`a fill attached while ${attached} shows its resolved prompt before tiles finish`, async () => {
+      const stream = controllableSseResponse();
+      globalThis.fetch = mock(() => stream.response) as unknown as typeof fetch;
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      client.setQueryData<HistoryData>(historyKeys.list(), { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] });
+      const { result } = renderHook(() => useGenerate(emptyModelsById), { wrapper: wrapper(client) });
+      const promise = result.current.generate({
+        prompt: '', aiFill: { staticSegments: ['a ', ''], instructions: ['subject'] }, modelId: 'ideogram-4-6', ratio: '1:1', count: 1,
+      });
+      const batch = {
+        batchId: 'filled', status: attached, createdAt: 1, tiles: [{ tileId: 'image', tileIndex: 0, seed: 1 }],
+        ...(attached === 'running' ? { prompt: 'a fox' } : {}),
+      };
+      stream.enqueue(sseChunk(['event: batch', `data: ${JSON.stringify(batch)}`]));
+      if (attached === 'queued') {
+        stream.enqueue(sseChunk(['event: queue', 'data: {"batchId":"filled","status":"running","prompt":"a fox"}']));
+      }
+      await waitFor(() => {
+        const row = client.getQueryData<HistoryData>(historyKeys.list())?.pages[0]?.items[0];
+        expect(row).toMatchObject({ status: 'running', prompt: 'a fox' });
+        expect(row?.tiles[0]?.status).toBe('loading');
+      });
+      stream.enqueue(sseChunk(['event: done', 'data: {"batchId":"filled"}']));
+      stream.close();
+      await settleInAct(promise);
+    });
+  }
+
   test('queued stream writes queued status until it starts running', async () => {
     const stream = controllableSseResponse();
     globalThis.fetch = mock(() => stream.response) as unknown as typeof fetch;

@@ -58,7 +58,7 @@ function setup(opts: {
     generate, fireGenerate: () => undefined,
     addToast: (text: string, tone?: 'success' | 'error' | 'soft', durationMs?: number, action?: ToastAction) => {
       toasts.push({ text, tone, durationMs, action });
-      return '';
+      return `notice-${toasts.length}`;
     },
     setComposerExpanded: () => undefined,
     library: emptyLib, libraryPending: false,
@@ -152,6 +152,8 @@ describe('useRollQueueSubmit — durable drain (backpressure, no silent drops)',
   });
 
   test('an unacknowledged timeout restores a durable prepared roll and retries only its original key', async () => {
+    const dismissToast = mock();
+    useAtelierStore.setState({ dismissToast });
     let timedOut = true;
     const h = setup({
       rollQueue: [roll('uncertain', 'a {{ai-fill: x}} b')],
@@ -166,6 +168,7 @@ describe('useRollQueueSubmit — durable drain (backpressure, no silent drops)',
     const retry = h.toasts.find((toast) => toast.action?.label === 'Resume queue')?.action;
     expect(retry).toBeDefined();
     await act(async () => { retry?.onClick(); await waitUntil(() => !useAtelierStore.getState().draining); });
+    expect(dismissToast).toHaveBeenCalledWith(`notice-${h.toasts.findIndex((toast) => toast.action === retry) + 1}`);
     expect(h.generate).toHaveBeenCalledTimes(2);
     expect(h.generate.mock.calls[1]?.[0]).toEqual(first);
     expect(resolveAiFillBatchMock).toHaveBeenCalledTimes(1);
@@ -194,6 +197,8 @@ describe('useRollQueueSubmit — durable drain (backpressure, no silent drops)',
   });
 
   test('a standalone timeout offers explicit queue-wide resumption when other rolls are paused', async () => {
+    const dismissToast = mock();
+    useAtelierStore.setState({ dismissToast });
     let timedOut = true;
     const h = setup({
       rollQueue: [roll('paused-a', 'paused first'), roll('paused-b', 'paused second')],
@@ -201,16 +206,17 @@ describe('useRollQueueSubmit — durable drain (backpressure, no silent drops)',
     });
     await act(async () => {
       h.submitPrepared({ prompt: 'beat', modelId: 'm', ratio: '1:1', count: 1, seed: 8 });
-      await waitUntil(() => h.toasts.some((toast) => toast.text.includes('Submission timed out')));
+      await waitUntil(() => h.toasts.some((toast) => toast.text.includes('Submission not confirmed')));
     });
     expect(prompts(h)).toEqual(['beat']);
     const first = h.generate.mock.calls[0]?.[0] as GenerateRequest;
-    const notice = h.toasts.find((toast) => toast.text.includes('Submission timed out'));
+    const notice = h.toasts.find((toast) => toast.text.includes('Submission not confirmed'));
     expect(notice?.action?.label).toBe('Resume queue');
     expect(notice?.text).toContain('other queued prompts');
     expect(loadRollQueue().map((item) => item.text)).toEqual(['paused first', 'paused second', 'beat']);
     timedOut = false;
     await act(async () => { notice?.action?.onClick(); await waitUntil(() => loadRollQueue().length === 0 && !useAtelierStore.getState().draining); });
+    expect(dismissToast).toHaveBeenCalledWith(`notice-${h.toasts.findIndex((toast) => toast === notice) + 1}`);
     expect(prompts(h)).toEqual(['beat', 'paused first', 'paused second', 'beat']);
     expect(h.generate.mock.calls.at(-1)?.[0]).toEqual(first);
   });

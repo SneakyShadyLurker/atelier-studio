@@ -1,4 +1,4 @@
-import type { MotionEnhanceExtendContext } from '@atelier/shared';
+import type { AiFillBatchItem, MotionEnhanceExtendContext } from '@atelier/shared';
 import type { QueuedRoll, RollSubmission, RollSubmissionRequest } from '../store/atelier';
 import { isDurationFrames, isNonEmptyString, isRatio, isRecord, isTileCount } from './guards';
 import { pinsFromEntries } from './promptPins';
@@ -21,7 +21,7 @@ const SOURCES: ReadonlySet<QueuedRoll['source']> = new Set([
 
 let activeStorageKey: string | undefined;
 let latestStoreRolls: readonly QueuedRoll[] = [];
-const inFlightRolls = new Map<string, QueuedRoll>();
+const inFlightRolls = new Map<string, { roll: QueuedRoll; after?: ReadonlySet<string> }>();
 
 export function rollQueueStorageKey(cacheScope: string): string {
   return `${ROLL_QUEUE_STORAGE_KEY_PREFIX}:${cacheScope}`;
@@ -54,6 +54,11 @@ const INVALID = Symbol('invalid');
 const isString = (value: unknown): value is string => typeof value === 'string';
 const isIdList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isNonEmptyString);
 const isSeed = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const isAiFill = (value: unknown): value is AiFillBatchItem => (
+  isRecord(value) && Array.isArray(value.instructions) && value.instructions.length > 0
+  && value.instructions.every(isNonEmptyString) && Array.isArray(value.staticSegments)
+  && value.staticSegments.length === value.instructions.length + 1 && value.staticSegments.every(isString)
+);
 const isExtendContext = (value: unknown): value is MotionEnhanceExtendContext => (
   isRecord(value) && isString(value.previousMotionPrompt) && isNonEmptyString(value.handoffUploadId)
 );
@@ -68,6 +73,9 @@ function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefin
   if (!isRecord(value)) return undefined;
   const { modelId, ratio, count } = value;
   if (!isNonEmptyString(modelId) || !isRatio(ratio) || !isTileCount(count)) return undefined;
+  const aiFill = optionalField(value.aiFill, isAiFill);
+  const retryAiFillBatchId = optionalField(value.retryAiFillBatchId, isNonEmptyString);
+  if (aiFill === INVALID || retryAiFillBatchId === INVALID || (aiFill && retryAiFillBatchId)) return undefined;
   const refImageIds = optionalField(value.refImageIds, isIdList);
   const i2vSourceUploadId = optionalField(value.i2vSourceUploadId, isNonEmptyString);
   const extendsTileId = optionalField(value.extendsTileId, isNonEmptyString);
@@ -84,6 +92,8 @@ function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefin
     modelId,
     ratio,
     count,
+    ...(aiFill ? { aiFill } : {}),
+    ...(retryAiFillBatchId ? { retryAiFillBatchId } : {}),
     ...(refImageIds !== undefined ? { refImageIds: [...refImageIds] } : {}),
     ...(i2vSourceUploadId !== undefined ? { i2vSourceUploadId } : {}),
     ...(extendsTileId !== undefined ? { extendsTileId } : {}),
@@ -128,6 +138,8 @@ function parseSubmission(value: unknown): RollSubmission | undefined {
     || typeof wantsMotion !== 'boolean'
     || lockedSeed === undefined
     || lockedSeed === INVALID
+    || (value.queueAiFill !== undefined && value.queueAiFill !== true)
+    || ((request.aiFill || request.retryAiFillBatchId) && value.prepared !== true)
     || (value.prepared !== undefined && value.prepared !== true)
     || (value.wantsEnhance !== undefined && typeof value.wantsEnhance !== 'boolean')
   ) return undefined;
@@ -136,6 +148,7 @@ function parseSubmission(value: unknown): RollSubmission | undefined {
     lockedSeed,
     wantsMotion,
     motionFields,
+    ...(value.queueAiFill === true ? { queueAiFill: true } : {}),
     ...(value.prepared === true ? { prepared: true } : {}),
     // Absent on rolls saved before Enhance went through the queue: not enhanced.
     ...(typeof value.wantsEnhance === 'boolean' ? { wantsEnhance: value.wantsEnhance } : {}),
@@ -148,7 +161,6 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
     typeof value.id !== 'string'
     || value.id.length === 0
     || typeof value.text !== 'string'
-    || value.text.length === 0
     || typeof value.seed !== 'number'
     || !Number.isInteger(value.seed)
     || value.seed < 0
@@ -158,6 +170,9 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
 
   const provenance = value.provenance === undefined ? undefined : parseProvenance(value.provenance);
   const submission = value.submission === undefined ? undefined : parseSubmission(value.submission);
+  if (!value.text && !submission?.request.retryAiFillBatchId) return null;
+  if (!submission && isRecord(value.submission) && (value.submission.queueAiFill === true
+    || (isRecord(value.submission.request) && ('aiFill' in value.submission.request || 'retryAiFillBatchId' in value.submission.request)))) return null;
   return {
     id: value.id,
     text: value.text,
@@ -189,18 +204,27 @@ export function loadRollQueue(): readonly QueuedRoll[] {
   }
 }
 
+/** A waiting composer press follows the rows present at press time, before later stashes. */
+export function insertWaitingRoll(rolls: readonly QueuedRoll[], roll: QueuedRoll, after: ReadonlySet<string>): QueuedRoll[] {
+  const at = rolls.findLastIndex((row) => after.has(row.id)) + 1;
+  return [...rolls.slice(0, at), roll, ...rolls.slice(at)];
+}
+
 function writeRollQueue(): void {
   if (isSessionLocked()) return;
   const key = activeStorageKey;
   if (!key) return;
   // Optimistically consumed rolls precede anything stashed while their pass is
   // in flight. Preserve that order on reload, just like restoreRollQueue does.
-  const combined: QueuedRoll[] = [];
+  let combined: QueuedRoll[] = [];
   const storeIds = new Set(latestStoreRolls.map((roll) => roll.id));
-  for (const roll of inFlightRolls.values()) {
-    if (!storeIds.has(roll.id)) combined.push(roll);
+  for (const { roll, after } of inFlightRolls.values()) {
+    if (!after && !storeIds.has(roll.id)) combined.push(roll);
   }
   combined.push(...latestStoreRolls);
+  for (const { roll, after } of inFlightRolls.values()) {
+    if (after && !storeIds.has(roll.id)) combined = insertWaitingRoll(combined, roll, after);
+  }
   // Admission owns the cap and counts in-flight rolls; this slice only
   // protects against corrupt callers and never truncates a legitimate queue.
   storageSet(
@@ -210,7 +234,8 @@ function writeRollQueue(): void {
   );
 }
 
-export function persistRollQueue(rolls: readonly QueuedRoll[]): void {
+export function persistRollQueue(rolls: readonly QueuedRoll[], discardInFlight = false): void {
+  if (discardInFlight) inFlightRolls.clear();
   latestStoreRolls = rolls;
   writeRollQueue();
 }
@@ -233,8 +258,8 @@ export function inFlightRollIds(): readonly string[] {
   return [...inFlightRolls.keys()];
 }
 
-export function beginInFlight(rolls: readonly QueuedRoll[]): void {
-  for (const roll of rolls) inFlightRolls.set(roll.id, roll);
+export function beginInFlight(rolls: readonly QueuedRoll[], after?: ReadonlySet<string>): void {
+  for (const roll of rolls) inFlightRolls.set(roll.id, { roll, ...(after ? { after } : {}) });
   // A crash after the provider accepted a batch but before settlement can re-fire
   // that roll after reload; preserving not-yet-classified work favors at-least-once.
   writeRollQueue();

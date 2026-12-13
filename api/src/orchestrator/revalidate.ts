@@ -20,7 +20,7 @@ export interface DequeueContext {
 }
 
 export type RevalidateResult =
-  | { readonly ok: true }
+  | { readonly ok: true; readonly prompt?: string }
   | { readonly ok: false; readonly reason: TileErrorCategory };
 
 export function revalidateAtDequeue(ctx: DequeueContext, entry: QueueEntry): RevalidateResult {
@@ -29,8 +29,10 @@ export function revalidateAtDequeue(ctx: DequeueContext, entry: QueueEntry): Rev
       user_id: string;
       archived_at: number | null;
       loading_count: number;
+      unfilled: number;
+      prompt: string;
     }, [string]>(
-      `SELECT b.user_id, b.archived_at,
+      `SELECT b.user_id, b.archived_at, b.prompt, (b.queued_ai_fill IS NOT NULL OR b.prompt = '') AS unfilled,
               (SELECT COUNT(*) FROM tiles t
                 WHERE t.batch_id = b.id
                   AND t.user_id = b.user_id
@@ -44,6 +46,9 @@ export function revalidateAtDequeue(ctx: DequeueContext, entry: QueueEntry): Rev
   if (!row) return { ok: false, reason: 'internal error' };
   if (row.user_id !== entry.userId) return { ok: false, reason: 'internal error' };
   if (row.archived_at !== null) return { ok: false, reason: 'internal error' };
+  // A missed preparer wakeup or a read failure must never send an
+  // unresolved prompt to an image provider.
+  if (row.unfilled) return { ok: false, reason: 'upstream rejected' };
   if (row.loading_count <= 0) return { ok: false, reason: 'internal error' };
 
   const model = ctx.registry.findModel(entry.modelId, ctx.config);
@@ -66,7 +71,7 @@ export function revalidateAtDequeue(ctx: DequeueContext, entry: QueueEntry): Rev
     return { ok: false, reason: 'upstream rejected' };
   }
 
-  return { ok: true };
+  return entry.requiresFill ? { ok: true, prompt: row.prompt } : { ok: true };
 }
 
 function byokKeyExists(db: Database, userId: string, provider: ByokProvider): boolean {

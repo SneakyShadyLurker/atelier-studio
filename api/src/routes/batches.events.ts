@@ -50,6 +50,7 @@ export function setBatchesEventsSnapshotRaceHookForTests(hook: SnapshotRaceHook 
 
 interface BatchEventRow {
   id: string;
+  prompt: string;
   user_id: string;
   status: BatchStatus;
   pool: Pool;
@@ -76,7 +77,7 @@ export const batchesEventsRoutes = new Hono<AppEnv>().get('/batches/:batchId/eve
 
   const batch = c.var.db
     .query<BatchEventRow, [string, string]>(
-      'SELECT id, user_id, status, pool, created_at, started_at FROM batches WHERE id = ? AND user_id = ?',
+      'SELECT id, user_id, prompt, status, pool, created_at, started_at FROM batches WHERE id = ? AND user_id = ?',
     )
     .get(params.value.batchId, c.var.userId);
   if (!batch) return c.body(null, 404);
@@ -294,6 +295,9 @@ function replayBatch(
     createdAt: batch.created_at,
     ...(batch.started_at !== null ? { startedAt: batch.started_at } : {}),
     status: batch.status,
+    // The stream may open after dequeue or after a restart. Only the
+    // rendered prompt can reach this snapshot, never fill instructions.
+    ...(batch.pool === 'local' && batch.prompt ? { prompt: batch.prompt } : {}),
     tiles: tiles.map((tile) => ({
       tileId: tile.id,
       tileIndex: tile.tile_index,

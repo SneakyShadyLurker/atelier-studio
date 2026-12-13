@@ -223,6 +223,10 @@ export async function runCoalescedFlush(
         return;
       }
       if ('preserve' in outcome) return;
+      if (buffered.turn.paused() && !ctx.admission.queueOwned()) {
+        admissionFor(buffered).enqueue('backpressure' in outcome ? outcome.advancedItem ?? buffered.item : outcome, true);
+        return;
+      }
       if ('backpressure' in outcome) {
         // Capacity at fill: the drain retries it, keeping any fill already paid.
         if (admissionFor(buffered).enqueue(outcome.advancedItem ?? buffered.item, true)) onQueued(buffered, true);

@@ -1,5 +1,5 @@
 import { RETRY_AFTER_FIELD, type ApiErrorCode, type GenerateRequest } from '@atelier/shared';
-import type { RollSubmission } from '../../store/atelier';
+import type { QueuedRoll, RollSubmission } from '../../store/atelier';
 import { ApiError } from '../../api/client';
 import { clampRetryAfterMs } from '../../api/queueFullRetry';
 import { apiErrorCode } from '../errorCopy';
@@ -7,6 +7,18 @@ import { isRecord } from '../guards';
 import { nextSeed } from '../seed';
 import type { FireItem } from './types';
 import { isAbortError } from '../abort';
+
+/** Reuse the press key and settings when a composer item becomes a durable roll. */
+export function composerRoll(item: FireItem): QueuedRoll {
+  return {
+    id: item.key,
+    text: item.text,
+    seed: nextSeed(),
+    source: 'composer',
+    ...(item.provenance ? { provenance: item.provenance } : {}),
+    ...(item.submission ? { submission: item.submission } : {}),
+  };
+}
 
 // A generate() rejection means a batch was already CREATED (real / billable) iff
 // it is a StreamTruncatedError carrying a string batchId — a mid-stream drop after
@@ -42,7 +54,10 @@ export type SubmissionFailure =
   | { readonly kind: 'failed' };
 
 /** One classification boundary for both queue and standalone POST admission. */
-export function classifySubmissionFailure(reason: unknown): SubmissionFailure {
+export function classifySubmissionFailure(reason: unknown, request?: GenerateRequest): SubmissionFailure {
+  // A transport failure can lose the acceptance receipt after the server
+  // committed a fill. Keep the same key for the explicit recovery action.
+  if ((request?.aiFill || request?.retryAiFillBatchId) && reason instanceof TypeError) return { kind: 'uncertain' };
   if (batchAlreadyStarted(reason)) return { kind: 'started' };
   if (isAbortError(reason)) return { kind: 'aborted' };
   if (reason instanceof DOMException && reason.name === 'TimeoutError') return { kind: 'uncertain' };
@@ -99,7 +114,7 @@ export function makeSubmissionRequest(submission: RollSubmission, item: FireItem
   if (submission.prepared) {
     return {
       ...submission.request,
-      prompt: item.text,
+      prompt: submission.request.aiFill || submission.request.retryAiFillBatchId ? '' : item.text,
       idempotencyKey: item.key,
       ...(submission.lockedSeed !== null ? { seed: submission.lockedSeed } : {}),
       ...(item.provenance ? { provenance: item.provenance } : {}),

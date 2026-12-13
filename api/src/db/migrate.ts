@@ -10,7 +10,7 @@ import { namedArtifactDir, namedArtifactRoot } from '../storage/files';
 import type { AppLogger } from '../observability/logger';
 import { LEGACY_SEED, type TextSeed } from './textSeed';
 
-export const BINARY_SCHEMA_VERSION = 66;
+export const BINARY_SCHEMA_VERSION = 67;
 export const REBUILD_TABLE_PREFIX = '__atelier_rebuild_';
 
 export class MigrationError extends Error {
@@ -626,6 +626,7 @@ const migration65Sql = loadMigration('0065_text_caption_task.sql');
 // Per-provider concurrency cap and idle-unload window (2026-12-11). NULL means
 // unlimited concurrency and no idle warm-up. Existing rows keep NULL.
 const migration66Sql = loadMigration('0066_text_providers_concurrency.sql');
+const migration67Sql = loadMigration('0067_queued_ai_fill.sql');
 
 // Two plain ADD COLUMNs, each guarded on its own table so a replay or a
 // partial schema adds only what is missing.
@@ -1811,6 +1812,7 @@ const migrations: readonly Migration[] = [
   { version: 64, sql: migration64Sql },
   { version: 65, fn: migration65Run },
   { version: 66, fn: migration66Run },
+  { version: 67, fn: (db) => { addColumnIfMissing(db, 'batches', 'queued_ai_fill', migration67Sql); } },
 ];
 
 export function migrate(

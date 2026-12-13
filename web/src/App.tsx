@@ -522,6 +522,10 @@ function AppContent() {
   const modelsInventoryLoaded = modelsQuery.isSuccess;
   const replayHistorical = useCallback((batch: Batch, replay: HistoricalReplay) => {
     if (isRetiredHistoricalModel(batch.modelId, modelById, modelsInventoryLoaded)) {
+      if (!batch.prompt) {
+        addToast('This model is no longer available.', 'error');
+        return;
+      }
       addToast(RETIRED_MODEL_TOAST, 'error', undefined, {
         label: 'Copy prompt',
         onClick: () => { copyPrompt(batch); },

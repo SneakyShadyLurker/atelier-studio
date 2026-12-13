@@ -138,7 +138,7 @@ function claimConstraintError(error: unknown): boolean {
 // Disk/connection failures say nothing about the queued request. Keep it
 // queued while the host recovers; only a row constraint can terminally reject
 // an unclaimed batch. Uncoded failures retry without blocking other users.
-function recoverableDatabaseError(error: unknown): boolean {
+export function recoverableDatabaseError(error: unknown): boolean {
   return /^SQLITE_(?:BUSY|LOCKED|FULL|IOERR|READONLY|INTERRUPT|ABORT|CANTOPEN|NOMEM|PROTOCOL|SCHEMA)(?:_|$)/
     .test(errorCodeOf(error) ?? '');
 }
@@ -251,7 +251,14 @@ export function tryDequeueNext(pool: Pool, ctx: DequeueRuntimeContext): void {
     }
   }
   if (retryLanes.claim.get(pool)?.timer) return;
-  if (pool === 'local' && ctx.prepareQueued && !ctx.prepareQueued()) return;
+  if (pool === 'local') {
+    if (ctx.prepareQueued && !ctx.prepareQueued()) return;
+    // A mandatory prompt fill failed before GPU admission. This uses the
+    // normal terminal write and retry machinery even while the GPU is busy.
+    for (const entry of [...queue.entries(pool)]) {
+      if (entry.promptPreparation === 'failed') settleOrPark(pool, ctx, entry, 'upstream rejected');
+    }
+  }
   const failedUsers = new Set<string>();
   if (retryLanes.deferredClaim.get(pool)?.timer) {
     for (const pending of failedClaims.values()) {
@@ -293,7 +300,10 @@ export function tryDequeueNext(pool: Pool, ctx: DequeueRuntimeContext): void {
       queue.removeById(pool, head.batchId);
       bus.broadcastTerminal(
         head.batchId,
-        terminalFrame('queue', { batchId: head.batchId, status: 'running', startedAt }),
+        terminalFrame('queue', {
+          batchId: head.batchId, status: 'running', startedAt,
+          ...(validation.prompt ? { prompt: validation.prompt } : {}),
+        }),
       );
       void ctx.startOrchestratorDetached(head, reservation).catch((err: unknown) => {
         // The body of this .catch must not itself reject — its return value

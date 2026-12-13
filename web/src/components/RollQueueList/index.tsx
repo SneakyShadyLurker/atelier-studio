@@ -6,6 +6,10 @@ import type { QueuedRoll } from '../../store/atelier';
 import { I } from '../icons/I';
 import styles from './index.module.css';
 
+function rollLabel(roll: QueuedRoll): string {
+  return roll.text || 'Retry AI Fill prompt';
+}
+
 interface RollQueueListProps {
   rolls: readonly QueuedRoll[];
   /**
@@ -99,18 +103,18 @@ export default function RollQueueList({
             ref={(el) => { if (el) queueRowRefs.current.set(roll.id, el); else queueRowRefs.current.delete(roll.id); }}
             tabIndex={0}
             aria-roledescription="Draggable queued roll"
-            aria-label={`Queued roll ${index + 1} of ${rolls.length}: ${roll.text}`}
+            aria-label={`Queued roll ${index + 1} of ${rolls.length}: ${rollLabel(roll)}`}
             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             {...queueReorder.pointerHandlers(roll.id)}
             {...(queueReorder.keyboardHandlers(roll.id) ?? {})}
           >
             <span className={styles.drag} aria-hidden="true"><I.grip /></span>
-            <span className={styles.prompt}>{roll.text}</span>
+            <span className={styles.prompt}>{rollLabel(roll)}</span>
             <span className={styles.seed}>Seed {roll.seed}</span>
             <button
               type="button"
               className={styles.remove}
-              aria-label={`Remove queued roll: ${roll.text.slice(0, 32)}`}
+              aria-label={`Remove queued roll: ${rollLabel(roll).slice(0, 32)}`}
               data-tip="Remove from queue"
               onClick={() => { onRemove(roll.id); }}
             >

@@ -17,6 +17,7 @@ export function buildHistoricalRequest(batch: Batch, replay: HistoricalReplay): 
     : batchRefImageIds;
   return {
     prompt: batch.prompt,
+    ...(batch.prompt === '' ? { retryAiFillBatchId: batch.id } : {}),
     modelId: batch.modelId,
     ratio: batch.ratio,
     ...(replay.kind === 'retry'

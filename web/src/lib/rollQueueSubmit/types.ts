@@ -215,6 +215,8 @@ export interface DrainPumpContext {
   ) => string;
   /** Composer collapse, feed scope and the end of the working state. */
   readonly onFirstFire: () => void;
+  /** Keep presses waiting for this answer paused until a fresh user action. */
+  readonly onUncertain: () => void;
   /** The Retry and Resume toast actions: a queue-only press. */
   readonly submitQueueOnly: () => void;
 }

@@ -47,6 +47,20 @@ afterEach(() => {
 });
 
 describe('RollQueueList', () => {
+  test('an unresolved retry has a visible label and accessible row and remove names', () => {
+    const retry: QueuedRoll = {
+      id: 'retry', text: '', seed: 1, source: 'composer',
+      submission: {
+        prepared: true, lockedSeed: 1, wantsMotion: false, motionFields: {},
+        request: { modelId: 'ideogram-4-6', ratio: '1:1', count: 1, retryAiFillBatchId: 'original' },
+      },
+    };
+    render(<RollQueueList rolls={[retry]} onRemove={mock()} onReorder={mock()} onClear={mock()} variant="inline" />);
+    expect(screen.getByText('Retry AI Fill prompt')).toBeTruthy();
+    expect(screen.getByLabelText('Queued roll 1 of 1: Retry AI Fill prompt')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove queued roll: Retry AI Fill prompt' })).toBeTruthy();
+  });
+
   test('renders queue rows with seeds and removes a row', () => {
     const onRemove = mock();
     render(

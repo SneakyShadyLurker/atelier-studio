@@ -34,6 +34,19 @@ or [Deployment](deployment.md).
    `Finishing` means sampling is done and the image is being saved. Cloud
    providers report no steps, so their tiles show the elapsed time instead.
 
+**Leaving the tab during AI Fill.** When you press **Generate** for a local
+still image, each batch can appear in the feed as **Preparing prompt…**.
+Once a batch appears, you can switch apps, reload or close the tab. The
+server finishes filling the prompt and generating the images. Open history
+to check the result. If you pressed Generate several times, check that each
+batch has appeared before closing the tab.
+
+If you see **Submission not confirmed**, keep the tab open and choose
+**Resume queue**. Atelier retries the same request, so an accepted batch
+won't be created twice. Resume also submits the other waiting prompts.
+Rolls still waiting in the browser can survive a reload in the same tab
+when session storage is available. Closing the tab can lose those rolls.
+
 Atelier remembers your model, ratio and count for your account in this browser,
 so they are still selected after a reload. When nothing is remembered, it opens
 on a model you can use without adding a key.

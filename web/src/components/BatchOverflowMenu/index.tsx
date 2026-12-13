@@ -57,8 +57,8 @@ export function buildBatchOverflowGroups({
     { action: 'discardSequenceTail', label: 'Discard tail', icon: <I.trash />, group: 'sequence', show: sequenceActions.discardTail, disabled: readOnlyActions, danger: true },
     { action: 'cancelStory', label: 'Cancel story', icon: <I.close />, group: 'sequence', show: batch.story?.status === 'rendering', disabled: readOnlyActions, danger: true },
     { action: 'showPrompt', label: 'Show full prompt', icon: <I.expand />, group: 'prompt', show: promptTruncated, disabled: false },
-    { action: 'copy', label: 'Copy prompt', icon: <I.copy />, group: 'prompt', show: isPhone, disabled: false },
-    { action: 'saveTemplate', label: 'Save to templates', icon: <I.library />, group: 'prompt', show: promptsEnabled, disabled: readOnlyActions },
+    { action: 'copy', label: 'Copy prompt', icon: <I.copy />, group: 'prompt', show: isPhone, disabled: !batch.prompt },
+    { action: 'saveTemplate', label: 'Save to templates', icon: <I.library />, group: 'prompt', show: promptsEnabled, disabled: readOnlyActions || !batch.prompt },
     { action: 'pin', label: 'Pin batch', icon: <I.star />, group: 'organize', show: !batch.pinned, disabled: readOnlyActions },
   ];
 

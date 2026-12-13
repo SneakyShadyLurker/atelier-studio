@@ -10,11 +10,12 @@ export interface QueueEntryInput {
   readonly modelId: string;
   readonly count: number;
   readonly queuedAt: number;
+  readonly requiresFill?: true;
 }
 
 export interface QueueEntry extends QueueEntryInput {
   readonly epoch: number;
-  readonly promptPreparation?: 'pending' | 'ready';
+  readonly promptPreparation?: 'pending' | 'ready' | 'failed';
 }
 
 const changeListeners = new Set<() => void>();
@@ -38,7 +39,7 @@ export function subscribeQueueChanges(listener: () => void): () => void {
   return () => { changeListeners.delete(listener); };
 }
 
-export function setPromptPreparation(batchId: string, entryEpoch: number, state: 'pending' | 'ready' | undefined): boolean {
+export function setPromptPreparation(batchId: string, entryEpoch: number, state: QueueEntry['promptPreparation']): boolean {
   const index = queues.local.findIndex((entry) => entry.batchId === batchId && entry.epoch === entryEpoch);
   const entry = queues.local[index];
   if (!entry) return false;
@@ -79,6 +80,13 @@ export function noteDispatched(pool: Pool, modelId: string): void {
   if (pool === 'local') lastLocalKey = scheduling.affinityKeyOf(modelId);
 }
 
+// Required fills are never eligible by default, including during rebuild or
+// between a preparation failure and its terminal settlement.
+function preparationBlocks(entry: QueueEntry): boolean {
+  return entry.promptPreparation === 'pending' || entry.promptPreparation === 'failed'
+    || (entry.requiresFill === true && entry.promptPreparation !== 'ready');
+}
+
 // Dequeue-path bookkeeping, called BEFORE the picked entry is removed: records
 // the dispatched key and starts the passed-over clock for every older entry the
 // pick jumped ahead of, excluding pending entries and their FIFO-blocked tails
@@ -89,7 +97,7 @@ export function noteDispatchedFromQueue(pool: Pool, picked: QueueEntry, now = pe
   const blockedUsers = new Set<string>();
   for (const entry of queues.local) {
     if (entry.batchId === picked.batchId) break;
-    if (entry.promptPreparation === 'pending') {
+    if (preparationBlocks(entry)) {
       blockedUsers.add(entry.userId);
       continue;
     }
@@ -165,7 +173,7 @@ function projectedLocalOrder(now: number, excludedUsers?: ReadonlySet<string>): 
     let matching: Candidate | undefined;
     for (const user of byUser.values()) {
       const candidate = user.entries[user.cursor];
-      if (!candidate || candidate.entry.promptPreparation === 'pending') continue;
+      if (!candidate || preparationBlocks(candidate.entry)) continue;
       if (!head || candidate.index < head.index) head = candidate;
       if (key !== undefined && scheduling.affinityKeyOf(candidate.entry.modelId) === key
         && (!matching || candidate.index < matching.index)) matching = candidate;
@@ -270,10 +278,10 @@ export function rebuildFromDb(
   resetQueueForTests();
   const rows = db
     .query<
-      { id: string; user_id: string; model_id: string; pool: Pool; created_at: number; count: number },
+      { id: string; user_id: string; model_id: string; pool: Pool; created_at: number; count: number; unfilled: number },
       []
     >(
-      `SELECT id, user_id, model_id, pool, created_at,
+      `SELECT id, user_id, model_id, pool, created_at, (prompt = '') AS unfilled,
               (SELECT COUNT(*) FROM tiles WHERE batch_id = batches.id AND status='loading') AS count
          FROM batches
         WHERE status='queued'
@@ -291,7 +299,10 @@ export function rebuildFromDb(
   for (const row of rows) {
     try {
       const entry = validateRebuildRow(row);
-      enqueue(row.pool, { ...entry, count: slotsFor(entry.modelId, entry.count) });
+      enqueue(row.pool, {
+        ...entry, count: slotsFor(entry.modelId, entry.count),
+        ...(row.unfilled ? { requiresFill: true } : {}),
+      });
     } catch (error) {
       logger?.warn(
         { err: error, event: 'queue_rebuild_row_skipped', batchId: row.id },

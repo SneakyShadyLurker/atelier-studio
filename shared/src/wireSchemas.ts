@@ -355,6 +355,7 @@ export type BatchTileDescriptorWire = JsonFields<z.infer<typeof BatchTileDescrip
 
 export const BatchEventSchema = z.object({
   batchId: z.string(),
+  prompt: z.optional(z.string()),
   /**
    * Server-authoritative createdAt in ms. The client uses this for the
    * optimistic batch's createdAt so the cache stays in canonical
@@ -375,6 +376,7 @@ export type BatchEventWire = JsonFields<z.infer<typeof BatchEventSchema>>;
 
 export const QueueEventSchema = z.object({
   batchId: z.string(),
+  prompt: z.optional(z.string()),
   status: z.literal('running'),
   /** Dispatch time (see Batch.startedAt). */
   startedAt: z.optional(z.number()),

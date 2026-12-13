@@ -16,20 +16,31 @@ export interface AdmissionTurn {
   readonly ready: Promise<void>;
   /** Lets the next turn go. Idempotent. */
   readonly release: () => void;
+  /** An earlier POST lost its receipt after this turn was reserved. */
+  readonly paused: () => boolean;
 }
 
 export interface AdmissionSequencer {
   readonly reserve: () => AdmissionTurn;
+  /** Observe the current turns and receipt state without taking a turn. */
+  readonly snapshot: () => Pick<AdmissionTurn, 'ready' | 'paused'>;
   /** Turns reserved and not yet released. */
   readonly pending: () => number;
+  readonly pauseWaiting: () => void;
 }
 
 export function createAdmissionSequencer(): AdmissionSequencer {
   let tail: Promise<void> = Promise.resolve();
   let pending = 0;
+  let pause = 0;
+  const snapshot = () => {
+    const reservedAt = pause;
+    return { ready: tail, paused: () => reservedAt !== pause };
+  };
   return {
+    snapshot,
     reserve: () => {
-      const ready = tail;
+      const { ready, paused } = snapshot();
       const released = Promise.withResolvers<undefined>();
       // The next turn needs this one released AND every earlier one: a turn
       // released before its own turn came must not let a later one pass.
@@ -38,6 +49,7 @@ export function createAdmissionSequencer(): AdmissionSequencer {
       let done = false;
       return {
         ready,
+        paused,
         release: () => {
           if (done) return;
           done = true;
@@ -47,6 +59,7 @@ export function createAdmissionSequencer(): AdmissionSequencer {
       };
     },
     pending: () => pending,
+    pauseWaiting: () => { pause++; },
   };
 }
 
@@ -55,7 +68,7 @@ export function createAdmissionSequencer(): AdmissionSequencer {
  * retired by Stop stops waiting at once and releases its turn, so it never
  * holds the presses behind it; their turns still follow every earlier one.
  */
-export function turnOrAbort(turn: AdmissionTurn, signal: AbortSignal): Promise<void> {
+export function turnOrAbort(turn: Pick<AdmissionTurn, 'ready'>, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.resolve();
   const aborted = Promise.withResolvers<undefined>();
   const onAbort = (): void => { aborted.resolve(undefined); };
@@ -86,7 +99,7 @@ export function postUntilAnswered(generate: Generate, request: GenerateRequest):
   const answered = Promise.withResolvers<PostAnswer>();
   const stream = generate(request, { onAccepted: () => { answered.resolve(STARTED); } });
   void stream.then(() => { answered.resolve(STARTED); }, (error: unknown) => {
-    const failure = classifySubmissionFailure(error);
+    const failure = classifySubmissionFailure(error, request);
     if (failure.kind === 'started' || failure.kind === 'aborted') {
       answered.resolve(STARTED);
       return;

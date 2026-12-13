@@ -1,3 +1,5 @@
+import fc from 'fast-check';
+import { AI_FILL_MAX_SLOTS } from '@atelier/shared/ai-fill';
 import { describe, expect, test } from 'bun:test';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import { GenerateRequestSchema } from './generate.schema';
@@ -103,4 +105,20 @@ describe('GenerateRequestSchema — idempotencyKey', () => {
     expect(result.success).toBe(true);
     if (result.success) expect(result.data).not.toHaveProperty('idempotencyKey');
   });
+});
+
+test('queued fills require exactly one source, a key, and no renderable placeholder', () => {
+  fc.assert(fc.property(
+    fc.boolean(), fc.boolean(), fc.boolean(), fc.boolean(), fc.integer({ min: 0, max: AI_FILL_MAX_SLOTS + 2 }),
+    (hasText, fresh, retry, keyed, slots) => {
+      const result = GenerateRequestSchema.safeParse({
+        prompt: hasText ? 'a landscape' : '', modelId: 'ideogram-4-6', ratio: '1:1', count: 1,
+        ...(fresh ? { aiFill: { staticSegments: Array<string>(slots + 1).fill(''), instructions: Array<string>(slots).fill('sky') } } : {}),
+        ...(retry ? { retryAiFillBatchId: '22222222-2222-4222-8222-222222222222' } : {}),
+        ...(keyed ? { idempotencyKey: 'key' } : {}),
+      });
+      const validFill = fresh !== retry && keyed && (!fresh || (slots > 0 && slots <= AI_FILL_MAX_SLOTS));
+      expect(result.success).toBe(hasText ? !fresh && !retry : validFill);
+    },
+  ));
 });

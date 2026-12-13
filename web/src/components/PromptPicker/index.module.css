@@ -1,9 +1,4 @@
 .panel {
-  /* min-height BEATS max-height in CSS, so this floor silently overrode the
-     sheet's ceiling on a landscape phone and took 96% of the screen. Floor and
-     ceiling are now expressed against the same "leave a strip of backdrop"
-     rule (see the short-viewport block), so they can no longer disagree. */
-  min-height: min(380px, calc(100dvh - 32px));
   background: var(--bg-elev);
   color: var(--ink);
   box-shadow: var(--shadow-3);
@@ -51,6 +46,7 @@
   bottom: 0;
   margin-block: auto;
   height: fit-content;
+  min-height: min(380px, calc(100dvh - 32px));
   width: min(720px, calc(100vw - var(--content-inset-left, 0px) - 48px));
   max-height: min(680px, calc(100dvh - 48px));
   display: flex;
@@ -96,6 +92,9 @@
   composes: sheet from '../../styles/sheet.module.css';
   --sheet-max-h: 72dvh;
   --sheet-border: var(--line-2);
+  /* The minimum wins over max-height, so cap both at the space above the keyboard. */
+  min-height: min(380px, var(--sheet-height-limit));
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
 }

@@ -152,6 +152,7 @@ function Composer({
 }: ComposerProps) {
   const isPhone = useIsPhone();
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const clipRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const motionRef = useRef<HTMLTextAreaElement | null>(null);
   const sourceUploadRef = useRef<HTMLInputElement | null>(null);
@@ -440,6 +441,7 @@ function Composer({
 
   const forceExpanded = error != null;
   const collapsed = (isPhone ? !composerExpanded : composerMinimized) && !forceExpanded;
+  const showingInventory = noModels || parts.banner !== null;
   const minimize = () => {
     setComposerMinimized(true);
     runWhenReachable(() => { collapsedExpandRef.current?.focus(); }, wrapRef.current);
@@ -551,12 +553,34 @@ function Composer({
     }
     if (composerExpanded && !previousComposerExpanded.current) {
       const target = parts.isI2VMode ? motionRef.current : textRef.current;
-      runWhenReachable(() => { target?.focus(); }, target);
+      // The grid is still opening. Scrolling to its collapsed position
+      // competes with the keyboard moving the visual viewport.
+      runWhenReachable(() => {
+        if (clipRef.current) clipRef.current.scrollTop = 0;
+        target?.focus({ preventScroll: true });
+      }, target);
     } else if (!composerExpanded && previousComposerExpanded.current) {
       collapsedExpandRef.current?.focus();
     }
     previousComposerExpanded.current = composerExpanded;
   }, [composerExpanded, isPhone, parts.isI2VMode]);
+
+  // A short keyboard viewport can put the motion field below the fold.
+  // Reveal it only inside the sheet on resize, leaving manual scroll alone.
+  useEffect(() => {
+    const clip = clipRef.current;
+    if (!isPhone || collapsed || showingInventory || !clip) return;
+    const observer = new ResizeObserver(() => {
+      const field = parts.isI2VMode ? motionRef.current : textRef.current;
+      if (!field || field !== document.activeElement || clip.scrollHeight <= clip.clientHeight) return;
+      const bounds = clip.getBoundingClientRect();
+      const rect = field.getBoundingClientRect();
+      if (rect.top < bounds.top) clip.scrollTop += rect.top - bounds.top;
+      else if (rect.bottom > bounds.bottom) clip.scrollTop += rect.bottom - bounds.bottom;
+    });
+    observer.observe(clip);
+    return () => { observer.disconnect(); };
+  }, [collapsed, showingInventory, isPhone, parts.isI2VMode]);
 
   // One guard for both fire actions, so Generate and Enhance cannot drift.
   const fire = (run: () => void) => {
@@ -626,7 +650,7 @@ function Composer({
     runWhenReachable(() => {
       const target = parts.isI2VMode ? motionRef.current : textRef.current;
       if (!target) return;
-      target.focus();
+      target.focus({ preventScroll: isPhone });
       target.setSelectionRange(caret, caret);
     }, wrapRef.current);
   };
@@ -634,7 +658,7 @@ function Composer({
   // The failed-inventory banner stays (from the snapshot) until the deferred
   // render removes it, so it leaves through its boundary when models arrive.
   // Pending inventory swaps to the form at once: no transition at load.
-  if (noModels || parts.banner !== null) {
+  if (showingInventory) {
     return (
       <div ref={wrapRef} className={styles.wrap} id="atelier-composer" data-collapsed={collapsed ? 'true' : undefined}>
         <div className={`${styles.composer} ${styles.inventoryState}`}>
@@ -1006,7 +1030,7 @@ function Composer({
         />
       </div>
       <div className={styles.expandedTrack} inert={collapsed} aria-hidden={collapsed}>
-      <div className={styles.expandedClip}>
+      <div className={styles.expandedClip} ref={clipRef}>
       <div
         className={`${styles.composer} ${parts.isI2VMode ? '' : styles.imageComposer}`}
         data-testid="composer-drop-surface"

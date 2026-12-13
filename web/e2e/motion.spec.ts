@@ -319,6 +319,118 @@ test.describe('motion polish continuity', () => {
     }
   });
 
+  test('first phone composer expansion follows a late keyboard pan', async ({ page }) => {
+    // Keep the grid still so its resize observer cannot mask a missed pan.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.goto('/e2e/studio/index.html?emptyHistory=1');
+    const composer = page.locator('#atelier-composer');
+    await expect(composer).toHaveAttribute('data-collapsed', 'true');
+    // The test browsers have no software keyboard. On first focus, shrink
+    // the visible area and settle its pan without sending another event.
+    await composer.evaluate((wrap) => {
+      const vv = window.visualViewport;
+      if (!vv) throw new Error('Missing visual viewport');
+      wrap.addEventListener('focusin', (event) => {
+        if (!(event.target instanceof HTMLTextAreaElement)) return;
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: 398 });
+        Object.defineProperty(vv, 'height', { configurable: true, value: 398 });
+        vv.dispatchEvent(new Event('resize'));
+        window.setTimeout(() => {
+          Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 240 });
+        }, 80);
+      });
+    });
+    await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
+    const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+    await expect(prompt).toBeFocused();
+    const bottom = () => composer.evaluate((wrap) => Math.round(wrap.getBoundingClientRect().bottom));
+    await expect.poll(bottom).toBe(638);
+    expect(await composer.evaluate((wrap) => wrap.getBoundingClientRect().top)).toBeGreaterThanOrEqual(240);
+    const field = await prompt.boundingBox();
+    if (!field) throw new Error('Missing prompt');
+    expect(field.y).toBeGreaterThanOrEqual(240);
+    expect(field.y + field.height).toBeLessThanOrEqual(638);
+
+    await page.getByRole('button', { name: 'Model', exact: true }).click();
+    const menu = page.getByRole('listbox', { name: 'Model' });
+    await expect.poll(() => menu.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(638);
+
+    // Keyboard dismissal can reach the window alone.
+    await page.evaluate(() => {
+      const vv = window.visualViewport;
+      if (!vv) throw new Error('Missing visual viewport');
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 874 });
+      Reflect.deleteProperty(vv, 'height');
+      Reflect.deleteProperty(vv, 'offsetTop');
+      window.dispatchEvent(new Event('resize'));
+    });
+    await expect.poll(bottom).toBe(874);
+  });
+
+  test.describe('landscape phone keyboard', () => {
+    test.use({ hasTouch: true, viewport: { width: 874, height: 402 }, reducedMotion: 'reduce' });
+
+    test('the Templates sheet follows a late keyboard pan', async ({ page }) => {
+      await page.goto('/e2e/studio/index.html');
+      await page.getByRole('button', { name: 'Templates', exact: true }).tap();
+      const sheet = page.getByRole('dialog', { name: 'Templates' });
+      await expect(sheet).toHaveAttribute('data-sheet', 'true');
+      const search = sheet.getByRole('searchbox', { name: 'Search templates' });
+      await search.tap();
+      await expect(search).toBeFocused();
+      const beforePan = await sheet.evaluate(async (el) => {
+        const vv = window.visualViewport;
+        if (!vv) throw new Error('Missing visual viewport');
+        Object.defineProperty(vv, 'height', { configurable: true, value: 200 });
+        vv.dispatchEvent(new Event('resize'));
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const bottom = Math.round(el.getBoundingClientRect().bottom);
+        Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 80 });
+        return bottom;
+      });
+      expect(beforePan).toBe(200);
+      await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(280);
+      for (const element of [sheet, search]) {
+        const bounds = await element.boundingBox();
+        if (!bounds) throw new Error('Missing Templates sheet or search input');
+        expect(bounds.y).toBeGreaterThanOrEqual(80);
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(280);
+      }
+
+      // Let the resize settle window expire. Only the portalled input's
+      // focusout can signal this keyboard dismissal.
+      await page.waitForTimeout(600);
+      await search.evaluate((el) => {
+        const vv = window.visualViewport;
+        if (!vv) throw new Error('Missing visual viewport');
+        el.blur();
+        Reflect.deleteProperty(vv, 'height');
+        Reflect.deleteProperty(vv, 'offsetTop');
+      });
+      await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(402);
+    });
+  });
+
+  test('a short phone composer reopens with its prompt in view after scrolling to Generate', async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 150 });
+    await page.goto('/e2e/studio/index.html?emptyHistory=1');
+    const expand = page.getByRole('button', { name: 'Expand composer', exact: true });
+    const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+    const generate = page.getByRole('button', { name: 'Generate', exact: true });
+    await expand.click();
+    await expect(prompt).toBeFocused();
+    await expect(prompt).toBeInViewport({ ratio: 1 });
+    await generate.scrollIntoViewIfNeeded();
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    await expect(prompt).not.toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(expand).toBeFocused();
+    await expand.click();
+    await expect(prompt).toBeFocused();
+    await expect(prompt).toBeInViewport({ ratio: 1 });
+  });
+
   for (const phone of [false, true]) {
     test(`empty artwork stays anchored while the ${phone ? 'phone' : 'desktop'} composer resizes`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -345,7 +457,9 @@ test.describe('motion polish continuity', () => {
       await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('A retained draft');
       await page.waitForTimeout(300);
       const expandedHeight = (await page.locator('#atelier-composer').boundingBox())?.height ?? 0;
-      await startRecording(page, '#atelier-composer', 700);
+      // Start on the collapse click so trace capture before it cannot use
+      // up the recording window before the reversal.
+      await startRecording(page, '#atelier-composer', 700, true);
       await page.getByRole('button', { name: phone ? 'Collapse composer' : 'Minimize composer', exact: true }).click();
       await page.waitForTimeout(60);
       await page.getByRole('button', { name: 'Expand composer', exact: true }).click();

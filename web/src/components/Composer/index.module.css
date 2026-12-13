@@ -1336,6 +1336,20 @@
     border-bottom: 0;
   }
 
+  /* The track clips the reveal. Only the space above the keyboard limits
+     the scroller, so the opening animation cannot add a scrollbar. */
+  .expandedTrack {
+    overflow: clip;
+    border-radius: inherit;
+  }
+
+  .expandedClip {
+    align-self: start;
+    max-height: var(--keyboard-available-height, calc(100dvh - env(safe-area-inset-top)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .inventoryState {
     min-height: calc(337px + env(safe-area-inset-bottom));
   }
@@ -1443,7 +1457,7 @@
     inset: auto 0 var(--keyboard-inset, 0) 0;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding: 4px 8px calc(12px + env(safe-area-inset-bottom));
-    max-height: 60dvh;
+    max-height: min(60dvh, var(--keyboard-available-height, 100dvh));
     overflow-y: auto;
     --surface-from: translateY(var(--sheet-shift, 100%));
     --surface-to: translateY(var(--sheet-shift, 100%));

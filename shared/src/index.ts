@@ -551,6 +551,8 @@ export const CHARACTER_CARD_ERROR_CODES = [
   'too-large',
   'invalid-card',
   'provider-error',
+  'provider-busy',
+  'provider-signed-out',
   'timeout',
   'storage-sealed',
   'image-unavailable',

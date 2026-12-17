@@ -230,6 +230,33 @@ describe('createCharacterFromImage', () => {
     expect(outcome).toMatchObject({ ok: false, code: 'ephemera-unavailable' });
   });
 
+  test('an unknown stream error code stays private and ends as ephemera-unavailable', async () => {
+    const config = serve(() => ndjson([JSON.stringify({ type: 'error', code: 'upstream_unknown' })]));
+    const { outcome } = await call(config);
+    expect(outcome).toMatchObject({ ok: false, code: 'ephemera-unavailable', status: 200 });
+    expect(JSON.stringify(outcome)).not.toContain('upstream_unknown');
+  });
+
+  test('a busy provider ends the request without forwarding its wait or retrying', async () => {
+    let requests = 0;
+    const config = serve(() => {
+      requests++;
+      return ndjson([
+        JSON.stringify({ type: 'status', phase: 'writing' }),
+        JSON.stringify({ type: 'error', code: 'upstream_busy', retryAfterS: 45 }),
+      ]);
+    });
+    const { outcome, phases } = await call(config);
+    expect(requests).toBe(1);
+    expect(phases).toEqual(['writing']);
+    expect(outcome).toEqual({
+      ok: false,
+      code: 'provider-busy',
+      message: "Ephemera's model provider is busy. Try again later or choose another vision model in Ephemera.",
+      status: 200,
+    });
+  });
+
   test('maps every stream error code per the spec table', async () => {
     const cases: readonly [string, string, string][] = [
       ['no_model', 'no-model', "Pick a reply model in Ephemera's settings first."],
@@ -238,6 +265,8 @@ describe('createCharacterFromImage', () => {
       ['too_large', 'too-large', "Ephemera's chosen model cannot take a card this size. Pick another model there."],
       ['invalid_card', 'invalid-card', 'The model did not write a usable card. Try again.'],
       ['upstream', 'provider-error', 'The AI service returned an error. Please try again.'],
+      ['upstream_busy', 'provider-busy', "Ephemera's model provider is busy. Try again later or choose another vision model in Ephemera."],
+      ['upstream_signed_out', 'provider-signed-out', "Ephemera couldn't sign in to the model provider. Check the provider sign-in or choose another provider's vision model."],
       ['timeout', 'timeout', 'Writing the card took too long. It may already be saved; clicking again finds it instead of making a duplicate.'],
       ['save_failed', 'card-failed', "Couldn't create the card. Please try again."],
       ['internal', 'card-failed', "Couldn't create the card. Please try again."],

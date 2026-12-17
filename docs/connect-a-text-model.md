@@ -259,7 +259,8 @@ on reference images per request), **JSON output**, **Reasoning levels** and
 
 - **Temperature**, **Top P**, **Presence penalty** and **Fixed output
   tokens**: leave them empty to use the provider's defaults. Fixed output
-  tokens replaces every task's own output budget.
+  tokens replaces every task's own output budget. Anthropic has no presence
+  penalty, so that value is never sent to an Anthropic provider.
 - **Temperature (reasoning)**, **Top P (reasoning)** and **Presence penalty
   (reasoning)**: replace the value above on calls that reason, which are
   calls whose effort is set and not "none". Leave one empty to keep the value

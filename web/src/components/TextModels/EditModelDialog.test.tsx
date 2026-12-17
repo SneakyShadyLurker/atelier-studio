@@ -255,6 +255,15 @@ describe('Edit model: advanced', () => {
     });
   });
 
+  test('signed sampling fields open a keyboard that has a minus key', () => {
+    setup();
+    fireEvent.click(screen.getByText('Advanced'));
+    expect(field('Presence penalty').getAttribute('inputmode')).toBe('text');
+    expect(field('Presence penalty (reasoning)').getAttribute('inputmode')).toBe('text');
+    expect(field('Temperature').getAttribute('inputmode')).toBe('decimal');
+    expect(field('Top P (reasoning)').getAttribute('inputmode')).toBe('decimal');
+  });
+
   test('emptying a set reasoning-call value clears it with null; untouched values are not sent', async () => {
     const { calls } = setup({ model: { ...SCOUT, presencePenalty: 1.5, thinkingTemperature: 1, thinkingPresencePenalty: 0 } });
     fireEvent.click(screen.getByText('Advanced'));

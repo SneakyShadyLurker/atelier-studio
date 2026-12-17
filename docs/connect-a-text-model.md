@@ -257,9 +257,13 @@ The **Edit model** dialog also holds **Display name**, **Max images** (a cap
 on reference images per request), **JSON output**, **Reasoning levels** and
 **Default effort**. Under **Advanced**:
 
-- **Temperature**, **Top P** and **Fixed output tokens**: leave them empty to
-  use the provider's defaults. Fixed output tokens replaces every task's own
-  output budget.
+- **Temperature**, **Top P**, **Presence penalty** and **Fixed output
+  tokens**: leave them empty to use the provider's defaults. Fixed output
+  tokens replaces every task's own output budget.
+- **Temperature (reasoning)**, **Top P (reasoning)** and **Presence penalty
+  (reasoning)**: replace the value above on calls that reason, which are
+  calls whose effort is set and not "none". Leave one empty to keep the value
+  above for those calls too.
 - **Slow model**: waits longer and accepts larger replies, for models that
   think for minutes.
 - **Prompt style**: **Standard** suits most models. **Kimi-tuned** is a

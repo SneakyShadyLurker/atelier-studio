@@ -374,7 +374,7 @@ export default function EditModelDialog({ provider, model, imageLabel, startTest
           <input
             id={`${fieldId}-${suffix}`}
             className={form.textInput}
-            inputMode="decimal"
+            inputMode={SAMPLING_FIELDS[key].limits.min < 0 ? 'text' : 'decimal'}
             placeholder="Default"
             value={draft[key]}
             disabled={busy}

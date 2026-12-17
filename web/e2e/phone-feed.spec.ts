@@ -195,6 +195,14 @@ test('row estimates match the rendered grid at 390×844', async ({ page }) => {
  * phone): the reader's tile holds within 2px. A change below it moves nothing.
  */
 test.describe('intra-batch anchor', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/e2e/harness/index.html?case=phone-feed&seed=4&pair=1');
+    const feed = page.getByTestId('canvas-scroller');
+    // The pair is in the second oldest batch, outside the initial phone window.
+    await expect(feed.locator('[data-index="3"]')).toBeInViewport();
+    await feed.evaluate((el) => { el.scrollTop = 0; });
+  });
+
   async function tileTop(page: Page, id: string): Promise<number> {
     return page.evaluate((tileId) => {
       const el = document.querySelector<HTMLElement>('[data-testid="canvas-scroller"]');
@@ -214,7 +222,6 @@ test.describe('intra-batch anchor', () => {
   }
 
   test('an earlier tile failing in the reader’s batch leaves their tile in place', async ({ page }) => {
-    await page.goto('/e2e/harness/index.html?case=phone-feed&seed=4&pair=1');
     await expect(page.locator('[data-feed-tile="pair-tile-1"]')).toBeAttached();
     await page.waitForTimeout(600);
     // The reader's first visible tile is the second one; the first sits wholly above the viewport.
@@ -233,7 +240,6 @@ test.describe('intra-batch anchor', () => {
   });
 
   test('a later tile failing below the reader does not move the viewport', async ({ page }) => {
-    await page.goto('/e2e/harness/index.html?case=phone-feed&seed=4&pair=1');
     await expect(page.locator('[data-feed-tile="pair-tile-0"]')).toBeAttached();
     await page.waitForTimeout(600);
     await bringTileTo(page, 'pair-tile-0', -80);

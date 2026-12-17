@@ -135,6 +135,7 @@ function isInlineCancelTarget(target: EventTarget | null): boolean {
 interface SidebarFeedRowProps {
   batch: Batch;
   isActive: boolean;
+  showThumbnail: boolean;
   /** Whether the batch was already seen; read once, at mount. */
   seen: boolean;
   readOnly: boolean;
@@ -146,12 +147,14 @@ interface SidebarFeedRowProps {
 // re-renders only the two rows whose isActive flips — not the whole feed. The
 // `onSelect`/`onTogglePin` callbacks are stabilized by the parent so the shallow
 // prop compare holds.
-const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, seen, readOnly, onSelect, onTogglePin }: SidebarFeedRowProps) {
+const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, showThumbnail, seen, readOnly, onSelect, onTogglePin }: SidebarFeedRowProps) {
   // Entrance eligibility is fixed at mount: the rail's own mark re-renders the
   // row with seen=true, and flipping `data-seen` then would cut a playing
   // entrance short. A virtual remount of a seen row replays nothing.
   const [seenAtMount] = useState(seen);
-  const firstReady = batch.tiles.find((tile) => tile.status === 'done');
+  // Keep the rail's layout and scroll position while the phone drawer is
+  // closed, without retaining media or decoding an offscreen original.
+  const firstReady = showThumbnail ? batch.tiles.find((tile) => tile.status === 'done') : undefined;
   // The same thumbnail the feed tile shows, from the session media cache: the
   // rail and the feed share one download.
   const thumbSrc = useCachedThumb(firstReady?.thumbUrl, firstReady?.url);
@@ -844,6 +847,7 @@ function Sidebar({
                   <SidebarFeedRow
                     batch={batch}
                     isActive={batch.id === activeBatchId}
+                    showThumbnail={!isPhone || dataOpen}
                     seen={seenBatchIds.has(batch.id)}
                     readOnly={historyReadOnly}
                     onSelect={handleSelectBatch}

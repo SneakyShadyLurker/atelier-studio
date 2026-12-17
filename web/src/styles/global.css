@@ -12,6 +12,13 @@ body {
   height: 100%;
 }
 
+/* A drag can start outside the feed, including on the floating composer. */
+@media (hover: none), (any-pointer: coarse) {
+  html {
+    overscroll-behavior-y: none;
+  }
+}
+
 body {
   font-family: var(--sans);
   background: var(--bg);

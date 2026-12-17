@@ -18,6 +18,7 @@ import { createIDBPersister, PERSIST_CACHE_VERSION, preparePersistenceScope, sho
 import { createPreloadErrorHandler } from './lib/preloadRecovery';
 import { reportRecoverableError } from './lib/recoverableError';
 import { loadComposerPrefs, setComposerPrefsScope } from './lib/composerPrefs';
+import { installComposerPromptPersistence } from './lib/composerPrompt';
 import { loadRollQueue, persistRollQueue, setRollQueueScope } from './lib/rollQueuePersist';
 import { useAtelierStore } from './store/atelier';
 import { isSessionLocked, onSessionScopeInvalidated } from './lib/sessionScope';
@@ -64,6 +65,7 @@ function SessionScopedApp() {
     let active = true;
     const controller = new AbortController();
     let ready: ReadyRuntime | undefined;
+    let stopSavingPrompt: (() => void) | undefined;
     const unsubscribe = onSessionScopeInvalidated(() => {
       active = false;
       controller.abort();
@@ -84,6 +86,7 @@ function SessionScopedApp() {
       persistRollQueue(useAtelierStore.getState().draft.rollQueue);
       setComposerPrefsScope(cacheScope);
       useAtelierStore.getState().hydrateComposerPrefs(loadComposerPrefs());
+      stopSavingPrompt = installComposerPromptPersistence();
       ready = {
         queryClient: new QueryClient({ defaultOptions: { mutations: { retry: false } }, mutationCache: createHistoryBroadcastMutationCache() }),
         persister: createIDBPersister(cacheScope),
@@ -96,6 +99,7 @@ function SessionScopedApp() {
       active = false;
       controller.abort();
       unsubscribe();
+      stopSavingPrompt?.();
       window.removeEventListener('focus', checkSession);
     };
   }, [attempt]);

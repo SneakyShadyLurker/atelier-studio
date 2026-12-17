@@ -52,6 +52,35 @@ afterEach(() => {
 });
 
 describe('mediaCache', () => {
+  test('uses the smaller cache on touch without a memory hint and preserves the desktop default', async () => {
+    const originalMatchMedia = window.matchMedia.bind(window);
+    const memory = Object.getOwnPropertyDescriptor(navigator, 'deviceMemory');
+    try {
+      Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: undefined });
+      for (const touch of [true, false]) {
+        window.matchMedia = (query) => ({ matches: touch && query === '(hover: none)' } as MediaQueryList);
+        resetMediaCacheForTests();
+        // 17 MiB exceeds a quarter of the smaller budget only. Fake the size
+        // so the test doesn't allocate the image.
+        const release = retainMedia('/large');
+        const blob = new Blob();
+        Object.defineProperty(blob, 'size', { value: 17 * 1024 * 1024 });
+        const response = bytes(1);
+        response.blob = () => Promise.resolve(blob);
+        calls.at(-1)?.resolve(response);
+        await settle();
+        expect(getMediaSnapshot('/large')?.status).toBe('ready');
+        release();
+        await settle();
+        expect(getMediaSnapshot('/large')?.status).toBe(touch ? undefined : 'ready');
+      }
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      if (memory) Object.defineProperty(navigator, 'deviceMemory', memory);
+      else Reflect.deleteProperty(navigator, 'deviceMemory');
+    }
+  });
+
   test('de-duplicates concurrent consumers into one same-origin fetch with the requested priority', async () => {
     const releaseA = retainMedia('/api/img/a/thumb', { priority: 'high' });
     const releaseB = retainMedia('/api/img/a/thumb');

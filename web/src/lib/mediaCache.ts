@@ -25,6 +25,8 @@
  * pair must not abort and restart the download.
  */
 
+import { isTouchViewport } from '../hooks/useIsPhone';
+
 export type MediaStatus = 'loading' | 'ready' | 'error';
 
 /** Stable per state change, so it can back `useSyncExternalStore`. */
@@ -56,7 +58,9 @@ const DEFAULT_BACKOFF_MS = 400;
 
 function defaultCapBytes(): number {
   const memory = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return memory !== undefined && memory <= 4 ? 64 * MB : 192 * MB;
+  // Touch browsers without a memory hint also get the smaller cache.
+  const smallCache = memory === undefined ? isTouchViewport() : memory <= 4;
+  return smallCache ? 64 * MB : 192 * MB;
 }
 
 let capBytes = defaultCapBytes();

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Atelier offline session</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { installOfflineResponses } from './fixture.ts';
+      // Start the real session bootstrap on every load. The app strips query flags.
+      installOfflineResponses(new URLSearchParams('generate=1&generateFinish=100&batches=8'));
+      await import('../../src/main.tsx');
+    </script>
+  </body>
+</html>

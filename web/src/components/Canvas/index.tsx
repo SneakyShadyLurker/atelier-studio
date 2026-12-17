@@ -396,7 +396,8 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     getItemKey: getBatchKey,
     estimateSize: (index) => estimateRow(batches[index], index === 0),
     initialRect: { width: 0, height: 900 },
-    overscan: 3,
+    // A single offscreen phone batch can already hold several large images.
+    overscan: isPhone ? 1 : 3,
     scrollMargin,
     // A sidebar jump rests the batch just below the scroller's top edge, the
     // same 12px breathing room `.batch { scroll-margin-top }` gives focus scrolls.

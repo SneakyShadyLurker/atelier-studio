@@ -160,8 +160,7 @@ function json(value: unknown, status = 200): Response {
 
 // This replaces fetch before App mounts. It never delegates to the network:
 // preview actions cannot reach a provider, mutate data or request live assets.
-export function installOfflineResponses(): void {
-  const motionParams = new URLSearchParams(window.location.search);
+export function installOfflineResponses(motionParams = new URLSearchParams(window.location.search)): void {
   const modelsDelay = Number(motionParams.get('modelsDelay') ?? 0);
   const delayedMedia = motionParams.get('motionMedia') === '1';
   const emptyHistory = motionParams.get('emptyHistory') === '1';
@@ -441,6 +440,7 @@ export function installOfflineResponses(): void {
       }
     }
     if (method !== 'GET') return Promise.resolve(json({ error: 'Preview is read only' }, 405));
+    if (url.pathname === '/api/session') return Promise.resolve(json({ cacheScope: '00000000-0000-4000-8000-000000000001' }));
     if (textAdmin && url.pathname === '/api/text-providers') return Promise.resolve(json({ providers: withTextModels ? [textRoutingProvider] : withTextProvider ? [textProvider] : [] }));
     if (textAdmin && withTextModels && url.pathname === '/api/text-routing') return Promise.resolve(json(textRouting));
     if (withTextModels && url.pathname === '/api/text-models') return Promise.resolve(json(textListing));

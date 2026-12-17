@@ -296,9 +296,9 @@ Enhance is a post-launch addition never present in the prototype. The shipped fo
 
 ### Lightbox
 
-**Backdrop**: position fixed, fill viewport, `var(--scrim-strong)` + `backdrop-filter: blur(12px)`, `--z-lightbox`, flex centered, `cursor: zoom-out`. Entrance: opacity fade over `--dur-sheet`.
+**Backdrop**: position fixed, fill viewport, `var(--scrim-strong)` + `backdrop-filter: blur(12px)`, `--z-lightbox`, `cursor: zoom-out`. Entrance: opacity fade over `--dur-sheet`. It lays out one flex column (project-side change from the prototype's centred frame over a fixed bar): a top inset that clears the close button (`--viewer-top`: 68px, 72px under the touch gate, 60px below 768px), the **stage** (`flex: 1`, a size query container, `90vw` wide and the full width below 768px), then the bottom dock in flow. The media is fitted to the stage, so the toolbar and the reference strip never cover it, whatever their height (a phone's toolbar wraps to two rows). The insets add `env(safe-area-inset-*)`. Until the lazy viewer body mounts the dock, a pseudo-element holds one toolbar's footprint (`--viewer-bar`), so the frame keeps its size when the toolbar lands. The stage ignores pointer events: a press on its empty margins reaches the backdrop and dismisses.
 
-**Frame**: relative, fitted to the batch ratio within `90vw` and `calc(100dvh - 120px)` before image readiness, `var(--bg-sunk)` behind the image, `--radius-tile`. Entry transitions from `scale(var(--m-scale))` and opacity 0 over `--dur-entrance` `--ease-out`; exit fades and scales back over `--dur-overlay`. Differing image ratios fit inside the reserved frame. Video retains its native intrinsic fit.
+**Frame**: relative, fitted to the batch ratio within the stage (`min(100cqw, 100cqh × ratio)`) before image readiness, `var(--bg-sunk)` behind the image, `--radius-tile`. Entry transitions from `scale(var(--m-scale))` and opacity 0 over `--dur-entrance` `--ease-out`; exit fades and scales back over `--dur-overlay`. Differing image ratios fit inside the reserved frame. Video retains its native intrinsic fit.
 
 **Image**: same max constraints, `--radius-tile`, `--shadow-photo`. Full images remain transparent until load readiness, then fade in over `--dur-sheet`, including when no thumbnail is available.
 
@@ -306,7 +306,7 @@ Enhance is a post-launch addition never present in the prototype. The shipped fo
 
 **Nav buttons (`.lb-nav`)**: vertically centered, 24px from each edge, 44×44 circles, similar glass treatment. Disabled at array bounds.
 
-**Bottom bar**: position fixed, bottom 28, centered. `var(--scrim-strong)` + `backdrop-filter: blur(20px)` + `1px solid var(--glass-on-dark-15)`, `--radius-panel`, 6px padding.
+**Bottom bar**: the last item of the backdrop column, 28px above the bottom edge (12px plus the bottom safe area below 768px), centered. `var(--scrim-strong)` + `backdrop-filter: blur(20px)` + `1px solid var(--glass-on-dark-15)`, `--radius-panel`, 6px padding.
 - **Info segment**: 12px horizontal padding, right-bordered with `--glass-on-dark-10`, 28px tall. A `Meta` list with `lead` on dark: sans `--text-xs`, fields in `--glass-on-dark-75` (`--meta-ink`), the model name first in white weight 500 (`--meta-ink-strong`), one line, each field ellipsizing. Fields: model name, ratio, natural `{w}×{h}`, `{n} of {count}`. On phone the segment takes its own row above the buttons.
 - **Buttons**: sans `--text-xs` 600 in `--glass-on-dark-100`, `--radius-control`, hover `--glass-on-dark-10`. Download, then a context-sensitive remove button using the `.danger` modifier. In the **history** lightbox it renders as **Archive** with the archive icon (soft delete → Archive view); in the **archive** lightbox it renders as **Delete** with the trash icon (permanent removal of an already-archived tile).
 

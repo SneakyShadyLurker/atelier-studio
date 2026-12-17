@@ -169,7 +169,9 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
       {!showingMaster && <button className={`${styles.nav} ${styles.next}`} type="button" aria-label={`Next ${navNoun(readyTiles[activeIndex + 1] ?? tile)}`} data-tip="Next" aria-disabled={atEnd || undefined} onClick={() => { if (!atEnd) showTileAt(activeIndex + 1); }}>
         <I.chevronRight width="18" height="18" />
       </button>}
-      {frameMounted && <div ref={setFrameHost} className={styles.frame} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
+      <div className={styles.stage}>
+        {frameMounted && <div ref={setFrameHost} className={styles.frame} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
+      </div>
       <ErrorBoundary resetKeys={[showingMaster ? master.url : activeTileId]} fallback={<BodyError frameHost={frameHost} onReady={onReady} requestClose={requestClose} returnLabel={returnLabel} />}>
         <Suspense fallback={null}>
           <Content batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={onDelete} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />

@@ -110,15 +110,15 @@ test('keeps the same frame through still and video navigation', async () => {
   if (!first) throw new Error('still fixture required');
   useAtelierStore.getState().openLightbox(allDoneBatch.id, first.id);
   await renderLightbox({ ...allDoneBatch, tiles: [first, videoTile] });
-  const frame = document.querySelector('dialog > [aria-busy]');
+  const frame = document.querySelector('dialog [aria-busy]');
   act(() => { useAtelierStore.getState().setLightboxTile(videoTile.id); });
-  expect(document.querySelector('dialog > [aria-busy]')).toBe(frame);
+  expect(document.querySelector('dialog [aria-busy]')).toBe(frame);
   await waitFor(() => {
     expect(frame?.querySelector('video')?.getAttribute('poster')).toBe('blob:lightbox-poster/1');
   });
   expect((frame as HTMLElement | null)?.style.getPropertyValue('--frame-ratio')).toBe('');
   act(() => { useAtelierStore.getState().setLightboxTile(first.id); });
-  expect(document.querySelector('dialog > [aria-busy]')).toBe(frame);
+  expect(document.querySelector('dialog [aria-busy]')).toBe(frame);
   expect(frame?.querySelector('img')).toBeTruthy();
 });
 

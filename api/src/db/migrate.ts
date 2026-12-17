@@ -10,7 +10,7 @@ import { namedArtifactDir, namedArtifactRoot } from '../storage/files';
 import type { AppLogger } from '../observability/logger';
 import { LEGACY_SEED, type TextSeed } from './textSeed';
 
-export const BINARY_SCHEMA_VERSION = 67;
+export const BINARY_SCHEMA_VERSION = 68;
 export const REBUILD_TABLE_PREFIX = '__atelier_rebuild_';
 
 export class MigrationError extends Error {
@@ -627,6 +627,9 @@ const migration65Sql = loadMigration('0065_text_caption_task.sql');
 // unlimited concurrency and no idle warm-up. Existing rows keep NULL.
 const migration66Sql = loadMigration('0066_text_providers_concurrency.sql');
 const migration67Sql = loadMigration('0067_queued_ai_fill.sql');
+// Presence penalty and reasoning-call sampling overrides on text models
+// (2026-12-17). NULL means not set; existing rows keep NULL.
+const migration68Sql = loadMigration('0068_text_models_sampling.sql');
 
 // Two plain ADD COLUMNs, each guarded on its own table so a replay or a
 // partial schema adds only what is missing.
@@ -664,6 +667,19 @@ function migration66Run(db: Database): void {
   }
   addColumnIfMissing(db, 'text_providers', 'max_concurrency', concurrencySql);
   addColumnIfMissing(db, 'text_providers', 'idle_unload_seconds', idleSql);
+}
+
+// Four plain ADD COLUMNs on text_models, each guarded independently so a
+// replay or partial schema adds only what is missing.
+const MIGRATION_68_COLUMNS = ['presence_penalty', 'thinking_temperature', 'thinking_top_p', 'thinking_presence_penalty'] as const;
+function migration68Run(db: Database): void {
+  const statements = splitSqlStatements(migration68Sql);
+  if (statements.length !== MIGRATION_68_COLUMNS.length) {
+    throw new MigrationError(`migration v68 expected ${MIGRATION_68_COLUMNS.length} SQL statements`);
+  }
+  statements.forEach((sql, index) => {
+    addColumnIfMissing(db, 'text_models', MIGRATION_68_COLUMNS[index] as string, sql);
+  });
 }
 
 // Wraps migration 19 with a conditional `tile_ref_images` rebuild and the
@@ -1813,6 +1829,7 @@ const migrations: readonly Migration[] = [
   { version: 65, fn: migration65Run },
   { version: 66, fn: migration66Run },
   { version: 67, fn: (db) => { addColumnIfMissing(db, 'batches', 'queued_ai_fill', migration67Sql); } },
+  { version: 68, fn: migration68Run },
 ];
 
 export function migrate(

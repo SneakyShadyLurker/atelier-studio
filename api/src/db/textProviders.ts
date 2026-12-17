@@ -245,6 +245,10 @@ interface ModelRow {
   reasoning_default: TextReasoningEffort | null;
   temperature: number | null;
   top_p: number | null;
+  presence_penalty: number | null;
+  thinking_temperature: number | null;
+  thinking_top_p: number | null;
+  thinking_presence_penalty: number | null;
   fixed_output_tokens: number | null;
   latency_profile: TextLatencyProfile;
   prompt_variant: TextPromptVariant;
@@ -259,8 +263,8 @@ const PROVIDER_COLUMNS = `id, name, protocol, base_url, preset, auth_mode, crede
   token_field, list_models, max_concurrency, idle_unload_seconds, enabled, created_at, updated_at`;
 
 const MODEL_COLUMNS = `id, provider_id, model_id, display_name, legacy_key, enabled, vision, max_images,
-  structured_output, reasoning_levels, reasoning_default, temperature, top_p, fixed_output_tokens,
-  latency_profile, prompt_variant, screen_requests, screen_policy, verified_at, probe_json, sort_order`;
+  structured_output, reasoning_levels, reasoning_default, temperature, top_p, presence_penalty,
+  thinking_temperature, thinking_top_p, thinking_presence_penalty, fixed_output_tokens, latency_profile, prompt_variant, screen_requests, screen_policy, verified_at, probe_json, sort_order`;
 
 const MODEL_ORDER = 'ORDER BY sort_order, created_at, id';
 
@@ -322,6 +326,10 @@ function modelFromRow(row: ModelRow): TextModelRecord {
     reasoningDefault: row.reasoning_default,
     temperature: row.temperature,
     topP: row.top_p,
+    presencePenalty: row.presence_penalty,
+    thinkingTemperature: row.thinking_temperature,
+    thinkingTopP: row.thinking_top_p,
+    thinkingPresencePenalty: row.thinking_presence_penalty,
     fixedOutputTokens: row.fixed_output_tokens,
     latencyProfile: row.latency_profile,
     promptVariant: row.prompt_variant,
@@ -336,6 +344,10 @@ const MODEL_DEFAULTS: TextModelCapabilities = {
   reasoningDefault: null,
   temperature: null,
   topP: null,
+  presencePenalty: null,
+  thinkingTemperature: null,
+  thinkingTopP: null,
+  thinkingPresencePenalty: null,
   fixedOutputTokens: null,
   latencyProfile: 'standard',
   promptVariant: 'generic',
@@ -703,9 +715,10 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
               `INSERT INTO text_models
                  (id, provider_id, model_id, display_name, enabled, vision, max_images,
                   structured_output, reasoning_levels, reasoning_default, temperature, top_p,
+                  presence_penalty, thinking_temperature, thinking_top_p, thinking_presence_penalty,
                   fixed_output_tokens, latency_profile, prompt_variant, screen_requests,
                   screen_policy, sort_order, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
               [
                 model.id,
                 providerId,
@@ -719,6 +732,10 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
                 model.reasoningDefault,
                 model.temperature,
                 model.topP,
+                model.presencePenalty,
+                model.thinkingTemperature,
+                model.thinkingTopP,
+                model.thinkingPresencePenalty,
                 model.fixedOutputTokens,
                 model.latencyProfile,
                 model.promptVariant,
@@ -748,7 +765,8 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
           `UPDATE text_models
               SET display_name = ?, enabled = ?, vision = ?, max_images = ?, structured_output = ?,
                   reasoning_levels = ?, reasoning_default = ?, temperature = ?, top_p = ?,
-                  fixed_output_tokens = ?, latency_profile = ?, prompt_variant = ?,
+                  presence_penalty = ?, thinking_temperature = ?, thinking_top_p = ?,
+                  thinking_presence_penalty = ?, fixed_output_tokens = ?, latency_profile = ?, prompt_variant = ?,
                   screen_requests = ?, screen_policy = ?, sort_order = ?, updated_at = ?
             WHERE id = ?`,
           [
@@ -761,6 +779,10 @@ export function createTextProviderStore(deps: TextProviderStoreDeps): TextProvid
             merged.reasoningDefault,
             merged.temperature,
             merged.topP,
+            merged.presencePenalty,
+            merged.thinkingTemperature,
+            merged.thinkingTopP,
+            merged.thinkingPresencePenalty,
             merged.fixedOutputTokens,
             merged.latencyProfile,
             merged.promptVariant,

@@ -222,7 +222,7 @@ The metaprompts live in `api/src/prompts/*.ts` (`aiFillSystemPrompt`, `brainstor
 
 - **The ai-fill prompt body is a per-model setting.** Each text model's **Prompt style** (Edit model → Advanced) chooses it. **Standard** sends the generic `buildAiFillSystemPrompt`, **Kimi-tuned** sends `buildKimiAiFillSystemPrompt`, written for Kimi models. Other metaprompts are the same for every model.
 - **Reasoning is per model too.** A model sends its **Default effort** unless the user picked an effort for that task, and a model without one sends none. Write instructions that stand on their own and never rely on the model reasoning its way to the format. Favor a few sharp format rules plus a shape example over stacked constraints. Reasoning counts against the output budget, so each bounded answer budget includes reasoning headroom.
-- **Sampling is not a diversity knob**: a request carries `temperature` or `top_p` only when the admin set them on the model. Diversity is engineered in the prompt (the three-tier section), never in the request body.
+- **Sampling is not a diversity knob**: a request carries `temperature`, `top_p` or `presence_penalty` only when the admin set them on the model. Diversity is engineered in the prompt (the three-tier section), never in the request body.
 - **Fill instructions are intent, outcome-first**: name what the fill must achieve and what it derives from ("fits her job, archetype and outfit"), not the phrasing to echo. The system prompt's RENDER DON'T RESTATE and OPEN CHOICES rules do the rest.
 
 ---

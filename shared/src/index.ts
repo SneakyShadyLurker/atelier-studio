@@ -959,6 +959,12 @@ export interface TextModelCapabilities {
   readonly reasoningDefault: TextReasoningEffort | null;
   readonly temperature: number | null;
   readonly topP: number | null;
+  readonly presencePenalty: number | null;
+  /** Replace their base value on a call that runs with a reasoning effort
+   *  other than none; null = the base value applies. */
+  readonly thinkingTemperature: number | null;
+  readonly thinkingTopP: number | null;
+  readonly thinkingPresencePenalty: number | null;
   /** Replaces every per-task output budget when set. */
   readonly fixedOutputTokens: number | null;
   readonly latencyProfile: TextLatencyProfile;

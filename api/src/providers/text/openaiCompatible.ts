@@ -49,8 +49,10 @@ import type { LanguageModelOptions, ReasoningOptions, ResolvedProvider, TextProt
 //   (`name` defaults to 'response', an undefined description is dropped by
 //   JSON); without a schema, or without structured-output support,
 //   `{ type: 'json_object' }`.
-// - `temperature`/`topP` → `temperature`/`top_p`; undefined fields are left
-//   out of the JSON.
+// - `temperature`/`topP`/`presencePenalty` → `temperature`/`top_p`/
+//   `presence_penalty`; undefined fields are left out of the JSON, an
+//   explicit 0 is sent. `textCallOptions` picks the row's reasoning-call
+//   values over the base ones when the call's effort is set and not 'none'.
 // - A user message with a single text part is sent as a plain string;
 //   otherwise as parts, an image file part as
 //   `{ type: 'image_url', image_url: { url: 'data:<mime>;base64,…' } }`.

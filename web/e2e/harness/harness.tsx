@@ -7,7 +7,7 @@
  * alone (see build.rollupOptions.input), so nothing here reaches dist.
  */
 import type { Batch, DraftTemplateRequest, DraftTemplateResponse, DraftVariableListRequest, DraftVariableListResponse, GptModerationNotice, Model, TemplateChange, TextModelsResponse } from '@atelier/shared';
-import { TEXT_USER_TASKS } from '@atelier/shared';
+import { RATIO_VALUES, TEXT_USER_TASKS } from '@atelier/shared';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -25,6 +25,7 @@ import SaveTemplateDialog from '../../src/components/SaveTemplateDialog';
 import { promptKeys } from '../../src/api/prompts';
 import { historyKeys, type HistoryData } from '../../src/api/history';
 import { estimateBatchHeight, feedGeometry, readFeedChrome, readFeedContainerWidth } from '../../src/lib/feedEstimate';
+import { getRatioDefinition } from '../../src/lib/ratios';
 import { useHistory } from '../../src/hooks/useHistory';
 import { APP_VIEW_UNSORTED, initialAtelierState, useAtelierStore, type AppView } from '../../src/store/atelier';
 import ModerationNotice from '../../src/components/ModerationNotice';
@@ -381,11 +382,31 @@ declare global {
 
 const STILL = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#5b6470"/></svg>')}`;
 
+/* `?ratio=9:16`: every batch takes that ratio and its tiles a render of the
+   ratio's real pixel size, so the viewer lays out a full-size image the way
+   it does in the app (the default still is 64px and never needs fitting).
+   `?refs=2`: every tile carries that many reference images, so the viewer
+   shows its reference strip (the spec serves `/api/uploads/harness-ref-*`). */
+function renderStill(width: number, height: number): string {
+  const w = String(width);
+  const h = String(height);
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#5b6470"/><rect x="8" y="8" width="${String(width - 16)}" height="${String(height - 16)}" fill="none" stroke="#e8dcc0" stroke-width="16"/></svg>`)}`;
+}
+
 function FeedLightboxCase() {
-  const [batches, setBatches] = useState(() => feedBatches(6, 100).map((batch) => ({
-    ...batch,
-    tiles: batch.tiles.flatMap((tile) => [{ ...tile, url: STILL }, { ...tile, id: `${tile.id}-b`, url: STILL, seed: tile.seed + 50 }]),
-  })));
+  const [batches, setBatches] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ratio = RATIO_VALUES.find((value) => value === params.get('ratio'));
+    const size = ratio ? getRatioDefinition(ratio) : null;
+    const url = size ? renderStill(size.w, size.h) : STILL;
+    const refCount = Number(params.get('refs') ?? '0');
+    const refs = refCount > 0 ? { refImageIds: Array.from({ length: refCount }, (_, ref) => `harness-ref-${String(ref + 1)}`) } : {};
+    return feedBatches(6, 100).map((batch) => ({
+      ...batch,
+      ...(ratio ? { ratio } : {}),
+      tiles: batch.tiles.flatMap((tile) => [{ ...tile, ...refs, url }, { ...tile, ...refs, id: `${tile.id}-b`, url, seed: tile.seed + 50 }]),
+    }));
+  });
   const open = useAtelierStore((state) => state.lightbox);
   useEffect(() => {
     window.__harnessFeed = {

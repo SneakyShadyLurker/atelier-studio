@@ -1,4 +1,4 @@
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import type { AdminProvider, Batch, CollectionsResponse, ConnectionReport, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextModelsResponse } from '@atelier/shared';
 import { TEXT_USER_TASKS } from '@atelier/shared';
 import type * as ReactApi from 'react';
@@ -98,7 +98,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }
 }
 
-const VIEWER_FRAME = 'dialog > div[data-media][aria-busy]';
+const VIEWER_FRAME = 'dialog > div > div[data-media][aria-busy]';
 const VIEWER_DOCK = 'dialog > div[data-media]:not([aria-busy])';
 const VIEWER_BODY_MODULE = /\/src\/components\/Lightbox\/Content\.tsx(?:\?.*)?$/;
 
@@ -915,6 +915,143 @@ for (const layout of viewerMatrix) {
     });
   }
 }
+
+// The viewer fits its image to the space its chrome leaves. A phone's toolbar
+// wraps to two rows and a reference strip stacks on top of it, so an image
+// sized against the whole screen ran underneath both and read as cropped.
+const viewerFitMatrix = [
+  { width: 393, height: 659, touch: true },
+  { width: 390, height: 844, touch: true },
+  { width: 844, height: 390, touch: true },
+  // Tablet and mid-sized windows: the stage's right edge runs under the
+  // close button, so a tall image has to start below it.
+  { width: 768, height: 1024, touch: true },
+  { width: 1024, height: 660, touch: false },
+  { width: 1440, height: 900, touch: false },
+];
+
+// A reference image keeps its own shape inside a frame reserved for the
+// batch's ratio, so `reference` opens one that is taller or wider than it.
+const viewerFits: { ratio: string; refs: number; reference?: { w: number; h: number } }[] = [
+  { ratio: '9:16', refs: 0 }, { ratio: '9:16', refs: 2 }, { ratio: '4:5', refs: 0 }, { ratio: '1:1', refs: 0 }, { ratio: '16:9', refs: 0 },
+  { ratio: '1:1', refs: 2, reference: { w: 1152, h: 2048 } },
+  { ratio: '16:9', refs: 2, reference: { w: 1152, h: 2048 } },
+  { ratio: '9:16', refs: 2, reference: { w: 2048, h: 1152 } },
+];
+
+for (const layout of viewerFitMatrix) {
+  for (const fit of viewerFits) {
+    const reference = fit.reference;
+    const shape = reference ? `, a ${String(reference.w)}x${String(reference.h)} reference` : fit.refs > 0 ? ' with references' : '';
+    test(`viewer shows the whole image clear of its chrome: ${fit.ratio}${shape} at ${String(layout.width)}x${String(layout.height)}`, async ({ browser }, testInfo) => {
+      const context = await browser.newContext({ viewport: { width: layout.width, height: layout.height }, hasTouch: layout.touch, isMobile: layout.touch });
+      try {
+        const page = await context.newPage();
+        await page.route('**/api/uploads/harness-ref-*', async (route) => {
+          const w = String(reference?.w ?? 64);
+          const h = String(reference?.h ?? 64);
+          await route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="#78949b"/></svg>` });
+        });
+        await page.goto(`/e2e/harness/index.html?case=feed-lightbox&ratio=${encodeURIComponent(fit.ratio)}&refs=${String(fit.refs)}`);
+        const opener = page.getByRole('button', { name: /^Open image 1/ }).first();
+        if (layout.touch) await opener.tap(); else await opener.click();
+        const dialog = page.getByRole('dialog');
+        await expect(dialog.getByRole('img', { name: /Expanded generated image/ })).toHaveCSS('opacity', '1');
+        const strip = page.getByRole('button', { name: 'View reference image 1 of 2' });
+        if (fit.refs > 0) await expect(strip).toBeVisible();
+        if (reference) { if (layout.touch) await strip.tap(); else await strip.click(); }
+        const image = dialog.getByRole('img', { name: reference ? /Expanded reference image/ : /Expanded generated image/ });
+        await expect(image).toHaveCSS('opacity', '1');
+        // The frame's entrance scales it; measure once it rests.
+        await expect(page.locator(VIEWER_FRAME)).toHaveCSS('transform', 'none');
+        const box = async (locator: Locator) => {
+          const rect = await locator.boundingBox();
+          if (!rect) throw new Error('viewer part has no box');
+          return { left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height, width: rect.width, height: rect.height };
+        };
+        const shown = await box(image);
+        const frame = await box(page.locator(VIEWER_FRAME));
+        const dock = await box(page.locator(VIEWER_DOCK));
+        const close = await box(page.getByRole('button', { name: 'Close lightbox' }));
+        const natural = await image.evaluate((element) => element instanceof HTMLImageElement ? element.naturalWidth / element.naturalHeight : 0);
+        await testInfo.attach('viewer-fit.json', { body: JSON.stringify({ layout, fit, shown, frame, dock, close, natural }), contentType: 'application/json' });
+        expect(shown.left, 'inside the left edge').toBeGreaterThanOrEqual(-0.5);
+        expect(shown.right, 'inside the right edge').toBeLessThanOrEqual(layout.width + 0.5);
+        expect(shown.top, 'inside the top edge').toBeGreaterThanOrEqual(-0.5);
+        expect(shown.bottom, 'above the toolbar and reference strip').toBeLessThanOrEqual(dock.top + 0.5);
+        expect(shown.top >= close.bottom - 0.5 || shown.right <= close.left + 0.5, 'clear of the close button').toBe(true);
+        expect(Math.abs(shown.width / shown.height - natural), 'undistorted').toBeLessThan(0.01);
+        // Whatever its own shape, the image stays inside the reserved frame.
+        expect(shown.top, 'inside the frame top').toBeGreaterThanOrEqual(frame.top - 0.5);
+        expect(shown.bottom, 'inside the frame bottom').toBeLessThanOrEqual(frame.bottom + 0.5);
+        expect(shown.left, 'inside the frame left').toBeGreaterThanOrEqual(frame.left - 0.5);
+        expect(shown.right, 'inside the frame right').toBeLessThanOrEqual(frame.right + 0.5);
+        // Fitted, not merely small: the frame reaches the stage's width or
+        // runs down to the toolbar, and the image spans the frame one way.
+        expect(frame.width >= layout.width * 0.9 - 1 || dock.top - frame.bottom <= 16, 'fills the space the chrome leaves').toBe(true);
+        expect(Math.abs(shown.width - frame.width) <= 1 || Math.abs(shown.height - frame.height) <= 1, 'spans the frame').toBe(true);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}
+
+// The frame takes presses inside a stage that ignores them; while the viewer
+// closes, the image, the video controls and Retry must be as inert as the
+// rest of it, or a press during the exit fade zooms or swipes a leaving image.
+test('a closing viewer takes no presses on its media', async ({ page }) => {
+  await page.goto('/e2e/harness/index.html?case=feed-lightbox&ratio=9%3A16');
+  await page.getByRole('button', { name: /^Open image 1/ }).first().click();
+  const image = page.getByRole('dialog').getByRole('img', { name: /Expanded generated image/ });
+  await expect(image).toHaveCSS('opacity', '1');
+  await expect(image).toHaveCSS('pointer-events', 'auto');
+  // Read in the page, the moment the closing state lands: the exit window is
+  // shorter than a round trip from the test.
+  const closing = await page.evaluate(() => new Promise<{ closing: string | null; media: string | null }>((resolve) => {
+    const dialog = document.querySelector('dialog');
+    if (!dialog) { resolve({ closing: null, media: null }); return; }
+    new MutationObserver(() => {
+      const media = dialog.querySelector('img[alt^="Expanded generated image"]');
+      resolve({ closing: dialog.getAttribute('data-closing'), media: media ? getComputedStyle(media).pointerEvents : null });
+    }).observe(dialog, { attributes: true, attributeFilter: ['data-closing'] });
+    document.querySelector<HTMLElement>('button[aria-label="Close lightbox"]')?.click();
+  }));
+  expect(closing).toEqual({ closing: 'true', media: 'none' });
+});
+
+// The viewer's icon actions compose the shared `.iconAction`, whose colours
+// are page ink; on the dark toolbar they take the on-dark ink at rest and
+// under keyboard focus, whichever stylesheet loads last.
+test('viewer icon actions take the on-dark ink, not the page ink', async ({ page }) => {
+  await page.goto('/e2e/harness/index.html?case=feed-lightbox&ratio=9%3A16');
+  // Opened from the keyboard, so the focus moved below draws focus-visible
+  // in every engine (WebKit's Tab skips buttons by default).
+  await page.getByRole('button', { name: /^Open image 1/ }).first().press('Enter');
+  const zoom = page.getByRole('button', { name: 'Zoom to full resolution' });
+  await expect(zoom).toBeVisible();
+  const inks = () => zoom.evaluate((element) => {
+    const resolve = (value: string, property: 'color' | 'outlineColor') => {
+      const probe = document.createElement('span');
+      probe.style.setProperty(property === 'color' ? 'color' : 'outline-color', value);
+      element.after(probe);
+      const resolved = getComputedStyle(probe)[property];
+      probe.remove();
+      return resolved;
+    };
+    const style = getComputedStyle(element);
+    return {
+      color: style.color, outline: style.outlineColor,
+      rest: resolve('var(--glass-on-dark-85)', 'color'), focused: resolve('var(--glass-on-dark-100)', 'color'),
+      ring: resolve('var(--glass-on-dark-70)', 'outlineColor'),
+    };
+  });
+  await expect.poll(async () => { const ink = await inks(); return ink.color === ink.rest; }, { message: 'resting icon ink' }).toBe(true);
+  await expect(page.getByRole('button', { name: 'Close lightbox' })).toBeFocused();
+  await zoom.focus();
+  await expect(zoom).toBeFocused();
+  await expect.poll(async () => { const ink = await inks(); return ink.color === ink.focused && ink.outline === ink.ring; }, { message: 'focused icon ink and ring' }).toBe(true);
+});
 
 for (const control of ['frame', 'Expand'] as const) {
   test(`viewer loading continuity: native touch ${control} returns to its exact opener at 390x844`, async ({ browser }, testInfo) => {

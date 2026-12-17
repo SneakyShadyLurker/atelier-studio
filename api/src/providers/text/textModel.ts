@@ -173,6 +173,30 @@ function withUserEffort(userEffort: TextReasoningEffort | undefined): { userEffo
   return userEffort === undefined ? {} : { userEffort };
 }
 
+/**
+ * Sampling values for one call. A call thinks when its effort is set and not
+ * 'none'; then each set `thinking*` value replaces its base value. Anthropic
+ * has no presence penalty, so it is never passed there (the SDK would only
+ * drop it with an 'unsupported' warning).
+ */
+function samplingOptions(
+  adapter: TextProtocolAdapter,
+  model: TextModelRecord,
+  effort: TextReasoningEffort | null,
+): Pick<LanguageModelV4CallOptions, 'temperature' | 'topP' | 'presencePenalty'> {
+  const thinking = effort !== null && effort !== 'none';
+  const temperature = thinking ? (model.thinkingTemperature ?? model.temperature) : model.temperature;
+  const topP = thinking ? (model.thinkingTopP ?? model.topP) : model.topP;
+  const presencePenalty = adapter.protocol === 'anthropic'
+    ? null
+    : thinking ? (model.thinkingPresencePenalty ?? model.presencePenalty) : model.presencePenalty;
+  return {
+    ...(temperature === null ? {} : { temperature }),
+    ...(topP === null ? {} : { topP }),
+    ...(presencePenalty === null ? {} : { presencePenalty }),
+  };
+}
+
 function mergeProviderOptions(a: SharedV4ProviderOptions, b: SharedV4ProviderOptions): SharedV4ProviderOptions {
   const merged: Record<string, SharedV4ProviderOptions[string]> = { ...a };
   for (const [key, value] of Object.entries(b)) merged[key] = { ...merged[key], ...value };
@@ -213,8 +237,7 @@ export function textCallOptions(
     maxOutputTokens: request.ignoreFixedOutputTokens
       ? request.maxOutputTokens
       : (model.fixedOutputTokens ?? request.maxOutputTokens),
-    ...(model.temperature === null ? {} : { temperature: model.temperature }),
-    ...(model.topP === null ? {} : { topP: model.topP }),
+    ...samplingOptions(adapter, model, effort),
     ...(format === undefined ? {} : { responseFormat: format.format }),
     providerOptions: mergeProviderOptions(adapter.reasoningOptions(effort).providerOptions, strict),
   };

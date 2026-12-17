@@ -55,6 +55,10 @@ export const CAPABILITY_LABEL: Record<CapabilityKey, string> = {
   reasoningDefault: 'Default effort',
   temperature: 'Temperature',
   topP: 'Top P',
+  presencePenalty: 'Presence penalty',
+  thinkingTemperature: 'Temperature (reasoning)',
+  thinkingTopP: 'Top P (reasoning)',
+  thinkingPresencePenalty: 'Presence penalty (reasoning)',
   fixedOutputTokens: 'Fixed output tokens',
   latencyProfile: 'Slow model',
   promptVariant: 'Prompt style',
@@ -90,6 +94,10 @@ function valueWords<K extends CapabilityKey>(key: K, value: TextModelCapabilitie
     case 'maxImages':
     case 'temperature':
     case 'topP':
+    case 'presencePenalty':
+    case 'thinkingTemperature':
+    case 'thinkingTopP':
+    case 'thinkingPresencePenalty':
     case 'fixedOutputTokens':
       return value === null ? 'no setting' : String(value);
   }

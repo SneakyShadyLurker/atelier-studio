@@ -693,3 +693,48 @@ describe('legacy text seed', () => {
     });
   });
 });
+
+describe('migration 68 - text model presence penalty and reasoning-call sampling', () => {
+  const COLUMNS = ['presence_penalty', 'thinking_temperature', 'thinking_top_p', 'thinking_presence_penalty'] as const;
+
+  test('adds four nullable sampling columns to a version-67 database with range CHECKs', () => {
+    const { db, dataDir } = openV57WithPins();
+    try {
+      migrate(db, dataDir, { textSeed: SEED, targetVersion: 67 });
+      expect(schemaVersion(db)).toBe(67);
+      const beforeCols = db.query<{ name: string }, []>("PRAGMA table_info('text_models')").all().map((c) => c.name);
+      for (const column of COLUMNS) expect(beforeCols).not.toContain(column);
+      const existing = db.query<{ id: string; temperature: number | null; top_p: number | null }, []>(
+        'SELECT id, temperature, top_p FROM text_models',
+      ).all();
+      expect(existing.length).toBeGreaterThan(0);
+
+      migrate(db, dataDir, { targetVersion: 68 });
+      expect(schemaVersion(db)).toBe(68);
+      const rows = db.query<Record<string, unknown>, []>(
+        `SELECT id, temperature, top_p, ${COLUMNS.join(', ')} FROM text_models`,
+      ).all();
+      const byId = (a: { id: unknown }, b: { id: unknown }) => String(a.id).localeCompare(String(b.id));
+      expect(rows.map((r) => ({ id: r.id, temperature: r.temperature, top_p: r.top_p })).sort(byId))
+        .toEqual([...existing].sort(byId));
+      for (const row of rows) {
+        for (const column of COLUMNS) expect(row[column]).toBeNull();
+      }
+
+      const id = String(rows[0]?.id);
+      db.run('UPDATE text_models SET presence_penalty = -2, thinking_temperature = 2, thinking_top_p = 0, thinking_presence_penalty = 0 WHERE id = ?', [id]);
+      for (const assignment of ['presence_penalty = 2.1', 'thinking_temperature = -0.1', 'thinking_top_p = 1.1', 'thinking_presence_penalty = -2.1']) {
+        expect(() => db.run(`UPDATE text_models SET ${assignment} WHERE id = ?`, [id])).toThrow(/CHECK constraint failed/i);
+      }
+
+      // Replay is a no-op and preserves stored values.
+      db.run('DELETE FROM schema_versions WHERE version = 68');
+      migrate(db, dataDir, { targetVersion: 68 });
+      expect(schemaVersion(db)).toBe(68);
+      expect(db.query<Record<string, unknown>, [string]>(`SELECT ${COLUMNS.join(', ')} FROM text_models WHERE id = ?`).get(id))
+        .toEqual({ presence_penalty: -2, thinking_temperature: 2, thinking_top_p: 0, thinking_presence_penalty: 0 });
+    } finally {
+      db.close();
+    }
+  });
+});

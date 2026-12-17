@@ -336,6 +336,10 @@ describe('text provider store: models', () => {
       reasoningDefault: null,
       temperature: null,
       topP: null,
+      presencePenalty: null,
+      thinkingTemperature: null,
+      thinkingTopP: null,
+      thinkingPresencePenalty: null,
       fixedOutputTokens: null,
       latencyProfile: 'standard',
       promptVariant: 'generic',
@@ -415,6 +419,38 @@ describe('text provider store: models', () => {
 
     const [created] = store.createModels(p.id, [{ modelId: 'b', screenRequests: true, screenPolicy: 'minors' }]);
     expect(created).toMatchObject({ screenRequests: true, screenPolicy: 'minors' });
+  });
+
+  test('presence penalty and reasoning-call sampling round-trip, keep 0 and clear with null', async () => {
+    const { store } = setup();
+    const p = await provider(store);
+    const sampling = { presencePenalty: 1.5, thinkingTemperature: 1, thinkingTopP: 0.95, thinkingPresencePenalty: 0 };
+    const [created] = store.createModels(p.id, [{ modelId: 'a', ...sampling }]);
+    const id = present(created).id;
+    expect(created).toMatchObject(sampling);
+    expect(store.getModel(id)).toMatchObject(sampling);
+
+    expect(store.updateModel(id, { presencePenalty: -2, thinkingTopP: null })).toMatchObject({
+      presencePenalty: -2, thinkingTemperature: 1, thinkingTopP: null, thinkingPresencePenalty: 0,
+    });
+    const cleared = { presencePenalty: null, thinkingTemperature: null, thinkingTopP: null, thinkingPresencePenalty: null };
+    expect(store.updateModel(id, cleared)).toMatchObject(cleared);
+    expect(store.getModel(id)).toMatchObject(cleared);
+  });
+
+  test('the database rejects sampling values out of range', async () => {
+    const { store } = setup();
+    const p = await provider(store);
+    const [model] = store.createModels(p.id, [{ modelId: 'a' }]);
+    const id = present(model).id;
+    for (const patch of [
+      { presencePenalty: 2.1 }, { presencePenalty: -2.1 },
+      { thinkingTemperature: 2.1 }, { thinkingTopP: 1.1 }, { thinkingPresencePenalty: -3 },
+    ]) {
+      expect(() => store.updateModel(id, patch)).toThrow();
+    }
+    expect(() => store.createModels(p.id, [{ modelId: 'b', thinkingTopP: -0.1 }])).toThrow();
+    expect(store.getModel(id)).toMatchObject({ presencePenalty: null, thinkingTemperature: null, thinkingTopP: null, thinkingPresencePenalty: null });
   });
 
   test('maxImages requires vision', async () => {

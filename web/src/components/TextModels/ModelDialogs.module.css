@@ -116,6 +116,13 @@
   width: 96px;
 }
 
+/* Reasoning-call sampling: set off from the base values above. */
+.reasoningGroup {
+  margin: 8px 0 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

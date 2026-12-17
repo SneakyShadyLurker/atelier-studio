@@ -237,6 +237,57 @@ describe('Edit model: advanced', () => {
     expect(patches(calls)[0]?.body).toEqual({ screenRequests: false });
   });
 
+  test('presence penalty and reasoning-call sampling are saved, an explicit 0 included', async () => {
+    const { calls } = setup();
+    fireEvent.click(screen.getByText('Advanced'));
+    expect(screen.getByText('Used when a call runs with a reasoning effort other than none. Empty uses the value above.')).toBeTruthy();
+    fireEvent.change(field('Presence penalty'), { target: { value: '1.5' } });
+    fireEvent.change(field('Temperature (reasoning)'), { target: { value: '1' } });
+    fireEvent.change(field('Top P (reasoning)'), { target: { value: '0.95' } });
+    fireEvent.change(field('Presence penalty (reasoning)'), { target: { value: '0' } });
+    fireEvent.click(button('Save'));
+    await waitFor(() => { expect(patches(calls)).toHaveLength(1); });
+    expect(patches(calls)[0]?.body).toEqual({
+      presencePenalty: 1.5,
+      thinkingTemperature: 1,
+      thinkingTopP: 0.95,
+      thinkingPresencePenalty: 0,
+    });
+  });
+
+  test('signed sampling fields open a keyboard that has a minus key', () => {
+    setup();
+    fireEvent.click(screen.getByText('Advanced'));
+    expect(field('Presence penalty').getAttribute('inputmode')).toBe('text');
+    expect(field('Presence penalty (reasoning)').getAttribute('inputmode')).toBe('text');
+    expect(field('Temperature').getAttribute('inputmode')).toBe('decimal');
+    expect(field('Top P (reasoning)').getAttribute('inputmode')).toBe('decimal');
+  });
+
+  test('emptying a set reasoning-call value clears it with null; untouched values are not sent', async () => {
+    const { calls } = setup({ model: { ...SCOUT, presencePenalty: 1.5, thinkingTemperature: 1, thinkingPresencePenalty: 0 } });
+    fireEvent.click(screen.getByText('Advanced'));
+    expect(field('Presence penalty (reasoning)').value).toBe('0');
+    fireEvent.change(field('Temperature (reasoning)'), { target: { value: '' } });
+    fireEvent.click(button('Save'));
+    await waitFor(() => { expect(patches(calls)).toHaveLength(1); });
+    expect(patches(calls)[0]?.body).toEqual({ thinkingTemperature: null });
+  });
+
+  test('out-of-range presence penalty and reasoning-call sampling are refused in plain words', () => {
+    setup();
+    fireEvent.click(screen.getByText('Advanced'));
+    fireEvent.change(field('Presence penalty'), { target: { value: '2.5' } });
+    fireEvent.change(field('Temperature (reasoning)'), { target: { value: '-1' } });
+    fireEvent.change(field('Top P (reasoning)'), { target: { value: '1.2' } });
+    fireEvent.change(field('Presence penalty (reasoning)'), { target: { value: 'x' } });
+    expect(screen.getByText('Presence penalty must be a number from -2 to 2.')).toBeTruthy();
+    expect(screen.getByText('Temperature (reasoning) must be a number from 0 to 2.')).toBeTruthy();
+    expect(screen.getByText('Top P (reasoning) must be a number from 0 to 1.')).toBeTruthy();
+    expect(screen.getByText('Presence penalty (reasoning) must be a number from -2 to 2.')).toBeTruthy();
+    expect(button('Save').disabled).toBe(true);
+  });
+
   test('out-of-range sampling is refused in plain words', () => {
     setup();
     fireEvent.click(screen.getByText('Advanced'));

@@ -47,6 +47,10 @@ interface ModelDraft {
   readonly reasoningDefault: TextReasoningEffort | '';
   readonly temperature: string;
   readonly topP: string;
+  readonly presencePenalty: string;
+  readonly thinkingTemperature: string;
+  readonly thinkingTopP: string;
+  readonly thinkingPresencePenalty: string;
   readonly fixedOutputTokens: string;
   readonly latencyProfile: TextModelCapabilities['latencyProfile'];
   readonly promptVariant: TextModelCapabilities['promptVariant'];
@@ -62,13 +66,27 @@ const SCREEN_CHOICES: readonly { readonly value: ScreenChoice; readonly label: s
   { value: 'minors', label: 'Block minors only' },
 ];
 
-type DraftErrors = Partial<Record<'displayName' | 'maxImages' | 'reasoningDefault' | 'temperature' | 'topP' | 'fixedOutputTokens', string>>;
+type SamplingKey = 'temperature' | 'topP' | 'presencePenalty' | 'thinkingTemperature' | 'thinkingTopP' | 'thinkingPresencePenalty';
+
+type DraftErrors = Partial<Record<'displayName' | 'maxImages' | 'reasoningDefault' | SamplingKey | 'fixedOutputTokens', string>>;
+
+/** Each sampling field: its label (also used in its error) and range. */
+const SAMPLING_FIELDS: Readonly<Record<SamplingKey, { readonly label: string; readonly limits: { readonly min: number; readonly max: number } }>> = {
+  temperature: { label: 'Temperature', limits: TEXT_MODEL_LIMITS.temperature },
+  topP: { label: 'Top P', limits: TEXT_MODEL_LIMITS.topP },
+  presencePenalty: { label: 'Presence penalty', limits: TEXT_MODEL_LIMITS.presencePenalty },
+  thinkingTemperature: { label: 'Temperature (reasoning)', limits: TEXT_MODEL_LIMITS.temperature },
+  thinkingTopP: { label: 'Top P (reasoning)', limits: TEXT_MODEL_LIMITS.topP },
+  thinkingPresencePenalty: { label: 'Presence penalty (reasoning)', limits: TEXT_MODEL_LIMITS.presencePenalty },
+};
+const SAMPLING_KEYS = Object.keys(SAMPLING_FIELDS) as SamplingKey[];
+const isSamplingKey = (key: string): key is SamplingKey => key in SAMPLING_FIELDS;
 
 const numberText = (value: number | null) => (value === null ? '' : String(value));
 
 /** One capability value as the form holds it. */
 function draftValue<K extends CapabilityKey>(key: K, value: TextModelCapabilities[K]): ModelDraft[K] {
-  if (key === 'maxImages' || key === 'temperature' || key === 'topP' || key === 'fixedOutputTokens') {
+  if (key === 'maxImages' || isSamplingKey(key) || key === 'fixedOutputTokens') {
     return numberText(value as number | null) as ModelDraft[K];
   }
   if (key === 'reasoningDefault') return (value ?? '') as ModelDraft[K];
@@ -85,6 +103,10 @@ function draftOf(model: AdminModel): ModelDraft {
     reasoningDefault: model.reasoningDefault ?? '',
     temperature: numberText(model.temperature),
     topP: numberText(model.topP),
+    presencePenalty: numberText(model.presencePenalty),
+    thinkingTemperature: numberText(model.thinkingTemperature),
+    thinkingTopP: numberText(model.thinkingTopP),
+    thinkingPresencePenalty: numberText(model.thinkingPresencePenalty),
     fixedOutputTokens: numberText(model.fixedOutputTokens),
     latencyProfile: model.latencyProfile,
     promptVariant: model.promptVariant,
@@ -121,11 +143,11 @@ function errorsOf(draft: ModelDraft): DraftErrors {
   if (draft.reasoningDefault !== '' && draft.reasoningLevels.length > 0 && !draft.reasoningLevels.includes(draft.reasoningDefault)) {
     errors.reasoningDefault = 'The default reasoning level must be one of the levels users can pick.';
   }
-  if (parseNumber(draft.temperature, false, TEXT_MODEL_LIMITS.temperature.min, TEXT_MODEL_LIMITS.temperature.max) === undefined) {
-    errors.temperature = `Temperature must be a number from ${TEXT_MODEL_LIMITS.temperature.min} to ${TEXT_MODEL_LIMITS.temperature.max}.`;
-  }
-  if (parseNumber(draft.topP, false, TEXT_MODEL_LIMITS.topP.min, TEXT_MODEL_LIMITS.topP.max) === undefined) {
-    errors.topP = `Top P must be a number from ${TEXT_MODEL_LIMITS.topP.min} to ${TEXT_MODEL_LIMITS.topP.max}.`;
+  for (const key of SAMPLING_KEYS) {
+    const { label, limits } = SAMPLING_FIELDS[key];
+    if (parseNumber(draft[key], false, limits.min, limits.max) === undefined) {
+      errors[key] = `${label} must be a number from ${limits.min} to ${limits.max}.`;
+    }
   }
   if (parseNumber(draft.fixedOutputTokens, true, TEXT_MODEL_LIMITS.fixedOutputTokens.min, TEXT_MODEL_LIMITS.fixedOutputTokens.max) === undefined) {
     errors.fixedOutputTokens = `Fixed output tokens must be a whole number from ${TEXT_MODEL_LIMITS.fixedOutputTokens.min} to ${TEXT_MODEL_LIMITS.fixedOutputTokens.max.toLocaleString('en-US')}.`;
@@ -149,8 +171,12 @@ function screeningPatch(model: AdminModel, screening: ScreenChoice): TextModelPa
 function patchOf(model: AdminModel, draft: ModelDraft): TextModelPatchRequest {
   const name = draft.displayName.trim();
   const maxImages = parseNumber(draft.maxImages, true, TEXT_MODEL_LIMITS.maxImages.min, TEXT_MODEL_LIMITS.maxImages.max) ?? null;
-  const temperature = parseNumber(draft.temperature, false, TEXT_MODEL_LIMITS.temperature.min, TEXT_MODEL_LIMITS.temperature.max) ?? null;
-  const topP = parseNumber(draft.topP, false, TEXT_MODEL_LIMITS.topP.min, TEXT_MODEL_LIMITS.topP.max) ?? null;
+  const sampling: Partial<Record<SamplingKey, number | null>> = {};
+  for (const key of SAMPLING_KEYS) {
+    const { limits } = SAMPLING_FIELDS[key];
+    const value = parseNumber(draft[key], false, limits.min, limits.max) ?? null;
+    if (value !== model[key]) sampling[key] = value;
+  }
   const fixedOutputTokens = parseNumber(draft.fixedOutputTokens, true, TEXT_MODEL_LIMITS.fixedOutputTokens.min, TEXT_MODEL_LIMITS.fixedOutputTokens.max) ?? null;
   const reasoningDefault = draft.reasoningDefault === '' ? null : draft.reasoningDefault;
   return {
@@ -160,8 +186,7 @@ function patchOf(model: AdminModel, draft: ModelDraft): TextModelPatchRequest {
     ...(draft.structuredOutput === model.structuredOutput ? {} : { structuredOutput: draft.structuredOutput }),
     ...(sameLevels(draft.reasoningLevels, model.reasoningLevels) ? {} : { reasoningLevels: draft.reasoningLevels }),
     ...(reasoningDefault === model.reasoningDefault ? {} : { reasoningDefault }),
-    ...(temperature === model.temperature ? {} : { temperature }),
-    ...(topP === model.topP ? {} : { topP }),
+    ...sampling,
     ...(fixedOutputTokens === model.fixedOutputTokens ? {} : { fixedOutputTokens }),
     ...(draft.latencyProfile === model.latencyProfile ? {} : { latencyProfile: draft.latencyProfile }),
     ...(draft.promptVariant === model.promptVariant ? {} : { promptVariant: draft.promptVariant }),
@@ -341,7 +366,26 @@ export default function EditModelDialog({ provider, model, imageLabel, startTest
   const defaultChoices: readonly TextReasoningEffort[] = fixed
     ? TEXT_REASONING_EFFORT_VALUES
     : ordered([...draft.reasoningLevels, ...(draft.reasoningDefault === '' ? [] : [draft.reasoningDefault])]);
-  const advancedError = errors.temperature ?? errors.topP ?? errors.fixedOutputTokens;
+  const advancedError = SAMPLING_KEYS.map((key) => errors[key]).find((error) => error !== undefined) ?? errors.fixedOutputTokens;
+  const samplingField = (key: SamplingKey, suffix: string) => (
+    <Field id={`${fieldId}-${suffix}`} label={SAMPLING_FIELDS[key].label} error={errors[key]}>
+      {(described) => (
+        <div className={`${form.inputBox} ${styles.numberBox}`}>
+          <input
+            id={`${fieldId}-${suffix}`}
+            className={form.textInput}
+            inputMode={SAMPLING_FIELDS[key].limits.min < 0 ? 'text' : 'decimal'}
+            placeholder="Default"
+            value={draft[key]}
+            disabled={busy}
+            aria-invalid={errors[key] === undefined ? undefined : true}
+            aria-describedby={described}
+            onChange={(event) => { change({ [key]: event.currentTarget.value }); }}
+          />
+        </div>
+      )}
+    </Field>
+  );
 
   let tested: ReactNode;
   if (live.verifiedAt !== null) tested = <>Last tested <RelativeTime timestamp={live.verifiedAt} /></>;
@@ -518,40 +562,9 @@ export default function EditModelDialog({ provider, model, imageLabel, startTest
 
           <AdvancedSection open={advancedOpen || advancedError !== undefined} onToggle={setAdvancedOpen}>
               <div className={styles.capRow}>
-                <Field id={`${fieldId}-temp`} label="Temperature" error={errors.temperature}>
-                  {(described) => (
-                    <div className={`${form.inputBox} ${styles.numberBox}`}>
-                      <input
-                        id={`${fieldId}-temp`}
-                        className={form.textInput}
-                        inputMode="decimal"
-                        placeholder="Default"
-                        value={draft.temperature}
-                        disabled={busy}
-                        aria-invalid={errors.temperature === undefined ? undefined : true}
-                        aria-describedby={described}
-                        onChange={(event) => { change({ temperature: event.currentTarget.value }); }}
-                      />
-                    </div>
-                  )}
-                </Field>
-                <Field id={`${fieldId}-topp`} label="Top P" error={errors.topP}>
-                  {(described) => (
-                    <div className={`${form.inputBox} ${styles.numberBox}`}>
-                      <input
-                        id={`${fieldId}-topp`}
-                        className={form.textInput}
-                        inputMode="decimal"
-                        placeholder="Default"
-                        value={draft.topP}
-                        disabled={busy}
-                        aria-invalid={errors.topP === undefined ? undefined : true}
-                        aria-describedby={described}
-                        onChange={(event) => { change({ topP: event.currentTarget.value }); }}
-                      />
-                    </div>
-                  )}
-                </Field>
+                {samplingField('temperature', 'temp')}
+                {samplingField('topP', 'topp')}
+                {samplingField('presencePenalty', 'presence')}
                 <Field id={`${fieldId}-tokens`} label="Fixed output tokens" error={errors.fixedOutputTokens}>
                   {(described) => (
                     <div className={`${form.inputBox} ${styles.numberBox}`}>
@@ -573,6 +586,16 @@ export default function EditModelDialog({ provider, model, imageLabel, startTest
               <p className={form.fieldHint}>
                 Leave a field empty to use the provider’s default. Fixed output tokens replaces every task’s own output budget.
               </p>
+              <div className={styles.reasoningGroup} role="group" aria-label="Sampling for reasoning calls" aria-describedby={`${fieldId}-reasoning-hint`}>
+                <div className={styles.capRow}>
+                  {samplingField('thinkingTemperature', 'thinking-temp')}
+                  {samplingField('thinkingTopP', 'thinking-topp')}
+                  {samplingField('thinkingPresencePenalty', 'thinking-presence')}
+                </div>
+                <p id={`${fieldId}-reasoning-hint`} className={form.fieldHint}>
+                  Used when a call runs with a reasoning effort other than none. Empty uses the value above.
+                </p>
+              </div>
 
               <div className={form.field}>
                 <label className={form.choice}>

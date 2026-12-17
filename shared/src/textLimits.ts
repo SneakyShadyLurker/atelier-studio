@@ -9,6 +9,7 @@ export const TEXT_MODEL_LIMITS = {
   maxImages: { min: 1, max: 1_000 },
   temperature: { min: 0, max: 2 },
   topP: { min: 0, max: 1 },
+  presencePenalty: { min: -2, max: 2 },
   fixedOutputTokens: { min: 1, max: 1_000_000 },
 } as const;
 

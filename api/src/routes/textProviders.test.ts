@@ -390,6 +390,29 @@ describe('model writes', () => {
     expect(edited).toMatchObject({ vision: true, maxImages: 4, screenRequests: true, displayName: 'M', enabled: false, sortOrder: 3, temperature: 0.7 });
   });
 
+  test('PATCH sets, range-checks and clears presence penalty and reasoning-call sampling', async () => {
+    const rt = admin();
+    const provider = await createProvider(rt);
+    const [model] = await createModels(rt, provider.id, [{ modelId: 'm-1' }]);
+    expect(model).toMatchObject({ presencePenalty: null, thinkingTemperature: null, thinkingTopP: null, thinkingPresencePenalty: null });
+    const path = `/text-providers/${provider.id}/models/${model?.id}`;
+
+    const sampling = { presencePenalty: 1.5, thinkingTemperature: 1, thinkingTopP: 0.95, thinkingPresencePenalty: 0 };
+    expect(await json<AdminModel>(await call(rt, 'PATCH', path, sampling), 200)).toMatchObject(sampling);
+    expect((await providers(rt))[0]?.models[0]).toMatchObject(sampling);
+
+    for (const body of [
+      { presencePenalty: 2.5 }, { presencePenalty: -2.5 }, { thinkingTemperature: 2.5 },
+      { thinkingTopP: 1.5 }, { thinkingPresencePenalty: -3 }, { thinkingTopP: '0.5' },
+    ]) {
+      expect((await call(rt, 'PATCH', path, body)).status).toBe(400);
+    }
+    expect((await providers(rt))[0]?.models[0]).toMatchObject(sampling);
+
+    const cleared = { presencePenalty: null, thinkingTemperature: null, thinkingTopP: null, thinkingPresencePenalty: null };
+    expect(await json<AdminModel>(await call(rt, 'PATCH', path, cleared), 200)).toMatchObject(cleared);
+  });
+
   test('screenPolicy defaults to full, PATCH sets minors, and an unknown value is 400', async () => {
     const rt = admin();
     const provider = await createProvider(rt);

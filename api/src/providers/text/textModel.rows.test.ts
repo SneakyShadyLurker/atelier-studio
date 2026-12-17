@@ -155,6 +155,60 @@ describe('row capabilities', () => {
     expect(sent[1]).not.toHaveProperty('temperature');
   });
 
+  describe('reasoning-call sampling', () => {
+    const SAMPLING_KEYS = ['temperature', 'top_p', 'presence_penalty'] as const;
+    const sampled = (body: Record<string, unknown> | undefined) =>
+      Object.fromEntries(SAMPLING_KEYS.filter((key) => body !== undefined && key in body).map((key) => [key, body?.[key]]));
+    const row = (overrides: Parameters<typeof genericTextModel>[1]) => genericTextModel('m', {
+      reasoningLevels: ['none', 'low', 'high'],
+      reasoningDefault: null,
+      ...overrides,
+    });
+    const call = async (model: ReturnType<typeof genericTextModel>, reasoningEffort?: 'none' | 'low' | 'high') => {
+      await testTextModelProvider({ origin: 'http://x', model })
+        .aiFill({ systemPrompt: 's', userContent: 'u', ...(reasoningEffort === undefined ? {} : { reasoningEffort }) }, new AbortController().signal);
+      return sampled(sent.at(-1));
+    };
+    const both = {
+      temperature: 0.7, topP: 0.8, presencePenalty: 1.5,
+      thinkingTemperature: 1, thinkingTopP: 0.95, thinkingPresencePenalty: 0,
+    };
+
+    test('a non-thinking call sends the base values only', async () => {
+      fakeUpstream();
+      expect(await call(row(both))).toEqual({ temperature: 0.7, top_p: 0.8, presence_penalty: 1.5 });
+      expect(await call(row(both), 'none')).toEqual({ temperature: 0.7, top_p: 0.8, presence_penalty: 1.5 });
+    });
+
+    test('a thinking call sends the reasoning values, an explicit 0 included', async () => {
+      fakeUpstream();
+      expect(await call(row(both), 'high')).toEqual({ temperature: 1, top_p: 0.95, presence_penalty: 0 });
+      // A fixed default effort thinks too.
+      expect(await call(genericTextModel('m', { ...both, reasoningLevels: [], reasoningDefault: 'low' })))
+        .toEqual({ temperature: 1, top_p: 0.95, presence_penalty: 0 });
+    });
+
+    test('a thinking call falls back to each base value its reasoning value leaves unset', async () => {
+      fakeUpstream();
+      expect(await call(row({ temperature: 0.7, topP: 0.8, presencePenalty: 1.5, thinkingTemperature: 1 }), 'low'))
+        .toEqual({ temperature: 1, top_p: 0.8, presence_penalty: 1.5 });
+    });
+
+    test('reasoning values never reach a non-thinking call', async () => {
+      fakeUpstream();
+      const onlyThinking = row({ thinkingTemperature: 1, thinkingTopP: 0.95, thinkingPresencePenalty: 0 });
+      expect(await call(onlyThinking)).toEqual({});
+      expect(await call(onlyThinking, 'none')).toEqual({});
+      expect(await call(onlyThinking, 'low')).toEqual({ temperature: 1, top_p: 0.95, presence_penalty: 0 });
+    });
+
+    test('nothing is sent when every value is unset', async () => {
+      fakeUpstream();
+      expect(await call(row({}))).toEqual({});
+      expect(await call(row({}), 'high')).toEqual({});
+    });
+  });
+
   test('a pinned effort above low widens the byte cap; the default keeps it', async () => {
     const long = 'z'.repeat(5000);
     fakeUpstream(() => sseText(long));

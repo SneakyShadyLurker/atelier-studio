@@ -5,6 +5,7 @@ import type { TextStructuredOutputMode } from '@atelier/shared';
 import type { TextModelRecord } from '../../db/textProviders';
 import { ANTHROPIC_OPTIONS_KEY, anthropicAdapter, anthropicReasoningOptions } from './anthropic';
 import { boundedFetch } from './fetch';
+import { textCallOptions } from './textModel';
 import { classifyFinish } from './finish';
 import type { ResolvedProvider } from './protocol';
 
@@ -126,6 +127,10 @@ function model(structuredOutput: TextStructuredOutputMode = 'json_object', model
     reasoningDefault: null,
     temperature: null,
     topP: null,
+    presencePenalty: null,
+    thinkingTemperature: null,
+    thinkingTopP: null,
+    thinkingPresencePenalty: null,
     fixedOutputTokens: null,
     latencyProfile: 'standard',
     promptVariant: 'generic',
@@ -303,5 +308,30 @@ describe('anthropic reasoning effort', () => {
     expect(anthropicReasoningOptions(null)).toEqual({ providerOptions: {}, wireNote: null });
     await languageModel('k', model('none')).doGenerate(options({ providerOptions: anthropicReasoningOptions('none').providerOptions }));
     expect(lastRequest().body).not.toHaveProperty('output_config');
+  });
+});
+
+describe('anthropic sampling', () => {
+  test('presence penalty is never sent, so the SDK raises no warning for it', async () => {
+    const row = {
+      ...model('none'),
+      temperature: 0.7,
+      presencePenalty: 1.5,
+      thinkingTemperature: 1,
+      thinkingPresencePenalty: 0,
+    };
+    for (const userEffort of [undefined, 'high'] as const) {
+      const call = textCallOptions(anthropicAdapter, row, {
+        maxOutputTokens: 100,
+        systemPrompt: 'be brief',
+        user: 'ping',
+        ...(userEffort === undefined ? {} : { userEffort }),
+      });
+      expect(call).not.toHaveProperty('presencePenalty');
+      expect(call.temperature).toBe(userEffort === undefined ? 0.7 : 1);
+      const result = await languageModel('k', row).doGenerate(call);
+      expect(lastRequest().body).not.toHaveProperty('presence_penalty');
+      expect(result.warnings).not.toContainEqual(expect.objectContaining({ feature: 'presencePenalty' }));
+    }
   });
 });

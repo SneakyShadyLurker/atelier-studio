@@ -477,6 +477,10 @@ Schema v65 rebuilds `text_defaults` so its scope CHECK admits `caption`, the adm
 
 Schema v66 adds the nullable `max_concurrency` and `idle_unload_seconds` columns to `text_providers`; existing rows keep `NULL` (no concurrency limit and no idle warm-up). Once v66 is recorded, a v65 image refuses the database.
 
+Schema v67 adds the nullable `queued_ai_fill` column to `batches`; existing rows keep `NULL`. Once v67 is recorded, a v66 image refuses the database.
+
+Schema v68 adds the nullable `presence_penalty`, `thinking_temperature`, `thinking_top_p` and `thinking_presence_penalty` columns to `text_models`; existing rows keep `NULL`, so their calls are unchanged. Once v68 is recorded, a v67 image refuses the database.
+
 Follow these steps for a release:
 
 1. **Lock.** Hold one deploy lock per compose directory so a deploy and host maintenance never overlap. `infra/docker/deploy-lock.sh` is a bash 3.2 lock library (BSD and Linux) for this: an owner record in `infra/docker/.deploy.lock`, stale-lock recovery under a kernel flock on `infra/docker/.deploy-reclaim.flock`, and a refusal while a live owner or child holds it. Never delete `.deploy-reclaim.flock`; keep both paths gitignored.

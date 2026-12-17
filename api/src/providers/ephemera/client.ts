@@ -32,6 +32,9 @@ export const CHARACTER_CARD_MESSAGES: Readonly<Record<CharacterCardErrorCode, st
   'too-large': "Ephemera's chosen model cannot take a card this size. Pick another model there.",
   'invalid-card': 'The model did not write a usable card. Try again.',
   'provider-error': 'The AI service returned an error. Please try again.',
+  'provider-busy': "Ephemera's model provider is busy. Try again later or choose another vision model in Ephemera.",
+  'provider-signed-out':
+    "Ephemera couldn't sign in to the model provider. Check the provider sign-in or choose another provider's vision model.",
   timeout:
     'Writing the card took too long. It may already be saved; clicking again finds it instead of making a duplicate.',
   'storage-sealed': 'Atelier could not read this image right now. Try again.',
@@ -49,6 +52,8 @@ const STREAM_ERROR_CODES = {
   too_large: 'too-large',
   invalid_card: 'invalid-card',
   upstream: 'provider-error',
+  upstream_busy: 'provider-busy',
+  upstream_signed_out: 'provider-signed-out',
   timeout: 'timeout',
   // The save failed, or only its read-back did, so the card may be kept; the
   // web reuses the tile's id on retry, which resolves to the kept card.

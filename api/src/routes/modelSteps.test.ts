@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ModelStepsSettingsResponse } from '@atelier/shared';
 import { MODEL_STEPS_MAX, MODEL_STEPS_MIN } from '@atelier/shared';
 import { catalogForConfig } from '../providers/comfyui/catalog';
+import { readCondensePrompts, writeCondensePrompts } from '../routing/promptCondensePreference';
 import { testConfig, testRuntime } from '../test/helpers';
 
 // The test config enables the bundled H3 templates.
@@ -33,6 +34,43 @@ async function settings(rt: ReturnType<typeof testRuntime>, user = 'alice'): Pro
 }
 
 describe('model steps settings routes', () => {
+  test('MOSS fast mode is per-user, gated and independent of overrides and prompt condensing', async () => {
+    const rt = testRuntime(LOCAL_ON);
+    const path = '/api/settings/moss-fast-mode';
+    const getMode = async (user = 'alice') => {
+      const response = await rt.fetch(path, { headers: headers(user) });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      return response.json();
+    };
+    const setMode = (enabled: unknown, user = 'alice') => rt.fetch(path, {
+      method: 'PUT', headers: headers(user), body: JSON.stringify({ enabled }),
+    });
+    expect(await getMode()).toEqual({ available: true, enabled: false });
+    expect(await getMode('mallory')).toEqual({ available: false, enabled: false });
+    expect((await setMode(true, 'mallory')).status).toBe(404);
+    expect((await setMode('true')).status).toBe(400);
+
+    await put(rt, 'moss-base', { steps: 30 });
+    writeCondensePrompts(rt.db, 'alice', false);
+    const enabled = await setMode(true);
+    expect(enabled.status).toBe(200);
+    expect(enabled.headers.get('cache-control')).toBe('private, no-store');
+    expect(await enabled.json()).toEqual({ available: true, enabled: true });
+    expect(await getMode('bob')).toEqual({ available: true, enabled: false });
+    expect(readCondensePrompts(rt.db, 'alice')).toBe(false);
+    writeCondensePrompts(rt.db, 'alice', true);
+    expect(await getMode()).toEqual({ available: true, enabled: true });
+
+    writeCondensePrompts(rt.db, 'alice', false);
+    expect((await setMode(false)).status).toBe(200);
+    expect(readCondensePrompts(rt.db, 'alice')).toBe(false);
+    expect(await getMode()).toEqual({ available: true, enabled: false });
+    expect((await settings(rt)).models.find((m) => m.modelId === 'moss-base')?.steps).toBe(30);
+    writeCondensePrompts(rt.db, 'alice', true);
+    expect(rt.db.query('SELECT user_id FROM user_preferences').all()).toEqual([]);
+  });
+
   test('GET lists every local model with its configured default and no override', async () => {
     const rt = testRuntime(LOCAL_ON);
     const body = await settings(rt);

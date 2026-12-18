@@ -1225,6 +1225,16 @@ export interface TestReport {
 /** Inclusive bounds for a per-model base-sampler step override (API, DB CHECK, UI). */
 export const MODEL_STEPS_MIN = 1;
 export const MODEL_STEPS_MAX = 100;
+export const MOSS_FAST_MODE_STEPS = 16;
+
+export interface MossFastModePutRequest {
+  readonly enabled: boolean;
+}
+
+export interface MossFastModeSettingsResponse {
+  readonly available: boolean;
+  readonly enabled: boolean;
+}
 
 export interface ModelStepsSetting {
   readonly modelId: string;
@@ -1515,6 +1525,8 @@ type _NoUserIdOnAiFillBatchRequest = _Assert<_NoUserIdOn<AiFillBatchRequest>>;
 type _NoUserIdOnAiFillBatchSseEvent = _Assert<_NoUserIdOn<AiFillBatchSseEvent>>;
 type _NoUserIdOnTextRouting = _Assert<_NoUserIdOn<TextRoutingResponse>>;
 type _NoUserIdOnModelStepsSettings = _Assert<_NoUserIdOn<ModelStepsSettingsResponse>>;
+type _NoUserIdOnMossFastModeSettings = _Assert<_NoUserIdOn<MossFastModeSettingsResponse>>;
+type _NoUserIdOnMossFastModePut = _Assert<_NoUserIdOn<MossFastModePutRequest>>;
 type _NoUserIdOnModelStepsSetting = _Assert<_NoUserIdOn<ModelStepsSetting>>;
 type _NoUserIdOnModelResolutionSettings = _Assert<_NoUserIdOn<ModelResolutionSettingsResponse>>;
 type _NoUserIdOnModelResolutionSetting = _Assert<_NoUserIdOn<ModelResolutionSetting>>;

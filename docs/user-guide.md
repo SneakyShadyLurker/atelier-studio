@@ -179,6 +179,11 @@ New installations do not include the operator's personal Prompt Library.
   options. Which text model writes for you is under **Text models** in the
   sidebar (see below).
 
+In **Settings → Model steps**, turn on **MOSS fast mode** to limit MOSS
+renders to 16 steps. Lower step counts still apply. The switch starts off
+and leaves your saved counts intact. It applies when a batch starts, including
+batches already in the queue.
+
 Start with a simple reusable template, then add variables as you need them.
 Choose **Templates** in the composer to open the picker. A roll queue lets
 you prepare multiple prompts before generating them.

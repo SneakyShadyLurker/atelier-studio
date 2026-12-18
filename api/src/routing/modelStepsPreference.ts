@@ -1,5 +1,22 @@
 import type { Database } from 'bun:sqlite';
+import { MOSS_FAST_MODE_STEPS } from '@atelier/shared';
+import { writeUserPreference } from '../db/userPreferences';
 import { ensureUser } from '../db/users';
+
+export function readMossFastMode(db: Database, userId: string): boolean {
+  return db.query<{ moss_fast_mode: number | null }, [string]>(
+    'SELECT moss_fast_mode FROM user_preferences WHERE user_id = ?',
+  ).get(userId)?.moss_fast_mode === 1;
+}
+
+export function writeMossFastMode(db: Database, userId: string, enabled: boolean): void {
+  writeUserPreference(db, userId, 'moss_fast_mode', enabled ? 1 : null, Date.now());
+}
+
+/** Fast mode caps the base sampler without increasing a lower override or changing the saved value. */
+export function mossFastSteps(defaultSteps: number, override: number | undefined): number {
+  return Math.min(override ?? defaultSteps, MOSS_FAST_MODE_STEPS);
+}
 
 /** Per-user base-sampler step overrides. Absent rows mean the model default. */
 export function readModelStepsOverrides(db: Database, userId: string): ReadonlyMap<string, number> {

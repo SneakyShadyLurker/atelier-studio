@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import fc from 'fast-check';
 import type { Provider, ProviderRequest, ProviderResult } from './providers/types';
 import type { RegistryEntry } from './providers/registry';
 import { testRuntime, testTextServices } from './test/helpers';
 import { pngBytes } from './test/image-fixtures';
 import { runBatchPipeline } from './orchestrator';
 import { createBatch } from './orchestrator/createBatch';
-import { writeModelStepsOverride } from './routing/modelStepsPreference';
+import { mossFastSteps, writeModelStepsOverride, writeMossFastMode } from './routing/modelStepsPreference';
 
 const DEFAULT_STEPS = 8;
 
@@ -32,10 +33,10 @@ async function runOne(
   runtime: ReturnType<typeof testRuntime>,
   provider: Provider,
   beforeDispatch: () => void = () => undefined,
+  registryEntry: RegistryEntry = localEntry(provider),
 ): Promise<string> {
   const { db, config, logger } = runtime;
-  const registryEntry = localEntry(provider);
-  const request = { prompt: 'a lighthouse', modelId: 'krea-2-gonzalomo', ratio: '1:1' as const, count: 1 };
+  const request = { prompt: 'a lighthouse', modelId: registryEntry.model.id, ratio: '1:1' as const, count: 1 };
   const prepared = createBatch(db, 'alice', request, registryEntry);
   db.query("UPDATE batches SET status = 'running' WHERE id = ?").run(prepared.batch.id);
   beforeDispatch();
@@ -63,6 +64,30 @@ function capturingProvider(requests: ProviderRequest[], delayMs = 0, budgets?: (
 }
 
 describe('per-model steps at dispatch', () => {
+  test('fast mode preserves every lower default or override and caps higher counts at 16', () => {
+    const steps = fc.integer({ min: 1, max: 100 });
+    fc.assert(fc.property(steps, fc.option(steps, { nil: undefined }), (base, override) => {
+      const configured = override ?? base;
+      expect(mossFastSteps(base, override)).toBe(configured > 16 ? 16 : configured);
+    }));
+  });
+
+  test('the dispatch-time cap follows the manifest family and restores saved counts', async () => {
+    const runtime = testRuntime();
+    const requests: ProviderRequest[] = [];
+    const provider = capturingProvider(requests);
+    const entry = localEntry(provider);
+    const moss: RegistryEntry = {
+      ...entry, localFamily: 'moss', defaultSteps: 25, model: { ...entry.model, id: 'custom-image' },
+    };
+    await runOne(runtime, provider, () => { writeMossFastMode(runtime.db, 'alice', true); }, moss);
+    await runOne(runtime, provider, () => { writeModelStepsOverride(runtime.db, 'alice', moss.model.id, 10, 25); }, moss);
+    await runOne(runtime, provider, () => { writeModelStepsOverride(runtime.db, 'alice', moss.model.id, 32, 25); }, moss);
+    await runOne(runtime, provider, () => undefined, { ...moss, localFamily: 'krea' });
+    await runOne(runtime, provider, () => { writeMossFastMode(runtime.db, 'alice', false); }, moss);
+    expect(requests.map((req) => req.steps)).toEqual([16, 10, 16, 32, 32]);
+  });
+
   test('no override leaves the provider on the model default', async () => {
     const requests: ProviderRequest[] = [];
     expect(await runOne(testRuntime(), capturingProvider(requests))).toBe('done');

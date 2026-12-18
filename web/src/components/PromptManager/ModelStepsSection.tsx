@@ -1,10 +1,11 @@
 import { useState, type KeyboardEvent } from 'react';
-import type { ModelStepsSetting } from '@atelier/shared';
+import { MOSS_FAST_MODE_STEPS, type ModelStepsSetting } from '@atelier/shared';
 import { describeError } from '../../lib/errorCopy';
 import { isImeComposing } from '../../lib/ime';
 import { useAtelierStore } from '../../store/atelier';
-import { useModelSteps, usePendingModelSteps, useSetModelSteps } from '../../hooks/useModelSteps';
+import { useModelSteps, useMossFastMode, usePendingModelSteps, useSetModelSteps } from '../../hooks/useModelSteps';
 import { ErrorState } from '../StateView';
+import { Switch } from '../Switch';
 import buttons from '../../styles/buttons.module.css';
 import styles from './SettingsPanel.module.css';
 
@@ -90,6 +91,45 @@ function StepsRow({ model, min, max, saving, onSave }: StepsRowProps) {
   );
 }
 
+function MossFastModeRow() {
+  const { settings, saving, setMode } = useMossFastMode();
+  const addToast = useAtelierStore((state) => state.addToast);
+  if (settings.isPending) return null;
+  if (settings.data === undefined) {
+    return (
+      <ErrorState
+        message="Couldn’t load the fast mode setting."
+        onRetry={() => { void settings.refetch(); }}
+      />
+    );
+  }
+  if (!settings.data.available) return null;
+
+  return (
+    <div className={styles.row}>
+      <div className={styles.rowMain}>
+        <p className={styles.rowLabel}>MOSS fast mode</p>
+        <p className={styles.rowDescription}>
+          Use up to {MOSS_FAST_MODE_STEPS} steps for MOSS. Lower counts still apply.
+          Turn this off to use your saved counts again.
+        </p>
+      </div>
+      <div className={styles.rowControl}>
+        <Switch
+          checked={settings.data.enabled}
+          ariaLabel="MOSS fast mode"
+          disabled={saving}
+          onChange={(next) => {
+            setMode.mutateAsync(next).catch((error: unknown) => {
+              addToast(describeError(error, "Couldn't save MOSS fast mode."), 'error');
+            });
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function isNonEmptyList(value: unknown): boolean {
   return Array.isArray(value) && value.length > 0;
 }
@@ -126,6 +166,7 @@ export default function ModelStepsSection() {
         </p>
       </div>
       <div className={styles.body} data-zone="body">
+        <MossFastModeRow />
         {models.map((model) => (
           <StepsRow
             key={model.modelId}

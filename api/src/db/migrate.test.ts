@@ -1567,6 +1567,27 @@ describe('migration 64 - user_preferences', () => {
   });
 });
 
+test('migration 69 preserves condensing preferences with MOSS fast mode off and supports replay', () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'atelier-migration69-'));
+  const db = new Database(':memory:');
+  try {
+    migrate(db, dataDir, { targetVersion: 68 });
+    db.run("INSERT INTO users (id, created_at) VALUES ('u1', 1)");
+    db.run("INSERT INTO user_preferences (user_id, condense_prompts, updated_at) VALUES ('u1', 0, 1)");
+    migrate(db, dataDir);
+    expect(db.query('SELECT condense_prompts, moss_fast_mode FROM user_preferences').get())
+      .toEqual({ condense_prompts: 0, moss_fast_mode: null });
+    expect(() => db.run('UPDATE user_preferences SET moss_fast_mode = 2')).toThrow(/CHECK constraint failed/i);
+    db.run('UPDATE user_preferences SET moss_fast_mode = 1');
+    db.run('DELETE FROM schema_versions WHERE version >= 69');
+    migrate(db, dataDir);
+    expect(db.query('SELECT condense_prompts, moss_fast_mode FROM user_preferences').get())
+      .toEqual({ condense_prompts: 0, moss_fast_mode: 1 });
+  } finally {
+    db.close();
+  }
+});
+
 describe('migration 44 - retire Pro text backend', () => {
   test('maps v43 Pro overrides to Flash, which migration 55 then retires, and rejects the retired key', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'atelier-migration44-'));

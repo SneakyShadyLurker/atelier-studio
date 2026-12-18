@@ -1,4 +1,4 @@
--- Atelier database schema — cumulative state after migrations 1-68.
+-- Atelier database schema, cumulative state after migrations 1-69.
 -- Reference only (migrate.ts is the runtime source of truth); the version
 -- in this header must track BINARY_SCHEMA_VERSION when migrations are added.
 --
@@ -353,14 +353,13 @@ CREATE TABLE user_model_steps (
   PRIMARY KEY (user_id, model_id)
 );
 
--- Per-user preferences that are not per model (v64). `condense_prompts` is
--- the "Condense long prompts" switch for Krea rows: NULL means on, only 0
--- (off) is stored, and a row whose setting columns are all NULL is deleted.
--- updated_at is epoch ms.
+-- NULL means the default (condensing on, MOSS fast mode off).
+-- Rows with all defaults are deleted. updated_at is epoch ms.
 CREATE TABLE user_preferences (
   user_id          TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   condense_prompts INTEGER CHECK (condense_prompts IN (0, 1)),
-  updated_at       INTEGER NOT NULL
+  updated_at       INTEGER NOT NULL,
+  moss_fast_mode   INTEGER CHECK (moss_fast_mode = 1)
 );
 
 CREATE TABLE users (

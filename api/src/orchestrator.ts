@@ -68,7 +68,7 @@ import {
   failedTileEvent,
   partialTileEvent,
 } from './orchestrator/tileEvents';
-import { readModelStepsOverride } from './routing/modelStepsPreference';
+import { mossFastSteps, readModelStepsOverride, readMossFastMode } from './routing/modelStepsPreference';
 import { readModelResolutionOverride } from './routing/modelResolutionPreference';
 
 export interface ResolvedRefImage {
@@ -397,6 +397,9 @@ function shouldLoadI2vSource(entry: RegistryEntry): boolean {
 function resolveModelSteps(ctx: GenerationContext, request: ResolvedGenerateRequest): ResolvedGenerateRequest {
   if (ctx.registryEntry.defaultSteps === undefined) return request;
   const steps = readModelStepsOverride(ctx.db, ctx.userId, request.modelId);
+  if (ctx.registryEntry.localFamily === 'moss' && readMossFastMode(ctx.db, ctx.userId)) {
+    return { ...request, steps: mossFastSteps(ctx.registryEntry.defaultSteps, steps) };
+  }
   return steps === undefined ? request : { ...request, steps };
 }
 

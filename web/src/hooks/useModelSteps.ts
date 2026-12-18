@@ -1,10 +1,26 @@
-import { useQuery } from '@tanstack/react-query';
-import type { ModelStepsSettingsResponse } from '@atelier/shared';
-import { modelStepsKeys, modelStepsOpts, putModelSteps } from '../api/modelSteps';
+import { useMutationState, useQuery } from '@tanstack/react-query';
+import type { ModelStepsSettingsResponse, MossFastModeSettingsResponse } from '@atelier/shared';
+import { modelStepsKeys, modelStepsOpts, mossFastModeOpts, putModelSteps, putMossFastMode } from '../api/modelSteps';
 import { useOptimisticSettingsMutation, usePendingMutationKeys } from './useOptimisticMutation';
 
 export function useModelSteps() {
   return useQuery(modelStepsOpts());
+}
+
+const setMossFastModeKey = ['moss-fast-mode', 'set'] as const;
+
+export function useMossFastMode() {
+  const settings = useQuery(mossFastModeOpts());
+  const saving = useMutationState({
+    filters: { mutationKey: setMossFastModeKey, status: 'pending' },
+  }).length > 0;
+  const setMode = useOptimisticSettingsMutation<MossFastModeSettingsResponse, boolean>({
+    queryKey: modelStepsKeys.mossFastMode(),
+    mutationKey: setMossFastModeKey,
+    mutationFn: putMossFastMode,
+    optimisticUpdate: (prev, enabled) => ({ ...prev, enabled }),
+  });
+  return { settings, saving, setMode };
 }
 
 interface SetModelStepsVars {

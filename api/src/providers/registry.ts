@@ -44,6 +44,7 @@ export interface RegistryEntry {
    * the wire `Model`). Absent for models without a step concept.
    */
   defaultSteps?: number;
+  localFamily?: LocalModelDef['family'];
   /**
    * User-selectable render sizes for local rows that offer them (server-only;
    * never on the wire `Model`). Absent for every other model.
@@ -74,6 +75,7 @@ interface RegistryEntryDraft {
   bind: (deps: BindDeps) => Provider;
   timeoutMs: (timeouts: { cloud: number; local: number; localVideo: number }) => number;
   defaultSteps?: number;
+  localFamily?: LocalModelDef['family'];
   resolutions?: RegistryResolutions;
 }
 
@@ -299,6 +301,7 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
         ? ({ localVideo }) => localVideo
         : ({ local }) => local,
       defaultSteps: def.defaultSteps,
+      localFamily: def.family,
       ...(def.defaultResolution !== undefined
         ? {
             resolutions: {

@@ -112,12 +112,26 @@ const STEPS_MODELS = [
   { modelId: 'moss-base', name: 'MOSS Base', defaultSteps: 50, steps: 30 },
 ];
 
-function renderSteps(models: readonly unknown[] = STEPS_MODELS, putStatus = 200) {
+function renderSteps(
+  models: readonly unknown[] = STEPS_MODELS,
+  putStatus = 200,
+  mossAvailable = true,
+  holdModeSave?: Promise<void>,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   let current = { models, min: 1, max: 100 };
+  let mode = { available: mossAvailable, enabled: false };
   globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (url.includes('/text-models')) return Response.json(settings());
+    if (url.includes('/settings/moss-fast-mode')) {
+      if (init?.method !== 'PUT') return Response.json(mode);
+      return Promise.resolve(holdModeSave).then(() => {
+        if (putStatus !== 200) return Response.json({ error: 'boom' }, { status: putStatus });
+        mode = { ...mode, ...(JSON.parse(init.body as string) as { enabled: boolean }) };
+        return Response.json(mode);
+      });
+    }
     if (url.includes('/settings/model-steps')) {
       if (init?.method === 'PUT') {
         if (putStatus !== 200) return Response.json({ error: 'boom' }, { status: putStatus });
@@ -145,6 +159,59 @@ function inputValue(element: HTMLElement): string {
 }
 
 describe('SettingsPanel model steps', () => {
+  test('MOSS fast mode locks during save and leaves independent model edits intact', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const fetchMock = renderSteps(STEPS_MODELS, 200, true, pending);
+    const toggle = await screen.findByRole('switch', { name: 'MOSS fast mode' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByText(/Use up to 16 steps for MOSS/)).toBeTruthy();
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(toggle.hasAttribute('disabled')).toBe(true);
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/settings/moss-fast-mode',
+        expect.objectContaining({ method: 'PUT', body: JSON.stringify({ enabled: true }) }),
+      );
+    });
+    const moss = screen.getByRole('spinbutton', { name: /^Sampling steps for MOSS Base/ });
+    expect(inputValue(moss)).toBe('30');
+    fireEvent.change(moss, { target: { value: '12' } });
+    fireEvent.blur(moss);
+    await waitFor(() => { expect(putCalls(fetchMock)).toHaveLength(2); });
+    release();
+    await waitFor(() => {
+      expect(toggle.hasAttribute('disabled')).toBe(false);
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      expect(inputValue(moss)).toBe('12');
+    });
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      expect(putCalls(fetchMock)).toHaveLength(3);
+    });
+    expect(inputValue(moss)).toBe('12');
+  });
+
+  test('MOSS fast mode rolls back and reports a failed save', async () => {
+    renderSteps(STEPS_MODELS, 500);
+    const toggle = await screen.findByRole('switch', { name: 'MOSS fast mode' });
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(useAtelierStore.getState().toasts.some((toast) => toast.tone === 'error')).toBe(true);
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
+      expect(toggle.hasAttribute('disabled')).toBe(false);
+    });
+  });
+
+  test('hides fast mode when only non-MOSS models are visible', async () => {
+    renderSteps(STEPS_MODELS.slice(0, 1), 200, false);
+    expect(await screen.findByText('Model steps')).toBeTruthy();
+    await settled();
+    expect(screen.queryByRole('switch', { name: 'MOSS fast mode' })).toBeNull();
+  });
+
   test('renders each model with its default note and current value', async () => {
     renderSteps();
     expect(await screen.findByText('Model steps')).toBeTruthy();

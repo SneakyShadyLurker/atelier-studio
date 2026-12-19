@@ -259,7 +259,7 @@ export default function TemplateEditor({ template, initialName = '', variableLis
     <Meta className={meter >= MAX_PROMPT_CHARS ? styles.meterDanger : styles.meter} items={[
       `${String(meter)} / ${String(MAX_PROMPT_CHARS)}`,
       // The note is editing guidance; a review's head needs the row for Discard and Apply.
-      meterExcludesFills && review === null ? <span key="fills" className={styles.aiFillNote}>AI fills excluded, they expand at Generate</span> : null,
+      meterExcludesFills && review === null ? <span key="fills" className={styles.aiFillNote}>AI fills expand at Generate</span> : null,
     ]} />
   );
 
@@ -285,7 +285,7 @@ export default function TemplateEditor({ template, initialName = '', variableLis
           onChange={(event) => { setName(event.target.value); }}
           disabled={busy}
         />
-        <div className={styles.headActions}>
+        <div className={styles.headActions} data-review={review !== null ? '' : undefined}>
           {/* Phone (design 5, Prompt Library editors): the head is one row,
               title + Save (Apply during a review) + More; Draft (Rework again),
               Discard and Delete live behind More and the meter moves into the

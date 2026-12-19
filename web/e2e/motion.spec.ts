@@ -1219,6 +1219,9 @@ test.describe('scroll-edge fades and rail entrance gating', () => {
   }
 
   test('scrolling the rail up and down replays no row entrance', async ({ page }) => {
+    // Four full passes over the rail, a round trip per step: the rail opens
+    // on its newest rows, so the first pass covers the whole list as well.
+    test.setTimeout(60_000);
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('/e2e/studio/index.html?batches=40');
     await expect(page.locator(`${RAIL} button[aria-label^="Open batch"]`).first()).toBeVisible();

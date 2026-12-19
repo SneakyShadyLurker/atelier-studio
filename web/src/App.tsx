@@ -51,6 +51,7 @@ import { useHistoryHeadProbe } from './hooks/useHistoryHeadProbe';
 import { ViewTransitionGuard } from './components/ViewTransitionGuard';
 import { useIsPhone } from './hooks/useIsPhone';
 import { useKeyboard } from './hooks/useKeyboard';
+import { useInputModality } from './hooks/useInputModality';
 import { useTooltipDismiss } from './hooks/useTooltipDismiss';
 import { useModels } from './hooks/useModels';
 import { useAnimateFromTile, useUploadTileSource } from './hooks/useAnimateFromTile';
@@ -641,6 +642,7 @@ function AppContent() {
   }, [archiveLightboxBatch, batches]);
   useKeyboard(resolveKeyboardLightboxBatch);
   useTooltipDismiss();
+  useInputModality();
   const visibleLightboxBatch = view.kind === 'archive' ? archiveLightboxBatch : lightboxBatch;
   const visibleMasterSequence = lightbox?.masterSequenceId !== undefined
     && visibleLightboxBatch?.sequence?.id === lightbox.masterSequenceId

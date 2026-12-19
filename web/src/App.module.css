@@ -82,7 +82,12 @@
   z-index: calc(var(--z-composer) - 1);
 }
 
-.hamburger:hover,
+@media (hover: hover) {
+  .hamburger:hover {
+    background: var(--bg-sunk);
+  }
+}
+
 .hamburger:active {
   background: var(--bg-sunk);
 }

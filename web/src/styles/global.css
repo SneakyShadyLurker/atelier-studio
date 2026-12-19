@@ -59,6 +59,16 @@ summary {
   outline-offset: 2px;
 }
 
+/* The ring marks keyboard focus. WebKit does not focus a pressed button, so
+   a press that opens a dialog, or closes one back onto its opener, moves
+   focus from nothing and WebKit rings the control as if it had been tabbed
+   to. hooks/useInputModality stamps the last input kind on <html>: after a
+   pointer press only text entry keeps its focus treatment, and the next key
+   brings the ring back. */
+html[data-input='pointer'] :focus-visible:not(input, textarea, select, [contenteditable]:not([contenteditable='false'])) {
+  outline: none;
+}
+
 /* Press feedback baseline for clickable role-button divs that aren't <button>.
    Real <button>s pick up their own :active rules from component styles; the
    role-button pattern (ImageTile/Archive frames, Sidebar history-items) gets

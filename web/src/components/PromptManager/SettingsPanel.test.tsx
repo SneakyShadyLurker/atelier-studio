@@ -568,3 +568,32 @@ describe('SettingsPanel prompt condensing', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 });
+
+describe('SettingsPanel with no section to show', () => {
+  test('says so once every setting has settled empty, never a blank tab', async () => {
+    renderCondense({ available: false, enabled: true });
+    expect(await screen.findByRole('heading', { name: 'No settings for this setup' })).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByText('Model steps')).toBeNull();
+    expect(screen.queryByText('Render resolution')).toBeNull();
+    expect(screen.queryByText('Prompt condensing')).toBeNull();
+  });
+
+  test('shows a loading state while the settings are still loading', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    globalThis.fetch = mock(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
+    render(<SettingsPanel />, { wrapper: wrapper(client) });
+    expect(screen.getByRole('status').textContent).toContain('Loading settings');
+    expect(screen.queryByRole('heading', { name: 'No settings for this setup' })).toBeNull();
+  });
+
+  test('a section with content replaces the loading state before the others settle', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    globalThis.fetch = mock((input: RequestInfo | URL) => (urlOf(input).includes('/settings/prompt-condense')
+      ? Promise.resolve(Response.json({ available: true, enabled: true }))
+      : new Promise<Response>(() => undefined))) as unknown as typeof fetch;
+    render(<SettingsPanel />, { wrapper: wrapper(client) });
+    expect(await screen.findByRole('switch', { name: 'Condense long prompts' })).toBeTruthy();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

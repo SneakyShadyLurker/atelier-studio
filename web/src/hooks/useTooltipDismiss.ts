@@ -22,6 +22,10 @@ import { hidePopoverIfOpen, isPopoverOpen, popoverSourceSupported, popoverSuppor
 //     inert sweep ever leaves the label unreachable;
 //   - a short leave grace, so the pointer can cross the 6px gap onto the
 //     label and keep it open;
+//   - a pointer press on the host answers the question the label was there
+//     for: the label goes (it would sit over whatever the press just opened,
+//     and take the next Escape) and returns once the pointer has left and
+//     come back;
 //   - Escape dismisses the visible label BEFORE any surrounding overlay sees
 //     the key, and a dismissed label stays hidden until hover and focus have
 //     both left its host;
@@ -129,6 +133,8 @@ export function useTooltipDismiss(): void {
     let hovered: HTMLElement | null = null;
     // The host holding keyboard focus.
     let focused: HTMLElement | null = null;
+    // The host a pointer pressed, until the pointer leaves it.
+    let pressed: HTMLElement | null = null;
     // The host the label describes now.
     let shown: HTMLElement | null = null;
     let overLabel = false;
@@ -220,9 +226,9 @@ export function useTooltipDismiss(): void {
 
     const sync = (): void => {
       if (!active) return;
-      const candidate = hovered && describable(hovered)
+      const candidate = hovered && hovered !== pressed && describable(hovered)
         ? hovered
-        : focused && describable(focused) ? focused : null;
+        : focused && focused !== pressed && describable(focused) ? focused : null;
       const intended = candidate && canHover.matches ? candidate : null;
       watch(intended);
       if (intended && !clipped) show(intended);
@@ -255,7 +261,16 @@ export function useTooltipDismiss(): void {
       if (next === hovered) return;
       const previous = hovered;
       hovered = next;
+      if (previous === pressed) pressed = null;
       rearm(previous);
+      sync();
+    };
+
+    const onHostPress = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      const host = tipHostOf(event.target);
+      if (!host || host !== hovered || host === pressed) return;
+      pressed = host;
       sync();
     };
 
@@ -340,6 +355,7 @@ export function useTooltipDismiss(): void {
     // useKeyboard, React handlers).
     window.addEventListener('keydown', onKeyDown, true);
     for (const type of SWALLOWED_EVENTS) window.addEventListener(type, onLabelPress, true);
+    window.addEventListener('pointerdown', onHostPress, true);
     canHover.addEventListener('change', sync);
     return () => {
       active = false;
@@ -349,6 +365,7 @@ export function useTooltipDismiss(): void {
       window.removeEventListener('focusout', onFocusOut, true);
       window.removeEventListener('keydown', onKeyDown, true);
       for (const type of SWALLOWED_EVENTS) window.removeEventListener(type, onLabelPress, true);
+      window.removeEventListener('pointerdown', onHostPress, true);
       canHover.removeEventListener('change', sync);
       clearLeave();
       observer.disconnect();

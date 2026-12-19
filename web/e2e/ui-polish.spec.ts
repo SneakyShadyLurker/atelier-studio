@@ -471,6 +471,10 @@ test.describe('model recovery and provider guidance:', () => {
           let tooltipFirstEscape = false;
           if (!layout.touch) {
             const recovered = menu.getByRole('option', { name: `${name} ComfyUI`, exact: true });
+            // The row was pressed above, which put its label away: it stays
+            // away while the pointer rests there, and returns with the pointer.
+            await expect(tooltip).toHaveCount(0);
+            await page.mouse.move(2, 2);
             await recovered.hover();
             await expect(tooltip).toHaveCount(1);
             await expect(tooltip).toBeVisible();
@@ -2775,8 +2779,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
           return { clientHeight: element.clientHeight, paddingTop, paddingBottom, contentHeight: element.clientHeight - paddingTop - paddingBottom };
         });
         expect(historySize.contentHeight).toBeGreaterThanOrEqual(73);
-        const historyRow = history.locator('[data-index]').first();
-        await expect(historyRow).toBeAttached();
+        // The rail rests on its newest rows, so the first mounted row is
+        // overscan above the fold: hold on to that one row by its index, or
+        // revealing it would mount another above it.
+        await expect(history.locator('[data-index]').first()).toBeAttached();
+        const historyIndex = await history.locator('[data-index]').first().getAttribute('data-index');
+        const historyRow = history.locator(`[data-index="${String(historyIndex)}"]`);
         await historyRow.evaluate((element) => { element.scrollIntoView({ block: 'nearest' }); });
         const measureHistoryRow = () => historyRow.evaluate((element) => {
           const scroller = element.closest<HTMLElement>('[data-testid="sidebar-feed"]');
@@ -2785,7 +2793,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
           const row = element.getBoundingClientRect();
           const top = bounds.top + scroller.clientTop;
           const bottom = top + scroller.clientHeight;
-          return { rowHeight: row.height, rowTop: row.top, rowBottom: row.bottom, scrollerTop: top, scrollerBottom: bottom, fits: row.top >= top && row.bottom <= bottom };
+          // Half a pixel of slack: the status row above is a fractional
+          // height, and the browser rests the scroller on whole pixels.
+          return { rowHeight: row.height, rowTop: row.top, rowBottom: row.bottom, scrollerTop: top, scrollerBottom: bottom, fits: row.top >= top - 0.5 && row.bottom <= bottom + 0.5 };
         });
         await expect.poll(async () => (await measureHistoryRow()).fits, 'one actual history row fits after native reveal').toBe(true);
         const historyRowSize = await measureHistoryRow();
@@ -3642,6 +3652,26 @@ for (const [name, options] of [['desktop', { viewport: { width: 1440, height: 90
   });
 }
 
+// The rail lists the same batches in the same order as the Canvas, so it
+// opens where the Canvas does: on its newest rows, not on the oldest loaded
+// page. A scroll away from the end, by script too, takes the position over.
+test('the rail opens on its newest rows and yields to a scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/e2e/studio/index.html?batches=40');
+  const rail = page.getByTestId('sidebar-feed');
+  const fromEnd = () => rail.evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+  await expect(rail.locator('[data-index]').first()).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await rail.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(400);
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1);
+  await expect(rail.locator('[data-index]').last()).toBeInViewport({ ratio: 1 });
+  await rail.evaluate((element) => { element.scrollTop = 0; });
+  await expect(rail.locator('[data-index="0"]')).toBeInViewport({ ratio: 1 });
+  // Nothing brings the rail back: the landing is over.
+  await page.waitForTimeout(400);
+  expect(await rail.evaluate((element) => element.scrollTop)).toBe(0);
+});
+
 // The divider shrinks to its end footprint in the same commit that prepends
 // the last page above the reader. Both feeds must still hold the row the
 // reader is looking at, in every frame, not just after the settle.
@@ -3653,8 +3683,9 @@ test('the last history page lands without moving the reader in either feed', asy
   const done = canvas.getByRole('status').filter({ hasText: /^Start, \d+ batches$/ });
   await expect(canvas.locator('[data-index]').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  // Let the first older page settle, then take the Canvas over from its
-  // landing pin with a real gesture, as a reader would.
+  // No older page loads until a reader reaches the top. Take the Canvas over
+  // from its landing pin with a real gesture, as a reader would; the rail
+  // gives its own up on the first scroll away from the end.
   await expect(canvas.getByRole('status').filter({ hasText: 'Loading more' })).toHaveCount(0);
   await canvas.hover();
   await page.mouse.wheel(0, -200);
@@ -3714,7 +3745,13 @@ test('a reader at the end stays at the end when the last history page lands', as
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/e2e/studio/index.html?paged=1&batches=40&pageDelay=1500');
   const canvas = page.getByTestId('canvas-scroller');
-  await expect(canvas.getByRole('status').filter({ hasText: 'Loading more' })).toBeAttached();
+  await expect(canvas.locator('[data-index]').first()).toBeAttached();
+  // Both feeds open on their newest rows, so nothing asks for the older page
+  // until a reader reaches the top (a scroll that far ends the landing too).
+  await expect(async () => {
+    await canvas.evaluate((element) => { element.scrollTop = 0; });
+    await expect(canvas.getByRole('status').filter({ hasText: 'Loading more' })).toBeAttached({ timeout: 1000 });
+  }).toPass();
   // A real gesture ends the Canvas landing pin, so only the feed's own
   // anchoring keeps the reader at the end (then back to the end by script).
   await canvas.hover();

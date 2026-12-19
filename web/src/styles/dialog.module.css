@@ -109,8 +109,10 @@
   text-decoration: none;
 }
 
-.docLink:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .docLink:hover {
+    text-decoration: underline;
+  }
 }
 
 /* Field primitive: every dialog form field (Describe*, Byok, SaveTemplate,
@@ -152,8 +154,10 @@
   transition: border-color var(--dur-hover) var(--ease-out);
 }
 
-.fieldWell:hover {
-  border-color: var(--ink-3);
+@media (hover: hover) {
+  .fieldWell:hover {
+    border-color: var(--ink-3);
+  }
 }
 
 /* Focus: the well composes the shared text-entry frame (field.module.css),
@@ -242,9 +246,11 @@
   font-size: var(--text-xs);
 }
 
-.fieldLink:hover:not(:disabled) {
-  color: var(--ink);
-  text-decoration: underline;
+@media (hover: hover) {
+  .fieldLink:hover:not(:disabled) {
+    color: var(--ink);
+    text-decoration: underline;
+  }
 }
 
 .fieldLink:disabled {
@@ -282,8 +288,10 @@
     transform var(--dur-transform) var(--ease-tactile);
 }
 
-.choiceChip:hover:not(:disabled, :has(input:disabled)) {
-  color: var(--ink);
+@media (hover: hover) {
+  .choiceChip:hover:not(:disabled, :has(input:disabled)) {
+    color: var(--ink);
+  }
 }
 
 .choiceChip:active:not(:disabled, :has(input:disabled)) {
@@ -429,8 +437,14 @@
 }
 
 @media (hover: none), (any-pointer: coarse) {
-  .fieldLink {
+  .fieldLink,
+  .fieldWell {
     min-height: 44px;
+  }
+
+  /* The input takes the whole well, so a tap anywhere in the box lands on it. */
+  .fieldInput {
+    align-self: stretch;
   }
 }
 

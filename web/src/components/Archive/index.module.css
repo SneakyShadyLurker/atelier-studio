@@ -59,10 +59,12 @@
   position: relative;
 }
 
-.tile:hover {
-  border-color: var(--line-2);
-  box-shadow: var(--shadow-2);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .tile:hover {
+    border-color: var(--line-2);
+    box-shadow: var(--shadow-2);
+    transform: translateY(-2px);
+  }
 }
 
 .frame:focus-visible {
@@ -122,7 +124,12 @@
   background: linear-gradient(180deg, transparent 60%, var(--scrim-tile) 100%);
 }
 
-.tile:hover .overlay,
+@media (hover: hover) {
+  .tile:hover .overlay {
+    opacity: 1;
+  }
+}
+
 .tile:focus-within .overlay {
   opacity: 1;
 }

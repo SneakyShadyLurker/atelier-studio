@@ -65,8 +65,10 @@
   text-underline-offset: 2px;
 }
 
-.guideLink:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .guideLink:hover {
+    color: var(--ink);
+  }
 }
 
 .guideLink:focus-visible {
@@ -131,9 +133,11 @@
   cursor: pointer;
 }
 
-.tagButton:hover {
-  border-style: solid;
-  color: var(--ink);
+@media (hover: hover) {
+  .tagButton:hover {
+    border-style: solid;
+    color: var(--ink);
+  }
 }
 
 .tagButton[data-tone='danger'] {
@@ -465,9 +469,11 @@
   color: var(--ink-2);
 }
 
-.providerActions .ghostButton:hover:not(:disabled) {
-  border-color: var(--line-control);
-  color: var(--ink);
+@media (hover: hover) {
+  .providerActions .ghostButton:hover:not(:disabled) {
+    border-color: var(--line-control);
+    color: var(--ink);
+  }
 }
 
 .providerNotes {
@@ -524,7 +530,12 @@
 }
 
 /* Tracks the row across the gap between its name and its switch. */
-.modelRow:hover,
+@media (hover: hover) {
+  .modelRow:hover {
+    background: color-mix(in oklab, var(--bg-sunk) 45%, var(--bg-elev));
+  }
+}
+
 .modelRow:focus-within {
   background: color-mix(in oklab, var(--bg-sunk) 45%, var(--bg-elev));
 }

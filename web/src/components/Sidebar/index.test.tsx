@@ -1,7 +1,7 @@
 import type { Batch, HistoryPage, Model } from '@atelier/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, mock, test } from 'bun:test';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { useAtelierStore } from '../../store/atelier';
 import Sidebar from './index';
@@ -177,6 +177,64 @@ describe('Sidebar landmarks and scroll zones', () => {
     expect(input.getAttribute('autocomplete')).toBe('off');
     expect(input.getAttribute('enterkeyhint')).toBe('search');
     expect(input.getAttribute('spellcheck')).toBe('false');
+  });
+});
+
+describe('Sidebar search toggle', () => {
+  test('opening search puts the caret in the field; pressing the toggle again closes it', async () => {
+    renderSidebar();
+    // The shared render starts with a query, which keeps the field open.
+    act(() => { useAtelierStore.setState({ q: '' }); });
+    const toggle = screen.getByRole('button', { name: 'Search prompts' });
+    expect(document.querySelector('input[aria-label="Search prompts"]')).toBeNull();
+
+    fireEvent.pointerDown(toggle);
+    fireEvent.click(toggle);
+    const input = await waitFor(() => {
+      const field = document.querySelector<HTMLInputElement>('input[aria-label="Search prompts"]');
+      if (!field) throw new Error('Search input missing');
+      return field;
+    });
+    await waitFor(() => { expect(document.activeElement).toBe(input); });
+
+    // The press blurs the empty field first; the click that follows must
+    // still read as "close", not reopen what the blur just closed.
+    fireEvent.pointerDown(toggle);
+    fireEvent.blur(input);
+    fireEvent.click(toggle);
+    await waitFor(() => { expect(document.querySelector('input[aria-label="Search prompts"]')).toBeNull(); });
+  });
+
+  test('a press that never becomes a click does not swallow the next keyboard activation', async () => {
+    renderSidebar();
+    act(() => { useAtelierStore.setState({ q: '' }); });
+    const toggle = screen.getByRole('button', { name: 'Search prompts' });
+    const field = () => document.querySelector<HTMLInputElement>('input[aria-label="Search prompts"]');
+    fireEvent.click(toggle);
+    await waitFor(() => { expect(field()).not.toBeNull(); });
+
+    // Pressed while open, then dragged off: the blur closes search and the
+    // release lands elsewhere, so no click follows.
+    fireEvent.pointerDown(toggle);
+    const input = field();
+    if (!input) throw new Error('Search input missing');
+    fireEvent.blur(input);
+    fireEvent.pointerUp(window);
+    await waitFor(() => { expect(field()).toBeNull(); });
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 5); }); });
+
+    // Enter or Space on the toggle arrives as a click with no press before it.
+    fireEvent.click(toggle);
+    await waitFor(() => { expect(field()).not.toBeNull(); });
+
+    // A secondary button press is not a toggle press at all.
+    fireEvent.pointerDown(toggle, { button: 2 });
+    const reopened = field();
+    if (!reopened) throw new Error('Search input missing');
+    fireEvent.blur(reopened);
+    await waitFor(() => { expect(field()).toBeNull(); });
+    fireEvent.click(toggle);
+    await waitFor(() => { expect(field()).not.toBeNull(); });
   });
 });
 

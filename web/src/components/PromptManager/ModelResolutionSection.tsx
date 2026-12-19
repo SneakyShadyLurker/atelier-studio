@@ -10,6 +10,7 @@ import ChipSelect, { type ChipSelectOption } from '../Composer/ChipSelect';
 import { ErrorState } from '../StateView';
 import { Switch } from '../Switch';
 import buttons from '../../styles/buttons.module.css';
+import { hasModelResolution } from './settingsSections';
 import styles from './SettingsPanel.module.css';
 
 const RESOLUTION_LABELS: Readonly<Record<RenderResolution, string>> = {
@@ -154,10 +155,6 @@ function ResolutionRow({ model, options, saving, onSave }: ResolutionRowProps) {
   );
 }
 
-function isNonEmptyList(value: unknown): boolean {
-  return Array.isArray(value) && value.length > 0;
-}
-
 export default function ModelResolutionSection() {
   const settings = useModelResolution();
   const setResolution = useSetModelResolution();
@@ -178,7 +175,7 @@ export default function ModelResolutionSection() {
   }
   const { models, options } = settings.data;
   // The response is not validated; a malformed one hides the section.
-  if (!isNonEmptyList(models) || !isNonEmptyList(options)) return null;
+  if (!hasModelResolution(settings.data)) return null;
 
   return (
     <section className={styles.panel} aria-label="Render resolution settings">

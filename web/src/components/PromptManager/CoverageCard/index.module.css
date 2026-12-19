@@ -63,6 +63,12 @@
   outline-offset: 2px;
 }
 
+@media (hover: none), (any-pointer: coarse) {
+  .sectionHead {
+    min-height: 44px;
+  }
+}
+
 .sectionLabel {
   composes: label from '../../../styles/type.module.css';
 }
@@ -87,7 +93,9 @@
     transform var(--dur-transform) var(--ease-tactile);
 }
 
-.jumpRow:hover { border-color: var(--ink-3); }
+@media (hover: hover) {
+  .jumpRow:hover { border-color: var(--ink-3); }
+}
 
 .jumpRow:active { transform: scale(var(--m-press-row)); }
 

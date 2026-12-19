@@ -456,6 +456,39 @@ function Rows({ onOverlayEscape }: { onOverlayEscape: () => void }) {
   );
 }
 
+describe('a pointer press on the host', () => {
+  test('hides its label and leaves Escape to the overlay; the label returns once the pointer has left and come back', () => {
+    const onOverlayEscape = mock();
+    render(<Harness onOverlayEscape={onOverlayEscape} />);
+    fireEvent.pointerOver(host());
+    expect(shownText()).toBe('Close templates');
+
+    fireEvent.pointerDown(host());
+    expect(shownText()).toBeNull();
+    // Not an Escape dismissal: the key goes to whatever the press opened.
+    expect(host().hasAttribute(TIP_DISMISSED_ATTRIBUTE)).toBe(false);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onOverlayEscape).toHaveBeenCalledTimes(1);
+
+    // Still over the host, including its own children: nothing comes back.
+    const icon = host().querySelector('svg');
+    if (!icon) throw new Error('missing icon');
+    fireEvent.pointerOver(icon);
+    expect(shownText()).toBeNull();
+
+    fireEvent.pointerOut(host(), { relatedTarget: null });
+    fireEvent.pointerOver(host());
+    expect(shownText()).toBe('Close templates');
+  });
+
+  test('a press on another control leaves the hovered label alone', () => {
+    render(<Harness onOverlayEscape={mock()} />);
+    fireEvent.pointerOver(host());
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Other' }));
+    expect(shownText()).toBe('Close templates');
+  });
+});
+
 describe('a host clipped out of view', () => {
   test('one observer at a time, for the intended host only, released with it and on unmount', () => {
     const view = render(<Rows onOverlayEscape={mock()} />);

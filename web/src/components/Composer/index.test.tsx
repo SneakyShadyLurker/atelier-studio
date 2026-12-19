@@ -7,6 +7,7 @@ import Composer from './index';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useAtelierStore } from '../../store/atelier';
 import { textModelKeys } from '../../api/textModels';
+import { resetWarmTextModelForTests } from '../../api/warmTextModel';
 
 const originalFetch = globalThis.fetch;
 
@@ -148,6 +149,7 @@ function openModelMenu() {
 }
 
 afterEach(() => {
+  resetWarmTextModelForTests();
   globalThis.fetch = originalFetch;
   cleanup();
   mock.restore();
@@ -160,6 +162,32 @@ afterEach(() => {
     composerMinimized: false,
     draft: { prompt: '', modelId: '', ratio: '1:1', durationFrames: null, count: 2, refImages: [], rollQueue: [] },
   });
+});
+
+test('focus, attaching a reference and typing a fill hint at distinct writers without sending the draft', () => {
+  const bodies: unknown[] = [];
+  globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : input.toString();
+    if (url.endsWith('/text-models/warm') && typeof init?.body === 'string') {
+      bodies.push(JSON.parse(init.body) as unknown);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    return new Promise<Response>(() => undefined);
+  }) as unknown as typeof fetch;
+  renderComposer();
+  const prompt = screen.getByRole('textbox', { name: 'Prompt' });
+  fireEvent.focusIn(prompt);
+  act(() => {
+    useAtelierStore.getState().setDraft({
+      refImages: [{ clientId: 'ref', serverId: 'private-id', status: 'ready', mime: 'image/png', sizeBytes: 1, previewUrl: '/ref.png' }],
+    });
+  });
+  fireEvent.change(prompt, { target: { value: 'portrait of {{ai-fill: a person}}' } });
+  expect(bodies).toEqual([
+    { modelId: cloudModel.id },
+    { modelId: cloudModel.id, intent: 'vision' },
+    { modelId: cloudModel.id, intent: 'ai-fill' },
+  ]);
 });
 
 describe('Composer BYOK model gating', () => {
@@ -257,11 +285,12 @@ describe('Composer BYOK model gating', () => {
   });
 });
 
-// The composer also reads the text-model gate on mount; these cases count
-// only the probe request, so the gate's reads stay pending off the mock.
+// Count only probes. The text gate reads on mount and the Composer sends
+// a warm-up hint on focus, independent of the model menu's health check.
 function probeOnly(fetchMock: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>): typeof fetch {
   return ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : input.toString();
+    if (url.endsWith('/text-models/warm')) return Promise.resolve(new Response(null, { status: 204 }));
     if (url.endsWith('/text-models') || url.endsWith('/text-providers')) return new Promise<Response>(() => undefined);
     return fetchMock(input, init);
   }) as typeof fetch;

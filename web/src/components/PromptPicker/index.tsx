@@ -3,7 +3,7 @@ import type { PromptTemplate } from '@atelier/shared';
 import { aiFillMeasuredLength, hasAiFillTokens, stripCardNotesToken } from '@atelier/shared/ai-fill';
 import { toPreviewSegments } from './aiFillPreview';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { useCallback, useDeferredValue, useId, useMemo, useRef, useState, ViewTransition } from 'react';
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, ViewTransition } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -18,6 +18,7 @@ import { resolve, collectVarOccurrences, selectableOptions, applyPinsToTemplateB
 import type { VarOccurrence } from '../../lib/promptResolver';
 import { buildAiFillRequest } from '../../lib/resolveAiFillItem';
 import { resolveAiFill } from '../../api/aiFill';
+import { warmTextModel } from '../../api/warmTextModel';
 import { buildSweepRolls } from '../../lib/buildSweepRolls';
 import { isAbortError } from '../../lib/abort';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
@@ -192,6 +193,9 @@ export default function PromptPicker({
   const previewText = filledActive ?? localText;
   const previewState = filledActive !== null ? 'resolved' : simulating ? 'resolving' : 'idle';
   const showFillNote = filledActive === null && hasAiFillTokens(localText);
+  useEffect(() => {
+    if (open && promptLibrary.enabled && showFillNote) warmTextModel(modelId, 'ai-fill');
+  }, [open, promptLibrary.enabled, showFillNote, modelId]);
   // While AI fills are still tokens (not yet simulated), count only the static
   // skeleton so long instructions do not false-trip the over-cap warning. Once
   // simulated/filled, previewText is the final string.

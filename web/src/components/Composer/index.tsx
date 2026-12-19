@@ -364,6 +364,21 @@ function Composer({
   // hidden-prompt I2V mode never fires ai-fill, so leftover tokens can't block it.
   const aiFillCount = hasAiFillTokens(prompt) ? parseAiFillTokens(prompt).slots.length : 0;
   const aiFillExceeded = !isI2VMode && aiFillCount > AI_FILL_MAX_SLOTS;
+  const warmModelId = selectedModelOffline || (!isI2VMode && (refsUnsupported || refsOverCap))
+    ? undefined
+    : selectedModel?.id;
+  const visionRequired = isI2VMode
+    ? Boolean(extendsTileId && extendPrevPrompt && i2vSourceUploadId)
+    : hasRefs;
+  const warmComposer = (text: string) => {
+    if (!warmModelId) return;
+    if (!isI2VMode && hasAiFillTokens(text)) warmTextModel(warmModelId, 'ai-fill');
+    else warmTextModel(warmModelId, visionRequired ? 'vision' : undefined);
+  };
+  // An attachment or model change can switch writers without another keystroke.
+  useEffect(() => {
+    if (composerFocused && visionRequired && warmModelId) warmTextModel(warmModelId, 'vision');
+  }, [composerFocused, visionRequired, warmModelId]);
   const generateDisabled = disabled || !hasSubmittableInput || hasUploadingRefs
     || hasErrorRefs || refsUnsupported || !draftSubmittable || refsOverCap || selectedModelOffline || aiFillExceeded
     || sourceUploading || missingI2VSource || missingMotion;
@@ -644,7 +659,7 @@ function Composer({
     setComposerExpanded(true);
     if (parts.isI2VMode) setDraft({ motionPrompt: next });
     else onPromptChange(next);
-    warmTextModel(selectedModel?.id);
+    warmComposer(next);
     // React writes the new value before this microtask runs; a value write
     // moves the caret to the end, so the caret is placed after it.
     runWhenReachable(() => {
@@ -958,7 +973,7 @@ function Composer({
       data-tone={collapsed && dangerTint ? 'danger' : undefined}
       onFocus={() => {
         setComposerFocused(true);
-        warmTextModel(selectedModel.id);
+        warmComposer(prompt);
       }}
       onPointerEnter={() => { pointerOverRef.current = true; }}
       onPointerLeave={() => { pointerOverRef.current = false; }}
@@ -1190,7 +1205,7 @@ function Composer({
                 onChange={(event) => {
                   typedRef.current.motion = true;
                   setDraft({ motionPrompt: event.target.value });
-                  warmTextModel(selectedModel.id);
+                  warmComposer(event.target.value);
                 }}
                 onFocus={(event) => { caretFieldsRef.current.add(event.currentTarget); }}
                 onKeyDown={handleKeyDown}
@@ -1214,7 +1229,7 @@ function Composer({
             onChange={(event) => {
               typedRef.current.image = true;
               onPromptChange(event.target.value);
-              warmTextModel(selectedModel.id);
+              warmComposer(event.target.value);
             }}
             onFocus={(event) => { caretFieldsRef.current.add(event.currentTarget); }}
             onKeyDown={handleKeyDown}

@@ -72,10 +72,13 @@ export const OPENAI_COMPATIBLE_OPTIONS_KEY = 'openaiCompatible';
  * provider's `token_field`, and an explicit `stream: false` on non-streaming
  * calls.
  */
-export function normaliseRequestBody(tokenField: TextTokenField) {
+export function normaliseRequestBody(tokenField: TextTokenField, thinkingBudget?: number) {
   return (body: Record<string, unknown>): Record<string, unknown> => {
     const { max_tokens: maxTokens, ...rest } = body;
-    return { ...rest, stream: rest.stream ?? false, [tokenField]: maxTokens };
+    return {
+      ...rest, stream: rest.stream ?? false, [tokenField]: maxTokens,
+      ...(thinkingBudget === undefined ? {} : { thinking_budget: thinkingBudget }),
+    };
   };
 }
 
@@ -102,7 +105,7 @@ function languageModel(
     // (TEXT_STREAM_INCLUDE_USAGE).
     ...(options?.includeUsage === undefined ? {} : { includeUsage: options.includeUsage }),
     supportsStructuredOutputs: model.structuredOutput === 'json_schema',
-    transformRequestBody: normaliseRequestBody(provider.tokenField),
+    transformRequestBody: normaliseRequestBody(provider.tokenField, options?.thinkingBudget),
   }).chatModel(model.modelId);
 }
 

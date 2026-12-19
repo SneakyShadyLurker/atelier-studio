@@ -4,6 +4,7 @@ import type { AppEnv } from '../server-env';
 import { withLlmSlot } from '../lifecycle/withLlmSlot';
 import { enhancePool } from '../orchestrator/llmAdmission';
 import type { EnhanceCallOptions, EnhanceImageInput } from '../providers/text/featureHelpers';
+import { effectiveEffort } from '../providers/text/textModel';
 import { textModelFailureBody, textProviderForResolved } from '../providers/textRouting';
 import { ENHANCE_MAX_OUTPUT_TOKENS, MOTION_ENHANCE_MAX_OUTPUT_TOKENS, textStreamDrainMs } from '../providers/text/textBudgets';
 import { videoDurationSeconds } from '@atelier/shared';
@@ -94,6 +95,12 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
   if (!resolved.ok) return c.json(textModelFailureBody(resolved.reason), 409);
   const provider = textProviderForResolved(c.var.config, c.var.text, resolved.model);
   if (resolved.effort !== undefined) enhanceOpts = { ...enhanceOpts, reasoningEffort: resolved.effort };
+  const { TEXT_ENHANCE_BUDGET_MODEL_ROW_ID, TEXT_ENHANCE_THINKING_BUDGET } = c.var.config;
+  if (task === 'enhance' && resolved.model.id === TEXT_ENHANCE_BUDGET_MODEL_ROW_ID
+    && TEXT_ENHANCE_THINKING_BUDGET !== undefined && resolved.provider.protocol === 'openai-compatible'
+    && effectiveEffort(resolved.model, resolved.effort) === 'low') {
+    enhanceOpts.thinkingBudget = TEXT_ENHANCE_THINKING_BUDGET;
+  }
   if (refImageIds && refImageIds.length > 0) {
     const totalBytes = refImageByteTotal(c.var.db, userId, refImageIds);
     if (totalBytes === null) {

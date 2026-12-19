@@ -317,6 +317,24 @@ describe('loadConfig', () => {
     expect(cfg.INFER_DIMENSIONS_BATCH_CONCURRENCY).toBe(12);
   });
 
+  test('the Enhance thinking cap requires both an internal row UUID and a positive integer', () => {
+    const rowId = crypto.randomUUID();
+    const load = (id?: string, budget?: string) => loadConfig({
+      ...validEnv(),
+      TEXT_ENHANCE_BUDGET_MODEL_ROW_ID: id,
+      TEXT_ENHANCE_THINKING_BUDGET: budget,
+    });
+    expect(load().TEXT_ENHANCE_THINKING_BUDGET).toBeUndefined();
+    expect(load('', '').TEXT_ENHANCE_BUDGET_MODEL_ROW_ID).toBeUndefined();
+    expect(load(rowId, '384').TEXT_ENHANCE_THINKING_BUDGET).toBe(384);
+    expect(() => load('upstream-name', '384')).toThrow(ConfigError);
+    expect(() => load(undefined, '384')).toThrow('TEXT_ENHANCE_BUDGET_MODEL_ROW_ID');
+    expect(() => load(rowId)).toThrow('TEXT_ENHANCE_THINKING_BUDGET');
+    for (const invalid of ['0', '-1', '0.5', 'many']) {
+      expect(() => load(rowId, invalid)).toThrow(ConfigError);
+    }
+  });
+
   test('TEXT_STREAM_INCLUDE_USAGE defaults on and uses the boolish env convention', () => {
     expect(loadConfig(validEnv()).TEXT_STREAM_INCLUDE_USAGE).toBe(true);
     expect(loadConfig({ ...validEnv(), TEXT_STREAM_INCLUDE_USAGE: 'false' }).TEXT_STREAM_INCLUDE_USAGE).toBe(false);

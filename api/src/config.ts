@@ -331,6 +331,13 @@ const ConfigSchema = z.object({
   // (`stream_options.include_usage`) so every text call logs its tokens. Off
   // for a server that rejects `stream_options`.
   TEXT_STREAM_INCLUDE_USAGE: boolish(true),
+  // An opt-in request extension for one operator-verified Enhance writer.
+  TEXT_ENHANCE_BUDGET_MODEL_ROW_ID: z.string().trim().optional()
+    .transform((v) => v === '' ? undefined : v)
+    .pipe(z.uuid().optional()),
+  TEXT_ENHANCE_THINKING_BUDGET: z.string().trim().optional()
+    .transform((v) => v === undefined || v === '' ? undefined : Number(v))
+    .pipe(z.number().int().positive().optional()),
   // Historical thinking-on fills reached 62.7s; 120s is retained as tail headroom.
   AI_FILL_PER_ATTEMPT_TIMEOUT_MS: numericString(120_000).pipe(z.number().int().min(30_000).max(180_000)),
   // Krea prompt condensation runs in the batch worker, so this bounds a
@@ -755,6 +762,13 @@ export function loadConfig(rawEnv: NodeJS.ProcessEnv = process.env): Config {
   // - BYOK_ENCRYPTION_KEY must be set.
   const production = env.NODE_ENV === 'production';
   const integrationIssues = [...cliproxyIssues(parsed.data), ...ephemeraIssues(parsed.data, production)];
+  const hasEnhanceRow = parsed.data.TEXT_ENHANCE_BUDGET_MODEL_ROW_ID !== undefined;
+  if (hasEnhanceRow !== (parsed.data.TEXT_ENHANCE_THINKING_BUDGET !== undefined)) {
+    integrationIssues.push({
+      var: hasEnhanceRow ? 'TEXT_ENHANCE_THINKING_BUDGET' : 'TEXT_ENHANCE_BUDGET_MODEL_ROW_ID',
+      message: 'set TEXT_ENHANCE_BUDGET_MODEL_ROW_ID and TEXT_ENHANCE_THINKING_BUDGET together or leave both unset',
+    });
+  }
   if (!production && integrationIssues.length > 0) throw new ConfigError(integrationIssues);
   if (production) {
     const issues: { var: string; message: string }[] = [...integrationIssues];

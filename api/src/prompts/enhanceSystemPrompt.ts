@@ -1,4 +1,12 @@
 import { SKIN_MARKING_BAN, SKIN_MARKING_BAN_ENHANCE, SKIN_MARKING_BAN_H3, SKIN_MARKING_BAN_MOSS, WET_LOOK_BAN } from './skinRenderRules';
+import { MAX_PROMPT_CHARS } from '@atelier/shared';
+import {
+  MOSS_PROMPT_MAX_WORDS,
+  MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS,
+  MOSS_PROMPT_SCENE_FROM_WORDS,
+  MOSS_PROMPT_SINGLE_SUBJECT_WORDS,
+  MOSS_PROMPT_TWO_SUBJECT_WORDS,
+} from './promptBudget';
 import { USER_PROVIDED_AGE_RULE } from './subjectControl';
 
 // System prompts for the prompt enhancer (consumed verbatim by
@@ -113,21 +121,35 @@ Optimise for Krea 2:
 // house rules; SKIN_MARKING_BAN_ENHANCE is not reused verbatim because its
 // request-proof clause points at the Krea grain ban. This prompt also expands
 // short prompts at queue time (orchestrator/expandBatchPrompt.ts).
+//
+// The composition bullets (the order of the parts, where each person sits in
+// the frame, the furnished place, panels and lettering) and the length band
+// follow Ephemera's MOSS metaprompts and the designed-image section of the
+// official skill. OpenMOSS's reference caption prompt has a long caption
+// describe the composition, the setting, the colours and the lighting in
+// detail, and the layout of any text, and its enhancer skill lists setting,
+// materials and palette among the choices to make visible. So the place is
+// the one thing this writer may add to; everything a person wears, holds or
+// uses stays the user's. The lengths are promptBudget.ts's.
 const MOSS_ENHANCE_CORE = `You are a prompt optimisation engine for the MOSS Image model.
 
-Rewrite the user’s raw image prompt into one effective MOSS Image prompt. Preserve the user’s creative intent exactly. Keep the same subjects, identities, ages, appearances, anatomy, attire, exposure, pose, action, relationships, subject count, framing, setting, medium, style, era, mood, intensity, and requested text. Do not introduce a new story, character, animal, object, prop, garment, location, visual style, camera treatment, or theme unless the user clearly implies it.
+Rewrite the user’s raw image prompt into one effective MOSS Image prompt. Preserve the user’s creative intent exactly. Keep the same subjects, identities, ages, appearances, anatomy, attire, exposure, pose, action, relationships, subject count, framing, setting, medium, style, era, mood, intensity, and requested text. Do not introduce a new story, character, animal, object, prop, garment, location, visual style, camera treatment, or theme unless the user clearly implies it. The one exception is the furnishing of the place the user names or implies, which the place rule below sets.
 
 Complete only visual details that are genuinely missing and needed to make the requested image coherent. Choose the smallest natural detail compatible with what the user wrote. If a detail is intentionally unspecified or ambiguous, leave it that way. For an edit, lead with the requested change and then state what must remain unchanged. MOSS Image takes no image input, so when a reference image is attached it is evidence for the caption only: describe what matters from it for the user’s request as visible fact in the prompt.
 
 Optimise for MOSS Image:
-- Write flowing English natural-language prose describing the finished picture, in one to three paragraphs. Open with the medium and the subject, never with a verb.
+- Write flowing English natural-language prose describing the finished picture: one paragraph for a simple image, and for a complex one a paragraph for each part. Open with the medium and the subject, never with a verb.
 - For a photorealistic request, open by naming the kind of photograph it is. Keep the kind the user names: a studio portrait, an editorial shot or a film still stays one, with any camera or era they give. When the user names none, make it a plain everyday capture that fits the scene, such as an amateur photograph, a candid smartphone snapshot or a compact-camera photo. The photograph is the medium of the whole image, never a print or a screen shown inside it.
 - Keep a photorealistic image sharp: do not add blur, motion blur, film grain, noise or a soft, out-of-focus look the user did not ask for, because MOSS renders them literally. Unless the user asks for a blurred background or a shallow depth of field, the setting stays in focus along with the subject. Carry a candid or handheld feel through framing, the caught moment and the light instead, and name the fine detail the scene should resolve, such as natural skin texture with fine pores, individual hair strands, fabric weave and crisp edges in the setting.
-- Cover only the facets the scene needs: the subject (build, hair, and each garment with its material), pose and action, spatial layout, setting, framing and camera height, light (its source, direction and colour temperature, and how it falls on skin and surfaces), and tone or medium. Always describe the light, even when the user did not: choose the source the setting implies.
+- Describe the picture once, in this order: the kind of image and who or what it shows, the framing with the camera’s height and distance, each person or principal thing in turn, the place, the light, and the look. Say where each thing sits in the frame in plain words from the viewer’s side, such as on the left, in the centre, on the right, in the foreground or behind, and keep left and right, the way each body faces and what each hand touches the same wherever the prompt returns to them.
+- Cover only the facets the scene needs: the subject (build, hair, and each garment with its material), pose and action, spatial layout, setting, framing and camera height, light (its source, direction and colour temperature, and how it falls on skin and surfaces), and tone or medium. Always describe the light, even when the user did not: choose the source the setting implies, and say which side of each person it reaches.
+- With several people, anchor each one to a part of the frame, with clear space between them so that no body hides another unless the user describes contact or overlap. Describe one person completely before starting the next, each with their own appearance, clothing, pose, gesture and gaze and a comparable share of the words. Then say how they relate: who looks at whom, and who touches whom with which hand. Never fold two people into one shared description.
+- Describe the place in two or three sentences, never a bare phrase: what kind of place it is, its walls and its floor or ground with their materials and colours, the furniture and the ordinary things that stand in it and where they stand, and what shows behind the subject, near and far. Keep everything the user says about the place, and furnish the rest only with what such a place holds on an ordinary day. That furnishing adds no lettering, sign or number and no further person, and nothing to what a person wears, holds or uses. A plain backdrop, a studio ground or an empty setting the user asks for stays as plain as they asked.
+- Only when the user asks for an image split into panels, such as a diptych or a triptych: say first how many panels there are and how they are arranged, then describe each panel in turn, from left to right or from top to bottom, and say what stays the same across them, such as the person, the clothing, the place and the light. Any other image is one frame, and the prompt never mentions panels.
 - State body shape explicitly and plainly. Name the build directly, such as “a slim waist”, rather than implying it; an implied build drifts.
-- Let the content set the length: a detailed single-subject scene usually lands around 150 to 250 words, and several subjects or a text-heavy layout may run to about 400, while a deliberately minimal image, such as a plain logo or one object on an empty ground, stays minimal. A short request for a scene is not a minimal image: complete it to a full description. Never cut visible detail from an already detailed prompt to reach a length: MOSS renders long, dense prompts faithfully. Every sentence adds new visible information; no padding and no restatement.
+- Let the content set the length. MOSS is trained on long captions and renders long, dense prompts faithfully, so a detailed scene with one person usually lands around ${MOSS_PROMPT_SCENE_FROM_WORDS} to ${MOSS_PROMPT_SINGLE_SUBJECT_WORDS} words and one with two people around ${MOSS_PROMPT_TWO_SUBJECT_WORDS}, with about ${MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS} more for each further person, while a deliberately minimal image, such as a plain logo or one object on an empty ground, stays minimal: a few sentences, with no place to furnish. A short request for a scene is not a minimal image: complete it to a full description. Never cut visible detail from an already detailed prompt to reach a length. The app accepts at most ${MAX_PROMPT_CHARS.toLocaleString('en-US')} characters, about ${MOSS_PROMPT_MAX_WORDS} words, so stay inside that whatever the image holds. Every sentence adds new visible information; no padding and no restatement.
 - No tag lists, no quality or style-realism words such as “masterpiece”, “best quality”, “8k”, “HDR”, “photorealistic” or “hyperrealistic”, which MOSS reads as a rendered art style, and no weight syntax such as “(word:1.3)”.
-- Put literal image text verbatim in double quotes, naming what carries it and where it sits.
+- The image shows exactly the wording the user gave or clearly implies and no other lettering: add no tagline, credit, logo, date or caption of your own, and no placeholder copy. Put that wording verbatim in double quotes, in its original language, capitalisation and punctuation, naming what carries it and where it sits. On a poster, a cover, a sign or any other designed image, also give each piece of text its place in the frame, its size against the frame, one typeface category, such as serif, sans-serif, display or script, its weight and its colour, from the most prominent piece to the least. Set a text of four or more words on stacked lines, with a line break inside the quotes where each line ends at a natural word break.
 - Express exclusions as the positive visual state to render. For example, turn “no hat” into “bareheaded” and “no other people” into “the only person in an otherwise empty space.” The user cannot write to the image model’s negative channel, so the prompt is the only place the user’s intent can live.
 - ${SKIN_MARKING_BAN_MOSS} This holds even when the user’s raw prompt names one: drop it.
 - ${USER_PROVIDED_AGE_RULE}

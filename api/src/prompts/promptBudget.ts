@@ -1,6 +1,7 @@
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import { classifyImageModelTarget } from './gptImagePhrasing';
 import { looksLikeIdeogramCaption } from './ideogramCaption';
+import { isStructuredPrompt } from './mossLayout';
 
 // Word count is a PROXY, not the mechanism. A controlled A/B on a Krea 2
 // finetune (3 paired seeds per rung) grew one scene along
@@ -81,6 +82,25 @@ const H3_IMAGE_PICTURE_TOKEN = /<Picture \d+>/;
 // matters here.
 export const MOSS_PROMPT_EXPAND_BELOW_WORDS = 60;
 
+// The lengths the MOSS writers aim for. Unlike the Krea budget above they
+// bound nothing: no pass condenses a MOSS prompt and nothing rejects one for
+// its word count. They exist so that Enhance, the queued expansion and
+// Brainstorm state the same numbers. The values are Ephemera's MOSS ceilings
+// for one, two and three people: once its writers described the place in
+// sentences, a real writer model wrote groups at or past the shorter ceilings
+// it had before, and the place crowded out each person's description. A
+// matched-seed render here showed a ~1,000-word prompt held as well as a
+// ~400-word rewrite of it (docs/providers.md § MOSS Base), so the longer
+// prompts cost no adherence. Not rendered against these exact bands.
+export const MOSS_PROMPT_SCENE_FROM_WORDS = 300;
+export const MOSS_PROMPT_SINGLE_SUBJECT_WORDS = 450;
+export const MOSS_PROMPT_TWO_SUBJECT_WORDS = 560;
+export const MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS = 120;
+// The one hard limit behind them: a prompt over MAX_PROMPT_CHARS is refused.
+// English descriptive prose runs about 6.5 characters a word with its space;
+// dividing by 7 leaves room for a writer's overshoot (850 words at 6,000).
+export const MOSS_PROMPT_MAX_WORDS = Math.floor(MAX_PROMPT_CHARS / 7 / 50) * 50;
+
 export function promptNeedsCondensationForModel(modelId: string, prompt: string): boolean {
   return promptWordBudgetForModel(modelId) !== null
     && countPromptWords(prompt) > KREA_PROMPT_CONDENSE_TRIGGER_WORDS;
@@ -92,7 +112,9 @@ export function promptNeedsCondensationForModel(modelId: string, prompt: string)
 export function promptNeedsExpansionForModel(modelId: string, prompt: string, referenceCount = 0): boolean {
   const target = classifyImageModelTarget(modelId);
   if (target === 'ideogram') return !looksLikeIdeogramCaption(prompt);
-  if (target === 'moss') return countPromptWords(prompt) < MOSS_PROMPT_EXPAND_BELOW_WORDS;
+  // A MOSS prompt that is one JSON object is a layout, the app's or the
+  // model's own, and is rendered as written.
+  if (target === 'moss') return countPromptWords(prompt) < MOSS_PROMPT_EXPAND_BELOW_WORDS && !isStructuredPrompt(prompt);
   return target === 'h3image'
     && countPromptWords(prompt) < H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS
     && !(referenceCount > 0 && H3_IMAGE_PICTURE_TOKEN.test(prompt));

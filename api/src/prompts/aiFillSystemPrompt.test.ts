@@ -144,6 +144,11 @@ describe('buildAiFillSystemPrompt MOSS target', () => {
     expect(moss).toContain('never add blur, motion blur, grain, noise or softness the brief does not ask for');
     expect(moss).toContain('State exclusions POSITIVELY');
     expect(moss).toContain('name a slim waist outright');
+    // The place is furnished and the frame composed; the furnishing never reaches the person.
+    expect(moss).toContain('Where a fill describes a place, give it two or three sentences');
+    expect(moss).toContain('adding nothing a person wears or holds');
+    expect(moss).toContain('say where it sits in the frame in plain words from the viewer\'s side');
+    expect(moss).toContain('finish one before starting the next');
     expect(moss).not.toContain('Target model: Krea 2');
     expect(moss).not.toContain(`roughly ${KREA_PROMPT_WORD_BUDGET} words in total`);
   });

@@ -431,7 +431,7 @@ photographic realism: an always-on anatomical and skin detail phrase (skin textu
 era-matched capture medium (modern candid → amateur smartphone snapshot; 1960s/70s
 → 35mm film snapshot with era-typical colour and lens; 2000s → compact-camera
 candid), with grain, noise and speckle never written into a prompt, and per-prompt length that scales with composition
-complexity, target, layout and subject count (~40-250 words, up to ~300 for a multi-subject MiniMax H3 Image concept and ~350 on MOSS, every named subject a
+complexity, target, layout and subject count (~40-250 words, up to ~300 for a multi-subject MiniMax H3 Image concept; on MOSS ~240-390 for one subject, ~500 for two and ~120 more for each further subject, every named subject a
 focal point — the Krea bands are derived, see `docs/providers.md § Krea 2 prompt
 budget`) while staying under the
 6000-char generate ceiling. Output contract: standalone prose prompts, each

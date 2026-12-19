@@ -354,6 +354,7 @@ const ConfigSchema = z.object({
   // prompt renders as submitted.
   H3_IMAGE_EXPAND_TIMEOUT_MS: numericString(120_000).pipe(z.number().int().min(1_000).max(300_000)),
   // MOSS Image prompt expansion: the same background call, bound separately.
+  // Its layout conversion is a second call under the same bound.
   MOSS_EXPAND_TIMEOUT_MS: numericString(120_000).pipe(z.number().int().min(1_000).max(300_000)),
   // Ideogram 4.6 caption conversion: the same background call, bound separately.
   IDEOGRAM_CAPTION_TIMEOUT_MS: numericString(120_000).pipe(z.number().int().min(1_000).max(300_000)),
@@ -450,6 +451,12 @@ const ConfigSchema = z.object({
   // operator kill-switch. Off → short prompts are not prepared at all and
   // render exactly as submitted.
   MOSS_AUTO_EXPAND: boolish(true),
+  // MOSS Image queue-time layout conversion: a prompt that names a diptych,
+  // a titled poster or cover, or two or three people is shown to the caption
+  // writer, which answers with a slot-form layout when one fits. Default ON;
+  // operator kill-switch. Off → no prompt is converted, and a stored layout
+  // still renders with its boxes.
+  MOSS_AUTO_LAYOUT: boolish(true),
   // Ideogram 4.6 queue-time conversion of every prompt that is not already a
   // structured caption. Default ON; operator kill-switch. Off → prompts are
   // not prepared at all and render exactly as submitted.

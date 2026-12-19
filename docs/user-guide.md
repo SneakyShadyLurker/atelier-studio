@@ -314,6 +314,14 @@ is sent as written, so write a fuller prompt, or press **Enhance**, copy the
 batch's prompt and edit it, to keep full control. An operator can switch the
 expansion off for either model.
 
+On **MOSS**, a prompt that describes a diptych, a poster or cover with a
+title in quotes, or two or three people side by side is also rearranged
+before it renders into the model's layout form: a summary plus one entry for
+each person, panel and title, each with a place in the frame such as `left`
+or `top`. The batch then shows that layout, and each entry is drawn inside
+its own box. Your wording is kept and only moved. A prompt that fits none of
+these renders as written, and an operator can switch the conversion off.
+
 On **Ideogram 4.6**, every prompt is rewritten before it renders into the
 structured caption the model is trained on, and the batch then shows that
 caption. With reference pictures the caption

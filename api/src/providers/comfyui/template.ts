@@ -258,6 +258,32 @@ function pruneNodes(workflow: Record<string, unknown>, removed: ReadonlySet<stri
   }
 }
 
+/**
+ * Whether a graph hands `{{prompt}}` to a text encoder as its whole text, so
+ * a structured prompt (a JSON layout) reaches the model exactly as written.
+ * False for a graph that wraps the prompt in other text first, such as one
+ * that joins a trigger word to it: there a structured prompt would arrive
+ * broken, so the row renders prose only.
+ */
+export function promptIsEncoderText(workflowText: string): boolean {
+  let graph: unknown;
+  try {
+    graph = JSON.parse(stripLeadingJsonComments(workflowText));
+  } catch {
+    return false;
+  }
+  if (typeof graph !== 'object' || graph === null) return false;
+  let direct = 0;
+  for (const node of Object.values(graph as Record<string, unknown>)) {
+    if (typeof node !== 'object' || node === null) continue;
+    const { class_type: classType, inputs } = node as { class_type?: unknown; inputs?: unknown };
+    if (classType !== 'CLIPTextEncode' || typeof inputs !== 'object' || inputs === null) continue;
+    direct += Object.values(inputs as Record<string, unknown>).filter((value) => value === '{{prompt}}').length;
+  }
+  // Every use of the placeholder is one of those encoder inputs.
+  return direct > 0 && direct === workflowText.split('{{prompt}}').length - 1;
+}
+
 function stripLeadingJsonComments(text: string): string {
   return text.replace(/^\s*(?:(?:\/\/[^\n]*(?:\n|$))|(?:\/\*[\s\S]*?\*\/\s*))+/u, '');
 }

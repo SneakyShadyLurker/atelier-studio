@@ -377,6 +377,48 @@ test('an ideogram row submits a caption in the trained key order and prose as wr
   }
 });
 
+const MOSS_LAYOUT = '{"summary":"Two friends on a terrace.","items":[{"slot":"left","caption":"A woman."},{"slot":"right","caption":"A man."}]}';
+
+test('a moss row submits a stored layout with pixel boxes for the render size and prose as written', async () => {
+  // The test row renders 1024x1024; boxes are measured from the canvas centre.
+  const compiled = '{"summary":{"caption":"Two friends on a terrace."},"items":['
+    + '{"label":"character","caption":"A woman.","bbox":[-472,-451,472,-30]},'
+    + '{"label":"character","caption":"A man.","bbox":[-472,30,472,451]}],'
+    + '"bbox_coord_space":"abs_centralized","bbox_format":"yxyx"}';
+  for (const [prompt, expected] of [[MOSS_LAYOUT, compiled], ['two friends on a terrace', 'two friends on a terrace']] as const) {
+    const { state, baseUrl } = startMock();
+    expect(await collect(providerFor(baseUrl, true, 1, { family: 'moss' }), { ...REQUEST, prompt }))
+      .toMatchObject([{ status: 'ready' }]);
+    expect(state.prompt?.['1']?.inputs.text).toBe(expected);
+  }
+  // The same stored layout follows the canvas of another size.
+  const { state, baseUrl } = startMock();
+  const tall = providerFor(baseUrl, true, 1, { family: 'moss', ratioDims: { '1:1': { width: 1216, height: 1632 } } });
+  expect(await collect(tall, { ...REQUEST, prompt: MOSS_LAYOUT })).toMatchObject([{ status: 'ready' }]);
+  expect(state.prompt?.['1']?.inputs.text).toContain('"bbox":[-751,-536,751,-36]');
+});
+
+test('a moss row whose graph wraps the prompt submits a stored layout as prose', async () => {
+  const { state, baseUrl } = startMock();
+  const wrapped = {
+    ...BASE_GRAPH,
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: ['15', 0] } },
+    '15': { class_type: 'StringConcatenate', inputs: { string_a: 'photo', string_b: '{{prompt}}', delimiter: '. ' } },
+  };
+  const provider = providerFor(baseUrl, false, 1, { family: 'moss', workflowText: JSON.stringify(wrapped) });
+  expect(await collect(provider, { ...REQUEST, prompt: MOSS_LAYOUT })).toMatchObject([{ status: 'ready' }]);
+  expect(state.prompt?.['15']?.inputs.string_b).toBe('Two friends on a terrace.\n\nA woman.\n\nA man.');
+});
+
+test('a row of another family submits a layout-shaped prompt unchanged', async () => {
+  for (const family of ['krea', 'ideogram'] as const) {
+    const { state, baseUrl } = startMock();
+    expect(await collect(providerFor(baseUrl, true, 1, { family }), { ...REQUEST, prompt: MOSS_LAYOUT }))
+      .toMatchObject([{ status: 'ready' }]);
+    expect(state.prompt?.['1']?.inputs.text).toBe(MOSS_LAYOUT);
+  }
+});
+
 test('a row of another family submits a caption-shaped prompt unchanged', async () => {
   const { state, baseUrl } = startMock();
   expect(await collect(providerFor(baseUrl, true, 1, { family: 'krea' }), { ...REQUEST, prompt: CAPTION }))

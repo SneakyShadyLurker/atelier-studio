@@ -291,6 +291,13 @@ export function aiFillBatchRouteTimeoutMs(
 const BRAINSTORM_TOKENS_PER_PROMPT = 600;
 const BRAINSTORM_TOKENS_FLOOR = 2000;
 const BRAINSTORM_TOKENS_CAP = 24000;
+// MOSS Image concepts run to the long bands of prompts/promptBudget.ts: about
+// 390 field words for one subject and 620 for three, some 520 and 840 content
+// tokens. At 600 a prompt every multi-subject concept would end on
+// finish_reason 'length'. Sized from the word bands, not measured on a run;
+// the cap rises in the same proportion so a large count keeps its room.
+const BRAINSTORM_LONG_TOKENS_PER_PROMPT = 1100;
+const BRAINSTORM_LONG_TOKENS_CAP = 44000;
 
 // Reasoning headroom for a user-pinned brainstorm effort above 'low'. The
 // low overhead is the measured default; these scale it so a higher pinned
@@ -306,22 +313,61 @@ const BRAINSTORM_REASONING_OVERHEAD_TOKENS = {
   max: 32_000,
 } as const satisfies Record<TextReasoningEffort, number>;
 
-function brainstormTokenBudget(count: number, effort: TextReasoningEffort): number {
+function brainstormTokenBudget(count: number, effort: TextReasoningEffort, longConcepts: boolean): number {
+  const perPrompt = longConcepts ? BRAINSTORM_LONG_TOKENS_PER_PROMPT : BRAINSTORM_TOKENS_PER_PROMPT;
   return Math.min(
-    BRAINSTORM_TOKENS_CAP,
-    Math.max(BRAINSTORM_TOKENS_FLOOR, count * BRAINSTORM_TOKENS_PER_PROMPT)
+    longConcepts ? BRAINSTORM_LONG_TOKENS_CAP : BRAINSTORM_TOKENS_CAP,
+    Math.max(BRAINSTORM_TOKENS_FLOOR, count * perPrompt)
       + KIMI_LOW_REASONING_OVERHEAD_TOKENS,
   ) + BRAINSTORM_REASONING_OVERHEAD_TOKENS[effort] - KIMI_LOW_REASONING_OVERHEAD_TOKENS;
 }
 
-/** Brainstorm output budget for `count` prompts at the effort actually sent. */
-export function brainstormMaxOutputTokens(count: number, effort: TextReasoningEffort = 'low'): number {
+/**
+ * Brainstorm output budget for `count` prompts at the effort actually sent.
+ * `longConcepts` is set for an image model whose concepts run to the long
+ * bands (`brainstormWritesLongConcepts`).
+ */
+export function brainstormMaxOutputTokens(
+  count: number,
+  effort: TextReasoningEffort = 'low',
+  longConcepts = false,
+): number {
   // 'low' (was 'none'): K3 reasoning tokens spend from the output budget.
   // At 'high' a count-4 brainstorm burned 5.3-8.4k
   // chars of CoT into the budget: 2/2 runs hit finish_reason 'length', one
   // with zero content. Low keeps a short think and the budget above adds a
   // CoT overhead, scaled up for a user-pinned effort, so content is not starved.
-  return brainstormTokenBudget(count, effort);
+  return brainstormTokenBudget(count, effort, longConcepts);
+}
+
+/**
+ * Drain budget of one brainstorm stream. Long concepts emit about
+ * `BRAINSTORM_LONG_TOKENS_PER_PROMPT / BRAINSTORM_TOKENS_PER_PROMPT` times the
+ * tokens of the others, so a standard row's configured budget is scaled by
+ * that ratio: at 50 tokens/s the largest count would otherwise run past it
+ * while still streaming. The slow floor already covers the longer stream.
+ */
+export function brainstormStreamDrainMs(
+  profile: TextLatencyProfile,
+  cloudTimeoutMs: number,
+  longConcepts: boolean,
+): number {
+  const standardMs = longConcepts
+    ? Math.ceil(cloudTimeoutMs * BRAINSTORM_LONG_TOKENS_PER_PROMPT / BRAINSTORM_TOKENS_PER_PROMPT)
+    : cloudTimeoutMs;
+  return textStreamDrainMs(profile, standardMs);
+}
+
+/**
+ * Raw-stream byte cap of one brainstorm call. The configured cap is sized for
+ * the largest count of standard concepts, so long concepts raise it in the
+ * proportion of their token budget; otherwise a large count would be cut
+ * mid-stream on a backend with heavy stream framing.
+ */
+export function brainstormMaxResponseBytes(configuredBytes: number, longConcepts: boolean): number {
+  return longConcepts
+    ? Math.ceil(configuredBytes * BRAINSTORM_LONG_TOKENS_PER_PROMPT / BRAINSTORM_TOKENS_PER_PROMPT)
+    : configuredBytes;
 }
 
 /**

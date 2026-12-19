@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from 'bun:test';
+import { MAX_PROMPT_CHARS } from '@atelier/shared';
 
 import {
   ENHANCE_SYSTEM_PROMPT,
@@ -10,6 +11,13 @@ import {
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from './enhanceSystemPrompt';
 import { SUNBURST_ENHANCE_SYSTEM_PROMPT } from './gptSystemPrompt';
+import {
+  MOSS_PROMPT_MAX_WORDS,
+  MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS,
+  MOSS_PROMPT_SCENE_FROM_WORDS,
+  MOSS_PROMPT_SINGLE_SUBJECT_WORDS,
+  MOSS_PROMPT_TWO_SUBJECT_WORDS,
+} from './promptBudget';
 import { USER_PROVIDED_AGE_RULE } from './subjectControl';
 
 describe('ENHANCE_SYSTEM_PROMPT editorial-bias contract', () => {
@@ -133,11 +141,12 @@ describe('MOSS_ENHANCE_SYSTEM_PROMPT MOSS Image optimiser', () => {
 
   it('carries the MOSS caption contract', () => {
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Optimise for MOSS Image:');
-    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('in one to three paragraphs');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('one paragraph for a simple image, and for a complex one a paragraph for each part');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('in one to three paragraphs');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('never with a verb');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('RAW photo');
-    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('usually lands around 150 to 250 words');
-    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('may run to about 400');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('150 to 250');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('may run to about 400');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('220 to 320');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('at least 200 words');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Never cut visible detail from an already detailed prompt');
@@ -168,8 +177,43 @@ describe('MOSS_ENHANCE_SYSTEM_PROMPT MOSS Image optimiser', () => {
   });
 
   it('completes a short scene request, since it also expands short queued prompts', () => {
-    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('a deliberately minimal image, such as a plain logo or one object on an empty ground, stays minimal');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('a deliberately minimal image, such as a plain logo or one object on an empty ground, stays minimal: a few sentences, with no place to furnish.');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('A short request for a scene is not a minimal image: complete it to a full description.');
+  });
+
+  it('aims for the long bands promptBudget.ts owns and names the limit the app enforces', () => {
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain(
+      `usually lands around ${MOSS_PROMPT_SCENE_FROM_WORDS} to ${MOSS_PROMPT_SINGLE_SUBJECT_WORDS} words and one with two people around ${MOSS_PROMPT_TWO_SUBJECT_WORDS}, with about ${MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS} more for each further person`,
+    );
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain(
+      `at most ${MAX_PROMPT_CHARS.toLocaleString('en-US')} characters, about ${MOSS_PROMPT_MAX_WORDS} words`,
+    );
+  });
+
+  it('furnishes the place and nothing a person wears, holds or uses', () => {
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('The one exception is the furnishing of the place the user names or implies');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Describe the place in two or three sentences, never a bare phrase');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('furnish the rest only with what such a place holds on an ordinary day');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('adds no lettering, sign or number and no further person, and nothing to what a person wears, holds or uses');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('an empty setting the user asks for stays as plain as they asked');
+  });
+
+  it('composes complex images: the order of the parts, several people, panels and lettering', () => {
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Describe the picture once, in this order');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('in plain words from the viewer’s side');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('anchor each one to a part of the frame');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Describe one person completely before starting the next');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Only when the user asks for an image split into panels');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('say first how many panels there are and how they are arranged');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('one typeface category, such as serif, sans-serif, display or script');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('add no tagline, credit, logo, date or caption of your own, and no placeholder copy');
+  });
+
+  it('keeps the place and composition rules off every other enhancer', () => {
+    for (const prompt of [ENHANCE_SYSTEM_PROMPT, KREA_ENHANCE_SYSTEM_PROMPT, H3_IMAGE_ENHANCE_SYSTEM_PROMPT]) {
+      expect(prompt).not.toContain('Describe the place in two or three sentences');
+      expect(prompt).not.toContain('Describe the picture once, in this order');
+    }
   });
 
   it('drops the Krea-only rules', () => {

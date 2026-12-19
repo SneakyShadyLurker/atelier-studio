@@ -167,7 +167,8 @@ attached to the request is skipped. A writer set to **Always** is never
 skipped: Atelier still tries it while it is offline, and the request fails
 when it is switched off or cannot read the images.
 
-The **Caption writer**, which writes Ideogram's structured captions, follows
+The **Caption writer**, which writes Ideogram's structured captions and MOSS
+layouts, follows
 its own rule. When it has an assignment in **Shared setup**, that model
 writes every caption and none of the steps above apply; like a writer set to
 **Always**, it is tried while offline and the request fails when it is

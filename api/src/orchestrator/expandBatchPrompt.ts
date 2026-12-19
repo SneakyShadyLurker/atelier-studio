@@ -7,9 +7,11 @@ import {
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
+import { catalogForConfig } from '../providers/comfyui/catalog';
 import { classifyImageModelTarget } from '../prompts/gptImagePhrasing';
 import { parseIdeogramCaption, type IdeogramCaptionKind } from '../prompts/ideogramCaption';
-import { promptNeedsExpansionForModel } from '../prompts/promptBudget';
+import { MOSS_LAYOUT_SYSTEM_PROMPT, mossLayoutFromAnswer, mossLayoutWords, mossPromptWantsLayout } from '../prompts/mossLayout';
+import { countPromptWords, promptNeedsExpansionForModel } from '../prompts/promptBudget';
 import { promptRewriteTimeoutMs } from '../providers/text/textBudgets';
 import { downscaleForVision, type DownscaledImage } from '../storage/downscaleForVision';
 import { rewriteBatchPrompt, type RewriteDeps, type RewriteSpec } from './rewriteBatchPrompt';
@@ -21,16 +23,40 @@ const EXPAND_BASE_SPEC: Pick<RewriteSpec, 'task' | 'accepts' | 'rejectReason'> =
 };
 
 /**
- * Whether queue-time expansion is switched on for this model's family: each
- * family that expands has its own kill-switch, and every other family never
- * expands.
+ * Whether any queue-time expansion step is switched on for this model's
+ * family: each step has its own kill-switch, and every other family never
+ * expands. MOSS Image has two steps, expansion and layout conversion.
  */
 export function promptExpansionEnabled(config: Config, modelId: string): boolean {
   const target = classifyImageModelTarget(modelId);
   if (target === 'h3image') return config.H3_IMAGE_AUTO_EXPAND;
-  if (target === 'moss') return config.MOSS_AUTO_EXPAND;
+  if (target === 'moss') return config.MOSS_AUTO_EXPAND || config.MOSS_AUTO_LAYOUT;
   if (target === 'ideogram') return config.IDEOGRAM_AUTO_CAPTION;
   return false;
+}
+
+// The steps a MOSS prompt takes with the switches as set. `layout` is asked
+// of the text as it stands, so it is asked again once a short prompt is
+// expanded. Only a row whose graph hands the prompt to the encoder unwrapped
+// can render a layout; any other MOSS row keeps prose.
+function mossSteps(config: Config, modelId: string, prompt: string): { readonly expand: boolean; readonly layout: boolean } {
+  return {
+    expand: config.MOSS_AUTO_EXPAND && promptNeedsExpansionForModel(modelId, prompt),
+    layout: config.MOSS_AUTO_LAYOUT && mossPromptWantsLayout(prompt)
+      && catalogForConfig(config).byId.get(modelId)?.promptIsEncoderText === true,
+  };
+}
+
+/**
+ * The one decision whether a prompt is expanded at queue time: its family's
+ * step is switched on and the prompt is one that step takes.
+ */
+export function promptNeedsQueuedExpansion(config: Config, modelId: string, prompt: string, referenceCount = 0): boolean {
+  if (classifyImageModelTarget(modelId) === 'moss') {
+    const steps = mossSteps(config, modelId, prompt);
+    return steps.expand || steps.layout;
+  }
+  return promptExpansionEnabled(config, modelId) && promptNeedsExpansionForModel(modelId, prompt, referenceCount);
 }
 
 /**
@@ -95,6 +121,35 @@ async function captionIdeogramPrompt(
   });
 }
 
+// A layout only rearranges the prompt, so its words stay within these bounds
+// of the prose it came from; outside them the writer cut or repeated text.
+const LAYOUT_MIN_WORD_SHARE = 0.9;
+const LAYOUT_MAX_WORD_SHARE = 1.3;
+
+// MOSS Image reads a layout with a box for each person, panel and title. The
+// writer's answer counts only when it is a slot-form layout of this prompt;
+// "no slot fits" is an expected answer and keeps the prose.
+function layoutMossPrompt(prompt: string, modelId: string, deps: RewriteDeps): Promise<string> {
+  return rewriteBatchPrompt(prompt, modelId, deps, {
+    // The caption writer, as for Ideogram: an admin's assignment locks it,
+    // and without one the task resolves as Enhance.
+    task: 'caption',
+    systemPrompt: MOSS_LAYOUT_SYSTEM_PROMPT,
+    responseFormat: 'json_object',
+    timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.MOSS_EXPAND_TIMEOUT_MS),
+    finalize: (text) => mossLayoutFromAnswer(text, prompt),
+    // The stored layout is compact JSON, so its words are counted per field.
+    countWords: (text) => mossLayoutWords(text) ?? countPromptWords(text),
+    accepts: (afterWords, beforeWords) => afterWords >= beforeWords * LAYOUT_MIN_WORD_SHARE
+      && afterWords <= beforeWords * LAYOUT_MAX_WORD_SHARE,
+    rejectReason: 'no-layout',
+    skippedEvent: 'moss_prompt_layout_skipped',
+    skippedMessage: 'MOSS prompt layout skipped',
+    doneEvent: 'moss_prompt_laid_out',
+    doneMessage: 'MOSS prompt laid out',
+  });
+}
+
 /**
  * Expand a short MiniMax H3 Image or MOSS Image prompt with the model's own
  * enhance prompt.
@@ -113,6 +168,13 @@ async function captionIdeogramPrompt(
  * already names a `<Picture N>` is kept as written. MOSS Image takes no
  * pictures, so its expansion never reads them.
  *
+ * A MOSS prompt that names a diptych, a titled poster or cover, or two or
+ * three people is then shown to the layout writer (`MOSS_AUTO_LAYOUT`),
+ * whatever its length and after any expansion. A slot-form layout of the
+ * prompt replaces it; an answer with no layout, a malformed one, a title the
+ * prompt does not carry or a word count outside the rearrangement bounds is
+ * rejected as `no-layout` and the prose stays.
+ *
  * An Ideogram 4.6 prompt that is not already a structured caption is
  * converted by its caption writer whatever its length (`IDEOGRAM_AUTO_CAPTION`),
  * with the pictures in view when the batch has them; a reply that is not a
@@ -121,7 +183,8 @@ async function captionIdeogramPrompt(
  * Only writer refusals stop the batch. A result that does not have
  * strictly more words than the input is rejected as `not-longer`. Logs
  * `h3_image_prompt_expanded` / `h3_image_prompt_expand_skipped`,
- * `moss_prompt_expanded` / `moss_prompt_expand_skipped` or
+ * `moss_prompt_expanded` / `moss_prompt_expand_skipped`,
+ * `moss_prompt_laid_out` / `moss_prompt_layout_skipped` or
  * `ideogram_prompt_captioned` / `ideogram_prompt_caption_skipped` with word
  * counts only.
  */
@@ -131,21 +194,24 @@ export async function expandBatchPrompt(
   deps: RewriteDeps,
   references: readonly Uint8Array[] = [],
 ): Promise<string> {
-  if (!promptExpansionEnabled(deps.config, modelId) || !promptNeedsExpansionForModel(modelId, prompt, references.length)) {
-    return prompt;
-  }
+  if (!promptNeedsQueuedExpansion(deps.config, modelId, prompt, references.length)) return prompt;
   const target = classifyImageModelTarget(modelId);
   if (target === 'ideogram') return captionIdeogramPrompt(prompt, modelId, deps, references);
   if (target === 'moss') {
-    return rewriteBatchPrompt(prompt, modelId, deps, {
-      ...EXPAND_BASE_SPEC,
-      systemPrompt: MOSS_ENHANCE_SYSTEM_PROMPT,
-      timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.MOSS_EXPAND_TIMEOUT_MS),
-      skippedEvent: 'moss_prompt_expand_skipped',
-      skippedMessage: 'MOSS prompt expansion skipped',
-      doneEvent: 'moss_prompt_expanded',
-      doneMessage: 'MOSS prompt expanded',
-    });
+    let text = prompt;
+    if (mossSteps(deps.config, modelId, text).expand) {
+      text = await rewriteBatchPrompt(text, modelId, deps, {
+        ...EXPAND_BASE_SPEC,
+        systemPrompt: MOSS_ENHANCE_SYSTEM_PROMPT,
+        timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.MOSS_EXPAND_TIMEOUT_MS),
+        skippedEvent: 'moss_prompt_expand_skipped',
+        skippedMessage: 'MOSS prompt expansion skipped',
+        doneEvent: 'moss_prompt_expanded',
+        doneMessage: 'MOSS prompt expanded',
+      });
+    }
+    if (!deps.signal.aborted && mossSteps(deps.config, modelId, text).layout) text = await layoutMossPrompt(text, modelId, deps);
+    return text;
   }
   const images = await visionReferences(references, deps, 'h3_image_prompt_expand_skipped', 'H3 Image prompt expansion skipped');
   if (images === null) return prompt;

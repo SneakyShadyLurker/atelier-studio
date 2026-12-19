@@ -6,6 +6,11 @@ import {
   KREA_PROMPT_CONDENSE_TRIGGER_WORDS,
   KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS,
   KREA_PROMPT_WORD_BUDGET,
+  MOSS_PROMPT_MAX_WORDS,
+  MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS,
+  MOSS_PROMPT_SCENE_FROM_WORDS,
+  MOSS_PROMPT_SINGLE_SUBJECT_WORDS,
+  MOSS_PROMPT_TWO_SUBJECT_WORDS,
   promptCharBudgetForModel,
   promptMinPerSlotWordsForModel,
   promptNeedsCondensationForModel,
@@ -25,6 +30,22 @@ describe('prompt budgets', () => {
       expect(promptWordBudgetForModel(modelId)).toBeNull();
       expect(promptCharBudgetForModel(modelId)).toBe(MAX_PROMPT_CHARS);
     }
+  });
+
+  test('gives MOSS writers long bands that bound nothing and fit the character cap', () => {
+    expect(MOSS_PROMPT_SCENE_FROM_WORDS).toBe(300);
+    expect(MOSS_PROMPT_SINGLE_SUBJECT_WORDS).toBe(450);
+    expect(MOSS_PROMPT_TWO_SUBJECT_WORDS).toBe(560);
+    expect(MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS).toBe(120);
+    // Three people reach 680 words and four 800: both under the ceiling.
+    expect(MOSS_PROMPT_TWO_SUBJECT_WORDS + 2 * MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS).toBeLessThanOrEqual(MOSS_PROMPT_MAX_WORDS);
+    // At ~6.5 characters a word the ceiling stays inside the cap the app enforces.
+    expect(MOSS_PROMPT_MAX_WORDS).toBe(850);
+    expect(MOSS_PROMPT_MAX_WORDS * 6.5).toBeLessThan(MAX_PROMPT_CHARS);
+    // A band is a length to aim for: no MOSS prompt is condensed for its word count.
+    const long = Array.from({ length: MOSS_PROMPT_MAX_WORDS }, () => 'word').join(' ');
+    expect(promptNeedsCondensationForModel('moss-base', long)).toBe(false);
+    expect(promptWordBudgetForModel('moss-base')).toBeNull();
   });
 
   test('keeps Krea fills usable when static prose already overruns the budget', () => {
@@ -52,6 +73,10 @@ describe('prompt budgets', () => {
     // Only H3 Image reads pictures: a named picture keeps its short prompt.
     expect(promptNeedsExpansionForModel('minimax-h3-image', 'recolour <Picture 1>', 1)).toBe(false);
     expect(promptNeedsExpansionForModel('moss-base', 'recolour <Picture 1>', 1)).toBe(true);
+    // A MOSS layout is one JSON object and renders as written, however short.
+    const layout = '{"summary":"Two friends.","items":[{"slot":"left","caption":"One."},{"slot":"right","caption":"Two."}]}';
+    expect(promptNeedsExpansionForModel('moss-base', layout)).toBe(false);
+    expect(promptNeedsExpansionForModel('minimax-h3-image', layout)).toBe(true);
   });
 
   test('marks an Ideogram prompt for caption conversion exactly when it is not a caption, at any length', () => {

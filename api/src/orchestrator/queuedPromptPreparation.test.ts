@@ -644,6 +644,34 @@ test('a short MOSS prompt is expanded before dispatch and the batch keeps the ex
   expect(runtime.db.query("SELECT prompt FROM batches WHERE id='moss'").get()).toEqual({ prompt: expandedH3 });
 });
 
+test('a MOSS prompt with two people is laid out before dispatch and the batch keeps the layout', async () => {
+  const left = `The woman on the left ${Array.from({ length: 30 }, (_, i) => `left${i}`).join(' ')}`;
+  const right = `The woman on the right ${Array.from({ length: 30 }, (_, i) => `right${i}`).join(' ')}`;
+  const summary = `A candid photograph of two women side by side. ${Array.from({ length: 40 }, (_, i) => `place${i}`).join(' ')}`;
+  const layout = JSON.stringify({ summary, items: [{ slot: 'left', caption: left }, { slot: 'right', caption: right }] });
+  reply = layout;
+  const runtime = setup();
+  seed(runtime, 'moss', `${summary} ${left} ${right}`, 'moss-base');
+  prepareQueuedPrompts(runtime.db);
+  expect(queue.entries('local')[0]?.promptPreparation).toBe('pending');
+  await until(() => calls === 1);
+  gates[0]?.();
+  await until(() => queue.entries('local')[0]?.promptPreparation === 'ready');
+  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='moss'").get()).toEqual({ prompt: layout });
+  // The stored layout needs no second pass.
+  prepareQueuedPrompts(runtime.db);
+  expect(queue.entries('local')[0]?.promptPreparation).toBe('ready');
+  expect(calls).toBe(1);
+});
+
+test('with MOSS_AUTO_LAYOUT off a long MOSS prompt with two people is ready without preparation', () => {
+  const runtime = setup({ MOSS_AUTO_LAYOUT: 'false' });
+  seed(runtime, 'moss', `Two women side by side. ${Array.from({ length: 80 }, (_, i) => `word${i}`).join(' ')}`, 'moss-base');
+  prepareQueuedPrompts(runtime.db);
+  expect(queue.entries('local')[0]?.promptPreparation).toBe('ready');
+  expect(calls).toBe(0);
+});
+
 test('with MOSS_AUTO_EXPAND off a short MOSS prompt is ready without preparation', () => {
   const runtime = setup({ MOSS_AUTO_EXPAND: 'false' });
   seed(runtime, 'moss', shortH3, 'moss-base');

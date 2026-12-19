@@ -8,6 +8,7 @@ import { AiFillItemSchema } from '../validation/aiFillItem';
 import { enhancePool } from './llmAdmission';
 import { recoverableDatabaseError } from './dequeue';
 import { resolveAiFillModel, runSingleFill, singleFillTimeout } from './singleAiFill';
+import { WriterRefusedError } from './rewriteBatchPrompt';
 import { findModel } from '../providers/registry';
 import { readCondensePrompts } from '../routing/promptCondensePreference';
 import {
@@ -173,6 +174,7 @@ export function prepareQueuedPrompts(db: Database): boolean {
     // Owners from every runtime/epoch keep their controller until retirement.
     const owned = new Set([...jobs].map((job) => job.entry.batchId));
     for (const entry of queue.entries('local')) {
+      if (entry.promptPreparation === 'refused') continue;
       if (owned.has(entry.batchId)) queue.setPromptPreparation(entry.batchId, entry.epoch, 'pending');
       else if (entry.requiresFill) {
         if (entry.promptPreparation === 'ready' || entry.promptPreparation === 'failed') continue;
@@ -250,7 +252,11 @@ async function fillQueuedPrompt(job: PreparationJob): Promise<string | null> {
   const batchSignal = registered.batchController.signal;
   const signal = AbortSignal.any([batchSignal, AbortSignal.timeout(timeoutMs)]);
   const result = await runSingleFill(deps, { ...item.data, modelId }, resolved, signal);
-  if (!current(job) || signal.aborted || result.event !== 'result') return null;
+  if (!current(job) || signal.aborted) return null;
+  if (result.event === 'error') {
+    if (result.data.code === 'refusal' || result.data.code === 'content-filter') throw new WriterRefusedError();
+    return null;
+  }
   const prompt = result.data.prompt.trim();
   if (!prompt) return null;
   const saved = configured.db.query(
@@ -267,6 +273,7 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
   const { entry, registered, runtime: configured } = job;
   let original = job.original;
   let ready = false;
+  let refused = false;
   let retry = false;
   try {
     if (original === '') {
@@ -306,7 +313,8 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
     if (current(job) && !registered.batchController.signal.aborted) {
       // A mandatory fill failure must never fall back to unprepared text.
       // Avoid serializing errors from parsing a potentially corrupt payload.
-      if (original === '' && recoverableDatabaseError(error)) {
+      if (error instanceof WriterRefusedError) refused = true;
+      else if (original === '' && recoverableDatabaseError(error)) {
         defer(configured, entry.batchId);
         retry = true;
       } else if (original !== '') {
@@ -321,7 +329,8 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
     // Retire the preparer's registry entry BEFORE readiness can dispatch a
     // pipeline under the same batch id. Late cleanup cannot unregister it.
     if (current(job) && !registered.batchController.signal.aborted) {
-      if (retry) queue.setPromptPreparation(entry.batchId, entry.epoch, 'pending');
+      if (refused) queue.setPromptPreparation(entry.batchId, entry.epoch, 'refused');
+      else if (retry) queue.setPromptPreparation(entry.batchId, entry.epoch, 'pending');
       else if (original === '') {
         configured.logger.warn({ batchId: entry.batchId, event: 'queued_ai_fill_failed' }, 'queued prompt fill failed');
         queue.setPromptPreparation(entry.batchId, entry.epoch, 'failed');

@@ -85,6 +85,18 @@ export class QuotaExhaustedError extends Error {
   }
 }
 
+/** A caller with a shared attempt budget can stop this execution early.
+ * The breaker still observes the original error. */
+export class FinalAttemptFailure extends Error {
+  constructor(override readonly cause: unknown) { super('Final attempt failed'); }
+}
+
+export interface ResilientAttempt {
+  readonly signal: AbortSignal;
+  /** Shared budgets can run out before the policy's own retry limit. */
+  readonly markFinalAttempt?: () => void;
+}
+
 export function isRetriable(err: unknown): boolean {
   if (err instanceof CallerAbortedError) return false;
   if (isAbortError(err)) return false;
@@ -114,10 +126,12 @@ export interface ResilientPolicyOptions {
    *  Honored Retry-After values below this floor are raised to it so a rate-limited
    *  upstream is never retried faster than the floor. Injectable for fast tests. */
   readonly rateLimitBackoffFloorMs?: number;
+  /** Additional retryable outcomes that do not indicate an upstream outage. */
+  readonly retryWithoutBreaker?: (error: unknown) => boolean;
   readonly onRetry?: (attempt: number, error: unknown) => void;
 }
 
-const RATE_LIMIT_BACKOFF_FLOOR_MS = 5_000;
+export const RATE_LIMIT_BACKOFF_FLOOR_MS = 5_000;
 const RETRY_AFTER_BACKOFF_CEILING_MS = 60_000;
 
 interface RetryBackoffState {
@@ -129,7 +143,7 @@ export function buildResilientPolicy(opts: ResilientPolicyOptions): IPolicy {
     initialDelay: opts.initialBackoffMs,
     maxDelay: opts.maxBackoffMs,
   });
-  const retryPolicy = retry(handleWhen(isRetriable), {
+  const retryPolicy = retry(handleWhen((error) => isRetriable(error) || opts.retryWithoutBreaker?.(error) === true), {
     maxAttempts: Math.max(0, opts.maxAttempts - 1),
     backoff: new DelegateBackoff<IRetryBackoffContext<unknown>, RetryBackoffState>((context, state) => {
       const next = nextExponentialBackoff(exponentialBackoff, state);
@@ -166,7 +180,8 @@ export function buildResilientPolicy(opts: ResilientPolicyOptions): IPolicy {
   // live state: an older call that aborts while a newer trial is running must
   // not re-open the circuit under it.
   const breakerPolicy = circuitBreaker(
-    handleWhen((err) => isRetriable(err) || (err instanceof CallerAbortedError && err.duringTrial)),
+    handleWhen((err) => isRetriable(err instanceof FinalAttemptFailure ? err.cause : err)
+      || (err instanceof CallerAbortedError && err.duringTrial)),
     {
       halfOpenAfter: opts.halfOpenAfterMs,
       breaker: new ConsecutiveBreaker(opts.breakerThreshold),
@@ -200,11 +215,18 @@ function callerAbortGuard(inner: IPolicy): IPolicy {
   return {
     onFailure: inner.onFailure,
     onSuccess: inner.onSuccess,
-    async execute<T>(fn: (context: { signal: AbortSignal }) => PromiseLike<T> | T, signal?: AbortSignal) {
+    async execute<T>(fn: (context: ResilientAttempt) => PromiseLike<T> | T, signal?: AbortSignal) {
+      const attempt = { final: false };
       try {
-        return await inner.execute(fn, signal);
+        return await inner.execute((context) => fn({
+          ...context,
+          markFinalAttempt: () => { attempt.final = true; },
+        }), signal);
       } catch (err) {
         if (signal?.aborted) throw new CallerAbortedError(signal.reason);
+        // Aggressive timeouts settle outside the caller's callback. Count
+        // this failure once, without sleeping or entering the breaker again.
+        if (attempt.final && err instanceof TaskCancelledError) throw new FinalAttemptFailure(err);
         throw err;
       }
     },

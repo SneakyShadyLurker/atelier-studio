@@ -52,7 +52,9 @@ export async function rescueDimension(
         // an older server omits the field (partial-deploy moment), fall
         // back to an empty array — the caller's existing rescue-failed
         // state machine still disables the button on its own.
-        return { type: 'failed', reason: payload.reason, conflicts: payload.conflicts ?? [] };
+        const reason = payload.code === 'content-filter' || payload.code === 'refusal'
+          ? 'The writer refused this request.' : payload.reason;
+        return { type: 'failed', reason, conflicts: payload.conflicts ?? [] };
       }
       throw new ApiError(200, 'invalid rescue-failed SSE payload', undefined, undefined);
     },

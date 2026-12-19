@@ -26,19 +26,7 @@ afterEach(async () => {
 });
 
 function serveCapture(requests: Record<string, unknown>[]): string {
-  const server = Bun.serve({
-    port: 0,
-    hostname: TEST_SERVER_HOSTNAME,
-    async fetch(request) {
-      requests.push((await request.json()) as Record<string, unknown>);
-      return new Response('data: [DONE]\n\n', {
-        status: 200,
-        headers: { 'Content-Type': 'text/event-stream' },
-      });
-    },
-  });
-  servers.push(server);
-  return `http://127.0.0.1:${server.port}`;
+  return serveByModel(requests, Object.fromEntries(Object.values(TEXT_MODELS).map((id) => [id, 'record' as const])));
 }
 
 // Answers by upstream model: a status number replies with that error status
@@ -46,7 +34,7 @@ function serveCapture(requests: Record<string, unknown>[]): string {
 // brainstorm SSE stream. Every request body is captured for assertions.
 function serveByModel(
   requests: Record<string, unknown>[],
-  answers: Record<string, number | 'record' | 'content_filter' | 'insufficient_system_resource' | 'in_stream_timeout'>,
+  answers: Record<string, number | 'record' | 'stop' | 'content_filter' | 'insufficient_system_resource' | 'in_stream_timeout'>,
 ): string {
   const record = ['scene', 'subject', 'details'].join(`\n${BRAINSTORM_FIELD_SEPARATOR}\n`);
   const contentFrame = `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: `${record}\n${BRAINSTORM_RECORD_SEPARATOR}\n` }, finish_reason: null }] })}\n\n`;
@@ -207,10 +195,10 @@ describe('POST /api/prompts/characters/brainstorm', () => {
     ]);
   });
 
-  test('fails over to Kimi once when the selected backend fails transiently', async () => {
+  test.each([503, 'stop'] as const)('fails over to Kimi once on a transient failure or empty stream (%s)', async (failure) => {
     setTextModelProviderForTests(null);
     const requests: Record<string, unknown>[] = [];
-    const upstream = serveByModel(requests, { [TEXT_MODELS.mimo]: 503, [TEXT_MODELS.kimi]: 'record' });
+    const upstream = serveByModel(requests, { [TEXT_MODELS.mimo]: failure, [TEXT_MODELS.kimi]: 'record' });
     const { app, db } = testRuntime({
       seedLegacyText: true,
       PROMPT_LIBRARY_USERS: 'alice',
@@ -334,16 +322,17 @@ describe('POST /api/prompts/characters/brainstorm', () => {
       CLIPROXY_BASE_URL: downstream,
       CLIPROXY_TOKEN: 'sk-test',
       RESILIENT_MAX_ATTEMPTS: '1',
+      RESILIENT_INITIAL_BACKOFF_MS: '100', RESILIENT_MAX_BACKOFF_MS: '500', RESILIENT_BREAKER_THRESHOLD: '16',
     });
     const doubleFail = await parseSse(await post(appDown, 'alice', { count: 1, modelId: 'gemini-3-pro-image-preview', textModelId: legacyTextModelId(dbDown, 'mimo') }));
-    expect(bothDown.map((request) => request.model)).toEqual([TEXT_MODELS.mimo, TEXT_MODELS.kimi]);
+    expect(bothDown.map((request) => request.model)).toEqual([TEXT_MODELS.mimo, ...Array<string>(5).fill(TEXT_MODELS.kimi)]);
     expect(doubleFail.map((e) => e.event)).toEqual(['error']);
     expect((doubleFail[0]?.data as { code?: string }).code).toBe('provider-error');
 
     // Kimi has no failover partner: a transient Kimi failure is terminal.
     bothDown.length = 0;
     const kimiDown = await parseSse(await post(appDown, 'alice', { count: 1, modelId: 'gemini-3-pro-image-preview', textModelId: legacyTextModelId(dbDown, 'kimi') }));
-    expect(bothDown.map((request) => request.model)).toEqual([TEXT_MODELS.kimi]);
+    expect(bothDown.map((request) => request.model)).toEqual(Array<string>(6).fill(TEXT_MODELS.kimi));
     expect(kimiDown.map((e) => e.event)).toEqual(['error']);
     expect((kimiDown[0]?.data as { code?: string }).code).toBe('provider-error');
   });
@@ -462,6 +451,7 @@ describe('brainstorm text model pin and failover', () => {
       CLIPROXY_BASE_URL: upstream,
       CLIPROXY_TOKEN: 'sk-test',
       RESILIENT_MAX_ATTEMPTS: '1',
+      RESILIENT_INITIAL_BACKOFF_MS: '100', RESILIENT_MAX_BACKOFF_MS: '500',
     });
   }
 
@@ -493,7 +483,7 @@ describe('brainstorm text model pin and failover', () => {
     const events = await parseSse(await post(runtime.app, 'alice', {
       count: 1, modelId: 'gpt-image-2.6-sunburst', textModelId: legacyTextModelId(runtime.db, 'kimi'),
     }));
-    expect(requests.map((request) => request.model)).toEqual([TEXT_MODELS.gpt]);
+    expect(requests.map((request) => request.model)).toEqual(Array<string>(6).fill(TEXT_MODELS.gpt));
     expect(events.map((e) => e.event)).toEqual(['error']);
   });
 
@@ -528,7 +518,7 @@ describe('brainstorm text model pin and failover', () => {
     const runtime = upstreamRuntime(serveByModel(requests, { [TEXT_MODELS.mimo]: 503, [TEXT_MODELS.kimi]: 'record' }));
     runtime.text.store.updateModel(legacyTextModelId(runtime.db, 'kimi'), { enabled: false });
     const events = await parseSse(await post(runtime.app, 'alice', { count: 1, modelId: 'gemini-3-pro-image-preview', textModelId: legacyTextModelId(runtime.db, 'mimo') }));
-    expect(requests.map((request) => request.model)).toEqual([TEXT_MODELS.mimo]);
+    expect(requests.map((request) => request.model)).toEqual(Array<string>(6).fill(TEXT_MODELS.mimo));
     expect(events.map((e) => e.event)).toEqual(['error']);
   });
 
@@ -540,7 +530,7 @@ describe('brainstorm text model pin and failover', () => {
     const events = await parseSse(await post(runtime.app, 'alice', {
       count: 1, modelId: 'gemini-3-pro-image-preview', textModelId: legacyTextModelId(runtime.db, 'gpt'),
     }));
-    expect(requests.map((request) => request.model)).toEqual([TEXT_MODELS.gpt]);
+    expect(requests.map((request) => request.model)).toEqual(Array<string>(6).fill(TEXT_MODELS.gpt));
     expect(events.map((e) => e.event)).toEqual(['error']);
   });
 
@@ -552,7 +542,7 @@ describe('brainstorm text model pin and failover', () => {
     const events = await parseSse(await post(runtime.app, 'alice', {
       count: 1, modelId: 'gemini-3-pro-image-preview', textModelId: legacyTextModelId(runtime.db, 'gpt'),
     }));
-    expect(requests.map((request) => request.model)).toEqual([TEXT_MODELS.gpt]);
+    expect(requests.map((request) => request.model)).toEqual(Array<string>(6).fill(TEXT_MODELS.gpt));
     expect(events.map((e) => e.event)).toEqual(['error']);
   });
 

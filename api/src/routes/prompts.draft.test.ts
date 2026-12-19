@@ -325,9 +325,14 @@ describe('POST /api/prompts/lists/draft: answers', () => {
   });
 
   test('upstream failure -> sanitized error frame; the log carries kind and status, never the upstream detail', async () => {
-    const up = serve(() => new Response(JSON.stringify({ error: { message: 'leaky detail' } }), { status: 500 }));
-    const { app, logs } = runtime(up);
+    let calls = 0;
+    const up = serve(() => {
+      calls += 1;
+      return new Response(JSON.stringify({ error: { message: 'leaky detail' } }), { status: 500 });
+    });
+    const { app, logs } = runtime(up, { RESILIENT_INITIAL_BACKOFF_MS: '100', RESILIENT_MAX_BACKOFF_MS: '500' });
     const { done, error } = await readDraft(await draft(app, extendBody));
+    expect(calls).toBe(6);
     expect(done).toBeUndefined();
     expect(error ?? '').not.toContain('leaky detail');
     expect(logs.join('\n')).not.toContain('leaky detail');

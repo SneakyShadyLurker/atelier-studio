@@ -8,6 +8,11 @@ import { imageModelRouting, textProviderForResolved } from '../providers/textRou
 import type { ResolvedTextModel, ResolveTextModelInput } from '../routing/textModelResolver';
 import type { TextServices } from '../routing/textServices';
 import { enhancePool } from './llmAdmission';
+import { isWriterRefusal } from '../providers/text/retry';
+
+export class WriterRefusedError extends Error {
+  constructor() { super('The writer refused this prompt.'); }
+}
 
 /** Dependencies of a queued prompt rewrite (Krea condense, H3 Image or MOSS expand, Ideogram caption). */
 export interface RewriteDeps {
@@ -144,7 +149,7 @@ export async function runTextRewrite(deps: RewriteDeps, request: TextRewriteRequ
     if (result.type === 'failed') {
       return {
         type: 'skipped',
-        skipReason: 'provider-failed',
+        skipReason: isWriterRefusal(result) ? 'refusal' : 'provider-failed',
         textModelId,
         fault: { failureKind: result.kind, status: result.status },
       };
@@ -169,9 +174,8 @@ export async function runTextRewrite(deps: RewriteDeps, request: TextRewriteRequ
 }
 
 /**
- * Run one queued prompt rewrite and validate it. Fail-open at every step:
- * no text model, refused admission, provider failure, timeout, cancellation,
- * empty output, a refusal, an over-length result or one `spec.accepts`
+ * A writer refusal stops this batch. No text model, refused admission,
+ * provider failure, timeout, cancellation, empty output, an over-length result or one `spec.accepts`
  * rejects all return the original prompt and log `spec.skippedEvent`. A
  * provider failure or an unexpected error logs at warn so a persistent
  * upstream fault is visible; expected skips log at info. Logs carry word
@@ -198,6 +202,7 @@ export async function rewriteBatchPrompt(
     };
     if (outcome.fault) deps.logger.warn(fields, spec.skippedMessage);
     else deps.logger.info(fields, spec.skippedMessage);
+    if (outcome.skipReason === 'refusal') throw new WriterRefusedError();
     return prompt;
   };
   const outcome = await runTextRewrite(deps, {

@@ -14,7 +14,8 @@ import { useAtelierStore, initialAtelierState } from '../store/atelier';
 import { StreamTruncatedError } from './useGenerate';
 import { QuotaExhaustedError } from '../api/sse';
 import { QueueFullError } from '../api/queueFullRetry';
-import type { AiFillModel } from '../api/aiFill';
+import type { AiFillBatchResolved, AiFillModel } from '../api/aiFill';
+import { useModerationNotice } from '../lib/moderationNotice';
 import { ApiError } from '../api/client';
 import { AI_FILL_MAX_INSTRUCTION_CHARS } from '@atelier/shared/ai-fill';
 import { isDrainOwned } from '../lib/drainOwnership';
@@ -24,9 +25,7 @@ import { isDrainOwned } from '../lib/drainOwnership';
 const resolveAiFillMock = mock((req: AiFillRequest, _signal?: AbortSignal, _onBackend?: (model: AiFillModel) => void) =>
   Promise.resolve({ prompt: req.staticSegments.join('FILLED'), fills: req.instructions.map(() => 'FILLED') }),
 );
-interface BatchMockResult {
-  items: ({ ok: true; prompt: string; fills: string[] } | { ok: false })[];
-}
+type BatchMockResult = AiFillBatchResolved;
 const resolveAiFillBatchMock = mock((
   req: AiFillBatchRequest,
   _signal?: AbortSignal,
@@ -402,6 +401,99 @@ describe('useRollQueueSubmit — {{ai-fill}} resolution', () => {
     expect(useAtelierStore.getState().draft.prompt).toBe('a {{ai-fill: yard}} b');
     expect(h.toasts.filter((toast) => /quota exhausted/i.test(toast.text))).toHaveLength(1);
     expect(useAtelierStore.getState().preparing).toBe(0);
+  });
+
+  test.each([true, false])('terminal batch refusals never replay a single fill (coalesced %s)', async (coalesced) => {
+    resolveAiFillBatchMock.mockImplementation(() => Promise.resolve({
+      items: [
+        { ok: false as const, terminal: 'refusal' as const },
+        { ok: true as const, prompt: 'second batched', fills: ['BATCHED'] },
+      ],
+    }));
+    const h = setup(coalesced ? { prompt: 'a {{ai-fill: yard}} b' } : {
+      prompt: '',
+      rollQueue: [
+        { id: 'a', text: 'first {{ai-fill: A}}', seed: 1, source: 'template' },
+        { id: 'b', text: 'second {{ai-fill: B}}', seed: 2, source: 'template' },
+      ],
+    });
+    if (coalesced) {
+      await act(async () => {
+        h.press();
+        h.press();
+        await new Promise((resolve) => setTimeout(resolve, 330));
+      });
+    } else await h.submit();
+    expect(resolveAiFillBatchMock).toHaveBeenCalledTimes(1);
+    expect(resolveAiFillMock).not.toHaveBeenCalled();
+    expect(h.generate.mock.calls.map((call) => call[0].prompt)).toEqual(['second batched']);
+    expect(h.toasts.some((toast) => toast.text.includes('writer refused'))).toBe(true);
+    expect(h.toasts.some((toast) => /couldn't prepare/i.test(toast.text))).toBe(false);
+    expect(useAtelierStore.getState().preparing).toBe(0);
+  });
+
+  test.each([true, false])('mixed quota keeps completed siblings and shows one retry hint (coalesced %s)', async (coalesced) => {
+    const quota = { ok: false, terminal: 'provider-error', error: {
+      code: 'quota-exhausted', message: 'Codex quota exhausted', retryAfterSeconds: 300,
+    } } as const;
+    resolveAiFillBatchMock.mockImplementation(() => Promise.resolve({
+      items: [quota, { ok: true as const, prompt: 'second batched', fills: ['BATCHED'] }, quota],
+    }));
+    const h = setup(coalesced ? { prompt: 'a {{ai-fill: yard}} b' } : {
+      prompt: '',
+      rollQueue: [
+        { id: 'a', text: 'first {{ai-fill: A}}', seed: 1, source: 'template' },
+        { id: 'b', text: 'second {{ai-fill: B}}', seed: 2, source: 'template' },
+        { id: 'c', text: 'third {{ai-fill: C}}', seed: 3, source: 'template' },
+      ],
+    });
+    if (coalesced) {
+      await act(async () => {
+        h.press();
+        h.press();
+        h.press();
+        await new Promise((resolve) => setTimeout(resolve, 330));
+      });
+      expect(h.generate.mock.calls.map((call) => call[0].prompt)).toEqual(['second batched']);
+    } else {
+      await h.submit();
+      expect(h.generate).not.toHaveBeenCalled();
+      expect(useAtelierStore.getState().draft.rollQueue.map((roll) => roll.text)).toEqual([
+        'first {{ai-fill: A}}', 'second batched', 'third {{ai-fill: C}}',
+      ]);
+    }
+    expect(h.toasts.filter(({ text }) => /quota exhausted.*~5 min/.test(text))).toHaveLength(1);
+    expect(resolveAiFillBatchMock).toHaveBeenCalledTimes(1);
+    expect(resolveAiFillMock).not.toHaveBeenCalled();
+    expect(useAtelierStore.getState().preparing).toBe(0);
+  });
+
+  test('mixed failures report the head length and one safe moderation notice without single retries', async () => {
+    const moderation = { reason: 'graphic-violence', target: 'text' } as const;
+    const blocked = { ok: false, terminal: 'provider-error', error: {
+      code: 'moderation-blocked', message: 'blocked', moderation,
+    } } as const;
+    const message = 'Filled prompt is too long.';
+    resolveAiFillBatchMock.mockImplementation(() => Promise.resolve({
+      items: [{ ok: false as const, error: { code: 'over-length', message } }, blocked, blocked],
+    }));
+    const h = setup({
+      prompt: 'a {{ai-fill: yard}} b',
+      rollQueue: [
+        { id: 'a', text: 'first {{ai-fill: A}}', seed: 1, source: 'template' },
+        { id: 'b', text: 'second {{ai-fill: B}}', seed: 2, source: 'template' },
+      ],
+    });
+    const show = spyOn(useModerationNotice.getState(), 'show').mockImplementation(() => undefined);
+    try {
+      await h.submit();
+      expect(show).toHaveBeenCalledTimes(1);
+      expect(show).toHaveBeenCalledWith(moderation);
+      expect(h.toasts.filter((toast) => toast.text === message)).toHaveLength(1);
+      expect(h.toasts.some((toast) => /couldn't prepare/i.test(toast.text))).toBe(false);
+      expect(resolveAiFillMock).not.toHaveBeenCalled();
+      expect(h.generate).not.toHaveBeenCalled();
+    } finally { show.mockRestore(); }
   });
 
   test('an item-level coalesced batch miss retries only that item through single fill', async () => {

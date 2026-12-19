@@ -190,7 +190,7 @@ describe('Anthropic structured output through textModel', () => {
     ], 'refusal') };
     const chunks: EnhanceChunk[] = [];
     for await (const chunk of claude('json_schema').enhance('x', [], new AbortController().signal)) chunks.push(chunk);
-    expect(chunks.at(-1)).toMatchObject({ type: 'failed', kind: 'permanent', detail: 'refusal' });
+    expect(chunks.at(-1)).toMatchObject({ type: 'failed', kind: 'content-filter', detail: 'refusal' });
   });
 
   test('an overloaded_error after the first content chunk is retried by an accumulating call', async () => {

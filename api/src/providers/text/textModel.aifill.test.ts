@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildResilientPolicy } from '../../lifecycle/resilient-call';
+import { buildResilientPolicy, policyBreakerState } from '../../lifecycle/resilient-call';
 import {
   AI_FILL_BATCH_MAX_OUTPUT_TOKENS,
   AI_FILL_BATCH_PER_ATTEMPT_TIMEOUT_MS,
@@ -11,6 +11,7 @@ import {
 } from './textBudgets';
 import type { LegacyTextKey } from '../../db/textSeed';
 import { genericTextModel, seededTextModel, testTextModelProvider } from '../../test/textModelProvider';
+import { TextAttempts } from './retry';
 
 // Fast per-attempt policy for tests — small backoff so the transient-retry
 // test completes in milliseconds.
@@ -69,6 +70,53 @@ const defaultInput = {
 };
 
 describe('aiFill retry policy', () => {
+  test('the last shared timeout consumes one breaker failure and never schedules a retry', async () => {
+    let retries = 0;
+    const policy = buildResilientPolicy({
+      timeoutPerAttemptMs: 50, maxAttempts: 6, initialBackoffMs: 1, maxBackoffMs: 1,
+      breakerThreshold: 2, halfOpenAfterMs: 30_000, onRetry: () => { retries++; },
+    });
+    const writer = testTextModelProvider({ origin: 'http://x', aiFillPolicy: policy });
+    const original = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = Object.assign((_url: unknown, init?: RequestInit) => {
+      calls++;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { reject(new DOMException('aborted', 'AbortError')); }, { once: true });
+      });
+    }, { preconnect: original.preconnect });
+    try {
+      for (const state of ['closed', 'open'] as const) {
+        const attempts = new TextAttempts(1);
+        attempts.take(); // The route reserves the first call in each round.
+        const result = await writer.aiFill({ ...defaultInput, attempts }, new AbortController().signal);
+        expect(result).toMatchObject({ type: 'failed', kind: 'transient' });
+        expect(policyBreakerState(policy)).toBe(state);
+      }
+      expect(calls).toBe(2);
+      expect(retries).toBe(0);
+    } finally { globalThis.fetch = original; }
+  });
+
+  test('a local batch filter returns to the orchestrator with all five isolation attempts left', async () => {
+    const original = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = Object.assign(() => {
+      calls++;
+      const data = JSON.stringify({ choices: [{ delta: {}, finish_reason: 'content_filter' }] });
+      return Promise.resolve(new Response(`data: ${data}\n\ndata: [DONE]\n\n`));
+    }, { preconnect: original.preconnect });
+    try {
+      const provider = testTextModelProvider({ origin: 'http://localhost', provider: { preset: 'ollama' } });
+      const attempts = new TextAttempts();
+      attempts.take();
+      const result = await provider.aiFill({ ...defaultInput, batchSize: 2, attempts }, new AbortController().signal);
+      expect(result).toMatchObject({ type: 'failed', kind: 'content-filter' });
+      expect(calls).toBe(1);
+      expect(attempts.remaining).toBe(5);
+    } finally { globalThis.fetch = original; }
+  });
+
   for (const reason of [undefined, 'insufficient_system_resource']) {
     test(`retries an incomplete accumulator instead of returning partial text: ${reason ?? 'EOF'}`, async () => {
       const original = globalThis.fetch;

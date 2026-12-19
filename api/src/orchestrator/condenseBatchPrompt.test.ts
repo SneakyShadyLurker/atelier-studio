@@ -15,6 +15,7 @@ import {
   KREA_PROMPT_WORD_BUDGET,
 } from '../prompts/promptBudget';
 import { condenseBatchPrompt } from './condenseBatchPrompt';
+import { WriterRefusedError } from './rewriteBatchPrompt';
 import { seededTextModel, testTextModelProvider } from '../test/textModelProvider';
 
 // These cover the pass itself. It runs in the batch worker, off the
@@ -135,12 +136,12 @@ test('Auto condense runs on Kimi, and a grok override moves the same condense pr
   }) as unknown as typeof fetch;
   try {
     const runtime = testRuntime({ seedLegacyText: true });
-    // The real provider stream ends without a done frame, so the pass fails
-    // open and returns the original — the assertions are about the request.
-    await condense(runtime, original);
+    // Empty answers exhaust the selected writer's attempts before the
+    // optional rewrite falls back to the original.
+    expect(await condense(runtime, original)).toBe(original);
     pickLegacyTextModel(runtime.db, 'alice', 'condense', 'grok');
-    await condense(runtime, original);
-    expect(sentModels).toEqual(['kimi-latest', 'grok-latest']);
+    expect(await condense(runtime, original)).toBe(original);
+    expect(sentModels).toEqual([...Array<string>(6).fill('kimi-latest'), ...Array<string>(6).fill('grok-latest')]);
     // Positively pin the condense body this test's title names — an absence
     // assertion alone would pass on an empty or wrong system prompt.
     for (const request of seen) {
@@ -255,8 +256,23 @@ test('an actual enhancer incomplete EOF cannot replace the prompt with partial c
   const runtime = testRuntime({ seedLegacyText: true });
   const original = `An adult woman ${wordPrompt(OVER_TRIGGER_WORDS)}`;
   expect(await condense(runtime, original)).toBe(original);
-  // The accumulating rewrite retries a truncated stream once, then fails open.
-  expect(calls).toBe(2);
+  // The accumulating rewrite retries a truncated stream five times, then fails open.
+  expect(calls).toBe(6);
+});
+
+test('a provider filter beyond the diagnostic cap stops condensation before rendering', async () => {
+  let calls = 0;
+  globalThis.fetch = Object.assign(() => {
+    calls++;
+    return Promise.resolve(Response.json({
+      error: { message: 'x'.repeat(3000), code: 'content_policy_violation' },
+    }, { status: 400 }));
+  }, { preconnect: globalThis.fetch.preconnect });
+  setTextModelProviderForTests(testTextModelProvider({ origin: 'http://fake', provider: { preset: 'cliproxy-seed' } }));
+  const runtime = testRuntime({ seedLegacyText: true });
+  const result = await condense(runtime, wordPrompt(OVER_TRIGGER_WORDS)).catch((error: unknown) => error);
+  expect(result).toBeInstanceOf(WriterRefusedError);
+  expect(calls).toBe(1);
 });
 
 test('fails open when the provider reports a failure or throws', async () => {
@@ -281,7 +297,7 @@ test('fails open when the provider reports a failure or throws', async () => {
   expect(reasons).toEqual(['provider-failed', 'error']);
 });
 
-test('fails open when the model returns refusal prose as successful content', async () => {
+test('stops when the model returns refusal prose as successful content', async () => {
   const original = `A 15-year-old fictional character ${wordPrompt(OVER_TRIGGER_WORDS)}`;
   setTextModelProviderForTests(fakeCondenseProvider(async function* () {
     await Promise.resolve();
@@ -293,7 +309,8 @@ test('fails open when the model returns refusal prose as successful content', as
   }));
   const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
 
-  expect(await condense(runtime, original)).toBe(original);
+  const failure = await condense(runtime, original).catch((error: unknown) => error);
+  expect(failure).toEqual(new Error('The writer refused this prompt.'));
   const log = logRecords(runtime.logs)
     .find((entry) => entry.event === 'krea_prompt_condense_skipped');
   expect(log).toMatchObject({ skipReason: 'refusal' });

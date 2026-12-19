@@ -52,11 +52,32 @@ function provider(baseUrl: string) {
 }
 
 describe('brainstormCharacters', () => {
+  test.each(['cliproxy-seed', 'ollama'] as const)('empty and reasoning-only streams share six attempts for %s', async (preset) => {
+    let calls = 0;
+    const origin = serve(() => {
+      const delta = ++calls % 2 === 0 ? { reasoning_content: 'thinking' } : {};
+      const frame = JSON.stringify({ choices: [{ index: 0, delta, finish_reason: 'stop' }] });
+      return new Response(`data: ${frame}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
+    });
+    const writer = testTextModelProvider({ origin, provider: { preset } });
+    const chunks: BrainstormChunk[] = [];
+    for await (const chunk of writer.brainstormCharacters(
+      { count: 1, modelId: 'gpt-image-2.6-sunburst' }, new AbortController().signal,
+    )) chunks.push(chunk);
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({ type: 'failed', kind: 'transient', exhausted: true });
+    expect(calls).toBe(6);
+  });
+
   for (const reason of [undefined, 'length', 'content_filter', 'tool_calls', 'function_call', 'insufficient_system_resource']) {
     test(`preserves complete prior records and rejects an unterminated tail on ${reason ?? 'EOF'}`, async () => {
       const text = `${rec('scene1', 'subject1', 'details1')}\n${RS}\n${rec('scene2', 'subject2', 'partial details')}`;
       const data = JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: reason }] });
-      const baseUrl = serve(() => new Response(`data: ${data}\n\n${reason === undefined ? '' : 'data: [DONE]\n\n'}`));
+      let calls = 0;
+      const baseUrl = serve(() => {
+        calls++;
+        return new Response(`data: ${data}\n\n${reason === undefined ? '' : 'data: [DONE]\n\n'}`);
+      });
       const chunks: BrainstormChunk[] = [];
       for await (const chunk of provider(baseUrl).brainstormCharacters(
         { count: 2, modelId: 'gpt-image-2.6-sunburst' }, new AbortController().signal,
@@ -66,6 +87,7 @@ describe('brainstormCharacters', () => {
       ]);
       expect(chunks.at(-1)).toMatchObject({ type: 'failed' });
       expect(chunks.some((chunk) => chunk.type === 'done')).toBe(false);
+      expect(calls).toBe(1);
     });
   }
   test('fulfilling the requested full record count succeeds without needing an EOF terminal', async () => {

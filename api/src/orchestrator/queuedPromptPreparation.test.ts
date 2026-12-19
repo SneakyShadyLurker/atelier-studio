@@ -296,6 +296,20 @@ test('a rebuilt fill waits for admission and commits before captioning without r
   expect(fills).toBe(1);
 });
 
+test('a refused optional rewrite remains blocked across rescans until settlement', async () => {
+  const runtime = setup();
+  reply = 'I cannot help with this request.';
+  seed(runtime, 'refused');
+  prepareQueuedPrompts(runtime.db);
+  await until(() => gates.length === 1);
+  gates[0]?.();
+  await until(() => queue.entries('local')[0]?.promptPreparation === 'refused');
+  prepareQueuedPrompts(runtime.db);
+  expect(queue.peekNext('local')).toBeUndefined();
+  expect(calls).toBe(1);
+  expect(localTilesInFlight()).toBe(0);
+});
+
 test('preparation caps work at two and blocks same-user ready tails while other users progress', async () => {
   const runtime = setup({ LOCAL_MODELS_USERS: 'alice,bob' });
   for (const id of ['one', 'two', 'three']) seed(runtime, id);

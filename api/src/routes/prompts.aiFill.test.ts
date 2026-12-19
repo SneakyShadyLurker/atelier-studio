@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import fc from 'fast-check';
+import { pendingFillRequest } from '../orchestrator/singleAiFill';
 import { setTextModelProviderForTests } from '../providers/text/registry';
 import { allowJevForProviderTests, resetJevForProviderTests } from '../test/jev-fixture';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import {
+  assembleAiFillPrompt,
   AI_FILL_FIELD_SEPARATOR,
   AI_FILL_RECORD_SEPARATOR,
 } from '@atelier/shared/ai-fill';
@@ -66,6 +69,27 @@ function postAiFillBatch(body: unknown, userId = 'alice') {
     body: JSON.stringify(body),
   }));
 }
+
+test('compacting arbitrary resolved slots preserves the exact original splice and order', () => {
+  fc.assert(fc.property(
+    fc.array(fc.record({
+      prefix: fc.string(), resolved: fc.boolean(), answer: fc.string({ minLength: 1 }),
+    }), { minLength: 1, maxLength: 8 }),
+    fc.string(),
+    (rows, tail) => {
+      const item = {
+        staticSegments: [...rows.map((row) => row.prefix), tail],
+        instructions: rows.map((_, index) => `task-${index}`),
+      };
+      const pending = pendingFillRequest(item, rows.map((row) => row.resolved ? row.answer : ''));
+      const holes = rows.flatMap((row, i) => row.resolved ? [] : [i]);
+      expect(pending.slots).toEqual(holes);
+      expect(pending.instructions).toEqual(holes.map((i) => `task-${i}`));
+      expect(assembleAiFillPrompt(pending.staticSegments, rows.filter((row) => !row.resolved).map((row) => row.answer)))
+        .toBe(assembleAiFillPrompt(item.staticSegments, rows.map((row) => row.answer)));
+    },
+  ));
+});
 
 describe('POST /api/prompts/ai-fill', () => {
   test('routes Krea and MOSS to Kimi and gpt-image to GPT without classification', async () => {
@@ -596,32 +620,60 @@ describe('POST /api/prompts/ai-fill', () => {
       });
     });
 
-    test('still retries when an empty segment appears between two fills', async () => {
-      const threeSlotBody = {
+    test('preserves both sides of an empty middle slot and recomputes the retry budget', async () => {
+      const seen: AiFillProviderInput[] = [];
+      setTextModelProviderForTests(fakeProvider((input) => {
+        seen.push(input);
+        return Promise.resolve({
+          type: 'ok',
+          text: seen.length === 1 ? ['a quiet beach', '', 'warm sunset'].join(AI_FILL_FIELD_SEPARATOR) : 'a red coat',
+        });
+      }));
+      const frames = parseSseText(await (await postAiFill({
         staticSegments: ['A ', ' wearing ', ' in ', '.'],
         instructions: ['the scene', 'the garment', 'the lighting'],
         modelId: 'gpt-image-2.6-sunburst',
-      };
+      })).text());
+      expect(seen).toHaveLength(2);
+      expect(seen[1]?.userContent).toContain('A a quiet beach wearing [[1]] in warm sunset.');
+      expect(seen[1]?.userContent).toContain('<instructions>\n1. the garment\n</instructions>');
+      expect(seen[1]?.systemPrompt).toContain('exactly 1 non-empty fills');
+      expect(seen[1]?.systemPrompt).toContain(`${Math.floor((MAX_PROMPT_CHARS - 'A a quiet beach wearing  in warm sunset.'.length) / 6)} words per fill`);
+      expect(frameData(frames, 'result')).toEqual({
+        prompt: 'A a quiet beach wearing a red coat in warm sunset.',
+        fills: ['a quiet beach', 'a red coat', 'warm sunset'],
+      });
+    });
+
+    test('successive partial replies retain empty edge positions and retry only unresolved instructions', async () => {
+      const seen: AiFillProviderInput[] = [];
+      const replies = [['', 'frozen [[9]]', ''], ['first', ''], ['last']];
+      setTextModelProviderForTests(fakeProvider((input) => {
+        seen.push(input);
+        return Promise.resolve({ type: 'ok', text: replies.shift()?.join(AI_FILL_FIELD_SEPARATOR) ?? '' });
+      }));
+      const frames = parseSseText(await (await postAiFill({
+        staticSegments: ['A ', ' next to ', ' in ', '.'], instructions: ['one', 'two', 'three'],
+        modelId: BODY.modelId, simulate: true,
+      })).text());
+      expect(seen).toHaveLength(3);
+      expect(seen[1]?.userContent).toContain('A [[1]] next to frozen [[9]] in [[2]].');
+      expect(seen[1]?.userContent).toContain('<instructions>\n1. one\n2. three\n</instructions>');
+      expect(seen[2]?.userContent).toContain('A first next to frozen [[9]] in [[1]].');
+      expect(frameData(frames, 'result')).toEqual({
+        prompt: 'A first next to frozen [[9]] in last.', fills: ['first', 'frozen [[9]]', 'last'],
+      });
+    });
+
+    test('an overlong partial answer cannot consume another call', async () => {
       let calls = 0;
       setTextModelProviderForTests(fakeProvider(() => {
-        calls += 1;
-        if (calls === 1) {
-          return Promise.resolve({
-            type: 'ok',
-            text: `a quiet beach${AI_FILL_FIELD_SEPARATOR}${AI_FILL_FIELD_SEPARATOR}warm sunset`,
-          });
-        }
-        return Promise.resolve({
-          type: 'ok',
-          text: `a quiet beach${AI_FILL_FIELD_SEPARATOR}a red bikini${AI_FILL_FIELD_SEPARATOR}warm sunset`,
-        });
+        calls++;
+        return Promise.resolve({ type: 'ok', text: 'a'.repeat(MAX_PROMPT_CHARS) + AI_FILL_FIELD_SEPARATOR });
       }));
-      const frames = parseSseText(await (await postAiFill(threeSlotBody)).text());
-      expect(calls).toBe(2);
-      expect(frameData(frames, 'result')).toEqual({
-        prompt: 'A a quiet beach wearing a red bikini in warm sunset.',
-        fills: ['a quiet beach', 'a red bikini', 'warm sunset'],
-      });
+      const frames = parseSseText(await (await postAiFill(MULTI)).text());
+      expect(calls).toBe(1);
+      expect(frameData(frames, 'error').code).toBe('over-length');
     });
 
     test.each([
@@ -692,6 +744,65 @@ describe('ai-fill text model routing', () => {
     }));
   }
   const BATCH = { items: [{ staticSegments: ['First ', '.'], instructions: ['wardrobe'] }], modelId: 'krea-2-gonzalomo' };
+
+  test('local refusals and empty slots in different rows share one smaller retry batch', async () => {
+    const runtime = testRuntime({ PROMPT_LIBRARY_USERS: 'alice' });
+    const model = await addTestTextModel(runtime.text.store, { modelId: 'local-writer', displayName: 'Local Writer' });
+    runtime.text.store.setDefault('default', model.id);
+    const seen: AiFillProviderInput[] = [];
+    setTextModelProviderForTests(fakeProvider((input) => {
+      seen.push(input);
+      const refusal = 'I cannot help with this request.';
+      const records = seen.length === 1
+        ? [['red', refusal], ['blue', 'lake'], ['', 'woods']].map((fields) => fields.join(AI_FILL_FIELD_SEPARATOR))
+        : ['beach', 'green'];
+      return Promise.resolve({ type: 'ok', text: records.join(AI_FILL_RECORD_SEPARATOR) });
+    }));
+    const response = await post(runtime.app, 'ai-fill/batch', {
+      modelId: BODY.modelId,
+      items: ['First', 'Second', 'Third'].map((label) => ({
+        staticSegments: [label + ' ', ' in ', '.'], instructions: ['colour', 'place'],
+      })),
+    });
+    const frames = parseSseText(await response.text());
+    expect(seen.map((input) => input.batchSize)).toEqual([3, 2]);
+    expect(seen[1]?.userContent).toContain('First red in [[1]].');
+    expect(seen[1]?.userContent).toContain('Third [[1]] in woods.');
+    expect(seen[1]?.userContent).toContain('<instructions>\n1. place\n</instructions>');
+    expect(seen[1]?.userContent).toContain('<instructions>\n1. colour\n</instructions>');
+    expect(seen[1]?.userContent).not.toContain('Second');
+    expect(seen[1]?.userContent).not.toContain('cannot help');
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red in beach.', fills: ['red', 'beach'] },
+      { ok: true, prompt: 'Second blue in lake.', fills: ['blue', 'lake'] },
+      { ok: true, prompt: 'Third green in woods.', fills: ['green', 'woods'] },
+    ]);
+  });
+
+  test('a local refusal retries only the affected item, using the five remaining attempts', async () => {
+    const runtime = testRuntime({ PROMPT_LIBRARY_USERS: 'alice' });
+    const model = await addTestTextModel(runtime.text.store, { modelId: 'local-writer', displayName: 'Local Writer' });
+    runtime.text.store.setDefault('default', model.id);
+    const calls: AiFillProviderInput[] = [];
+    setTextModelProviderForTests(fakeProvider((input) => {
+      calls.push(input);
+      const refusal = 'I cannot help with this request.';
+      return Promise.resolve({
+        type: 'ok',
+        text: calls.length === 1 ? ['red', refusal].join(AI_FILL_RECORD_SEPARATOR) : calls.length === 6 ? 'blue' : refusal,
+      });
+    }));
+    const response = await post(runtime.app, 'ai-fill/batch', {
+      ...BATCH, items: [...BATCH.items, { staticSegments: ['Second ', '.'], instructions: ['colour'] }],
+    });
+    const frames = parseSseText(await response.text());
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red.', fills: ['red'] },
+      { ok: true, prompt: 'Second blue.', fills: ['blue'] },
+    ]);
+    expect(calls).toHaveLength(6);
+    expect(calls.slice(1).every((input) => !input.userContent.includes('First') && input.userContent.includes('Second'))).toBe(true);
+  });
 
   test('the prompt body variant comes from the serving row, which the backend frame names', async () => {
     const seen: AiFillProviderInput[] = [];
@@ -802,51 +913,55 @@ describe('POST /api/prompts/ai-fill/batch', () => {
     ]);
   });
 
-  test('splits records, salvages valid items, and preserves request order', async () => {
-    let calls = 0;
-    setTextModelProviderForTests(fakeProvider(() => {
-      calls += 1;
-      return Promise.resolve({
-        type: 'ok',
-        text: `red dress${AI_FILL_RECORD_SEPARATOR}${AI_FILL_RECORD_SEPARATOR}blue coat`,
-      });
-    }));
-    const frames = parseSseText(await (await postAiFillBatch({
-      items: [item('First'), item('Second'), item('Third')],
-      modelId: 'gpt-image-2.6-sunburst',
-    })).text());
-    expect(calls).toBe(1);
-    expect(frameData(frames, 'result').items).toEqual([
-      { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
-      { ok: false },
-      { ok: true, prompt: 'Third blue coat.', fills: ['blue coat'] },
-    ]);
-  });
-
-  test('salvages complete leading records from a truncated four-item response without retrying', async () => {
-    let calls = 0;
+  test.each([0, 1, 2])('recovers only the missing record at index %i without replaying siblings', async (missing) => {
+    const seen: AiFillProviderInput[] = [];
+    const labels = ['First', 'Second', 'Third'];
+    const values = ['red dress', 'blue coat', 'green skirt'];
     setTextModelProviderForTests(fakeProvider((input) => {
-      calls += 1;
-      expect(input.batchSize).toBe(4);
+      seen.push(input);
       return Promise.resolve({
         type: 'ok',
-        text: ['red dress', 'blue coat', 'green skirt'].join(AI_FILL_RECORD_SEPARATOR),
+        text: seen.length === 1
+          ? values.map((value, i) => i === missing ? '' : value).join(AI_FILL_RECORD_SEPARATOR)
+          : values[missing] ?? '',
       });
     }));
     const frames = parseSseText(await (await postAiFillBatch({
-      items: [item('First'), item('Second'), item('Third'), item('Fourth')],
-      modelId: 'gpt-image-2.6-sunburst',
+      items: labels.map(item), modelId: BODY.modelId,
     })).text());
-    expect(calls).toBe(1);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.batchSize).toBe(1);
+    expect(seen[1]?.userContent).toContain(`${labels[missing]} [[1]].`);
+    expect(seen[1]?.userContent).not.toContain('<item number=');
     expect(frameData(frames, 'result').items).toEqual([
       { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
       { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
       { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
-      { ok: false },
     ]);
   });
 
-  test('a refused record is dropped while its healthy siblings still ship', async () => {
+  test('a truncated batch retains complete records and marks a failed recovery terminal', async () => {
+    const seen: AiFillProviderInput[] = [];
+    setTextModelProviderForTests(fakeProvider((input) => {
+      seen.push(input);
+      return Promise.resolve({
+        type: 'ok', text: seen.length === 1 ? ['red dress', 'blue coat', 'green skirt'].join(AI_FILL_RECORD_SEPARATOR) : '',
+      });
+    }));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [item('First'), item('Second'), item('Third'), item('Fourth')], modelId: BODY.modelId,
+    })).text());
+    expect(seen.map((input) => input.batchSize)).toEqual([4, 1]);
+    expect(seen[1]?.userContent).toContain('Fourth [[1]].');
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
+      { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
+      { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
+      { ok: false, terminal: 'provider-error' },
+    ]);
+  });
+
+  test.each([item('Second'), twoSlotItem('Second')])('a refused record is dropped while its healthy siblings still ship (%j)', async (second) => {
     let calls = 0;
     setTextModelProviderForTests(fakeProvider(() => {
       calls += 1;
@@ -860,22 +975,80 @@ describe('POST /api/prompts/ai-fill/batch', () => {
       });
     }));
     const frames = parseSseText(await (await postAiFillBatch({
-      items: [item('First'), item('Second'), item('Third')],
+      items: [item('First'), second, item('Third')],
       modelId: 'gpt-image-2.6-sunburst',
     })).text());
-    // No group retry: a refusal is deterministic, unlike a format miss.
+    // The failed item is terminal so the client never replays it as a single.
     expect(calls).toBe(1);
     expect(frameData(frames, 'result').items).toEqual([
       { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
-      { ok: false },
+      { ok: false, terminal: 'refusal' },
       { ok: true, prompt: 'Third blue coat.', fills: ['blue coat'] },
+    ]);
+  });
+
+  test('an unattributed filter isolates only remaining rows with their original slots and remaining budget', async () => {
+    const calls: { content: string; remaining?: number | undefined }[] = [];
+    setTextModelProviderForTests(fakeProvider((input) => {
+      calls.push({ content: input.userContent, remaining: input.attempts?.remaining });
+      if (calls.length === 1) return Promise.resolve({
+        type: 'ok', text: ['done', 'red' + AI_FILL_FIELD_SEPARATOR, 'blue' + AI_FILL_FIELD_SEPARATOR].join(AI_FILL_RECORD_SEPARATOR),
+      });
+      if (input.batchSize === 1 && input.userContent.includes('blue')) return Promise.resolve({ type: 'ok', text: 'forest' });
+      return Promise.resolve({ type: 'failed', kind: 'content-filter', status: 400, detail: 'private upstream text' });
+    }));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [item('First'), twoSlotItem('Second'), twoSlotItem('Third')], modelId: BODY.modelId,
+    })).text());
+    expect(calls.map((call) => call.remaining)).toEqual([5, 4, 3, 3]);
+    expect(calls.slice(1).every(({ content }) => !content.includes('First') && !content.includes('wardrobe'))).toBe(true);
+    expect(calls.slice(2).map(({ content }) => [content.includes('red'), content.includes('blue')])).toEqual([[true, false], [false, true]]);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: true, prompt: 'First done.', fills: ['done'] },
+      { ok: false, terminal: 'refusal' },
+      { ok: true, prompt: 'Third blue in forest.', fills: ['blue', 'forest'] },
+    ]);
+  });
+
+  test('an unattributed refusal on the final attempt logs one batch count without prompt text', async () => {
+    setTextModelProviderForTests(fakeProvider(({ attempts }) => {
+      // Simulate transient retries inside the provider before its final answer.
+      while (attempts?.remaining) attempts.take();
+      return Promise.resolve({ type: 'ok', text: "I can't complete this request. Private answer." });
+    }));
+    const runtime = testRuntime({ seedLegacyText: true, PROMPT_LIBRARY_USERS: 'alice', LOG_LEVEL: 'info' });
+    const response = await runtime.app.request('/api/prompts/ai-fill/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'Remote-User': 'alice' },
+      body: JSON.stringify({ items: [item('Private prompt'), item('Second')], modelId: BODY.modelId }),
+    });
+    expect(frameData(parseSseText(await response.text()), 'error').code).toBe('refusal');
+    const records = runtime.logs.map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((entry) => entry.event === 'ai_fill_batch_refusal');
+    expect(records).toMatchObject([{ itemCount: 2 }]);
+    expect(JSON.stringify(records)).not.toContain('Private');
+  });
+
+  test('over-length rows keep their safe error alongside completed siblings', async () => {
+    setTextModelProviderForTests(fakeProvider(() => Promise.resolve({
+      type: 'ok', text: ['x'.repeat(MAX_PROMPT_CHARS), 'coat'].join(AI_FILL_RECORD_SEPARATOR),
+    })));
+    const frames = parseSseText(await (await postAiFillBatch({
+      items: [item('First'), item('Second')], modelId: BODY.modelId,
+    })).text());
+    expect(frameData(frames, 'result').items).toMatchObject([
+      { ok: false, error: { code: 'over-length' } },
+      { ok: true, prompt: 'Second coat.' },
     ]);
   });
 
   test.each(['', AI_FILL_RECORD_SEPARATOR])('a pre-record refusal with missing records cannot shift healthy fills onto other items (trailing separator %s)', async (trailingSeparator) => {
     let calls = 0;
-    setTextModelProviderForTests(fakeProvider(() => {
+    setTextModelProviderForTests(fakeProvider((input) => {
       calls += 1;
+      if (input.batchSize === 1) return Promise.resolve({
+        type: 'ok', text: input.userContent.includes('First') ? "I can't complete this request." : 'verified',
+      });
       return Promise.resolve({
         type: 'ok',
         text: [
@@ -889,9 +1062,11 @@ describe('POST /api/prompts/ai-fill/batch', () => {
       items: [item('First'), item('Second'), item('Third'), item('Fourth')],
       modelId: 'gpt-image-2.6-sunburst',
     })).text());
-    expect(calls).toBe(1);
-    expect(frames.some((frame) => frame.event === 'result')).toBe(false);
-    expect(frameData(frames, 'error').code).toBe('refusal');
+    expect(calls).toBe(5);
+    expect(frameData(frames, 'result').items).toEqual([
+      { ok: false, terminal: 'refusal' },
+      ...['Second', 'Third', 'Fourth'].map((label) => ({ ok: true, prompt: `${label} verified.`, fills: ['verified'] })),
+    ]);
   });
 
   test('a field-separator-only record cannot hide refusal-driven shifts in multi-slot items', async () => {
@@ -913,7 +1088,7 @@ describe('POST /api/prompts/ai-fill/batch', () => {
       items: [twoSlotItem('First'), twoSlotItem('Second'), twoSlotItem('Third'), twoSlotItem('Fourth')],
       modelId: 'gpt-image-2.6-sunburst',
     })).text());
-    expect(calls).toBe(1);
+    expect(calls).toBe(5);
     expect(frames.some((frame) => frame.event === 'result')).toBe(false);
     expect(frameData(frames, 'error').code).toBe('refusal');
   });
@@ -1036,26 +1211,6 @@ describe('POST /api/prompts/ai-fill/batch', () => {
       { ok: true, prompt: 'First red dress.', fills: ['red dress'] },
       { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
       { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
-    ]);
-  });
-
-  test('multi-item group keeps a leading record separator positional so later records do not shift onto earlier items', async () => {
-    let calls = 0;
-    setTextModelProviderForTests(fakeProvider(() => {
-      calls += 1;
-      return Promise.resolve({
-        type: 'ok',
-        text: `${AI_FILL_RECORD_SEPARATOR}\nblue coat`,
-      });
-    }));
-    const frames = parseSseText(await (await postAiFillBatch({
-      items: [item('First'), item('Second')],
-      modelId: 'gpt-image-2.6-sunburst',
-    })).text());
-    expect(calls).toBe(1);
-    expect(frameData(frames, 'result').items).toEqual([
-      { ok: false },
-      { ok: true, prompt: 'Second blue coat.', fills: ['blue coat'] },
     ]);
   });
 
@@ -1359,8 +1514,8 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
     expect(call).toBe(2);
     expect(frames.some((frame) => frame.event === 'error')).toBe(false);
     expect(frameData(frames, 'result').items).toEqual([
-      { ok: false },
-      { ok: false },
+      { ok: false, terminal: 'provider-error' },
+      { ok: false, terminal: 'provider-error' },
       { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
       { ok: true, prompt: 'Fourth yellow hat.', fills: ['yellow hat'] },
     ]);
@@ -1370,7 +1525,7 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
     expect(upstreamLog).toMatchObject({ failureKind: 'transient', status: 502, groups: 2 });
   });
 
-  test('maxConcurrency 3: every group failing upstream yields the typed error of the first failed group in request order', async () => {
+  test('distinct failures preserve quota hints and moderation decisions in request order without isolation', async () => {
     let call = 0;
     setTextModelProviderForTests(fakeProvider(async () => {
       call += 1;
@@ -1379,7 +1534,10 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
         await Bun.sleep(15);
         return { type: 'failed', kind: 'quota', status: 429, detail: 'x', retryAfterSeconds: 300 };
       }
-      return { type: 'failed', kind: 'permanent', status: 400, detail: 'y' };
+      return {
+        type: 'failed', kind: 'moderation-blocked', status: 422, detail: 'private',
+        moderation: { target: 'text', reason: 'graphic-violence' },
+      };
     }));
 
     const runtime = await runtimeWithProvider(3);
@@ -1391,12 +1549,12 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
     ])).text());
 
     expect(call).toBe(2);
-    expect(frames.some((frame) => frame.event === 'result')).toBe(false);
-    expect(frameData(frames, 'error')).toEqual({
-      message: 'Codex quota exhausted',
-      code: 'quota-exhausted',
-      retryAfterSeconds: 300,
-    });
+    const quota = { ok: false, error: { code: 'quota-exhausted', retryAfterSeconds: 300 } };
+    const moderation = { ok: false, error: {
+      code: 'moderation-blocked', moderation: { target: 'text', reason: 'graphic-violence' },
+    } };
+    expect(frameData(frames, 'result').items).toMatchObject([quota, quota, moderation, moderation]);
+    expect(JSON.stringify(frames)).not.toContain('private');
   });
 
   test('a provider without maxConcurrency keeps a single upstream call for four items', async () => {
@@ -1512,7 +1670,7 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
     ]);
   });
 
-  test('maxConcurrency 3: a throwing group waits for sibling groups to settle before sending the error frame', async () => {
+  test('maxConcurrency 3: a throwing group waits for siblings and preserves their results', async () => {
     const state = {
       calls: 0,
       inFlight: 0,
@@ -1597,7 +1755,12 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
     expect(state.sawErrorBeforeSecondFinished).toBe(false);
     expect(state.inFlight).toBe(0);
     expect(state.streamEnded).toBe(true);
-    expect(framesRead.some((frame) => frame.event === 'result')).toBe(false);
-    expect(frameData(framesRead, 'error').code).toBe('provider-error');
+    expect(framesRead.some((frame) => frame.event === 'error')).toBe(false);
+    expect(frameData(framesRead, 'result').items).toEqual([
+      { ok: false, terminal: 'provider-error' },
+      { ok: false, terminal: 'provider-error' },
+      { ok: true, prompt: 'Third green skirt.', fills: ['green skirt'] },
+      { ok: true, prompt: 'Fourth yellow hat.', fills: ['yellow hat'] },
+    ]);
   });
 });

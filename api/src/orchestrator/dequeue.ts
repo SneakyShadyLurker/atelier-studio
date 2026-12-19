@@ -256,7 +256,8 @@ export function tryDequeueNext(pool: Pool, ctx: DequeueRuntimeContext): void {
     // A mandatory prompt fill failed before GPU admission. This uses the
     // normal terminal write and retry machinery even while the GPU is busy.
     for (const entry of [...queue.entries(pool)]) {
-      if (entry.promptPreparation === 'failed') settleOrPark(pool, ctx, entry, 'upstream rejected');
+      if (entry.promptPreparation === 'refused') settleOrPark(pool, ctx, entry, 'content-policy violation');
+      else if (entry.promptPreparation === 'failed') settleOrPark(pool, ctx, entry, 'upstream rejected');
     }
   }
   const failedUsers = new Set<string>();

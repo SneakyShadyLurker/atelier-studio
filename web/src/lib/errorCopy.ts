@@ -1,7 +1,7 @@
 import { API_ERROR_CODES, RECOVERY_REQUIRED_ERROR, RETRY_AFTER_FIELD } from '@atelier/shared';
 import type { ApiErrorCode } from '@atelier/shared';
 import { ApiError } from '../api/client';
-import { QuotaExhaustedError } from '../api/sse';
+import { QuotaExhaustedError, TextTerminalError } from '../api/sse';
 import { isRecord } from './guards';
 import { ModerationError } from './moderationNotice';
 
@@ -103,6 +103,7 @@ function withRequestId(message: string, error: ApiError): string {
 // (5xx, retryable, non-ApiError) are flattened to generic copy, because those
 // are the ones that would otherwise leak internals / stack-adjacent noise.
 export function describeError(error: unknown, fallback: string): string {
+  if (error instanceof TextTerminalError && error.refused && error.message.trim()) return error.message;
   if (error instanceof ModerationError) return error.message;
   if (error instanceof QuotaExhaustedError) return quotaToastMessage(error.retryAfterSeconds);
   if (error instanceof EnhanceFailedError && error.message.trim().length > 0) {

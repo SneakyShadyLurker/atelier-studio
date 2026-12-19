@@ -15,7 +15,7 @@ export interface QueueEntryInput {
 
 export interface QueueEntry extends QueueEntryInput {
   readonly epoch: number;
-  readonly promptPreparation?: 'pending' | 'ready' | 'failed';
+  readonly promptPreparation?: 'pending' | 'ready' | 'failed' | 'refused';
 }
 
 const changeListeners = new Set<() => void>();
@@ -83,7 +83,7 @@ export function noteDispatched(pool: Pool, modelId: string): void {
 // Required fills are never eligible by default, including during rebuild or
 // between a preparation failure and its terminal settlement.
 function preparationBlocks(entry: QueueEntry): boolean {
-  return entry.promptPreparation === 'pending' || entry.promptPreparation === 'failed'
+  return entry.promptPreparation === 'pending' || entry.promptPreparation === 'failed' || entry.promptPreparation === 'refused'
     || (entry.requiresFill === true && entry.promptPreparation !== 'ready');
 }
 

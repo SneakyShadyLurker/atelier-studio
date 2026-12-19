@@ -23,7 +23,7 @@ import { createBatch } from './createBatch';
 import { validateExtension } from './extendValidation';
 import * as queue from './queue';
 import { deletePreparedBatchRows } from './refImages';
-import { runTextRewrite } from './rewriteBatchPrompt';
+import { runTextRewrite, WriterRefusedError } from './rewriteBatchPrompt';
 
 export interface StoryDriverRuntime {
   readonly db: Database;
@@ -421,6 +421,7 @@ async function advanceStory(configured: StoryDriverRuntime, storyId: string, lif
           lifetime,
         );
       } catch (error) {
+        if (error instanceof WriterRefusedError) throw error;
         if (isCurrentRuntime(configured) && !lifetime.aborted) recordSubmissionFailure(configured, story, segment, error);
         return;
       }
@@ -559,6 +560,9 @@ async function advanceStory(configured: StoryDriverRuntime, storyId: string, lif
       queuedAt: created.createdAt,
     });
     configured.kickLocalQueue();
+  } catch (error) {
+    if (!(error instanceof WriterRefusedError)) throw error;
+    if (isCurrentRuntime(configured) && !lifetime.aborted) markStoryFailed(configured.db, story.id, 'writer refused');
   } finally {
     // Only the newly extracted handoff is ours to release. The story's source
     // upload and accepted batches keep their existing retention contracts.
@@ -584,9 +588,9 @@ function segmentMode(story: StoryRow, segment: StorySegmentRow): SegmentMode {
 
 /**
  * Write one segment's prompt on the shared rewrite core (resolve the
- * `story-segments` model, admission, `rewrite()`, validation). Every way the
- * writer can fall short, including a refusal or an over-length answer, leaves
- * the raw beat and logs why. The text call has its own deadline from the
+ * `story-segments` model, admission, `rewrite()`, validation). A refusal
+ * stops this story. Other failures leave the raw beat and log why.
+ * The text call has its own deadline from the
  * resolved model's latency profile; the frame extraction, upload and
  * downscale before it keep the caller's bound.
  */
@@ -627,8 +631,9 @@ async function enhanceSegment(
       ...(outcome.textModelId === undefined ? {} : { textModelId: outcome.textModelId }),
       ...outcome.fault,
     },
-    'story motion enhancement failed; using raw beat',
+    'story motion enhancement failed',
   );
+  if (outcome.skipReason === 'refusal') throw new WriterRefusedError();
   return segment.beat;
 }
 

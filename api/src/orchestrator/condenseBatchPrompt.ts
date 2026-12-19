@@ -20,12 +20,8 @@ export type CondenseDeps = RewriteDeps;
  * and costs no caller anything, so the pass gets a real budget instead of one
  * squeezed under someone else's proxy timeout.
  *
- * Fail-open at EVERY step: no text model to serve it, refused admission,
- * provider failure, timeout,
- * cancellation, empty output, a refusal, an over-length result, or a result
- * that is not strictly shorter all return the original prompt and log
- * `krea_prompt_condense_skipped`. A condense failure must never fail a batch
- * the user already paid queue time for.
+ * A writer refusal stops this batch. Other skips preserve the original
+ * prompt and log `krea_prompt_condense_skipped`.
  */
 export function condenseBatchPrompt(
   prompt: string,

@@ -7,6 +7,7 @@ import {
 } from '../../lifecycle/resilient-call';
 import { errorToRawString as detailOf, tryParseJson } from '../_http';
 import { parseRetryAfterMs } from '../retryAfter';
+import { isLikelyContentFilterFailure } from '../../prompts/modelOutput';
 import { TextResponseTooLargeError } from './fetch';
 import { findInCauseChain } from './httpErrors';
 import { incompleteTextStream } from './finish';
@@ -25,9 +26,17 @@ function bodyText(body: unknown): string {
   return typeof msg === 'string' ? msg : detailOf(body);
 }
 
+/** Preserve the upstream decision independently of the bounded diagnostic text. */
+export class ContentFilterError extends PermanentUpstreamError {
+  constructor(cause: unknown) { super('in-stream', cause, 'content-filter'); }
+}
+
 function classifyHttpFailure(status: number, body: unknown, headers: Headers, quotaFloorMs: number): Error {
   const retryAfterMs = parseRetryAfterMs(headers.get('retry-after')) ?? null;
   const cause = { status, body, retryAfterMs };
+  if (status !== 401 && status !== 429 && isLikelyContentFilterFailure(detailOf(body))) {
+    return new ContentFilterError(cause);
+  }
   if (status >= 500 && status <= 599) {
     return new TransientUpstreamError('5xx', cause, `upstream ${status}`);
   }
@@ -91,12 +100,14 @@ export function classifyStreamError(error: unknown, quotaFloorMs: number): Error
   // win before the permanent verdict.
   const status = streamErrorStatus(error);
   const byStatus = status === null ? null : classifyHttpFailure(status, error, new Headers(), quotaFloorMs);
-  if (byStatus !== null && !(byStatus instanceof PermanentUpstreamError)) return byStatus;
+  if (byStatus !== null && (!(byStatus instanceof PermanentUpstreamError) || status === 401)) return byStatus;
   const msg = typeof error === 'string'
     ? error
     : (error as { readonly message?: unknown } | null)?.message;
   const text = typeof msg === 'string' ? msg : detailOf(error);
   if (QUOTA_BODY_RE.test(text)) return new QuotaExhaustedError(null, error, text);
+  if (byStatus instanceof ContentFilterError) return byStatus;
+  if (status === null && isLikelyContentFilterFailure(detailOf(error))) return new ContentFilterError({ body: error });
   if (IN_STREAM_TIMEOUT_RE.test(text)) return new TransientUpstreamError('in-stream-timeout', error, text);
   return byStatus ?? new PermanentUpstreamError('in-stream', error, text);
 }

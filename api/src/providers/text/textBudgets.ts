@@ -40,7 +40,7 @@ export function aiFillPerAttemptTimeoutMs(profile: TextLatencyProfile, configure
 // teardown and scheduling jitter.
 export const TEXT_ROUTE_TIMEOUT_MARGIN_MS = 30_000;
 
-// Rescue's route deadline on a standard row. Rescue is one single-attempt call.
+// Rescue's route deadline on a standard row, shared across attempts.
 export const RESCUE_ROUTE_TIMEOUT_MS = 90_000;
 
 export interface TextPolicyShape {
@@ -211,23 +211,21 @@ export function draftListMaxResponseBytes(
 // the 32k infer ceiling.
 export const AI_FILL_MAX_OUTPUT_TOKENS = 36_000;
 
-// All ai-fill policies permit one transient retry. The route deadline is
-// derived from that complete policy envelope rather than the unrelated image
-// CLOUD_TIMEOUT_MS, with a final margin for SSE teardown and scheduling jitter.
-export const AI_FILL_MAX_ATTEMPTS = 2;
+// Keep the existing wall-clock envelope. Fast failures may use all five
+// retries, but a slow provider cannot extend the route deadline.
+const AI_FILL_TIMEOUT_UNITS = 2;
 export const AI_FILL_ROUTE_TIMEOUT_MARGIN_MS = TEXT_ROUTE_TIMEOUT_MARGIN_MS;
 
 export function aiFillPolicyEnvelopeMs(
   perAttemptTimeoutMs: number,
   maxBackoffMs: number,
 ): number {
-  return policyEnvelopeMs(perAttemptTimeoutMs, AI_FILL_MAX_ATTEMPTS, maxBackoffMs);
+  return policyEnvelopeMs(perAttemptTimeoutMs, AI_FILL_TIMEOUT_UNITS, maxBackoffMs);
 }
 
 /**
- * Each entry represents one possible policy-wrapped provider.aiFill call on
- * the one resolved model. The route can make a second call for format
- * recovery, so the complete envelopes of both calls are summed.
+ * The initial call and format recovery contribute to one wall-clock limit.
+ * All provider attempts and partial retries share the time available.
  */
 export function aiFillRouteTimeoutMs(
   perAttemptTimeoutsMs: readonly number[],
@@ -255,7 +253,7 @@ export function draftRouteTimeoutMs(profile: TextLatencyProfile, knobs: DraftDea
   });
 }
 
-/** Route deadline of a rescue, one single-attempt call (`rescueDimension`). */
+/** Route deadline of one rescue operation (`rescueDimension`). */
 export function rescueRouteTimeoutMs(
   profile: TextLatencyProfile,
   knobs: Pick<Config, 'RESILIENT_PER_ATTEMPT_TIMEOUT_MS' | 'RESILIENT_MAX_BACKOFF_MS'>,
@@ -269,7 +267,7 @@ export function rescueRouteTimeoutMs(
 
 // Historical thinking-on batch-4 trials reached 117.6s; adding 25% gives
 // 147s, rounded to 150s (32.4s / 27.6% above the observed worst). The route then
-// budgets every permitted policy call and adds a separate 30s lifecycle margin.
+// keeps its original deadline with a separate 30s lifecycle margin.
 export const AI_FILL_BATCH_PER_ATTEMPT_TIMEOUT_MS = 150_000;
 export const AI_FILL_BATCH_MAX_OUTPUT_TOKENS = 144_000;
 
@@ -281,8 +279,7 @@ export function aiFillBatchRouteTimeoutMs(
   profile: TextLatencyProfile,
   maxBackoffMs: number,
 ): number {
-  // The batch permits the initial call plus one format recovery call, and
-  // each of those calls owns a complete retry policy.
+  // Splitting the batch does not extend its deadline.
   const perAttemptMs = aiFillBatchPerAttemptTimeoutMs(profile);
   return aiFillRouteTimeoutMs([perAttemptMs, perAttemptMs], maxBackoffMs);
 }

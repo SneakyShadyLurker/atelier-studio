@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../server-env';
 import { draftPool } from '../orchestrator/llmAdmission';
+import { TextAttempts } from '../providers/text/retry';
 import { withLlmSlot } from '../lifecycle/withLlmSlot';
 import { imageModelRouting, textModelFailureBody, textProviderForResolved } from '../providers/textRouting';
 import { parseBody } from './_http';
@@ -66,13 +67,19 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
         // partner once instead of failing the caller; the partner has none.
         // Refusals, quota, and permanent failures stay on the selected model.
         // Resolves to whether a terminal event was sent.
+        const attempts = new TextAttempts();
         const run = async (current: ResolvedTextModelOk, fallback: ResolvedTextModelOk | null): Promise<boolean> => {
           const provider = textProviderForResolved(c.var.config, text, current.model);
           // Each model runs with the effort its own resolution returned.
           const reasoningEffort = current.effort;
           let emitted = 0;
           for await (const chunk of provider.brainstormCharacters(
-            reasoningEffort === undefined ? input : { ...input, reasoningEffort },
+            {
+              ...input,
+              attempts,
+              ...(fallback ? { failoverAfter: c.var.config.RESILIENT_MAX_ATTEMPTS } : {}),
+              ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+            },
             signal,
           )) {
             if (signal.aborted) break;
@@ -82,7 +89,7 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
             } else if (chunk.type === 'done') {
               send('done', { count: chunk.count });
               return true;
-            } else if (fallback !== null && emitted === 0 && chunk.kind === 'transient') {
+            } else if (fallback !== null && emitted === 0 && chunk.kind === 'transient' && !chunk.exhausted) {
               logger.warn(
                 { event: 'brainstorm_backend_fallback', from: current.model.id, to: fallback.model.id, failureKind: chunk.kind, status: chunk.status, userId },
                 'brainstorm failing over to the partner model',

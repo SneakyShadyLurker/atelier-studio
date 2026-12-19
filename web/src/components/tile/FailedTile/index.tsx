@@ -44,7 +44,7 @@ function classifyFailure(error: TileErrorCategory): FailureBucket {
 function failureMessage(bucket: FailureBucket): string {
   switch (bucket) {
     case 'content-policy':
-      return 'Your prompt was flagged by content safety. Reword it in the composer and run a new generation.';
+      return 'The model refused this prompt. Reword it in the composer and run a new generation.';
     case 'rejected':
       return 'The image service rejected this request. Try a different prompt or try again in a moment.';
     case 'connection':

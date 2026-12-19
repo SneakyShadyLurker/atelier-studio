@@ -83,7 +83,7 @@ export default function HelpPanel({ open, panelId, triggerRef, exitRef, onClose 
         <div className={styles.helpBody} data-zone="body">
           <p>
             <strong>Templates</strong> are reusable prompts. <code>{'{{var::ethnicity}}'}</code> pulls a value from a
-            Variable list; <code>{'{{random::a::b::c}}'}</code> is an inline one-off choice; <code>{'{{pick::…}}'}</code>{' '}
+            Variable list; <code>{'{{random::a::b::c}}'}</code> is an inline one‑off choice; <code>{'{{pick::…}}'}</code>{' '}
             is the same, seeded; <code>{'{{roll::1d6}}'}</code> and <code>{'{{user}}'}</code> also work. The resolved
             prompt must fit {MAX_PROMPT_CHARS} chars (see the meter in the Template editor).
           </p>

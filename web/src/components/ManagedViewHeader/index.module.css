@@ -62,8 +62,10 @@
   transition: transform var(--dur-transform) var(--ease-out);
 }
 
-.backButton:hover .backIcon {
-  transform: scaleX(-1) translateX(calc(var(--m-shift) / 3));
+@media (hover: hover) {
+  .backButton:hover .backIcon {
+    transform: scaleX(-1) translateX(calc(var(--m-shift) / 3));
+  }
 }
 
 .actions {

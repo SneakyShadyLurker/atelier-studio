@@ -50,8 +50,10 @@
 }
 
 /* Hover never greys the focus edge (field.module.css). */
-.select:hover:not(:disabled, :focus-visible) {
-  border-color: var(--line-2);
+@media (hover: hover) {
+  .select:hover:not(:disabled, :focus-visible) {
+    border-color: var(--line-2);
+  }
 }
 
 .select:disabled {

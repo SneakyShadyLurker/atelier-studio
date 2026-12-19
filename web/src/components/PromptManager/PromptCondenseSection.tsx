@@ -3,6 +3,7 @@ import { useAtelierStore } from '../../store/atelier';
 import { usePendingPromptCondense, usePromptCondense, useSetPromptCondense } from '../../hooks/usePromptCondense';
 import { ErrorState } from '../StateView';
 import { Switch } from '../Switch';
+import { hasPromptCondense } from './settingsSections';
 import styles from './SettingsPanel.module.css';
 
 /** The "Condense long prompts" switch for Krea rows. */
@@ -24,8 +25,8 @@ export default function PromptCondenseSection() {
       </section>
     );
   }
-  const { available, enabled } = settings.data;
-  if (!available) return null;
+  if (!hasPromptCondense(settings.data)) return null;
+  const { enabled } = settings.data;
 
   return (
     <section className={styles.panel} aria-label="Prompt condensing settings">

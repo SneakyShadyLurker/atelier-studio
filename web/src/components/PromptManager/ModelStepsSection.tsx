@@ -7,6 +7,7 @@ import { useModelSteps, useMossFastMode, usePendingModelSteps, useSetModelSteps 
 import { ErrorState } from '../StateView';
 import { Switch } from '../Switch';
 import buttons from '../../styles/buttons.module.css';
+import { hasModelSteps } from './settingsSections';
 import styles from './SettingsPanel.module.css';
 
 interface StepsRowProps {
@@ -130,10 +131,6 @@ function MossFastModeRow() {
   );
 }
 
-function isNonEmptyList(value: unknown): boolean {
-  return Array.isArray(value) && value.length > 0;
-}
-
 export default function ModelStepsSection() {
   const settings = useModelSteps();
   const setSteps = useSetModelSteps();
@@ -154,7 +151,7 @@ export default function ModelStepsSection() {
   }
   const { models, min, max } = settings.data;
   // The response is not validated; a malformed one hides the section.
-  if (!isNonEmptyList(models)) return null;
+  if (!hasModelSteps(settings.data)) return null;
 
   return (
     <section className={styles.panel} aria-label="Model steps settings">

@@ -23,7 +23,7 @@
 .microcopy code {
   padding: 1px 5px;
   border-radius: var(--radius-control);
-  background: var(--bg-elev);
+  background: var(--bg-sunk);
   color: var(--ink-2);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -47,6 +47,10 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     overflow-y: auto;
+    /* A control that keyboard focus brings into view keeps its focus ring
+       inside the scrollport instead of landing flush on (and a fraction of a
+       pixel under) its edge. */
+    scroll-padding-block: 6px;
   }
 
   .body.bodyDimensions {
@@ -106,6 +110,8 @@
   composes: editor;
   grid-column: 1 / -1;
   min-width: 0;
+  /* The state's copy keeps clear of the card's edge on a narrow card. */
+  padding-inline: 16px;
 }
 
 .resourcePane,
@@ -382,6 +388,7 @@
   .rowEditor {
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block: 6px;
   }
 
   .rowEditor .listScroll {
@@ -392,6 +399,7 @@
   .templateEditor {
     overflow-y: auto;
     overscroll-behavior: contain;
+    scroll-padding-block: 6px;
   }
 
   .templateEditor .editorBody,
@@ -892,6 +900,20 @@
     font-size: var(--text-base);
   }
 
+  /* The phone page scrolls, so nothing stretches the template body: it keeps
+     the six-line floor the desktop editor has and grows with its text where
+     field-sizing is supported (it used to rest at the two-row default). */
+  .templateEditor textarea.monoArea {
+    flex: 0 0 auto;
+    min-height: var(--template-body-min-h);
+  }
+
+  @supports (field-sizing: content) {
+    .templateEditor textarea.monoArea {
+      field-sizing: content;
+    }
+  }
+
   .body {
     gap: 12px;
   }
@@ -983,7 +1005,12 @@
   transition: border-color var(--dur-hover) var(--ease-out);
 }
 
-.inlineTitleInput:hover,
+@media (hover: hover) {
+  .inlineTitleInput:hover {
+    border-bottom-color: var(--line);
+  }
+}
+
 .inlineTitleInput:focus {
   border-bottom-color: var(--line);
 }
@@ -1004,7 +1031,12 @@
   transition: opacity var(--dur-hover) var(--ease-out);
 }
 
-.inlineTitleField:hover .inlineTitlePencil,
+@media (hover: hover) {
+  .inlineTitleField:hover .inlineTitlePencil {
+    opacity: 1;
+  }
+}
+
 .inlineTitleInput:focus ~ .inlineTitlePencil {
   opacity: 1;
 }
@@ -1096,7 +1128,7 @@
 .helpBody code {
   padding: 1px 5px;
   border-radius: var(--radius-control);
-  background: var(--bg-elev);
+  background: var(--bg-sunk);
   color: var(--ink-2);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -1124,6 +1156,28 @@
   flex-shrink: 0;
 }
 
+/* The template head's meter gives way before its buttons do: the row never
+   wraps Save under Draft when the AI-fill note joins the count, so the head
+   keeps its height while a token is typed. Only the note ellipsizes if the
+   row runs short; the count always reads in full. A rework review has no
+   note and three buttons, so its head keeps wrapping. */
+@media (width >= 768px) {
+  .templateEditor .headActions:not([data-review]) {
+    flex-wrap: nowrap;
+  }
+
+  .templateEditor .headActions:not([data-review]) > .meter,
+  .templateEditor .headActions:not([data-review]) > .meterDanger {
+    flex: 0 1 auto;
+  }
+
+  .templateEditor .headActions:not([data-review]) > :is(.meter, .meterDanger) > li:not(:first-child) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .disclosureToggle {
   display: inline-flex;
   align-items: center;
@@ -1140,7 +1194,9 @@
   transition: color var(--dur-hover) var(--ease-out);
 }
 
-.disclosureToggle:hover { color: var(--ink); }
+@media (hover: hover) {
+  .disclosureToggle:hover { color: var(--ink); }
+}
 
 .disclosureToggle:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -1176,8 +1232,10 @@
   transition: background var(--dur-hover) var(--ease-out);
   vertical-align: middle;
 }
-.warnBadge:hover {
-  background: var(--glass-on-dark-12);
+@media (hover: hover) {
+  .warnBadge:hover {
+    background: var(--glass-on-dark-12);
+  }
 }
 .warnBadge:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -1212,7 +1270,12 @@
   transition: color var(--dur-hover) var(--ease-out);
 }
 
-.coverageBadgeHealthy:hover,
+@media (hover: hover) {
+  .coverageBadgeHealthy:hover {
+    color: var(--ink);
+  }
+}
+
 .coverageBadgeHealthy:focus-visible {
   color: var(--ink);
 }
@@ -1233,7 +1296,13 @@
   transition: border-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 
-.coverageBadgePending:hover,
+@media (hover: hover) {
+  .coverageBadgePending:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+  }
+}
+
 .coverageBadgePending:focus-visible {
   border-color: var(--line-2);
   color: var(--ink);

@@ -545,7 +545,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                   body={(
                     <>
                       A template is a reusable prompt with slots: write <code>{'{{var::name}}'}</code> to pull from a
-                      Variable list, or <code>{'{{random::a::b}}'}</code> for an inline one-off choice. Start one and it
+                      Variable list, or <code>{'{{random::a::b}}'}</code> for an inline one‑off choice. Start one and it
                       opens here.
                     </>
                   )}

@@ -534,6 +534,18 @@ describe('Text models tabs', () => {
     expect(useAtelierStore.getState().textModelsTab).toBeNull();
   });
 
+  test('connecting the first provider keeps the admin on the Providers tab they landed on', async () => {
+    const { client } = renderView({ tab: null, providers: [] });
+    expect((await screen.findByRole('tab', { name: 'Providers' })).getAttribute('aria-selected')).toBe('true');
+
+    act(() => { client.setQueryData(textAdminKeys.providers(), { providers: PROVIDERS }); });
+    await screen.findByRole('button', { name: 'Add provider' });
+    expect(screen.getByRole('tab', { name: 'Providers' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Shared setup' }).getAttribute('aria-selected')).toBe('false');
+    // Still the view's default, not a choice the session has to remember.
+    expect(useAtelierStore.getState().textModelsTab).toBeNull();
+  });
+
   test('the chosen tab survives leaving and re-entering the view', async () => {
     const { unmount } = renderView({ tab: null, models: LISTED });
     fireEvent.click(await screen.findByRole('tab', { name: 'Your picks' }));

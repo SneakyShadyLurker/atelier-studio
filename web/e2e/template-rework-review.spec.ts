@@ -124,6 +124,39 @@ test.describe('desktop template rework review', () => {
     }
   });
 
+  test('the review head keeps its count whole and its buttons inside, at any width', async ({ page }) => {
+    await startReview(page);
+    const head = editorOf(page).locator('[data-zone="head"]');
+    // The head is at its narrowest beside the template list, just before the
+    // editor stacks under it; the app's sidebar brings that point inside
+    // desktop widths, so give the harness frame a share of it. Three buttons
+    // and the count wrap there: the count is never squeezed to an ellipsis
+    // and no button runs off the edge.
+    await head.evaluate((element) => {
+      let frame: HTMLElement | null = element.parentElement;
+      while (frame && getComputedStyle(frame).position !== 'fixed') frame = frame.parentElement;
+      if (!frame) throw new Error('missing harness frame');
+      frame.style.left = '90px';
+    });
+    const widths: number[] = [];
+    for (let width = 1280; width >= 770; width -= 10) {
+      await page.setViewportSize({ width, height: 800 });
+      const state = await head.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const count = Array.from(element.querySelectorAll('li')).find((item) => /\d+ \/ \d+/.test(item.textContent));
+        if (!count) throw new Error('missing character count');
+        const outside = Array.from(element.querySelectorAll('button'))
+          .map((button) => button.getBoundingClientRect())
+          .filter((rect) => rect.width > 0 && (rect.left < bounds.left - 0.5 || rect.right > bounds.right + 0.5));
+        return { truncated: count.scrollWidth > count.clientWidth, outside: outside.length, headWidth: Math.round(bounds.width) };
+      });
+      widths.push(state.headWidth);
+      expect({ truncated: state.truncated, outside: state.outside }, `at ${String(width)}px`).toEqual({ truncated: false, outside: 0 });
+    }
+    // The sweep really crossed the narrowest two-column head.
+    expect(Math.min(...widths)).toBeLessThan(460);
+  });
+
   test('J, K, A and R move and decide; Cmd/Ctrl+Enter applies', async ({ page }) => {
     const sheet = await startReview(page);
     const editor = editorOf(page);

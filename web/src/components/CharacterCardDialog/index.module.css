@@ -27,8 +27,10 @@
     box-shadow var(--dur-hover) var(--ease-out);
 }
 
-.kind:hover {
-  border-color: var(--ink-3);
+@media (hover: hover) {
+  .kind:hover {
+    border-color: var(--ink-3);
+  }
 }
 
 /* Selected-state chrome is ink, as elsewhere: --accent is reserved for AI

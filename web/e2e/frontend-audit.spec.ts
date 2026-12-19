@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 
 /*
  * Real-browser evidence for the frontend audit fixes that happy-dom cannot see:
@@ -149,13 +149,24 @@ test.describe('queue-clear Undo inside the open picker', () => {
           && panel.getAttribute('role') === 'dialog'
           && element.closest('[inert], [aria-hidden="true"]') === null;
       })).toBe(true);
+      // The stack hangs above the foot, over the end of the scroll body: it
+      // never covers the commit buttons and takes no row of its own, so the
+      // foot stays flush with the panel's bottom edge while a toast shows
+      // (a row under the foot pushed the commit buttons up and back).
       expect(await undo.evaluate((element) => {
         const panel = element.closest('[role="dialog"]');
         const footer = panel?.querySelector('[data-zone="foot"]');
         const stack = element.closest('[data-toast-host]');
-        return footer !== null && footer !== undefined && stack !== null
-          && footer.getBoundingClientRect().bottom <= stack.getBoundingClientRect().top + 0.5;
-      })).toBe(true);
+        if (!panel || !footer || !stack) return null;
+        const stackBox = stack.getBoundingClientRect();
+        const footBox = footer.getBoundingClientRect();
+        const panelBox = panel.getBoundingClientRect();
+        return {
+          aboveFoot: stackBox.bottom <= footBox.top + 0.5,
+          insidePanel: stackBox.top >= panelBox.top - 0.5,
+          footFlush: Math.abs(panelBox.bottom - footBox.bottom) <= 2,
+        };
+      })).toEqual({ aboveFoot: true, insidePanel: true, footFlush: true });
       // Hover pauses the auto-dismiss (WCAG 2.2.1) while the trap is walked.
       await undo.hover();
       let reached = false;
@@ -191,6 +202,46 @@ test.describe('queue-clear Undo inside the open picker', () => {
     const undo = page.getByRole('button', { name: 'Undo', exact: true });
     await expect(undo).toHaveCount(1);
     expect(await undo.evaluate((element) => element.closest('[data-toast-host]') === null)).toBe(true);
+  });
+});
+
+test.describe('picker touch targets', () => {
+  // The toggle sits flush against the Advanced section's clip box, so a hit
+  // area that overhangs it is cut short: probe the real 44px square.
+  test('each Sweep toggle takes taps across a full 44px square', async ({ browser }) => {
+    const context = await browser.newContext({ ...devices['iPhone 13'] });
+    try {
+      const page = await context.newPage();
+      await page.goto('/e2e/harness/index.html?case=picker');
+      await page.getByRole('button', { name: 'Harness template' }).tap();
+      await page.getByRole('button', { name: /^Advanced/ }).tap();
+      const toggles = page.getByRole('group', { name: 'Advanced variables' }).getByRole('button', { name: /sweep this axis/i });
+      await expect(toggles.first()).toBeVisible();
+      // Let the disclosure finish opening before hit-testing inside it.
+      await page.waitForTimeout(500);
+      const count = await toggles.count();
+      expect(count).toBeGreaterThan(0);
+      for (let index = 0; index < count; index += 1) {
+        const toggle = toggles.nth(index);
+        await toggle.scrollIntoViewIfNeeded();
+        const misses = await toggle.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const centreX = box.right - 22;
+          const centreY = box.top + box.height / 2 + 1;
+          const missed: string[] = [];
+          for (const dx of [-21, 0, 21]) {
+            for (const dy of [-21, 0, 21]) {
+              const hit = document.elementFromPoint(centreX + dx, centreY + dy);
+              if (hit !== element && !element.contains(hit)) missed.push(`${String(dx)},${String(dy)}`);
+            }
+          }
+          return missed;
+        });
+        expect(misses, `toggle ${String(index)}`).toEqual([]);
+      }
+    } finally {
+      await context.close();
+    }
   });
 });
 

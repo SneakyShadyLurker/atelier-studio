@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useId, useMemo, useRef, ViewTransition, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, ViewTransition, type ReactNode } from 'react';
 import type { AdminProvider } from '@atelier/shared';
 import { runWhenReachable } from '../../lib/focus';
 import { takeTextModelsArrivalFocus } from '../../lib/textModelsNav';
@@ -50,7 +50,12 @@ export default function TextModels({ onBack }: TextModelsProps) {
   const setTab = useAtelierStore((state) => state.setTextModelsTab);
 
   const providers = probe.data?.providers;
-  const tab = chosenTab ?? (providers === undefined ? 'shared' : defaultTab(providers));
+  // The landing tab is decided once per visit, when the provider list first
+  // arrives: connecting the first provider must not move the admin off the
+  // Providers tab they are working in.
+  const [landingTab, setLandingTab] = useState<TextModelsTab | null>(null);
+  if (landingTab === null && providers !== undefined) setLandingTab(defaultTab(providers));
+  const tab = chosenTab ?? landingTab ?? (providers === undefined ? 'shared' : defaultTab(providers));
   // Shared setup gives way to the empty state while no model is listed.
   const noModels = models.data?.models.length === 0;
   // One render snapshot: a tab change or the empty state swaps its panel in a

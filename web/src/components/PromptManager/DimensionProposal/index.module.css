@@ -85,8 +85,10 @@
   transition: border-color var(--dur-hover) var(--ease-out);
 }
 
-.bundleRow:hover:not(:has(input:disabled)) {
-  border-color: var(--line-2);
+@media (hover: hover) {
+  .bundleRow:hover:not(:has(input:disabled)) {
+    border-color: var(--line-2);
+  }
 }
 
 .bundleRow input {
@@ -243,8 +245,10 @@
   cursor: pointer;
 }
 
-.conflictBadge:hover {
-  background: color-mix(in srgb, var(--danger) 18%, var(--scrim-tile));
+@media (hover: hover) {
+  .conflictBadge:hover {
+    background: color-mix(in srgb, var(--danger) 18%, var(--scrim-tile));
+  }
 }
 
 .conflictBadge:focus-visible {

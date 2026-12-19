@@ -1,6 +1,6 @@
 import type { Batch, Collection, HistoryPage, Model } from '@atelier/shared';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { Ref } from 'react';
+import type { Ref, UIEvent } from 'react';
 import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import {
   APP_VIEW_ARCHIVE,
@@ -368,6 +368,45 @@ function Sidebar({
     const scroller = feedRef.current;
     if (scroller && !feedIsScrolling) settleFeedScrollMargin(scroller, marginStateRef.current, feedVirtualizer);
   }, [feedVirtualizer, feedIsScrolling]);
+  // Land the rail on its newest rows, as the Canvas does: both feeds read
+  // oldest to newest, so resting at offset 0 opened on the oldest loaded page.
+  // Once per scroller and scope (a managed view unmounts the scroller; a
+  // scope or search change swaps the list), then re-asserted while the rows
+  // and the status row above them measure.
+  const railScope = `${JSON.stringify(view)}\0${historyQ}`;
+  const railRowsLive = !hideFeed && railState === null && batches.length > 0;
+  const railLandedRef = useRef<{ scroller: HTMLElement; scope: string } | null>(null);
+  const railLandingRef = useRef(false);
+  useLayoutEffect(() => {
+    const scroller = feedRef.current;
+    if (!railRowsLive || !scroller) return;
+    const landed = railLandedRef.current;
+    if (landed?.scroller === scroller && landed.scope === railScope) return;
+    railLandedRef.current = { scroller, scope: railScope };
+    railLandingRef.current = true;
+    feedVirtualizer.scrollToEnd();
+  }, [railRowsLive, railScope, feedVirtualizer]);
+  const railTotalSize = feedVirtualizer.getTotalSize();
+  useEffect(() => {
+    if (railLandingRef.current && railRowsLive) feedVirtualizer.scrollToEnd();
+  }, [railTotalSize, scrollMargin, railRowsLive, feedVirtualizer]);
+  // The landing ends with the reader's first gesture on the rail, and with
+  // any scroll that leaves the end (a scrollbar drag, a script, a row brought
+  // into view): from there the shared anchoring alone decides what moves.
+  // Writing the current offset back stops the library's own reconciliation.
+  const releaseRailLanding = useCallback(() => {
+    const scroller = feedRef.current;
+    if (!railLandingRef.current || !scroller) return;
+    railLandingRef.current = false;
+    feedVirtualizer.scrollToOffset(scroller.scrollTop);
+  }, [feedVirtualizer]);
+  const onRailScroll = (event: UIEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || !railLandingRef.current) return;
+    const scroller = event.currentTarget;
+    // One row of slack, as on the Canvas: while rows measure, the library
+    // shifts scrollTop before the new total commits.
+    if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > SIDEBAR_ROW_HEIGHT) releaseRailLanding();
+  };
   const [inlineState, setInlineState] = useState<InlineState>(IDLE);
   const [inlineContext, setInlineContext] = useState<InlineContext | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -379,6 +418,8 @@ function Sidebar({
   });
   const inputRef = useRef<HTMLInputElement | null>(null);
   const searchToggleRef = useRef<HTMLButtonElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const searchPressOpenRef = useRef<boolean | null>(null);
   const restoreFocusIndex = useRef(0);
   const lastCountMap = useRef<Map<string, number>>(new Map());
   const suppressBlurCommit = useRef(false);
@@ -724,9 +765,35 @@ function Sidebar({
                   data-size="26"
                   data-tip="Search prompts"
                   data-tip-place="below"
+                  // A press on the toggle blurs an empty field first, which
+                  // closes search: read the state the press started from, so
+                  // the click closes it instead of opening it again.
+                  // Primary presses only, and only until the press ends: one
+                  // that never becomes a click (dragged off, cancelled) must
+                  // not answer a later keyboard activation. The click, when
+                  // there is one, is dispatched before the timer runs.
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    searchPressOpenRef.current = searchOpen;
+                    const end = () => {
+                      window.removeEventListener('pointerup', end, true);
+                      window.removeEventListener('pointercancel', end, true);
+                      window.setTimeout(() => { searchPressOpenRef.current = null; }, 0);
+                    };
+                    window.addEventListener('pointerup', end, true);
+                    window.addEventListener('pointercancel', end, true);
+                  }}
                   onClick={() => {
-                    setSearchOpen((open) => !open);
-                    setInlineState({ kind: 'searching' });
+                    const opening = !(searchPressOpenRef.current ?? searchOpen);
+                    searchPressOpenRef.current = null;
+                    setSearchOpen(opening);
+                    if (opening) {
+                      setInlineState({ kind: 'searching' });
+                      // The field mounts with this flush: type straight away.
+                      runWhenReachable(() => { searchInputRef.current?.focus(); });
+                    } else if (q.trim() === '') {
+                      setInlineState(IDLE);
+                    }
                   }}
                 >
                   <I.search />
@@ -737,6 +804,7 @@ function Sidebar({
           {searchVisible && (
             <div className={styles.searchRow} data-zone="entry">
               <input
+                ref={searchInputRef}
                 type="search"
                 autoComplete="off"
                 enterKeyHint="search"
@@ -808,6 +876,11 @@ function Sidebar({
         className={styles.list}
         data-testid="sidebar-feed"
         data-zone="body"
+        onScroll={onRailScroll}
+        onWheel={releaseRailLanding}
+        onTouchStart={releaseRailLanding}
+        onPointerDown={releaseRailLanding}
+        onKeyDown={releaseRailLanding}
       >
         {railState !== null ? (
           <ViewTransition key={railState.kind} default="none" enter="part-enter" exit="part-exit">

@@ -86,10 +86,12 @@
     transform: scale(var(--m-press-icon));
   }
 
-  .collapseBtn:hover {
-    background: var(--bg-sunk);
-    color: var(--ink);
-    border-color: var(--line);
+  @media (hover: hover) {
+    .collapseBtn:hover {
+      background: var(--bg-sunk);
+      color: var(--ink);
+      border-color: var(--line);
+    }
   }
 
   .collapseBtn:focus-visible {
@@ -148,8 +150,12 @@
   animation: global(atelier-fade-in) var(--dur-sheet) var(--ease-out) both;
 }
 
-.libRow:hover {
-  background: var(--bg-sunk);
+@media (hover: hover) {
+  .libRow:hover,
+  /* The delete control is the row's sibling: keep the row lit under it. */
+  .libCollectionRow:has(> .libDelete:hover) > .libRow:not([data-active='true']) {
+    background: var(--bg-sunk);
+  }
 }
 
 .libRow[data-active='true'] {
@@ -210,12 +216,22 @@
   opacity: 1;
 }
 
-.libCollectionRow:hover .libGrip,
+@media (hover: hover) {
+  .libCollectionRow:hover .libGrip {
+    opacity: 1;
+  }
+}
+
 .libCollectionRow:focus-within .libGrip {
   opacity: 1;
 }
 
-.libCollectionRow:hover .libFolder,
+@media (hover: hover) {
+  .libCollectionRow:hover .libFolder {
+    opacity: 0;
+  }
+}
+
 .libCollectionRow:focus-within .libFolder {
   opacity: 0;
 }
@@ -290,8 +306,10 @@
 
 /* Suppress hover affordances while another row is being dragged so the rail
    reads as "static target" instead of competing with the drop indicator. */
-.libList[data-drag-active='true'] .libRow:hover {
-  background: transparent;
+@media (hover: hover) {
+  .libList[data-drag-active='true'] .libRow:hover {
+    background: transparent;
+  }
 }
 
 .libList[data-drag-active='true'] .libCollectionRow:not([data-dragging='true']) .libGrip {
@@ -348,16 +366,24 @@
   transition: opacity var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), background var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
 }
 
-.libCollectionRow:hover .libDelete,
+@media (hover: hover) {
+  .libCollectionRow:hover .libDelete {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .libCollectionRow:focus-within .libDelete {
   opacity: 1;
   pointer-events: auto;
 }
 
-.libDelete:hover {
-  background: var(--bg-sunk);
-  color: var(--ink);
-  border-color: var(--line);
+@media (hover: hover) {
+  .libDelete:hover {
+    background: var(--bg-sunk);
+    color: var(--ink);
+    border-color: var(--line);
+  }
 }
 
 .libNewRow {
@@ -419,7 +445,13 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 8px;
+  /* The Library header is exactly this tall in the drawer (17px above its
+     line, 11px below: see the phone block), so the 44px target fills the row
+     and appearing for search or an inline edit moves no row. The row's line
+     sits 3px below its centre, hence the target's 3px rise and the label's
+     matching 6px of top padding. */
+  margin-block: calc((1lh - 44px) / 2 - 3px) calc((1lh - 44px) / 2 + 3px);
+  padding: 6px 8px 0;
   border: 0;
   background: transparent;
 }
@@ -440,6 +472,10 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding: 0 8px 18px;
+  /* The virtualizer anchors the rail (lib/feedAnchor), as on the Canvas:
+     left on, the browser's own scroll anchoring also moves scrollTop as rows
+     settle, and Safari walked the rail a few pixels off its newest row. */
+  overflow-anchor: none;
   /* One row of content, matching SIDEBAR_ROW_HEIGHT, plus host padding. */
   min-height: calc(var(--rail-history-min-h) + 18px);
   /* Scroll-edge fade declared on the scroller itself: the gradient reads the
@@ -638,12 +674,25 @@
     top: 0;
     width: 44px;
     height: 44px;
+    /* Always shown here, so it sits in the row instead of on a chip over it. */
+    background: transparent;
     opacity: 1;
     pointer-events: auto;
   }
+
+  /* Room for the resting delete control: the name ellipsizes and the count
+     stays readable beside it (10px inset + 44px control). */
+  .libCollectionRow:has(> .libDelete) > .libRow {
+    padding-right: 54px;
+  }
 }
 
-.itemShell:hover .itemStar,
+@media (hover: hover) {
+  .itemShell:hover .itemStar {
+    opacity: 1;
+  }
+}
+
 .itemShell:focus-within .itemStar,
 .itemStar:focus-visible {
   opacity: 1;
@@ -658,7 +707,12 @@
   }
 }
 
-.itemShell:hover .itemStar:disabled,
+@media (hover: hover) {
+  .itemShell:hover .itemStar:disabled {
+    opacity: 0.4;
+  }
+}
+
 .itemShell:focus-within .itemStar:disabled {
   opacity: 0.4;
 }
@@ -803,16 +857,27 @@
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
     transform: translateX(-100%);
+    /* Parked off-canvas the drawer still casts --shadow-3 past its right
+       edge, a dark strip down the left of every view. Hidden once the close
+       has played (the delay equals the slide), shown at once on open. */
+    visibility: hidden;
     /* Sheet grammar: the drawer closes on the overlay beat and the exit
        curve, and opens over --dur-sheet on the entry curve (the transition
        of the state being entered applies). */
-    transition: transform var(--dur-overlay) var(--ease-exit);
+    transition: transform var(--dur-overlay) var(--ease-exit), visibility 0s linear var(--dur-overlay);
     box-shadow: var(--shadow-3);
+  }
+
+  /* Room for the 44px Cancel that search and inline edits show in this row
+     (.cancelText), reserved at rest so it never changes height. */
+  .library > .section {
+    padding-block: 17px 11px;
   }
 
   .sidebar[data-open='true'] {
     transform: translateX(0);
-    transition: transform var(--dur-sheet) var(--ease-out);
+    visibility: visible;
+    transition: transform var(--dur-sheet) var(--ease-out), visibility 0s;
   }
 
   .closeBtn {
@@ -836,7 +901,14 @@
     font-size: var(--text-base);
   }
 
-  .closeBtn:hover,
+  @media (hover: hover) {
+    .closeBtn:hover {
+      background: var(--bg-sunk);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+  }
+
   .closeBtn:active {
     background: var(--bg-sunk);
     color: var(--ink);
@@ -868,13 +940,13 @@
   .sidebar {
     opacity: 0;
     transform: translateX(0);
-    transition: opacity var(--dur-reduced) linear;
+    transition: opacity var(--dur-reduced) linear, visibility 0s linear var(--dur-reduced);
     pointer-events: none;
   }
 
   .sidebar[data-open='true'] {
     opacity: 1;
     pointer-events: auto;
-    transition: opacity var(--dur-reduced) linear;
+    transition: opacity var(--dur-reduced) linear, visibility 0s;
   }
 }

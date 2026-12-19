@@ -341,9 +341,11 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
 }
 
-.refChip:hover {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
+@media (hover: hover) {
+  .refChip:hover {
+    background: var(--bg-sunk);
+    border-color: var(--line-2);
+  }
 }
 
 .refChip:active {
@@ -395,10 +397,12 @@
   height: 12px;
 }
 
-.refRemove:hover:not(:disabled) {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
-  color: var(--ink);
+@media (hover: hover) {
+  .refRemove:hover:not(:disabled) {
+    background: var(--bg-sunk);
+    border-color: var(--line-2);
+    color: var(--ink);
+  }
 }
 
 .refRemove:focus-visible {
@@ -515,7 +519,13 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 
-.sourceThumb:hover .sourceReplace,
+@media (hover: hover) {
+  .sourceThumb:hover .sourceReplace {
+    background: var(--scrim-control);
+    color: var(--glass-on-dark-100);
+  }
+}
+
 .sourceReplace:focus-visible {
   background: var(--scrim-control);
   color: var(--glass-on-dark-100);
@@ -552,7 +562,13 @@
 
 .sourceClear svg { width: 11px; height: 11px; }
 
-.sourceClear:hover,
+@media (hover: hover) {
+  .sourceClear:hover {
+    background: var(--scrim-strong);
+    color: var(--glass-on-dark-100);
+  }
+}
+
 .sourceClear:focus-visible {
   background: var(--scrim-strong);
   color: var(--glass-on-dark-100);
@@ -586,7 +602,14 @@
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 
-.sourceAdd:hover:not(:disabled),
+@media (hover: hover) {
+  .sourceAdd:hover:not(:disabled) {
+    border-color: var(--ink);
+    color: var(--ink);
+    background: var(--bg-sunk);
+  }
+}
+
 .sourceAdd:focus-visible {
   border-color: var(--ink);
   color: var(--ink);
@@ -850,9 +873,11 @@
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out);
 }
 
-.bannerAction:hover {
-  background: var(--danger);
-  color: var(--bg);
+@media (hover: hover) {
+  .bannerAction:hover {
+    background: var(--danger);
+    color: var(--bg);
+  }
 }
 
 .bannerAction:focus-visible {
@@ -978,15 +1003,19 @@
 
 /* Phone bottom-sheet backdrop: full-screen tap-catcher rendered above the
    composer + its scrim (so an outside tap closes only the sheet) but below the
-   sheet itself. Transparent — the composer scrim already supplies the dim.
+   sheet itself. Tinted: the composer's scrim dims the feed, not the open
+   composer, so a sheet shorter than the composer (Count) left a bright band
+   of it above the sheet. It fades on the sheet's own beat.
    +9/+10 offsets (vs the popover convention's +1) so the chip menu clears
    PromptPicker's internal stacked layers when the chip renders inside the
    open picker. */
 .menuBackdrop {
+  composes: fade from '../../styles/surface.module.css';
+  --surface-duration: var(--dur-sheet);
   position: fixed;
   inset: 0;
   z-index: calc(var(--z-popover) + 9);
-  background: transparent;
+  background: var(--scrim);
   border: 0;
 }
 
@@ -1063,6 +1092,12 @@
   outline-offset: -2px;
 }
 
+/* The ring is the keyboard's: a menu opened and browsed by pointer or touch
+   (hooks/useInputModality) keeps the active row's fill only. */
+:global(html[data-input='pointer']) .menuOptionActive {
+  outline: none;
+}
+
 .menuOptionSelected {
   background: var(--accent-soft);
   color: var(--accent);
@@ -1112,8 +1147,13 @@
   color: var(--ink-2);
 }
 
-.menuOptionActive .menuOptionAction,
-.menuOption:hover .menuOptionAction {
+@media (hover: hover) {
+  .menuOption:hover .menuOptionAction {
+    color: var(--ink);
+  }
+}
+
+.menuOptionActive .menuOptionAction {
   color: var(--ink);
 }
 
@@ -1164,8 +1204,10 @@
   transform: scale(var(--m-press));
 }
 
-.clear:hover:not(:disabled) {
-  color: var(--ink);
+@media (hover: hover) {
+  .clear:hover:not(:disabled) {
+    color: var(--ink);
+  }
 }
 
 .clear:disabled {
@@ -1467,6 +1509,9 @@
   .menu::before {
     content: '';
     display: block;
+    /* A flex item of the menu: without this a list taller than the sheet
+       shrinks the handle to nothing. */
+    flex: none;
     width: 32px;
     height: 3px;
     background: var(--line-2);
@@ -1534,7 +1579,14 @@
   }
 }
 
-.queueChip:hover,
+@media (hover: hover) {
+  .queueChip:hover {
+    background: var(--bg-sunk);
+    border-color: var(--line-2);
+    color: var(--ink);
+  }
+}
+
 .queueChip:focus-visible {
   background: var(--bg-sunk);
   border-color: var(--line-2);

@@ -4,9 +4,11 @@
 }
 
 /* A failure is not a click target: no lift, no shadow on hover. */
-.tile:hover {
-  transform: none;
-  box-shadow: none;
+@media (hover: hover) {
+  .tile:hover {
+    transform: none;
+    box-shadow: none;
+  }
 }
 
 .frame {

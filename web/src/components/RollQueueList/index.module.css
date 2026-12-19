@@ -109,6 +109,15 @@
   position: relative;
 }
 
+/* In the phone Composer sheet the queue shares the screen with the prompt
+   and the dock: a shorter list keeps Generate on screen while it is open
+   (at 40dvh the sheet filled the viewport and pushed the dock below it). */
+@media (width < 768px) {
+  .inline .list {
+    max-height: min(17dvh, 168px);
+  }
+}
+
 .dropIndicator {
   position: absolute;
   left: 6px;

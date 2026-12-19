@@ -747,6 +747,8 @@ export type ChatResponseFormat =
   | { readonly type: 'json_schema'; readonly json_schema: Readonly<Record<string, unknown>> };
 
 export interface EnhanceCallOptions {
+  /** Optional per-call thinking cap for a compatible Enhance writer. */
+  thinkingBudget?: number;
   responseFormat?: ChatResponseFormat;
   /** Output budget; defaults to ENHANCE_MAX_OUTPUT_TOKENS. */
   maxOutputTokens?: number;

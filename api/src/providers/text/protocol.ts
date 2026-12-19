@@ -51,6 +51,7 @@ export interface TextProtocolAdapter {
 }
 
 export interface LanguageModelOptions {
+  readonly thinkingBudget?: number;
   /**
    * Ask a streaming upstream for token usage where the protocol makes it
    * opt-in (OpenAI-compatible `stream_options.include_usage`). Absent: the

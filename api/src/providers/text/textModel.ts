@@ -129,6 +129,7 @@ import type { ResolvedProvider, TextProtocolAdapter } from './protocol';
 
 /** One text call before it is shaped into SDK call options. */
 export interface TextCallRequest {
+  readonly thinkingBudget?: number;
   /** Per-task output budget; `fixedOutputTokens` on the row replaces it unless `ignoreFixedOutputTokens` is set. */
   readonly maxOutputTokens: number;
   /** Warm-up pings always ask for 1 token, even on rows with `fixedOutputTokens`. */
@@ -741,10 +742,11 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
   const modelOptions = init.includeUsage === undefined ? undefined : { includeUsage: init.includeUsage };
 
   /** A language model whose fetch caps the body at `maxBytes` (and taps it when given a tap). */
-  const languageModel = async (maxBytes: number, tap?: WireTap): Promise<LanguageModelV4> => {
+  const languageModel = async (maxBytes: number, tap?: WireTap, thinkingBudget?: number): Promise<LanguageModelV4> => {
     const bounded = boundedFetch({ maxBytes });
     const fetch = tap === undefined ? bounded : tappedFetch(bounded, tap, finishGraceMs);
-    return adapter.languageModel(await resolved(), model, fetch, modelOptions);
+    const options = thinkingBudget === undefined ? modelOptions : { ...modelOptions, thinkingBudget };
+    return adapter.languageModel(await resolved(), model, fetch, options);
   };
 
   // The single place text calls are logged: one content-free `text_call` per
@@ -839,7 +841,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     call.usage = null;
     call.finish = null;
     try {
-      const lm = await languageModel(maxBytes, tap);
+      const lm = await languageModel(maxBytes, tap, request.thinkingBudget);
       const { stream } = await lm.doStream({ ...textCallOptions(adapter, model, request), abortSignal: signal });
       return { stream, tap, call };
     } catch (error) {
@@ -965,6 +967,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     opts: EnhanceCallOptions | undefined,
   ): TextCallRequest => ({
     maxOutputTokens: opts?.maxOutputTokens ?? ENHANCE_MAX_OUTPUT_TOKENS,
+    ...(opts?.thinkingBudget === undefined ? {} : { thinkingBudget: opts.thinkingBudget }),
     systemPrompt: systemPrompt ?? ENHANCE_SYSTEM_PROMPT,
     user: prompt,
     images,

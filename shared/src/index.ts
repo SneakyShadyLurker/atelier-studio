@@ -1158,6 +1158,8 @@ export interface TextProviderPatchRequest {
 /** `POST /api/text-models/warm`. */
 export interface TextModelWarmRequest {
   readonly modelId?: string;
+  /** Omit for a text-only Enhance or motion request. */
+  readonly intent?: 'ai-fill' | 'vision';
 }
 
 /** One entry of `POST /api/text-providers/:id/models`. */

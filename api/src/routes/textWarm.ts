@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
+import { resolveAiFillModel } from '../orchestrator/singleAiFill';
 import { textProviderForResolved } from '../providers/textRouting';
 import type { AppEnv } from '../server-env';
 import { selectEnhanceTarget } from './_enhanceTarget';
 import { parseBody } from './_http';
+import { isPromptLibraryAllowed } from './prompts.gate';
 import { TextModelWarmBody } from './textWarm.schema';
 
 const WARM_TIMEOUT_MS = 60_000;
@@ -16,12 +18,13 @@ export const textWarmRoutes = new Hono<AppEnv>().post('/text-models/warm', async
   const parsed = await parseBody(c, TextModelWarmBody);
   if (!parsed.ok) return parsed.response;
 
-  const modelId = parsed.value.modelId;
+  const { modelId, intent } = parsed.value;
+  const visionRequired = intent === 'vision';
   const selection = selectEnhanceTarget({
     modelId,
     config: c.var.config,
     userId: c.var.userId,
-    hasRefImages: false,
+    hasRefImages: visionRequired,
   });
 
   // Unknown image model (or local model outside LOCAL_MODELS_USERS), or disabled
@@ -29,12 +32,17 @@ export const textWarmRoutes = new Hono<AppEnv>().post('/text-models/warm', async
   if (modelId !== undefined && selection.entry === null) return c.body(null, 204);
   if (selection.wantsMotion && !c.var.config.I2V_MOTION_ENHANCE) return c.body(null, 204);
 
-  const resolved = c.var.text.resolve({
-    userId: c.var.userId,
-    task: selection.task,
-    ...(selection.entry ? { imageModelId: selection.entry.model.id } : {}),
-    visionRequired: false,
-  });
+  if (intent === 'ai-fill' && (!isPromptLibraryAllowed(c) || selection.wantsMotion || !modelId)) {
+    return c.body(null, 204);
+  }
+  const resolved = intent === 'ai-fill' && modelId
+    ? resolveAiFillModel(c.var, modelId)
+    : c.var.text.resolve({
+        userId: c.var.userId,
+        task: selection.task,
+        ...(selection.entry ? { imageModelId: selection.entry.model.id } : {}),
+        visionRequired,
+      });
   if (!resolved.ok) return c.body(null, 204);
 
   const provider = textProviderForResolved(c.var.config, c.var.text, resolved.model);
@@ -45,7 +53,9 @@ export const textWarmRoutes = new Hono<AppEnv>().post('/text-models/warm', async
 
   let warmPromise: Promise<unknown>;
   try {
-    warmPromise = provider.warm(controller.signal, selection.systemPrompt);
+    // Keep the existing static prefix for plain Enhance. A fill or reference
+    // hint needs only a synthetic ping, never the draft or an attachment.
+    warmPromise = provider.warm(controller.signal, intent ? '.' : selection.systemPrompt);
   } catch {
     clearTimeout(timer);
     return c.body(null, 204);

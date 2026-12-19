@@ -5,6 +5,7 @@ import type { AssertWire, MatchesWire } from '../validation/wireBinding';
 
 export const TextModelWarmBody = z.object({
   modelId: z.string().trim().min(1).check(maxUtf16Length(128)).optional(),
+  intent: z.enum(['ai-fill', 'vision']).optional(),
 });
 
 type _TextModelWarmWire = AssertWire<MatchesWire<typeof TextModelWarmBody, TextModelWarmRequest>>;

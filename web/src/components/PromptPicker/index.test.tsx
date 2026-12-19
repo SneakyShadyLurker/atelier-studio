@@ -7,6 +7,7 @@ import type { PropsWithChildren } from 'react';
 import App from '../../App';
 import { promptKeys } from '../../api/prompts';
 import { textModelKeys } from '../../api/textModels';
+import { resetWarmTextModelForTests } from '../../api/warmTextModel';
 import { fixtureModels } from '../../../test/fixtures/models';
 import { historyFixture } from '../../../test/fixtures/batches';
 import { APP_VIEW_UNSORTED, useAtelierStore } from '../../store/atelier';
@@ -209,6 +210,7 @@ function renderAppWithGenerateCapture() {
 }
 
 afterEach(() => {
+  resetWarmTextModelForTests();
   cleanup();
   mock.restore();
   window.matchMedia = originalMatchMedia;
@@ -1193,8 +1195,12 @@ describe('PromptPicker Simulate (in-window preview)', () => {
 
   test('Simulate resolves {{ai-fill}} blanks and shows the final prompt, not the chip', async () => {
     const originalFetch = globalThis.fetch;
+    const warmCalls: unknown[] = [];
     const aiFillCalls: (BodyInit | null | undefined)[] = [];
     globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
+      if (requestUrl(input).endsWith('/text-models/warm') && typeof init?.body === 'string') {
+        warmCalls.push(JSON.parse(init.body) as unknown);
+      }
       if (requestUrl(input).includes('/prompts/ai-fill')) {
         aiFillCalls.push(init?.body);
         return Promise.resolve(sseAiFill('crimson silk gown'));
@@ -1205,6 +1211,8 @@ describe('PromptPicker Simulate (in-window preview)', () => {
       renderPicker({ library: aiFillLibrary });
       fireEvent.click(screen.getByRole('button', { name: /AI fill portrait/i }));
       // Before Simulate: the preview shows the inert chip (literal instruction).
+      expect(warmCalls).toEqual([{ modelId: TEST_MODEL_PROPS.modelId, intent: 'ai-fill' }]);
+      expect(aiFillCalls).toHaveLength(0);
       expect(screen.getByText(/a color/)).toBeTruthy();
       expect(screen.getByLabelText('Prompt preview')).toBeTruthy();
 

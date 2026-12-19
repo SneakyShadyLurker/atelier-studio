@@ -18,6 +18,24 @@ function urlOf(input: RequestInfo | URL): string {
 }
 
 describe('warmTextModel', () => {
+  test('the fill, vision and ordinary hints use independent throttle windows', () => {
+    const bodies: unknown[] = [];
+    globalThis.fetch = mock((_input: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body) as unknown);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }) as unknown as typeof fetch;
+    for (let i = 0; i < 2; i++) {
+      warmTextModel('model-a');
+      warmTextModel('model-a', 'vision');
+      warmTextModel('model-a', 'ai-fill');
+    }
+    expect(bodies).toEqual([
+      { modelId: 'model-a' },
+      { modelId: 'model-a', intent: 'vision' },
+      { modelId: 'model-a', intent: 'ai-fill' },
+    ]);
+  });
+
   test('posts once per 60 s per model id and tracks different models independently', () => {
     let now = 10_000;
     setWarmTextModelClockForTests(() => now);

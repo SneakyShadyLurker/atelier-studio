@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { TEST_SERVER_HOSTNAME } from '../test/server';
+import { createApp } from '../server';
 import { setTextModelProviderForTests } from '../providers/text/registry';
 import { allowJevForProviderTests, resetJevForProviderTests } from '../test/jev-fixture';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
@@ -251,6 +252,45 @@ describe('POST /api/enhance-prompt', () => {
     }));
     expect(res.status).toBe(200);
     expect((await parseSse(res)).at(-1)?.event).toBe('done');
+  });
+
+  test('only the configured low-effort Enhance writer gets the thinking cap, including reference edits', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const upstream = serve(async (req) => {
+      bodies.push(await req.json() as Record<string, unknown>);
+      return chatSse([
+        JSON.stringify({ choices: [{ index: 0, delta: { content: 'rewritten' }, finish_reason: 'stop' }] }),
+        '[DONE]',
+      ]);
+    });
+    const rt = testRuntime({
+      seedLegacyText: true, CLIPROXY_BASE_URL: upstream, CLIPROXY_TOKEN: 'sk-x', LOCAL_MODELS_USERS: 'test',
+    });
+    const rowId = legacyTextModelId(rt.db, 'kimi');
+    const app = createApp({
+      ...rt, config: { ...rt.config, TEXT_ENHANCE_BUDGET_MODEL_ROW_ID: rowId, TEXT_ENHANCE_THINKING_BUDGET: 384 },
+    });
+    const uploadId = await seedUpload(rt, 'test');
+    const send = async (extra: Record<string, unknown> = {}) => {
+      const response = await post(app, 'cat', { body: JSON.stringify({ prompt: 'cat', ...extra }) });
+      expect((await parseSse(response)).at(-1)?.event).toBe('done');
+    };
+    pickLegacyTextModel(rt.db, 'test', 'enhance', 'kimi');
+    await send();
+    await send({ refImageIds: [uploadId] });
+    for (const body of bodies) {
+      expect(body).toMatchObject({ reasoning_effort: 'low', thinking_budget: 384, max_completion_tokens: 36_000 });
+    }
+    rt.text.store.setDefault('caption', rowId);
+    await send({ modelId: 'ideogram-4-6' });
+    pickLegacyTextModel(rt.db, 'test', 'enhance', 'kimi', 'high');
+    await send();
+    pickLegacyTextModel(rt.db, 'test', 'enhance', 'kimi', 'max');
+    await send();
+    pickLegacyTextModel(rt.db, 'test', 'enhance', 'grok', 'low');
+    await send();
+    expect(bodies.map((body) => body.reasoning_effort)).toEqual(['low', 'low', 'low', 'high', 'max', 'low']);
+    for (const body of bodies.slice(2)) expect(body).not.toHaveProperty('thinking_budget');
   });
 
   test('attaches reference images as image_url parts to the upstream user message', async () => {

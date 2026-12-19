@@ -123,7 +123,16 @@ export const historyRoutes = new Hono<AppEnv>()
          )) ORDER BY created_at DESC, id DESC`,
     ).all(...predicate.params, JSON.stringify(batchIds), c.var.userId, c.var.userId, JSON.stringify(storyIds));
     const found = new Set(rows.map((row) => row.id));
-    return c.json({ items: projectHistoryRows(c, rows), missingBatchIds: batchIds.filter((id) => !found.has(id)) });
+    // A writer may have refused the very first segment, before any batch exists.
+    const refusedStoryIds = storyIds.length === 0 ? [] : c.var.db.query<{ id: string }, [string, string]>(
+      `SELECT id FROM stories WHERE user_id = ? AND status = 'failed' AND error = 'writer refused'
+       AND id IN (SELECT value FROM json_each(?))`,
+    ).all(c.var.userId, JSON.stringify(storyIds)).map(({ id }) => id);
+    return c.json({
+      items: projectHistoryRows(c, rows),
+      missingBatchIds: batchIds.filter((id) => !found.has(id)),
+      ...(refusedStoryIds.length ? { refusedStoryIds } : {}),
+    });
   })
   .patch('/history/:batchId', async (c) => {
     const params = parseParams(c, UuidParamSchema);

@@ -277,6 +277,17 @@ for the queue, and `{{ai-fill: instruction}}` asks a text model to fill a part
 of a template at generation time. These actions need a text model connected by
 an admin. A working image provider or local GPU alone does not provide one.
 
+**If the writer needs another try.** Atelier retries temporary errors up to
+five times. If AI Fill completes only some blanks, the writer sees those
+answers in place and gets just the remaining instructions. You can leave
+the request running without pressing **Generate** again.
+
+A cloud writer's refusal stops that prompt immediately. Local writers can
+retry a refusal within the same five retries. If the writer still refuses,
+Atelier tells you and stops that prompt, even for an automatic rewrite.
+Other prompts can continue. In a story, the refused segment stops the story
+and earlier clips remain available.
+
 Once a text model is connected, **Text models** appears in the sidebar. Its
 **Your picks** page (a tab of that name for admins) lists each feature with a
 model menu, grouped under **Composer**, **Stories** and, if you have the

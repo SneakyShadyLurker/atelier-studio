@@ -172,6 +172,11 @@ describe('rescueDimension rescue-failed validation', () => {
       .toBe('invalid rescue-failed SSE payload');
   });
 
+  test('keeps the rescue spent while displaying a safe refusal message', async () => {
+    expect(await failure({ reason: 'upstream-error', code: 'content-filter', conflicts: [] }))
+      .toEqual({ type: 'failed', reason: 'The writer refused this request.', conflicts: [] });
+  });
+
   test('ignores the optional terminal-error detail it does not read', async () => {
     expect(await failure({ reason: 'upstream-error', code: 7, retryAfterSeconds: 'soon', moderation: 'x' }))
       .toEqual({ type: 'failed', reason: 'upstream-error', conflicts: [] });

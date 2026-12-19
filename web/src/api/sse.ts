@@ -28,14 +28,21 @@ export class QuotaExhaustedError extends Error {
   }
 }
 
-// Variant that operates on an already-parsed value (avoids double parse in
-// handlers that receive the frame payload as `unknown` rather than raw string).
+// A terminal writer response must not be replayed as a single batch fallback.
+export class TextTerminalError extends Error {
+  constructor(message: string, readonly refused: boolean) { super(message); }
+}
+
 export function parseTerminalSseErrorFromData(data: unknown): Error {
   const parsed = SseTerminalErrorSchema.safeParse(data);
   if (parsed.success && parsed.data.moderation) return new ModerationError(parsed.data.moderation);
   if (parsed.success && parsed.data.code === SSE_QUOTA_EXHAUSTED_CODE) {
     return new QuotaExhaustedError(parsed.data.retryAfterSeconds ?? null);
   }
+  if (parsed.success && (parsed.data.code === 'refusal' || parsed.data.code === 'content-filter' || parsed.data.code === 'provider-error')) {
+    return new TextTerminalError(parsed.data.message, parsed.data.code !== 'provider-error');
+  }
+  if (parsed.success && parsed.data.code === 'over-length') return new TextTerminalError(parsed.data.message, false);
   return new Error(parsed.success ? parsed.data.message : 'request failed');
 }
 

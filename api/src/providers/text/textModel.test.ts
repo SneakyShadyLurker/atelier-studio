@@ -45,7 +45,7 @@ function collect(baseUrl: string, opts?: {
       undefined,
       opts?.callOptions,
     )) out.push(c);
-    return out as { type: string; text?: string; detail?: string; status?: number | null }[];
+    return out as { type: string; kind?: string; text?: string; detail?: string; status?: number | null }[];
   })();
 }
 
@@ -209,7 +209,7 @@ describe('textModel provider', () => {
     // Reasoning alone never satisfies the content requirement.
     expect(await collect(baseUrl)).toEqual([
       { type: 'reasoning' },
-      { type: 'failed', status: null, detail: 'stream ended without content' },
+      { type: 'failed', kind: 'transient', status: null, detail: 'stream ended without content' },
     ]);
   });
 
@@ -221,7 +221,7 @@ describe('textModel provider', () => {
     ]));
     expect(await collect(baseUrl)).toEqual([
       { type: 'reasoning' },
-      { type: 'failed', status: null, detail: 'stream ended without content' },
+      { type: 'failed', kind: 'transient', status: null, detail: 'stream ended without content' },
     ]);
   });
 

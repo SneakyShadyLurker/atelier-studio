@@ -1,8 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { ApiError } from '../api/client';
+import { parseTerminalSseErrorFromData } from '../api/sse';
 import { describeError, describeQueueFull } from './errorCopy';
 
 describe('describeError', () => {
+  test('surfaces writer refusals while keeping generic provider failures private', () => {
+    for (const code of ['refusal', 'content-filter']) {
+      const error = parseTerminalSseErrorFromData({ code, message: 'The writer refused this prompt.' });
+      expect(describeError(error, 'fallback')).toBe('The writer refused this prompt.');
+    }
+    expect(describeError(parseTerminalSseErrorFromData({ code: 'provider-error', message: 'internal' }), 'fallback')).toBe('fallback');
+  });
+
   test('renders the first Zod issue path and message', () => {
     const error = new ApiError(400, 'validation failed', {
       error: 'validation failed',

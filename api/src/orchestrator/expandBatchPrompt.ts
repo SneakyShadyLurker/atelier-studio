@@ -118,7 +118,7 @@ async function captionIdeogramPrompt(
  * with the pictures in view when the batch has them; a reply that is not a
  * caption of the matching kind is rejected as `not-a-caption`.
  *
- * Fail-open at every step like condensation; a result that does not have
+ * Only writer refusals stop the batch. A result that does not have
  * strictly more words than the input is rejected as `not-longer`. Logs
  * `h3_image_prompt_expanded` / `h3_image_prompt_expand_skipped`,
  * `moss_prompt_expanded` / `moss_prompt_expand_skipped` or

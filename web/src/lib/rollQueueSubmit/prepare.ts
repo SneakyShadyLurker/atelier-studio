@@ -1,4 +1,4 @@
-import { MAX_PROMPT_CHARS, type AiFillBatchItem } from '@atelier/shared';
+import { MAX_PROMPT_CHARS, type AiFillBatchItem, type GptModerationNotice } from '@atelier/shared';
 import {
   AI_FILL_BATCH_MAX,
   AI_FILL_MAX_INPUT_CHARS,
@@ -9,7 +9,8 @@ import {
 import { resolveAiFill, resolveAiFillBatch, type AiFillBatchResolved } from '../../api/aiFill';
 import { formatPromptForModel } from '../../api/formatPrompt';
 import { QueueFullError } from '../../api/queueFullRetry';
-import { QuotaExhaustedError } from '../../api/sse';
+import { parseTerminalSseErrorFromData, QuotaExhaustedError, TextTerminalError } from '../../api/sse';
+import { ModerationError, useModerationNotice } from '../moderationNotice';
 import { quotaToastMessage, useAtelierStore, type QueuedRoll, type RollSubmissionRequest } from '../../store/atelier';
 import { isAbortError } from '../abort';
 import { describeError } from '../errorCopy';
@@ -130,7 +131,7 @@ export function buildAiFillWithWarnings(
 export async function executeAiFillBatch(
   entries: readonly AiFillGroupEntry[],
   modelId: string,
-  signal: AbortSignal,
+  { signal, addToast }: Pick<PrepareContext, 'signal' | 'addToast'>,
 ): Promise<AiFillBatchResolved> {
   const announced = new Set<string>();
   try {
@@ -138,7 +139,7 @@ export async function executeAiFillBatch(
       staticSegments: build.request.staticSegments,
       instructions: build.request.instructions,
     }));
-    return await resolveAiFillBatch(
+    const resolved = await resolveAiFillBatch(
       { items: requestItems, modelId },
       signal,
       ({ modelId: announcedId, label }) => {
@@ -147,6 +148,21 @@ export async function executeAiFillBatch(
         useAtelierStore.getState().beginAiFill(announcedId, label);
       },
     );
+    // A group failure may repeat on several rows. Notify once per batch,
+    // keeping the longest supplied wait and preferring an actual decision.
+    let quota: number | null | undefined;
+    let notice: GptModerationNotice | undefined;
+    for (const outcome of resolved.items) {
+      if (outcome.ok || !outcome.error) continue;
+      const { moderation, code, retryAfterSeconds } = outcome.error;
+      if (moderation && (!notice || notice.reason === 'unavailable')) notice = moderation;
+      if (code === 'quota-exhausted') {
+        quota = retryAfterSeconds === undefined ? quota ?? null : Math.max(quota ?? 0, retryAfterSeconds);
+      }
+    }
+    if (notice) useModerationNotice.getState().show(notice);
+    if (quota !== undefined) addToast(quotaToastMessage(quota), 'soft');
+    return resolved;
   } finally {
     for (const announcedId of announced) useAtelierStore.getState().endAiFill(announcedId);
   }
@@ -204,7 +220,10 @@ export async function fillItem(
       return { preserve: true, roll: sourceRoll };
     }
     // Only the head (sourceRoll === null) records its message; see recordHeadError.
-    if (sourceRoll === null && err instanceof Error && err.message) ctx.recordHeadError(err.message);
+    if (sourceRoll === null && err instanceof Error && err.message) {
+      ctx.recordHeadError(err.message, !(err instanceof TextTerminalError || err instanceof ModerationError));
+    }
+    else if (err instanceof TextTerminalError && err.refused) ctx.addToast(err.message, 'error');
     return null;
   } finally {
     const modelId = announcedModelId();
@@ -212,12 +231,10 @@ export async function fillItem(
   }
 }
 
-// MiniMax H3 I2V motion-prompt enhancement. Best-effort: ANY failure (provider
-// error, quota, the 409 skip when motion enhancement is unavailable, over-length) falls
-// back to the RAW motion text — the raw prompt is already valid + required, so
-// there is no drop/preserve path (unlike the caption format). When animating a
+// MiniMax H3 I2V motion enhancement falls back to the raw text on technical
+// failures. Writer refusals and moderation decisions stop the prompt. When animating a
 // generated tile, the draft's i2vSourcePrompt anchors subject identity.
-export async function formatItem(pressCtx: PrepareContext, item: FireItem): Promise<FireItem> {
+export async function formatItem(pressCtx: PrepareContext, item: FireItem, sourceRoll: QueuedRoll | null = null): Promise<FireItem | null> {
   const ctx = itemContext(pressCtx, item);
   if (ctx.wantsMotion) {
     try {
@@ -238,6 +255,11 @@ export async function formatItem(pressCtx: PrepareContext, item: FireItem): Prom
       // A user Stop must NOT silently fire the raw motion prompt — propagate
       // the abort so the drain treats it as cancelled, not a best-effort fall.
       if (isAbortError(err)) throw err;
+      if ((err instanceof TextTerminalError && err.refused) || err instanceof ModerationError) {
+        if (sourceRoll === null) ctx.recordHeadError(err.message);
+        else ctx.addToast(err.message, 'error');
+        return null;
+      }
       console.warn('motion_enhance_fallback_raw');
       return item;
     }
@@ -282,6 +304,7 @@ async function enhanceItem(
       ctx.addToast(quotaToastMessage(err.retryAfterSeconds), 'soft');
       return { preserve: true, roll: sourceRoll };
     }
+    if (sourceRoll && err instanceof TextTerminalError && err.refused) ctx.addToast(err.message, 'error');
     return fail(describeError(err, ENHANCE_FAILED));
   }
   if (enhanced.length > MAX_PROMPT_CHARS) return fail(ENHANCE_FAILED);
@@ -304,7 +327,7 @@ export async function finishItem(
   sourceRoll: QueuedRoll | null = null,
 ): Promise<SingleFillOutcome> {
   if (itemContext(ctx, item).wantsEnhance) return enhanceItem(ctx, item, sourceRoll);
-  return formatItem(ctx, item);
+  return formatItem(ctx, item, sourceRoll);
 }
 
 // The full per-item LLM pipeline: ai-fill blanks, then enhance or model-format.
@@ -330,6 +353,22 @@ function deferOrPrepareSingle(ctx: PrepareContext, passItem: PassItem): Promise<
   return prepareItem(ctx, passItem.item, null);
 }
 
+export function failedBatchItem(
+  ctx: PrepareContext,
+  outcome: Extract<AiFillBatchResolved['items'][number], { ok: false }>,
+  sourceRoll: QueuedRoll | null,
+): { preserve: true; roll: QueuedRoll | null } | null | undefined {
+  if (!outcome.error && !outcome.terminal) return undefined;
+  const error = outcome.error && parseTerminalSseErrorFromData(outcome.error);
+  if (error instanceof QuotaExhaustedError) return { preserve: true, roll: sourceRoll };
+  const message = error?.message ?? (outcome.terminal === 'refusal'
+    ? 'The writer refused this prompt. Nothing was sent to the image model.'
+    : 'The writer could not complete this prompt. Please try again.');
+  if (sourceRoll === null) ctx.recordHeadError(message);
+  else ctx.addToast(message, 'error');
+  return null;
+}
+
 /** Fills one batch unit, whose entries share one model; outcomes keep the order of `entries`. */
 export async function prepareBatch(ctx: PrepareContext, entries: readonly BatchReadyItem[]): Promise<FillOutcome[]> {
   const [first] = entries;
@@ -337,12 +376,15 @@ export async function prepareBatch(ctx: PrepareContext, entries: readonly BatchR
     const resolved = await executeAiFillBatch(
       entries,
       first ? itemModelId(ctx, first.passItem.item) : ctx.effectiveModelId,
-      ctx.signal,
+      ctx,
     );
     return await Promise.all(resolved.items.map((outcome, index) => {
       const entry = entries[index];
       if (!entry) return Promise.resolve(null);
-      if (!outcome.ok) return deferOrPrepareSingle(ctx, entry.passItem);
+      if (!outcome.ok) {
+        const failure = failedBatchItem(ctx, outcome, entry.passItem.sourceRoll);
+        return failure === undefined ? deferOrPrepareSingle(ctx, entry.passItem) : Promise.resolve(failure);
+      }
       const filled = { ...entry.passItem.item, text: outcome.prompt };
       ctx.onFilled?.(filled);
       return finishItem(ctx, filled, entry.passItem.sourceRoll);
@@ -359,6 +401,11 @@ export async function prepareBatch(ctx: PrepareContext, entries: readonly BatchR
     if (error instanceof QuotaExhaustedError) {
       ctx.addToast(quotaToastMessage(error.retryAfterSeconds), 'soft');
       return entries.map(({ passItem }) => ({ preserve: true, roll: passItem.sourceRoll }));
+    }
+    if (error instanceof TextTerminalError || error instanceof ModerationError) {
+      if (entries.some(({ passItem }) => passItem.sourceRoll === null)) ctx.recordHeadError(error.message);
+      else ctx.addToast(error.message, 'error');
+      return entries.map(() => null);
     }
     return await Promise.all(entries.map(({ passItem }) => deferOrPrepareSingle(ctx, passItem)));
   }

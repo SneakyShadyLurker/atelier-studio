@@ -1,7 +1,8 @@
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import type { AiFillBatchResolved } from '../../api/aiFill';
 import { QueueFullError } from '../../api/queueFullRetry';
-import { QuotaExhaustedError } from '../../api/sse';
+import { QuotaExhaustedError, TextTerminalError } from '../../api/sse';
+import { ModerationError } from '../moderationNotice';
 import { quotaToastMessage, useAtelierStore } from '../../store/atelier';
 import { isAbortError } from '../abort';
 import type { AiFillRequestBuild } from '../resolveAiFillItem';
@@ -9,6 +10,7 @@ import { admitPrepared, turnOrAbort, type AdmissionContext } from './orderedSubm
 import {
   buildAiFillWithWarnings,
   executeAiFillBatch,
+  failedBatchItem,
   finishItem,
   groupAiFillEntriesByModel,
   itemModelId,
@@ -102,15 +104,17 @@ export async function runCoalescedFlush(
     prepared.get(buffered)?.resolve(outcome);
   };
 
-  // A lone press surfaces its actionable fill error, as an unbatched press
-  // always has; a group keeps the generic toast per item.
+  // Each press owns its failure until its turn to show exactly one message.
   const failureMessages = new Map<BufferedFireItem, string>();
+  const contextFor = (buffered: BufferedFireItem): PrepareContext => ({
+    ...flushCtx,
+    recordHeadError: (message, untyped) => {
+      if (!untyped || items.length === 1) failureMessages.set(buffered, message);
+    },
+  });
   const prepareSingle = async (buffered: BufferedFireItem) => {
-    const itemCtx: PrepareContext = items.length === 1
-      ? { ...flushCtx, recordHeadError: (message) => { failureMessages.set(buffered, message); } }
-      : flushCtx;
     try {
-      const outcome = await prepareItem(itemCtx, buffered.item, null);
+      const outcome = await prepareItem(contextFor(buffered), buffered.item, null);
       if (outcome !== null && 'preserve' in outcome) fast.quotaStopped = true;
       complete(buffered, outcome);
     } catch (error) {
@@ -122,7 +126,7 @@ export async function runCoalescedFlush(
     return executeAiFillBatch(
       entries,
       first ? itemModelId(flushCtx, first.buffered.item) : flushCtx.effectiveModelId,
-      flushSignal,
+      flushCtx,
     );
   };
 
@@ -170,6 +174,13 @@ export async function runCoalescedFlush(
             fast.quotaStopped = true;
             break;
           }
+          if (error instanceof TextTerminalError || error instanceof ModerationError) {
+            for (const { buffered } of entries) {
+              failureMessages.set(buffered, error.message);
+              complete(buffered, null);
+            }
+            continue;
+          }
           for (const entry of entries) {
             await prepareSingle(entry.buffered);
             if (quotaWasStopped()) break;
@@ -181,15 +192,21 @@ export async function runCoalescedFlush(
         for (const [index, outcome] of resolved.items.entries()) {
           const entry = entries[index];
           if (!entry) continue;
+          const itemCtx = contextFor(entry.buffered);
           if (!outcome.ok) {
-            await prepareSingle(entry.buffered);
+            const failure = failedBatchItem(itemCtx, outcome, null);
+            if (failure === undefined) {
+              if (!quotaWasStopped()) await prepareSingle(entry.buffered);
+            } else {
+              if (failure) fast.quotaStopped = true;
+              complete(entry.buffered, failure);
+            }
           } else {
-            const finished = await finishItem(flushCtx, { ...entry.buffered.item, text: outcome.prompt }, null);
+            const finished = await finishItem(itemCtx, { ...entry.buffered.item, text: outcome.prompt }, null);
             // Quota from the rewrite stops the flush, as quota from a fill does.
             if (finished !== null && 'preserve' in finished) fast.quotaStopped = true;
             complete(entry.buffered, finished);
           }
-          if (quotaWasStopped()) break;
         }
         if (quotaWasStopped()) break;
       }

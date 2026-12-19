@@ -18,8 +18,8 @@ import type { TextReasoningEffort } from '@atelier/shared';
 import { nextSseFrame, parseSseFrame, SSE_TERMINATOR_REWIND } from '@atelier/shared/sse';
 import type { IPolicy } from 'cockatiel';
 import type { TextModelRecord, TextProviderRecord } from '../../db/textProviders';
-import { isAbortError } from '../../lifecycle/abort';
-import { policyBreakerState, QuotaExhaustedError, TransientUpstreamError } from '../../lifecycle/resilient-call';
+import { abortableDelay, isAbortError } from '../../lifecycle/abort';
+import { FinalAttemptFailure, policyBreakerState, QuotaExhaustedError, type ResilientAttempt, TransientUpstreamError } from '../../lifecycle/resilient-call';
 import { buildBrainstormBrief, buildBrainstormSystemPrompt } from '../../prompts/brainstormCharactersSystemPrompt';
 import {
   EXTEND_LIST_SYSTEM_PROMPT,
@@ -32,7 +32,8 @@ import { imageAuthoringSystemPrompt } from '../../prompts/gptSystemPrompt';
 import { INFER_DIMENSIONS_SYSTEM_PROMPT } from '../../prompts/inferDimensionsSystemPrompt';
 import { parseInferPayload, RESCUE_RESPONSE_FORMAT } from '../../prompts/inferParse';
 import type { RawInferOp } from '../../prompts/inferTypes';
-import { isLikelyContentFilterFailure } from '../../prompts/modelOutput';
+import { isLikelyModelRefusal } from '../../prompts/modelOutput';
+import { isLocalWriter, isWriterRefusal, LocalRefusal, TEXT_ATTEMPTS } from './retry';
 import { TEMPLATE_BODY_HARD_MAX } from '../../prompts/limits';
 import { RESCUE_DIMENSION_SYSTEM_PROMPT } from '../../prompts/rescueSystemPrompt';
 import { REWORK_TEMPLATE_SYSTEM_PROMPT } from '../../prompts/reworkTemplateSystemPrompt';
@@ -53,6 +54,7 @@ import {
   reworkListResultFromContent,
   reworkTemplateResultFromContent,
   safeTextDetail,
+  statusFromCause,
   textFailureFromError,
   unparseableFailure,
   writeListResultFromContent,
@@ -91,7 +93,7 @@ import {
 } from './textBudgets';
 import { NOOP_PROVIDER_LOGGER, type ProviderLogger } from '../types';
 import { ANTHROPIC_OPTIONS_KEY } from './anthropic';
-import { classifyApiError, classifyStreamError } from './classify';
+import { classifyApiError, classifyStreamError, ContentFilterError } from './classify';
 import { boundedFetch, TextResponseTooLargeError } from './fetch';
 import { classifyFinish, incompleteTextStream, TextFinishError } from './finish';
 import { acquireTextLane, textLaneIdleMs, type TextLaneClass, type TextLaneTicket } from './lane';
@@ -581,9 +583,10 @@ function endError(end: Extract<WireEvent, { type: 'end' }>): Error | null {
 function streamFailureChunk(
   payload: unknown,
   quotaFloorMs: number,
-): Extract<EnhanceChunk, { type: 'failed' }> & { kind: 'quota' | 'transient' | 'permanent' } {
+): Extract<EnhanceChunk, { type: 'failed' }> {
   const inStream = classifyStreamError(payload, quotaFloorMs);
   const detail = safeTextDetail(detailOf(payload));
+  if (inStream instanceof ContentFilterError) return { type: 'failed', kind: 'content-filter', status: null, detail };
   if (inStream instanceof QuotaExhaustedError) {
     return {
       type: 'failed',
@@ -593,7 +596,12 @@ function streamFailureChunk(
       ...(inStream.retryAfterSeconds !== null ? { retryAfterSeconds: inStream.retryAfterSeconds } : {}),
     };
   }
-  return { type: 'failed', kind: inStream instanceof TransientUpstreamError ? 'transient' : 'permanent', status: null, detail };
+  const transient = inStream instanceof TransientUpstreamError;
+  const unauthorized = statusFromCause(inStream.cause) === 401;
+  return {
+    type: 'failed', kind: transient ? 'transient' : 'permanent',
+    status: transient && inStream.category === '429' ? 429 : unauthorized ? 401 : null, detail,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -648,6 +656,9 @@ export interface TextModelProviderInit extends TextCallPolicies {
  */
 interface CallRecord {
   attempts: number;
+  drainSignal?: AbortSignal;
+  brainstorm?: Pick<BrainstormCharactersInput, 'attempts' | 'failoverAfter'>;
+  drained?: boolean;
   attemptStartedAt: number;
   ttfbMs: number | undefined;
   queuedMs: number;
@@ -658,6 +669,14 @@ interface CallRecord {
 
 function newCallRecord(): CallRecord {
   return { attempts: 0, attemptStartedAt: Date.now(), ttfbMs: undefined, queuedMs: 0, usage: null, finish: null, warnings: [] };
+}
+
+function canRetryOutput(call: CallRecord): boolean {
+  return call.drained === true && call.attempts < TEXT_ATTEMPTS;
+}
+
+function spentAttempts(call: CallRecord, fill?: AiFillProviderInput): boolean {
+  return call.attempts >= TEXT_ATTEMPTS || (call.attempts > 0 && fill?.attempts?.remaining === 0);
 }
 
 interface OpenedStream {
@@ -710,6 +729,7 @@ function thrownOutcome(error: unknown): string {
 }
 
 export function createTextModelProvider(init: TextModelProviderInit): TextModelProvider {
+  const local = isLocalWriter(init.provider);
   const { adapter, model } = init;
   const logger = init.logger ?? NOOP_PROVIDER_LOGGER;
   const quotaFloorMs = init.quotaMinRetryAfterMs ?? 300_000;
@@ -784,9 +804,17 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     const startedAt = Date.now();
     const name = typeof task === 'string' ? task : task(...args);
     try {
-      const result = await fn(call, ...args);
-      logCall(name, call, startedAt, resultOutcome(result));
-      return result;
+      for (;;) {
+        call.drained = false;
+        const result = await fn(call, ...args);
+        const transient = result.type === 'failed' && result.kind === 'transient';
+        // Some validation happens after the transport policy returns. Only
+        // replay a completed but unusable answer, never a breaker rejection.
+        if (transient && canRetryOutput(call) && name !== 'infer-retry-gaps') continue;
+        logCall(name, call, startedAt, resultOutcome(result));
+        return transient && call.attempts >= TEXT_ATTEMPTS && (name === 'taxonomy' || name === 'infer')
+          ? { ...result, exhausted: true } : result;
+      }
     } catch (error) {
       logCall(name, call, startedAt, thrownOutcome(error));
       throw error;
@@ -794,7 +822,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
   };
 
   /** A streamed feature method, logged once when the stream ends or its reader stops. */
-  const trackedStream = <A extends unknown[], C extends TrackedResult>(
+  const trackedStream = <A extends unknown[], C extends EnhanceChunk | BrainstormChunk>(
     task: string,
     fn: (call: CallRecord, ...args: A) => AsyncIterable<C>,
   ) => async function* (...args: A): AsyncIterable<C> {
@@ -802,11 +830,52 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     const startedAt = Date.now();
     // Ending before a terminal chunk means the reader stopped or the signal fired.
     let outcome = 'aborted';
+    let reasoningSent = false;
     try {
-      for await (const chunk of fn(call, ...args)) {
-        if (chunk.type === 'done') outcome = 'ok';
-        else if (chunk.type === 'failed') outcome = resultOutcome(chunk);
-        yield chunk;
+      // Local models can refuse at the very end. Keep their attempt private
+      // until accepted. Never replay a cloud stream once content is visible.
+      for (;;) {
+        const before = call.attempts;
+        const pending: C[] = [];
+        let exposed = false;
+        let retry = false;
+        let delayMs = 0;
+        for await (const chunk of fn(call, ...args)) {
+          if (chunk.type === 'failed') {
+            const refused = isWriterRefusal(chunk);
+            const exhausted = call.attempts >= TEXT_ATTEMPTS || call.brainstorm?.attempts?.remaining === 0;
+            // The open policy already handled transient open failures. Only
+            // rejoin the lane for a failed drain or a local refusal.
+            const canRetry = refused ? local
+              : chunk.kind === 'transient' && call.drainSignal !== undefined
+                && call.attempts < (call.brainstorm?.failoverAfter ?? TEXT_ATTEMPTS);
+            if (!exposed && call.attempts > before && !exhausted && canRetry) {
+              retry = true;
+              if (!refused && call.drainSignal) delayMs = init.streamBackoffMs(call.attempts, chunk.status);
+              break;
+            }
+            if (refused) chunk.kind = 'content-filter';
+            if (exhausted && call.brainstorm) chunk.exhausted = true;
+            outcome = resultOutcome(chunk);
+            yield chunk;
+            return;
+          }
+          if (chunk.type === 'done') {
+            outcome = 'ok';
+            yield* pending;
+          } else if (chunk.type === 'reasoning') {
+            if (reasoningSent) continue;
+            reasoningSent = true;
+          } else {
+            if (local) { pending.push(chunk); continue; }
+            exposed = true;
+          }
+          yield chunk;
+        }
+        if (!retry) return;
+        // The generator has released its lane. Open failures already went
+        // through the policy, only a failed drain needs a delay here.
+        if (delayMs > 0 && call.drainSignal) await abortableDelay(delayMs, call.drainSignal);
       }
     } catch (error) {
       outcome = thrownOutcome(error);
@@ -835,7 +904,9 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
   const open = async (request: TextCallRequest, maxBytes: number, signal: AbortSignal, call: CallRecord): Promise<OpenedStream> => {
     const tap: WireTap = { sawDone: false, ended: false, finishedAt: null, closed: false, errors: [], lastChunkAt: Date.now() };
     // A new attempt: timing, usage and finish describe the last one.
+    call.brainstorm?.attempts?.take();
     call.attempts += 1;
+    delete call.drainSignal;
     call.attemptStartedAt = Date.now();
     call.ttfbMs = undefined;
     call.usage = null;
@@ -866,10 +937,12 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     try {
       return await open(request, maxBytes, AbortSignal.any([signal, openAc.signal]), call);
     } catch (error) {
-      if (!signal.aborted && openAc.signal.aborted) {
-        throw new TransientUpstreamError('timeout', error, detailOf(error));
-      }
-      throw error;
+      const failure = !signal.aborted && openAc.signal.aborted
+        ? new TransientUpstreamError('timeout', error, detailOf(error))
+        : error;
+      if (call.attempts >= (call.brainstorm?.failoverAfter ?? TEXT_ATTEMPTS)
+        || call.brainstorm?.attempts?.remaining === 0) throw new FinalAttemptFailure(failure);
+      throw failure;
     } finally {
       clearTimeout(timeout);
     }
@@ -902,8 +975,9 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     request: TextCallRequest,
     maxBytes: number,
     laneClass: TextLaneClass,
+    fill?: AiFillProviderInput,
   ): Promise<string> => {
-    await moderate(request, outerSignal);
+    if (call.attempts === 0) await moderate(request, outerSignal);
     const lane = await acquireTextLane(
       init.provider.id,
       init.provider.maxConcurrency,
@@ -913,27 +987,51 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     );
     call.queuedMs = lane.queuedMs;
     try {
-      return await policy.execute(async ({ signal }) => {
-        if (signal.aborted) throw signal.reason ?? new DOMException('aborted', 'AbortError');
-        return accumulate(await open(request, maxBytes, signal, call), signal);
+      return await policy.execute(async ({ signal, markFinalAttempt }: ResilientAttempt) => {
+        signal.throwIfAborted();
+        // A per-attempt timeout can settle outside the callback's catch.
+        // Never start another request after it spent the final shared slot.
+        if (spentAttempts(call, fill)) {
+          throw new FinalAttemptFailure(new TransientUpstreamError('timeout', null));
+        }
+        // The route counts the first attempt so format recovery and split
+        // batches share this same cap, including with a test provider.
+        if (call.attempts > 0) fill?.attempts?.take();
+        if (call.attempts + 1 >= TEXT_ATTEMPTS || fill?.attempts?.remaining === 0) markFinalAttempt?.();
+        try {
+          const text = await accumulate(await open(request, maxBytes, signal, call), signal);
+          // AI Fill must first associate each refusal with its own item.
+          if (!fill && isLikelyModelRefusal(text)) {
+            if (local) throw new LocalRefusal();
+            throw new TextFinishError('content-filter', 'refusal');
+          }
+          call.drained = true;
+          return text;
+        } catch (error) {
+          if (signal.aborted) throw error;
+          if (spentAttempts(call, fill)) throw new FinalAttemptFailure(error);
+          // A filter on an entire group needs attribution before retrying.
+          if (local && (fill?.batchSize ?? 1) === 1 && isWriterRefusal(textFailureFromError(error))) throw new LocalRefusal();
+          throw error;
+        }
       }, outerSignal);
     } finally {
       lane.release();
     }
   };
 
-  const runAccumulated = async <T, F = TextCallFailure>(
+  const runAccumulated = async <T>(
     signal: AbortSignal,
     fn: () => Promise<T>,
-    mapFailure?: (err: unknown, failure: TextCallFailure) => F,
-  ): Promise<T | F> => {
+  ): Promise<T | TextCallFailure> => {
     try {
       return await fn();
     } catch (err) {
       if (signal.aborted) throw err;
       if (isAbortError(err)) throw err;
       const failure = textFailureFromError(err);
-      return mapFailure ? mapFailure(err, failure) : failure as unknown as F;
+      if (isWriterRefusal(failure)) failure.kind = 'content-filter';
+      return failure;
     }
   };
 
@@ -986,7 +1084,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     ): AsyncIterable<EnhanceChunk> {
       const request = enhanceRequest(prompt, images, systemPrompt, opts);
       try {
-        await moderate(request, signal);
+        if (call.attempts === 0) await moderate(request, signal);
       } catch (error) {
         if (signal.aborted) throw error;
         yield textFailureFromError(error);
@@ -1018,9 +1116,11 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           return;
         }
 
+        call.drainSignal = signal;
         // Content alone is not completion: require a successful terminal.
         // Drain failures never replay the deltas already exposed to the client.
         let sawContent = false;
+        let localText = '';
         let sawReasoning = false;
         try {
           for await (const event of wireEvents(opened, init.streamIdleMs)) {
@@ -1040,12 +1140,13 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
               }
             } else if (event.type === 'text') {
               sawContent = true;
+              if (local) localText += event.text;
               yield { type: 'delta', text: event.text };
             } else {
               const failure = endError(event);
               if (failure !== null) {
                 if (event.finish === null && !sawContent) {
-                  yield { type: 'failed', status: null, detail: 'stream ended without content' };
+                  yield { type: 'failed', kind: 'transient', status: null, detail: 'stream ended without content' };
                   return;
                 }
                 throw failure;
@@ -1054,15 +1155,19 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           }
         } catch (error) {
           if (signal.aborted) throw error;
-          yield textFailureFromError(bodyReadError(error));
+          yield textFailureFromError(classifyApiError(bodyReadError(error), quotaFloorMs));
           return;
         }
 
+        if (local && isLikelyModelRefusal(localText)) {
+          yield { type: 'failed', kind: 'content-filter', status: null, detail: 'refusal' };
+          return;
+        }
         if (sawContent) {
           yield { type: 'done' };
           return;
         }
-        yield { type: 'failed', status: null, detail: 'stream ended without content' };
+        yield { type: 'failed', kind: 'transient', status: null, detail: 'stream ended without content' };
       } finally {
         lane.release();
       }
@@ -1091,6 +1196,10 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       input: BrainstormCharactersInput,
       signal: AbortSignal,
     ): AsyncIterable<BrainstormChunk> {
+      call.brainstorm = {
+        ...(input.attempts ? { attempts: input.attempts } : {}),
+        ...(input.failoverAfter ? { failoverAfter: input.failoverAfter } : {}),
+      };
       // Budget and cap follow the effort actually sent, which can be the row default.
       const sentEffort = effectiveEffort(model, input.reasoningEffort) ?? undefined;
       const request: TextCallRequest = {
@@ -1108,11 +1217,10 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       try {
         // Screens for this model row only; a failover to another model
         // calls that model's brainstormCharacters, which screens for its row.
-        await moderate(request, signal);
+        if (call.attempts === 0) await moderate(request, signal);
       } catch (error) {
         if (signal.aborted) throw error;
-        const failure = textFailureFromError(error);
-        yield isLikelyContentFilterFailure(failure.detail) ? { ...failure, kind: 'content-filter' } : failure;
+        yield textFailureFromError(error);
         return;
       }
       const lane = await acquireTextLane(
@@ -1137,11 +1245,11 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
             signal,
           );
         } catch (error) {
-          const failure = textFailureFromError(error);
-          yield isLikelyContentFilterFailure(failure.detail) ? { ...failure, kind: 'content-filter' } : failure;
+          yield textFailureFromError(error);
           return;
         }
 
+        call.drainSignal = signal;
         const records = createBrainstormRecordAssembler(input, logger);
         try {
           for await (const event of wireEvents(opened, init.streamIdleMs)) {
@@ -1150,8 +1258,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
               // Refusal wording wins, then the in-stream classifier decides
               // quota / transient / permanent so the route's failover sees a
               // mid-stream upstream timeout as transient.
-              const failure = streamFailureChunk(event.payload, quotaFloorMs);
-              yield isLikelyContentFilterFailure(failure.detail) ? { ...failure, kind: 'content-filter' } : failure;
+              yield streamFailureChunk(event.payload, quotaFloorMs);
               return;
             }
             if (event.type === 'text') {
@@ -1257,16 +1364,9 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           systemPrompt: input.systemPrompt,
           user: input.userContent,
           ...withUserEffort(input.reasoningEffort),
-        }, responseCap(inferMaxResponseBytes, input.reasoningEffort), 'background');
+        }, responseCap(inferMaxResponseBytes, input.reasoningEffort), 'background', input);
         return { type: 'ok', text };
-      }, (err, failure) =>
-        // A provider safety filter can end a 200 stream with an in-stream 400
-        // frame; it is a refusal, not a provider error.
-        (err instanceof TextFinishError && err.reason === 'content-filter')
-          || (failure.kind === 'permanent' && isLikelyContentFilterFailure(failure.detail))
-          ? { ...failure, kind: 'content-filter' }
-          : failure,
-      ),
+      }),
     ),
 
     inferDimensions: tracked('infer', (call: CallRecord, snapshotJson: string, signal: AbortSignal, systemPrompt?: string, opts?: InferCallOptions) =>
@@ -1284,8 +1384,7 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
     ) => inferWithPolicy(call, inferRetryGapsPolicy, snapshotJson, signal, systemPrompt, opts?.reasoningEffort)),
 
     rescueDimension: tracked('rescue', (call: CallRecord, args: RescueDimensionArgs, signal: AbortSignal): Promise<InferResult> => {
-      // Single-shot per rescue cap; the single-attempt retry-gaps policy keeps
-      // a structural 4xx `permanent` and a flapping 5xx `transient`.
+      // Retries share the same one-shot rescue authorization and route deadline.
       const lists = args.previewSnapshot.lists;
       const targetListIdx = lists.findIndex((l) => l.name === args.targetListName);
       const user = JSON.stringify({

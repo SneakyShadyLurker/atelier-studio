@@ -897,10 +897,14 @@ describe('story segment writing on the shared rewrite core', () => {
     ['refusal prose', 'I can’t fulfill this request. It describes a sexualized depiction of a 15-year-old.', 'refusal'],
     ['an over-length answer', 'word '.repeat(2_000), 'over-char-limit'],
   ] as const) {
-    test(`${label} falls back to the raw beat`, async () => {
+    test(`handles ${label} before submission`, async () => {
       setTextModelProviderForTests(successfulProvider(text));
       const runtime = testRuntime({ ...VIDEO_ON, LOG_LEVEL: 'info' });
-      expect(await submittedPrompt(runtime, 'raw opening beat')).toBe('raw opening beat');
+      const prompt = await submittedPrompt(runtime, 'raw opening beat');
+      if (skipReason === 'refusal') {
+        expect(prompt).toBeUndefined();
+        expect(runtime.db.query('SELECT status, error FROM stories').get()).toEqual({ status: 'failed', error: 'writer refused' });
+      } else expect(prompt).toBe('raw opening beat');
       expectOneFailure(runtime, { skipReason });
     });
   }

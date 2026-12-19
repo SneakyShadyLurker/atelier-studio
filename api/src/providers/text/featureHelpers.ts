@@ -22,8 +22,10 @@ import { z } from 'zod';
 import type { Config } from '../../config';
 import {
   buildResilientPolicy,
+  FinalAttemptFailure,
   PermanentUpstreamError,
   QuotaExhaustedError,
+  RATE_LIMIT_BACKOFF_FLOOR_MS,
   TransientUpstreamError,
 } from '../../lifecycle/resilient-call';
 import { redactSecrets } from '../../observability/redact';
@@ -41,13 +43,15 @@ import { GptModerationError, type GptModerationFailureKind } from '../../routing
 import { errorToRawString as detailOf } from '../_http';
 import type { ProviderLogger } from '../types';
 import {
-  AI_FILL_MAX_ATTEMPTS,
   type DraftListBudgetMode,
   aiFillBatchPerAttemptTimeoutMs,
   aiFillPerAttemptTimeoutMs,
   MAX_DRAFT_RAW_BODY_CHARS,
   textPerAttemptTimeoutMs,
 } from './textBudgets';
+import { LocalRefusal, TEXT_ATTEMPTS, type TextAttempts } from './retry';
+import { ContentFilterError } from './classify';
+import { TextFinishError } from './finish';
 
 // The text feature interface (types the routes and fakes share), its
 // resilience policies and the provider-independent helpers: error-to-result
@@ -59,6 +63,7 @@ import {
  * `textCallPolicies` — production and tests share that one derivation.
  */
 export interface TextCallPolicies {
+  streamBackoffMs: (attempt: number, status: number | null) => number;
   enhancePolicy: IPolicy;
   rewritePolicy: IPolicy;
   draftListPolicy: IPolicy;
@@ -94,6 +99,7 @@ export function textCallPolicies(
   const policy = (timeoutPerAttemptMs: number, maxAttempts: number, noTimeout = false): IPolicy => buildResilientPolicy({
     timeoutPerAttemptMs,
     maxAttempts,
+    retryWithoutBreaker: (error) => error instanceof LocalRefusal,
     initialBackoffMs: knobs.RESILIENT_INITIAL_BACKOFF_MS,
     maxBackoffMs: knobs.RESILIENT_MAX_BACKOFF_MS,
     breakerThreshold: knobs.RESILIENT_BREAKER_THRESHOLD,
@@ -101,33 +107,30 @@ export function textCallPolicies(
     ...(noTimeout ? { noTimeout: true } : {}),
   });
   return {
+    streamBackoffMs: (attempt, status) => {
+      const delay = Math.min(knobs.RESILIENT_MAX_BACKOFF_MS, knobs.RESILIENT_INITIAL_BACKOFF_MS * 2 ** (attempt - 1));
+      return status === 429 ? Math.max(delay, RATE_LIMIT_BACKOFF_FLOOR_MS) : delay;
+    },
     // Enhance streams own their deadlines (open timeout + drain), so the
     // policy adds no per-attempt timeout.
-    enhancePolicy: policy(0, knobs.RESILIENT_MAX_ATTEMPTS, true),
+    enhancePolicy: policy(0, TEXT_ATTEMPTS, true),
     // A rewrite drains inside its policy. The caller's signal bounds the
     // total and the stall watchdog bounds silence, so there is no per-attempt
-    // timeout; a transient mid-stream fault gets one retry.
-    rewritePolicy: policy(0, 2, true),
+    // timeout. A mid-stream fault may retry before anything is published.
+    rewritePolicy: policy(0, TEXT_ATTEMPTS, true),
     // List and template drafts; a slow row's attempts get the slow floor, and
     // the draft routes size their deadlines from the same numbers.
     draftListPolicy: policy(
       textPerAttemptTimeoutMs(latencyProfile, knobs.RESILIENT_PER_ATTEMPT_TIMEOUT_MS),
-      knobs.RESILIENT_MAX_ATTEMPTS,
+      TEXT_ATTEMPTS,
     ),
-    inferPolicy: policy(knobs.RESILIENT_PER_ATTEMPT_TIMEOUT_MS, knobs.RESILIENT_MAX_ATTEMPTS),
-    // One attempt per provider call. The route may recover one transient result
-    // under a single shared INFER_TAXONOMY_TIMEOUT_MS signal, so totalEnvelope
-    // still budgets one taxonomy wall-time envelope, not two full timeouts.
-    taxonomyPolicy: policy(knobs.INFER_TAXONOMY_TIMEOUT_MS, 1),
+    inferPolicy: policy(knobs.RESILIENT_PER_ATTEMPT_TIMEOUT_MS, TEXT_ATTEMPTS),
+    taxonomyPolicy: policy(knobs.INFER_TAXONOMY_TIMEOUT_MS, TEXT_ATTEMPTS),
     inferRetryGapsPolicy: policy(knobs.RESILIENT_PER_ATTEMPT_TIMEOUT_MS, 1),
-    // One attempt, like retry-gaps, but with the slow floor: the rescue route
-    // sizes its deadline from the same number (`rescueRouteTimeoutMs`), and
-    // infer's wave timing must not change with it.
-    rescuePolicy: policy(textPerAttemptTimeoutMs(latencyProfile, knobs.RESILIENT_PER_ATTEMPT_TIMEOUT_MS), 1),
-    // ai-fill: one retry on transient errors, retaining the historical
-    // per-attempt ceiling as latency headroom.
-    aiFillPolicy: policy(aiFillPerAttemptTimeoutMs(latencyProfile, knobs.AI_FILL_PER_ATTEMPT_TIMEOUT_MS), AI_FILL_MAX_ATTEMPTS),
-    aiFillBatchPolicy: policy(aiFillBatchPerAttemptTimeoutMs(latencyProfile), AI_FILL_MAX_ATTEMPTS),
+    rescuePolicy: policy(textPerAttemptTimeoutMs(latencyProfile, knobs.RESILIENT_PER_ATTEMPT_TIMEOUT_MS), TEXT_ATTEMPTS),
+    // The existing route deadlines still bound total wall time.
+    aiFillPolicy: policy(aiFillPerAttemptTimeoutMs(latencyProfile, knobs.AI_FILL_PER_ATTEMPT_TIMEOUT_MS), TEXT_ATTEMPTS),
+    aiFillBatchPolicy: policy(aiFillBatchPerAttemptTimeoutMs(latencyProfile), TEXT_ATTEMPTS),
   };
 }
 
@@ -137,7 +140,9 @@ export function textCallPolicies(
  */
 export interface TextCallFailure {
   type: 'failed';
-  kind: 'transient' | 'permanent' | 'quota' | GptModerationFailureKind;
+  kind: 'transient' | 'permanent' | 'quota' | 'content-filter' | GptModerationFailureKind;
+  /** A route-level recovery must not restart an exhausted provider policy. */
+  exhausted?: boolean;
   status: number | null;
   detail: string;
   retryAfterSeconds?: number;
@@ -152,14 +157,17 @@ export type EnhanceChunk =
   // progress signal; every other consumer ignores it.
   | { type: 'reasoning' }
   | { type: 'done' }
-  | { type: 'failed'; kind?: 'transient' | 'permanent' | 'quota' | GptModerationFailureKind; status: number | null; detail: string; retryAfterSeconds?: number; moderation?: GptModerationNotice };
+  | DraftFailure;
 
 export type BrainstormChunk =
   | { type: 'prompt'; index: number; text: string }
   | { type: 'done'; count: number }
-  | { type: 'failed'; kind?: 'transient' | 'permanent' | 'quota' | 'content-filter' | GptModerationFailureKind; status: number | null; detail: string; retryAfterSeconds?: number; moderation?: GptModerationNotice };
+  | DraftFailure;
 
 export interface BrainstormCharactersInput {
+  /** Internal budget shared with the one possible failover partner. */
+  readonly attempts?: TextAttempts;
+  readonly failoverAfter?: number;
   readonly brief?: string;
   readonly count: number;
   readonly layout?: BrainstormLayout;
@@ -210,6 +218,7 @@ export type InferResult =
   | TextCallFailure;
 
 export interface AiFillProviderInput {
+  readonly attempts?: TextAttempts;
   readonly systemPrompt: string;
   readonly userContent: string;
   readonly batchSize?: number;
@@ -219,9 +228,7 @@ export interface AiFillProviderInput {
 
 export type AiFillResult =
   | { type: 'ok'; text: string }
-  | TextCallFailure
-  // A provider safety filter that ended the call: a refusal, never retried.
-  | (Omit<TextCallFailure, 'kind'> & { kind: 'content-filter' });
+  | TextCallFailure;
 
 export type DraftTemplateProviderInput = DraftTemplateRequest & {
   readonly library: LibraryOverview;
@@ -276,7 +283,7 @@ export interface TextFeatureProvider {
   draftTemplate(input: DraftTemplateProviderInput, signal: AbortSignal): Promise<DraftTemplateResult>;
   aiFill(input: AiFillProviderInput, signal: AbortSignal): Promise<AiFillResult>;
   inferDimensions(snapshotJson: string, signal: AbortSignal, systemPrompt?: string, opts?: InferCallOptions): Promise<InferResult>;
-  // Pass-1 (taxonomy) call on its own longer single-attempt policy. Required
+  // Pass-1 (taxonomy) call on its own longer timeout policy. Required
   // (not optional) so a provider that forgot to wire the taxonomy timeout
   // cannot compile — preventing a silent regression to the 70s inferDimensions
   // ceiling that this fix exists to remove. Test fakes implement it explicitly.
@@ -302,7 +309,7 @@ export function safeTextDetail(detail: string): string {
     : redacted;
 }
 
-function statusFromCause(cause: unknown): number | null {
+export function statusFromCause(cause: unknown): number | null {
   if (
     typeof cause === 'object' &&
     cause !== null &&
@@ -332,6 +339,10 @@ function moderationFailure(err: GptModerationError): TextCallFailure {
 }
 
 export function textFailureFromError(err: unknown): TextCallFailure {
+  if (err instanceof FinalAttemptFailure) return textFailureFromError(err.cause);
+  if (err instanceof LocalRefusal || (err instanceof TextFinishError && err.reason === 'content-filter')) {
+    return { type: 'failed', kind: 'content-filter', status: null, detail: err.message };
+  }
   if (err instanceof GptModerationError) return moderationFailure(err);
   if (err instanceof QuotaExhaustedError) {
     return {
@@ -351,7 +362,8 @@ export function textFailureFromError(err: unknown): TextCallFailure {
     return { type: 'failed', kind: 'transient', status: null, detail: safeTextDetail(detailOf(err)) };
   }
   if (err instanceof PermanentUpstreamError) {
-    return { type: 'failed', kind: 'permanent', status: statusFromCause(err.cause), detail: detailFromTypedUpstreamError(err) };
+    const kind = err instanceof ContentFilterError ? 'content-filter' : 'permanent';
+    return { type: 'failed', kind, status: statusFromCause(err.cause), detail: detailFromTypedUpstreamError(err) };
   }
   // A per-attempt timeout (cockatiel raises TaskCancelledError, "Operation
   // timed out after Nms") is inherently transient — the upstream was slow under
@@ -890,7 +902,7 @@ export function createBrainstormRecordAssembler(
       // An empty / refused-as-empty terminal still lands here; complete short
       // prose has already been salvaged above.
       if (emitted === 0) {
-        out.push({ type: 'failed', status: null, detail: 'stream ended without content' });
+        out.push(unparseableFailure('stream ended without content'));
         return out;
       }
       out.push({ type: 'done', count: emitted });

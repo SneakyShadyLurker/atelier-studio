@@ -3,7 +3,7 @@ import type { Mock } from 'bun:test';
 import { renderHook, act } from '@testing-library/react';
 import { MAX_PROMPT_CHARS, type AiFillBatchRequest, type AiFillRequest, type EnhancePromptRequest, type GenerateRequest, type Model, type TagDimension, type VariableList } from '@atelier/shared';
 import { useAtelierStore, initialAtelierState } from '../store/atelier';
-import { QuotaExhaustedError } from '../api/sse';
+import { parseTerminalSseErrorFromData, QuotaExhaustedError } from '../api/sse';
 import { loadRollQueue, rollQueueStorageKey, setRollQueueScope } from '../lib/rollQueuePersist';
 
 // Mock the format SSE client before the hook module loads.
@@ -117,6 +117,14 @@ describe('useRollQueueSubmit — h3-motion enhancement', () => {
     // The clip length always rides along so the enhancer paces beats to it.
     expect(formatMock.mock.calls[0]?.[0]).toEqual({ prompt: 'she dances', modelId: 'minimax-h3-i2v', durationFrames: 124 });
     expect(h.generate.mock.calls[0]?.[0]?.prompt).toBe('ENHANCED MOTION');
+  });
+
+  test.each(['refusal', 'content-filter'])('a writer %s never submits the raw motion', async (code) => {
+    formatMock.mockImplementation(() => Promise.reject(parseTerminalSseErrorFromData({ code, message: 'Writer refused' })));
+    const h = setup({ motionPrompt: 'she dances' });
+    await h.submit();
+    expect(h.generate).not.toHaveBeenCalled();
+    expect(h.toasts.filter((toast) => toast.tone === 'error').map((toast) => toast.text)).toEqual(['Writer refused']);
   });
 
   test('falls back to the RAW motion text on enhance failure (no drop, no error toast)', async () => {

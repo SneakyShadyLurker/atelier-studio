@@ -58,5 +58,10 @@ export async function refreshHistory(
     return response;
   });
   const items = new Map(parts.flatMap((part) => part.items).map((batch) => [batch.id, normalizeBatch(batch)]));
-  return { items: [...items.values()], missingBatchIds: [...new Set(parts.flatMap((part) => part.missingBatchIds))].filter((id) => !items.has(id)) };
+  const refusedStoryIds = parts.flatMap((part) => part.refusedStoryIds ?? []);
+  return {
+    items: [...items.values()],
+    missingBatchIds: [...new Set(parts.flatMap((part) => part.missingBatchIds))].filter((id) => !items.has(id)),
+    ...(refusedStoryIds.length ? { refusedStoryIds } : {}),
+  };
 }

@@ -297,11 +297,12 @@ const ConfigSchema = z.object({
   // non-parallelizable reasoning call over the WHOLE library; for large
   // libraries (70+ lists) its output-bound latency runs ~140s — well past the
   // 70s RESILIENT_PER_ATTEMPT_TIMEOUT_MS used for the fast per-list Pass-2
-  // chunks. Provider calls each make one attempt; route recovery of one
-  // transient result shares this ceiling across both calls. Wired into
+  // chunks. All attempts and format recovery share this ceiling. Wired into
   // the totalEnvelope invariant below. Min 70s so it never undercuts the chunk
   // timeout; max 300s to stay within INFER_TOTAL_BUDGET_MS headroom.
   INFER_TAXONOMY_TIMEOUT_MS: numericString(180_000).pipe(z.number().int().min(70_000).max(300_000)),
+  // Text routes use this for wall-clock budgeting, independently of the
+  // number of fast provider failures that can fit within that deadline.
   RESILIENT_MAX_ATTEMPTS: numericString(2).pipe(z.number().int().min(1).max(5)),
   RESILIENT_INITIAL_BACKOFF_MS: numericString(800).pipe(z.number().int().min(100).max(10_000)),
   RESILIENT_MAX_BACKOFF_MS: numericString(8_000).pipe(z.number().int().min(500).max(60_000)),

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { buildResilientPolicy } from '../../lifecycle/resilient-call';
 import type { LanguageModelV4, LanguageModelV4StreamPart } from '@ai-sdk/provider';
 import { genericTextModel, testTextModelProvider, testTextProviderRow } from '../../test/textModelProvider';
 import { testTextPolicies } from '../../test/textPolicies';
@@ -91,6 +92,73 @@ async function brainstormChunks(provider: TextModelProvider): Promise<Brainstorm
 
 describe('enhance classifies in-stream error frames', () => {
   const plain = () => testTextModelProvider({ origin: 'http://x', model: genericTextModel('m') });
+
+  test('an open breaker ends the stream without entering the open policy again', async () => {
+    const enhancePolicy = buildResilientPolicy({
+      noTimeout: true, timeoutPerAttemptMs: 0, maxAttempts: 6, initialBackoffMs: 1,
+      maxBackoffMs: 1, breakerThreshold: 1, halfOpenAfterMs: 30_000,
+    });
+    const execute = spyOn(enhancePolicy, 'execute');
+    const upstream = useFetch(() => new Response('unavailable', { status: 503 }));
+    const chunks = await enhanceChunks(testTextModelProvider({ origin: 'http://x', enhancePolicy }));
+    expect(chunks).toMatchObject([{ type: 'failed', kind: 'transient' }]);
+    expect(upstream.calls()).toBe(1);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([400, undefined])('long filter frames retain the decision before truncation (status %s)', async (status) => {
+    const error = { status, message: 'x'.repeat(3000), code: 'content_policy_violation' };
+    const upstream = useFetch(() => scriptedResponse((send) => {
+      send(`data: ${JSON.stringify({ error })}\n\n`);
+      return Promise.resolve();
+    }));
+    const chunks = await enhanceChunks(plain());
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({ type: 'failed', kind: 'content-filter' });
+    expect(upstream.calls()).toBe(1);
+  });
+
+  test.each([[401, 'permanent'], [429, 'quota']] as const)('filter wording cannot override status %i', async (status, kind) => {
+    const error = { status, message: 'content_filter quota exhausted' };
+    const upstream = useFetch(() => scriptedResponse((send) => {
+      send(`data: ${JSON.stringify({ error })}\n\n`);
+      return Promise.resolve();
+    }));
+    const chunks = await enhanceChunks(testTextModelProvider({ origin: 'http://x', provider: { preset: 'ollama' } }));
+    expect(chunks[0]).toMatchObject({ type: 'failed', kind });
+    expect(upstream.calls()).toBe(1);
+  });
+
+  test('before any delta, transient drains back off once per attempt and pass through the 429 floor signal', async () => {
+    const delays: [number, number | null][] = [];
+    const provider = testTextModelProvider({
+      origin: 'http://x',
+      streamBackoffMs: (attempt, status) => { delays.push([attempt, status]); return 1; },
+    });
+    useFetch((call) => scriptedResponse((send) => {
+      send(call < 3 ? `data: {"error":{"code":${call === 1 ? 429 : 503},"message":"busy"}}\n\n` : contentFrame('ok') + stopFrame);
+      return Promise.resolve();
+    }));
+    expect(await enhanceChunks(provider)).toEqual([{ type: 'delta', text: 'ok' }, { type: 'done' }]);
+    expect(delays).toEqual([[1, 429], [2, null]]);
+  });
+
+  test('aborting during drain backoff stops before another request', async () => {
+    const controller = new AbortController();
+    const provider = testTextModelProvider({
+      origin: 'http://x',
+      streamBackoffMs: () => { setTimeout(() => { controller.abort(); }, 5); return 10_000; },
+    });
+    const upstream = useFetch(() => scriptedResponse((send) => {
+      send('data: {"error":{"code":503,"message":"busy"}}\n\n');
+      return Promise.resolve();
+    }));
+    const drain = async () => {
+      for await (const chunk of provider.enhance('hi', [], controller.signal)) throw new Error(chunk.type);
+    };
+    expect(await drain().catch((error: unknown) => error)).toMatchObject({ name: 'AbortError' });
+    expect(upstream.calls()).toBe(1);
+  });
 
   test('a quota error frame yields a quota failure', async () => {
     useFetch(() => scriptedResponse((send) => {

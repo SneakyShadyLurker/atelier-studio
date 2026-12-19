@@ -367,11 +367,14 @@ for (const [label, text, reason] of [
   ['an over-long output', `${wordPrompt(80)} ${'x'.repeat(MAX_PROMPT_CHARS)}`, 'over-char-limit'],
   ['an output that is not longer', 'an adult woman reads near the window', 'not-longer'],
 ] as const) {
-  test(`fails open on ${label}`, async () => {
+  test(`handles ${label}`, async () => {
     replying(text);
     const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
 
-    expect(await expand(runtime, SHORT)).toBe(SHORT);
+    if (reason === 'refusal') {
+      const failure = await expand(runtime, SHORT).catch((error: unknown) => error);
+      expect(failure).toEqual(new Error('The writer refused this prompt.'));
+    } else expect(await expand(runtime, SHORT)).toBe(SHORT);
     expect(skipReason(runtime)).toBe(reason);
   });
 }

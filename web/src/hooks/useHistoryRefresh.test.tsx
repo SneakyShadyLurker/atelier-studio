@@ -237,6 +237,20 @@ describe('active history refresh', () => {
     client.clear();
   });
 
+  test('a refused first segment ends pending story polling even before a batch exists', async () => {
+    const id = crypto.randomUUID();
+    const { client } = setup([{ items: [], nextCursor: null }]);
+    useAtelierStore.getState().setPendingStory({ id, until: Date.now() + 10_000 });
+    globalThis.fetch = mock(() => Promise.resolve(Response.json({
+      items: [], missingBatchIds: [], refusedStoryIds: [id],
+    }))) as unknown as typeof fetch;
+    renderHook(() => useHistory(), { wrapper: wrap(client) });
+    await act(async () => { await tickRefresh(client); });
+    expect(useAtelierStore.getState().pendingStory).toBeNull();
+    expect(useAtelierStore.getState().toasts.some((toast) => toast.text.includes('writer refused'))).toBe(true);
+    client.clear();
+  });
+
   test('discovers a pending first story batch, then later segments between renders', async () => {
     const story = { id: crypto.randomUUID(), status: 'rendering' as const, segmentIndex: 0, segmentCount: 2, logline: 'arc', etaMs: 100 };
     const first = done(batch({ story, createdAt: 10 }));

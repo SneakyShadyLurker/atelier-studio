@@ -4,6 +4,7 @@ import * as z from 'zod/mini';
 import { BACKEND_VALUES, HISTORY_REFRESH_MAX_IDS, LATENCY_VALUES, MAX_HISTORY_Q_LEN, MEDIA_EXT_MIME, MEDIA_EXTS, MEDIA_MIMES, MODEL_AVAILABILITY_REASONS, POOL_VALUES, RATIO_VALUES, TILE_ERROR_CATEGORIES, TILE_EXTS, TILE_MIMES, VIDEO_DURATION_FRAMES } from './index';
 import type { MediaExt, MediaMime } from './index';
 import { GptModerationNoticeSchema, type GptModerationNotice } from './moderation';
+import { SseTerminalErrorSchema } from './sse-error';
 
 // JSON omits undefined fields. Preserve the project's exact optional-property
 // contract while deriving DTOs from Zod's `field?: T | undefined` inference.
@@ -108,6 +109,7 @@ export type HistoryRefreshRequest = JsonFields<z.infer<typeof HistoryRefreshRequ
 export const HistoryRefreshResponseSchema = z.object({
   items: z.readonly(z.array(BatchSchema)),
   missingBatchIds: z.readonly(z.array(z.string())),
+  refusedStoryIds: z.optional(z.readonly(z.array(z.uuid()))),
 });
 export type HistoryRefreshResponse = JsonFields<z.infer<typeof HistoryRefreshResponseSchema>>;
 
@@ -512,11 +514,15 @@ export const AiFillResultSchema = z.object({
 });
 export type AiFillResultWire = JsonFields<z.infer<typeof AiFillResultSchema>>;
 
-/** `result` frame of `POST /api/prompts/ai-fill/batch`; a failed item carries nothing else. */
+/** Only a format miss without a terminal reason may be retried as a single. */
 export const AiFillBatchResultSchema = z.object({
   items: z.readonly(z.array(z.union([
     z.readonly(z.object({ ok: z.literal(true), prompt: z.string(), fills: z.readonly(z.array(z.string())) })),
-    z.readonly(z.object({ ok: z.literal(false) })),
+    z.readonly(z.object({
+      ok: z.literal(false),
+      terminal: z.optional(z.enum(['refusal', 'provider-error'])),
+      error: z.optional(SseTerminalErrorSchema),
+    })),
   ]))),
 });
 export type AiFillBatchResultWire = JsonFields<z.infer<typeof AiFillBatchResultSchema>>;

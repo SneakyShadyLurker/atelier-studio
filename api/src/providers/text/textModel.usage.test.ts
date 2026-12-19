@@ -273,7 +273,7 @@ describe('text_call event', () => {
     const result = await provider.draftList({ mode: 'extend', name: 'Colours', options: [{ value: 'red', weight: 1 }], addLimit: 10 }, signal());
     expect(result.type).toBe('failed');
     const call = records.find((r) => r.event === 'text_call');
-    expect(call).toMatchObject({ task: 'draft-list', finish: 'content-filter', outcome: 'permanent', attempts: 1 });
+    expect(call).toMatchObject({ task: 'draft-list', finish: 'content-filter', outcome: 'content-filter', attempts: 1 });
     for (const key of ['inputTokens', 'outputTokens', 'reasoningTokens', 'cacheReadTokens', 'cacheWriteTokens', 'ttfbMs']) {
       expect(call !== undefined && key in call).toBe(false);
     }

@@ -112,7 +112,7 @@ export interface PrepareContext {
    * Only a `sourceRoll === null` item records it, so a queued roll's error can
    * never clobber the head's message under concurrent preparation.
    */
-  readonly recordHeadError: (message: string) => void;
+  readonly recordHeadError: (message: string, untyped?: boolean) => void;
   /** A queued roll missed its batch fill and must take a single fill next pass. */
   readonly onDeferSingle: (rollId: string) => void;
   /** Save completed fill text before any subsequent asynchronous formatting. */

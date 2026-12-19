@@ -107,7 +107,7 @@ export const inferRoutes = new Hono<AppEnv>()
               recordFailure(result);
               // Preserve explicit provider decisions even if their response
               // races the local deadline; they must not become timeout errors.
-              if (result.kind !== 'transient' || result.moderation !== undefined) return null;
+              if (result.kind !== 'transient' || result.exhausted || result.moderation !== undefined) return null;
               taxonomySignal.throwIfAborted();
             }
             return null;
@@ -130,7 +130,8 @@ export const inferRoutes = new Hono<AppEnv>()
             lastProviderFailure === null ||
             result.moderation !== undefined ||
             (lastProviderFailure.moderation === undefined && (
-              result.kind === 'quota' ||
+              result.kind === 'content-filter' ||
+              (result.kind === 'quota' && lastProviderFailure.kind !== 'content-filter') ||
               (result.kind === 'permanent' && lastProviderFailure.kind === 'transient')
             ))
           ) {
@@ -184,6 +185,7 @@ export const inferRoutes = new Hono<AppEnv>()
           const hasModerationFailure = (): boolean => [...failureKind.values()].some(
             (kind) => kind === 'moderation-blocked' || kind === 'moderation-unavailable',
           );
+          const exhausted = new Set<number>();
           const collectChunk = async (
             index: number,
             snapshot: string,
@@ -195,6 +197,7 @@ export const inferRoutes = new Hono<AppEnv>()
             const result = await infer(snapshot, signal);
             if (result.type === 'failed') {
               failureKind.set(index, result.kind);
+              if (result.exhausted) exhausted.add(index);
               logger.warn(
                 { event: 'infer_dimensions_upstream', textModelId: resolved.model.id, failureKind: result.kind, status: result.status, userId },
                 'infer dimensions upstream error',
@@ -257,7 +260,7 @@ export const inferRoutes = new Hono<AppEnv>()
               providerError();
               return;
             }
-            const transientFailures = wave1.failedIndexes.filter((index) => failureKind.get(index) === 'transient');
+            const transientFailures = wave1.failedIndexes.filter((index) => failureKind.get(index) === 'transient' && !exhausted.has(index));
             // Retry transient transport and malformed-output chunks once after
             // wave 1 drains, without discarding successful chunks.
             if (transientFailures.length > 0) {

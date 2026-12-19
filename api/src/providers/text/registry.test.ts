@@ -113,12 +113,19 @@ describe('textModelProviderFor', () => {
   });
 
   test('TEXT_STREAM_IDLE_TIMEOUT_MS arms the stall watchdog on built providers', async () => {
-    const config = testConfig({ TEXT_STREAM_IDLE_TIMEOUT_MS: '50' });
+    const config = testConfig({
+      TEXT_STREAM_IDLE_TIMEOUT_MS: '50',
+      RESILIENT_INITIAL_BACKOFF_MS: '100',
+      RESILIENT_MAX_BACKOFF_MS: '500',
+    });
     const { store, modelRowId } = await setup();
+    const before = seen.length;
     const chunks = [];
     for await (const chunk of textModelProviderFor(config, store, modelRowId).enhance('STALL_ME', [], new AbortController().signal)) {
       chunks.push(chunk);
     }
+    expect(seen.length - before).toBe(6);
+    expect(chunks).toHaveLength(1);
     expect(chunks.at(-1)).toMatchObject({ type: 'failed', kind: 'transient' });
   });
 

@@ -158,8 +158,15 @@ describe('POST /api/enhance-prompt', () => {
   });
 
   test('upstream non-200 emits a single safe error event and logs kind and status, never the detail', async () => {
-    const upstream = serve(() => new Response(JSON.stringify({ error: { message: 'leaky upstream detail' } }), { status: 500 }));
-    const { app, logs } = testRuntime({ seedLegacyText: true, CLIPROXY_BASE_URL: upstream, CLIPROXY_TOKEN: 'sk-x', LOG_LEVEL: 'info' });
+    let calls = 0;
+    const upstream = serve(() => {
+      calls += 1;
+      return new Response(JSON.stringify({ error: { message: 'leaky upstream detail' } }), { status: 500 });
+    });
+    const { app, logs } = testRuntime({
+      seedLegacyText: true, CLIPROXY_BASE_URL: upstream, CLIPROXY_TOKEN: 'sk-x', LOG_LEVEL: 'info',
+      RESILIENT_INITIAL_BACKOFF_MS: '100', RESILIENT_MAX_BACKOFF_MS: '500',
+    });
     const events = await parseSse(await post(app, 'cat'));
     expect(events).toHaveLength(1);
     expect(events[0]?.event).toBe('error');
@@ -167,6 +174,7 @@ describe('POST /api/enhance-prompt', () => {
     expect(logs.join('\n')).not.toContain('leaky upstream detail');
     const failure = logs.map((line) => JSON.parse(line) as Record<string, unknown>)
       .find((entry) => entry.event === 'enhance_upstream_error');
+    expect(calls).toBe(6);
     expect(failure).toMatchObject({ failureKind: 'transient', status: 500 });
     expect(typeof failure?.textModelId).toBe('string');
   });
@@ -561,7 +569,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
     const bodies: Record<string, unknown>[] = [];
     globalThis.fetch = ((_url: string | URL | Request, init?: RequestInit) => {
       bodies.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Record<string, unknown>);
-      return Promise.resolve(new Response('data: [DONE]\n\n', {
+      return Promise.resolve(new Response('data: {"choices":[{"index":0,"delta":{"content":"a cat"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', {
         status: 200,
         headers: { 'Content-Type': 'text/event-stream' },
       }));

@@ -791,7 +791,7 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 |---|---:|---|---|
 | `INFER_TOTAL_BUDGET_MS` | 500000 | 120000-580000 | Hard cap for the whole `/infer` SSE call. Must leave at least 60 s under `SWAG_PROXY_READ_TIMEOUT_MS`. |
 | `RESILIENT_PER_ATTEMPT_TIMEOUT_MS` | 70000 | 15000-180000 | Per-attempt timeout for list-draft, template-draft and infer calls. |
-| `RESILIENT_MAX_ATTEMPTS` | 2 | 1-5 | Total provider invocations per policy call, including the first. |
+| `RESILIENT_MAX_ATTEMPTS` | 2 | 1-5 | Sizes text route deadlines and sets the initial Brainstorm failover threshold. Text generation allows up to five retries within the available time. |
 | `RESILIENT_INITIAL_BACKOFF_MS` | 800 | 100-10000 | Backoff base, with decorrelated jitter. |
 | `RESILIENT_MAX_BACKOFF_MS` | 8000 | 500-60000 | Backoff ceiling. |
 | `RESILIENT_BREAKER_THRESHOLD` | 8 | 3-32 | Consecutive transient failures before the breaker opens, per capability. |
@@ -799,13 +799,13 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 | `ENHANCE_OPEN_TIMEOUT_MS` | 15000 | 5000-60000 | Per-attempt cap for the `/enhance` open phase. The stream drain stays outside the policy. The bundled `infra/docker/docker-compose.yml` defaults it to 60000; setting it in `.env` overrides that. |
 | `BRAINSTORM_OPEN_TIMEOUT_MS` | 45000 | 5000-120000 | Per-attempt open-phase cap for character brainstorming. A transient failure before any prompt was emitted fails over once to the next model in routing order (`brainstorm_backend_fallback`). |
 | `BRAINSTORM_MAX_RESPONSE_BYTES` | 4194304 | positive | Raw stream cap for character brainstorming, larger than the enhance cap and sized for the largest count. A pinned reasoning effort above `low` raises it to at least 16 MiB. |
-| `AI_FILL_PER_ATTEMPT_TIMEOUT_MS` | 120000 | 30000-180000 | Per-attempt timeout for ai-fill (`maxAttempts: 2`). Models marked Slow model use at least 360000. |
-| `KREA_CONDENSE_TIMEOUT_MS` | 150000 | 1000-300000 | Per-call Krea condensation cap; condensation fails open. Models marked Slow model use at least 420000. |
-| `H3_IMAGE_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MiniMax H3 Image prompt under 60 words; expansion fails open and renders the original. Models marked Slow model use at least 420000. |
+| `AI_FILL_PER_ATTEMPT_TIMEOUT_MS` | 120000 | 30000-180000 | Per-attempt timeout for ai-fill. Models marked Slow model use at least 360000. |
+| `KREA_CONDENSE_TIMEOUT_MS` | 150000 | 1000-300000 | Per-call Krea condensation cap. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
+| `H3_IMAGE_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MiniMax H3 Image prompt under 60 words. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `H3_IMAGE_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MiniMax H3 Image prompts are not prepared at all and render as submitted. |
-| `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MOSS Image prompt under 60 words; expansion fails open and renders the original. Models marked Slow model use at least 420000. |
+| `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MOSS Image prompt under 60 words. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `MOSS_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MOSS Image prompts are not prepared at all and render as submitted. |
-| `IDEOGRAM_CAPTION_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on converting an Ideogram 4.6 prompt into the model's structured caption; conversion fails open and renders the original. Models marked Slow model use at least 420000. |
+| `IDEOGRAM_CAPTION_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on converting an Ideogram 4.6 prompt into the model's structured caption. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `IDEOGRAM_AUTO_CAPTION` | true | true/false | Kill-switch for that conversion. Off: Ideogram 4.6 prompts are not prepared at all and render as submitted. |
 | `TEXT_STREAM_IDLE_TIMEOUT_MS` | 120000 | positive | Silence on the upstream body before a streamed text call is cut as a transient failure. Models marked Slow model use at least 600000. |
 | `TEXT_STREAM_INCLUDE_USAGE` | true | true/false | Asks OpenAI-compatible streams for token usage (`stream_options.include_usage`), which the `text_call` log event reports. Set false for a server that rejects `stream_options`. |

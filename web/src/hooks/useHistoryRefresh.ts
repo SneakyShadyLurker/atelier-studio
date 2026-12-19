@@ -110,6 +110,14 @@ export function useHistoryRefresh(view: AppView, q: string, data: HistoryData | 
         || lastHistoryWrite(queryClient) !== write
         || liveSource !== sourceQuery
         || liveSource?.state.fetchStatus === 'fetching') return null;
+      const store = useAtelierStore.getState();
+      const currentPages = queryClient.getQueryData<HistoryData>(sourceKey)?.pages ?? [];
+      for (const id of response.refusedStoryIds ?? []) {
+        if (!targets.storyIds.includes(id)) continue;
+        if (store.pendingStory?.id === id) store.setPendingStory(null);
+        else if (!currentPages.some((page) => page.items.some((batch) => batch.story?.id === id && batch.story.status === 'rendering'))) continue;
+        store.addToast('The writer refused a segment. Story generation stopped.', 'error');
+      }
       queryClient.setQueryData<HistoryData>(sourceKey, (current) => current ? mergeHistoryRefresh(current, response, targets.storyIds, snapshot) : current);
       return null;
     },

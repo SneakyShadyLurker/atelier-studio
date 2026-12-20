@@ -7,7 +7,6 @@ import {
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from './enhanceSystemPrompt';
 import { SUNBURST_ENHANCE_SYSTEM_PROMPT } from './gptSystemPrompt';
@@ -58,7 +57,6 @@ describe('ENHANCE_SYSTEM_PROMPT editorial-bias contract', () => {
     for (const prompt of [
       ENHANCE_SYSTEM_PROMPT,
       SUNBURST_ENHANCE_SYSTEM_PROMPT,
-      KREA_ENHANCE_SYSTEM_PROMPT,
       MOSS_ENHANCE_SYSTEM_PROMPT,
       H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
       H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
@@ -93,47 +91,8 @@ describe('Sunburst enhancement', () => {
   });
 });
 
-describe('KREA_ENHANCE_SYSTEM_PROMPT Krea 2 optimiser', () => {
-  it('preserves intent and permits only minimal completion', () => {
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('Preserve the user’s creative intent exactly');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('Complete only visual details that are genuinely missing');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('If a detail is intentionally unspecified or ambiguous, leave it that way');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('it is a face-identity reference only');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('do not import its setting, garments, framing, pose or lighting unless the user asked for them');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toMatchSnapshot();
-  });
-
-  it('carries Krea 2 prompting practices and the 180-word ceiling', () => {
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('Keep the enhanced prompt at or below 180 words');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('name only scene elements the moment needs');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('Express exclusions as the positive visual state to render');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('Never use token-weight syntax');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('Prefer concrete emitters');
-  });
-
-  // Krea 2 cannot render grain and resolves a named emulsion texture as literal
-  // scattered objects, so the library-wide no-grain rule has to reach the one
-  // enhance path Krea targets actually route to — not just ENHANCE_CORE.
-  it('bans grain and redirects it to the optics', () => {
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('Grain is the one requested texture not to preserve');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('never call a stock fine- or coarse-grained');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).toContain('halation blooming around the light source');
-  });
-
-  it('contains no cloud-moderation guardrails or GPT-specific rules', () => {
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('Safety precedence');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('phrase the subject as an adult');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('False-positive reduction');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('consent');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('hidden camera');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('upskirt');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('downblouse');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('GPT Image register substitution');
-  });
-});
-
 describe('MOSS_ENHANCE_SYSTEM_PROMPT MOSS Image optimiser', () => {
-  it('keeps the Krea-style fidelity core', () => {
+  it('keeps the fidelity core', () => {
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Preserve the user’s creative intent exactly');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Complete only visual details that are genuinely missing');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Return only the final enhanced prompt');
@@ -210,19 +169,17 @@ describe('MOSS_ENHANCE_SYSTEM_PROMPT MOSS Image optimiser', () => {
   });
 
   it('keeps the place and composition rules off every other enhancer', () => {
-    for (const prompt of [ENHANCE_SYSTEM_PROMPT, KREA_ENHANCE_SYSTEM_PROMPT, H3_IMAGE_ENHANCE_SYSTEM_PROMPT]) {
+    for (const prompt of [ENHANCE_SYSTEM_PROMPT, H3_IMAGE_ENHANCE_SYSTEM_PROMPT]) {
       expect(prompt).not.toContain('Describe the place in two or three sentences');
       expect(prompt).not.toContain('Describe the picture once, in this order');
     }
   });
 
-  it('drops the Krea-only rules', () => {
-    expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('Krea');
+  it('omits unrelated writer rules', () => {
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('180 words');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('cannot render grain');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('exactly as with grain');
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('face-identity reference only');
-    expect(KREA_ENHANCE_SYSTEM_PROMPT).not.toContain('MOSS');
   });
 });
 
@@ -249,14 +206,14 @@ describe('H3_IMAGE_ENHANCE_SYSTEM_PROMPT MiniMax H3 Image optimiser', () => {
     expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).toContain('say which hand touches what');
     expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).toContain('Put literal image text verbatim in double quotes');
     expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).toContain('roughly 120 to 300 words');
-    // The official examples state exclusions plainly, so the Krea/MOSS
+    // The official examples state exclusions plainly, so the MOSS
     // positive-state rewrite must not come back for this model.
     expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).toContain('close with one plain sentence that states them');
     expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).not.toContain('positive visual state');
   });
 
-  it('inherits neither the Krea-only nor the MOSS-only rules', () => {
-    for (const fragment of ['Krea', '180 words', 'cannot render grain', 'exactly as with grain', 'face-identity reference only',
+  it('omits MOSS rules', () => {
+    for (const fragment of ['180 words', 'cannot render grain', 'exactly as with grain', 'face-identity reference only',
       'MOSS', 'two to four paragraphs', '220 to 320', 'printed photo', 'do not add blur', 'fine visible pores']) {
       expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).not.toContain(fragment);
     }
@@ -290,7 +247,6 @@ describe('H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT MiniMax H3 Image reference-edit wr
     expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).not.toContain('smooth, clear, even-toned skin');
     expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).toContain('state them in one plain closing sentence');
     expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).toContain('Return only the final enhanced prompt');
-    expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).not.toContain('Krea');
     expect(H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT).not.toContain('MOSS');
   });
 });

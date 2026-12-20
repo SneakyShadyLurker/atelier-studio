@@ -43,7 +43,7 @@ export const COMFYUI_SYSTEM_STATS_PATH = '/system_stats';
 // Local model rows are manifests under comfyui/models (see comfyui/catalog.ts).
 
 // Dormant scaffolding for the removed SeedVR2 upscale stage. No current model
-// declares {{upscaleShort}} (Krea never used it),
+// declares {{upscaleShort}},
 // so this factor is computed but unused; it is kept so the upscale path can be
 // re-wired later without re-deriving the math. If re-enabled, SeedVR2 sizes from
 // the shortest edge — the provider would inject {{upscaleShort}} = factor ×

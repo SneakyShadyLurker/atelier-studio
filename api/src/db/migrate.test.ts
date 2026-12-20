@@ -1469,12 +1469,12 @@ describe('migration 56 - user_model_steps', () => {
       migrate(db, dataDir);
       expect(db.query('SELECT COUNT(*) AS count FROM schema_versions WHERE version = 56').get()).toEqual({ count: 1 });
       db.run("INSERT INTO users (id, created_at) VALUES ('u1', 1)");
-      db.run("INSERT INTO user_model_steps VALUES ('u1', 'krea-2-gonzalomo', 12, 1)");
+      db.run("INSERT INTO user_model_steps VALUES ('u1', 'minimax-h3-image', 12, 1)");
       for (const bad of [0, 101]) {
         expect(() => db.query("INSERT INTO user_model_steps VALUES ('u1', 'moss-test-row', ?, 1)").run(bad))
           .toThrow(/CHECK constraint failed/i);
       }
-      expect(() => db.run("INSERT INTO user_model_steps VALUES ('u1', 'krea-2-gonzalomo', 9, 2)"))
+      expect(() => db.run("INSERT INTO user_model_steps VALUES ('u1', 'minimax-h3-image', 9, 2)"))
         .toThrow(/UNIQUE constraint failed/i);
       db.run("DELETE FROM users WHERE id = 'u1'");
       expect(db.query('SELECT COUNT(*) AS count FROM user_model_steps').get()).toEqual({ count: 0 });
@@ -1549,7 +1549,7 @@ describe('migration 64 - user_preferences', () => {
       migrate(db, dataDir, { targetVersion: 63 });
       expect(db.query('SELECT MAX(version) AS version FROM schema_versions').get()).toEqual({ version: 63 });
 
-      migrate(db, dataDir);
+      migrate(db, dataDir, { targetVersion: 64 });
       expect(db.query('SELECT COUNT(*) AS count FROM schema_versions WHERE version = 64').get()).toEqual({ count: 1 });
       db.run("INSERT INTO users (id, created_at) VALUES ('u1', 1)");
       db.run("INSERT INTO user_preferences (user_id, condense_prompts, updated_at) VALUES ('u1', 0, 1)");
@@ -1574,15 +1574,36 @@ test('migration 69 preserves condensing preferences with MOSS fast mode off and 
     migrate(db, dataDir, { targetVersion: 68 });
     db.run("INSERT INTO users (id, created_at) VALUES ('u1', 1)");
     db.run("INSERT INTO user_preferences (user_id, condense_prompts, updated_at) VALUES ('u1', 0, 1)");
-    migrate(db, dataDir);
+    migrate(db, dataDir, { targetVersion: 69 });
     expect(db.query('SELECT condense_prompts, moss_fast_mode FROM user_preferences').get())
       .toEqual({ condense_prompts: 0, moss_fast_mode: null });
     expect(() => db.run('UPDATE user_preferences SET moss_fast_mode = 2')).toThrow(/CHECK constraint failed/i);
     db.run('UPDATE user_preferences SET moss_fast_mode = 1');
     db.run('DELETE FROM schema_versions WHERE version >= 69');
-    migrate(db, dataDir);
+    migrate(db, dataDir, { targetVersion: 69 });
     expect(db.query('SELECT condense_prompts, moss_fast_mode FROM user_preferences').get())
       .toEqual({ condense_prompts: 0, moss_fast_mode: 1 });
+  } finally {
+    db.close();
+  }
+});
+
+test('migration 70 drops only retired settings and preserves MOSS preferences on replay', () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'atelier-migration70-'));
+  const db = new Database(':memory:');
+  try {
+    migrate(db, dataDir, { targetVersion: 69 });
+    db.run("INSERT INTO users (id, created_at) VALUES ('u1', 1), ('u2', 1)");
+    db.run("INSERT INTO user_preferences VALUES ('u1', 0, 1, 1), ('u2', 0, 1, NULL)");
+    db.run("INSERT INTO user_model_steps VALUES ('u1', 'krea-2-test', 8, 1), ('u2', 'custom-krea', 6, 1), ('u1', 'moss-base', 12, 1)");
+    db.run("INSERT INTO user_model_resolution (user_id, model_id, text_to_image, reference, updated_at) VALUES ('u1', 'krea-2', '4mp', NULL, 1), ('u2', 'gpt-image-krea', '8mp', NULL, 1)");
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass) db.run('DELETE FROM schema_versions WHERE version = 70');
+      migrate(db, dataDir, { targetVersion: 70 });
+      expect(db.query('SELECT * FROM user_preferences').all()).toEqual([{ user_id: 'u1', updated_at: 1, moss_fast_mode: 1 }]);
+      expect(db.query('SELECT model_id, steps FROM user_model_steps').all()).toEqual([{ model_id: 'moss-base', steps: 12 }]);
+      expect(db.query('SELECT model_id FROM user_model_resolution').all()).toEqual([{ model_id: 'gpt-image-krea' }]);
+    }
   } finally {
     db.close();
   }
@@ -1650,8 +1671,8 @@ describe('migration 46 - drop batch preferred host', () => {
       db.query('INSERT INTO users (id, created_at) VALUES (?, ?)').run('u1', 1);
       db.run(
         `INSERT INTO batches (id, user_id, prompt, ratio, model_id, model_label, created_at, status, pool, preferred_host)
-         VALUES ('b1', 'u1', 'p1', '1:1', 'krea-2-gonzalomo', 'Krea 2 GonzaLomo', 1, 'queued', 'local', 'pod'),
-                ('b2', 'u1', 'p2', '1:1', 'krea-2-gonzalomo', 'Krea 2 GonzaLomo', 2, 'done', 'local', 'direct'),
+         VALUES ('b1', 'u1', 'p1', '1:1', 'minimax-h3-image', 'MiniMax H3 Image', 1, 'queued', 'local', 'pod'),
+                ('b2', 'u1', 'p2', '1:1', 'minimax-h3-image', 'MiniMax H3 Image', 2, 'done', 'local', 'direct'),
                 ('b3', 'u1', 'p3', '1:1', 'gpt-image-2.6-sunburst', 'GPT', 3, 'done', 'shared', NULL)`,
       );
       const before = db.query('SELECT rowid, id, prompt, status, pool FROM batches ORDER BY id').all();

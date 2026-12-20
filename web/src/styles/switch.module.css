@@ -1,5 +1,5 @@
 /* Toggle switch shared by Text models (ModelRow) and Prompt Library settings
-   (ModelResolutionSection, PromptCondenseSection). */
+   (ModelResolutionSection). */
 
 .switch {
   position: relative;

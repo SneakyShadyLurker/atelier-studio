@@ -1,6 +1,5 @@
 import type { Database } from 'bun:sqlite';
 import { MOSS_FAST_MODE_STEPS } from '@atelier/shared';
-import { writeUserPreference } from '../db/userPreferences';
 import { ensureUser } from '../db/users';
 
 export function readMossFastMode(db: Database, userId: string): boolean {
@@ -10,7 +9,16 @@ export function readMossFastMode(db: Database, userId: string): boolean {
 }
 
 export function writeMossFastMode(db: Database, userId: string, enabled: boolean): void {
-  writeUserPreference(db, userId, 'moss_fast_mode', enabled ? 1 : null, Date.now());
+  if (!enabled) {
+    db.query('DELETE FROM user_preferences WHERE user_id = ?').run(userId);
+    return;
+  }
+  ensureUser(db, userId);
+  db.query(`
+    INSERT INTO user_preferences (user_id, moss_fast_mode, updated_at)
+    VALUES (?, 1, ?)
+    ON CONFLICT(user_id) DO UPDATE SET moss_fast_mode = 1, updated_at = excluded.updated_at
+  `).run(userId, Date.now());
 }
 
 /** Fast mode caps the base sampler without increasing a lower override or changing the saved value. */

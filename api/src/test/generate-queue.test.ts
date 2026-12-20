@@ -198,7 +198,7 @@ test('POST /api/generate returns 400 COUNT_EXCEEDS_POOL when count exceeds pool 
   resetConcurrencyForTests();
   queue.resetQueueForTests();
   // Non-batched shared-pool model: count=3 exceeds per-user cap of 2.
-  // (Krea models are batched so they always acquire 1 slot.)
+  // (MOSS models are batched so they always acquire 1 slot.)
   const { app } = testRuntime({
     MAX_CONCURRENT_TILES: '2',
     MAX_CONCURRENT_TILES_PER_USER: '2',
@@ -386,13 +386,13 @@ test('startup reconciliation finalizes queued batches with only terminal tiles a
   expect(queue.__queueTest.lengthOf('shared')).toBe(0);
 });
 
-function seedQueuedKreaBatch(db: ReturnType<typeof testRuntime>['db'], tiles: number): { batchId: string; tileIds: string[] } {
+function seedQueuedMOSSBatch(db: ReturnType<typeof testRuntime>['db'], tiles: number): { batchId: string; tileIds: string[] } {
   const batchId = crypto.randomUUID();
   const tileIds = Array.from({ length: tiles }, () => crypto.randomUUID());
   db.query('INSERT OR IGNORE INTO users (id, created_at) VALUES (?, ?)').run('carol', 1);
   db.query(
     `INSERT INTO batches (id, user_id, prompt, ratio, model_id, model_label, created_at, status, pool)
-     VALUES (?, 'carol', 'queued', '1:1', 'krea-2-gonzalomo', 'Krea 2 GonzaLomo', 1, 'queued', 'local')`,
+     VALUES (?, 'carol', 'queued', '1:1', 'moss-base', 'MOSS Base', 1, 'queued', 'local')`,
   ).run(batchId);
   tileIds.forEach((tileId, index) => {
     db.query("INSERT INTO tiles (id, batch_id, user_id, tile_index, seed, status) VALUES (?, ?, 'carol', ?, 1, 'loading')")
@@ -401,11 +401,11 @@ function seedQueuedKreaBatch(db: ReturnType<typeof testRuntime>['db'], tiles: nu
   return { batchId, tileIds };
 }
 
-test('startup reconciliation restores a queued batched Krea request as one local slot', () => {
+test('startup reconciliation restores a queued batched MOSS request as one local slot', () => {
   resetConcurrencyForTests();
   queue.resetQueueForTests();
   const { db, config, logger } = testRuntime();
-  const { batchId } = seedQueuedKreaBatch(db, 4);
+  const { batchId } = seedQueuedMOSSBatch(db, 4);
 
   startupReconcile(db, config.DATA_DIR, logger, {
     uploadTtlMs: config.UPLOAD_TTL_MS,
@@ -418,14 +418,14 @@ test('startup reconciliation restores a queued batched Krea request as one local
   expect(queue.__queueTest.peekHead('local')).toMatchObject({ batchId, count: 1 });
 });
 
-test('deleting one tile of a queued batched Krea request keeps its single local slot', async () => {
+test('deleting one tile of a queued batched MOSS request keeps its single local slot', async () => {
   resetConcurrencyForTests();
   queue.resetQueueForTests();
   const { app, db, config } = testRuntime();
   // Hold the only local slot so the post-cancel kick cannot dequeue the batch.
   expect(acquireLocalTiles(1, config.MAX_CONCURRENT_TILES_LOCAL).ok).toBe(true);
-  const { batchId, tileIds } = seedQueuedKreaBatch(db, 4);
-  queue.enqueue('local', { batchId, userId: 'carol', modelId: 'krea-2-gonzalomo', count: 1, queuedAt: Date.now() });
+  const { batchId, tileIds } = seedQueuedMOSSBatch(db, 4);
+  queue.enqueue('local', { batchId, userId: 'carol', modelId: 'moss-base', count: 1, queuedAt: Date.now() });
 
   const deleteRes = await app.fetch(new Request(`http://local/api/history/${batchId}/${tileIds[0] ?? ''}`, {
     method: 'DELETE',

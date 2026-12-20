@@ -16,8 +16,8 @@ import { configureLlmAdmissionPools, enhancePool, resetLlmAdmissionForTests } fr
 import { acquireLocalTiles, localTilesInFlight, releaseLocalTiles, resetConcurrencyForTests } from './concurrency';
 import { tryDequeueNext } from './dequeue';
 
-const original = Array.from({ length: 400 }, (_, i) => `word${i}`).join(' ');
-const candidate = 'a shorter adult portrait';
+const original = 'an adult portrait';
+const candidate = Array.from({ length: 120 }, (_, i) => `word${i}`).join(' ');
 const shortH3 = 'an adult woman reading by a window';
 const expandedH3 = `A candid photograph of an adult woman ${Array.from({ length: 140 }, (_, i) => `detail${i}`).join(' ')}`;
 let reply = candidate;
@@ -55,10 +55,10 @@ function setup(overrides: Record<string, unknown> = {}) {
   return { ...configured, kicks: () => kicks };
 }
 
-function seed(runtime: ReturnType<typeof setup>, id: string, prompt = original, modelId = 'krea-2-gonzalomo', userId = 'alice'): void {
+function seed(runtime: ReturnType<typeof setup>, id: string, prompt = original, modelId = 'moss-base', userId = 'alice'): void {
   runtime.db.run('INSERT OR IGNORE INTO users (id, created_at) VALUES (?, 1)', [userId]);
   runtime.db.run(`INSERT INTO batches (id,user_id,prompt,model_id,model_label,ratio,created_at,status,pool)
-    VALUES (?,?,?,?,'Krea','1:1',1,'queued','local')`, [id, userId, prompt, modelId]);
+    VALUES (?,?,?,?,'MOSS','1:1',1,'queued','local')`, [id, userId, prompt, modelId]);
   runtime.db.run(`INSERT INTO tiles (id,batch_id,user_id,tile_index,seed,status)
     VALUES (?,?,?,0,1,'loading')`, [`tile-${id}`, id, userId]);
   queue.enqueue('local', { batchId: id, userId, modelId, count: 1, queuedAt: 1, ...(prompt === '' ? { requiresFill: true } : {}) });
@@ -253,7 +253,7 @@ test('blocked user admission leaves both preparers free for other users', async 
   try {
     seedFill(runtime, 'one', 'alice');
     seedFill(runtime, 'two', 'alice');
-    seed(runtime, 'other', original, 'krea-2-gonzalomo', 'bob');
+    seed(runtime, 'other', original, 'moss-base', 'bob');
     prepareQueuedPrompts(runtime.db);
     await until(() => gates.length === 1);
     expect(snapshotBatchControllers()).toHaveLength(1);
@@ -313,8 +313,8 @@ test('a refused optional rewrite remains blocked across rescans until settlement
 test('preparation caps work at two and blocks same-user ready tails while other users progress', async () => {
   const runtime = setup({ LOCAL_MODELS_USERS: 'alice,bob' });
   for (const id of ['one', 'two', 'three']) seed(runtime, id);
-  seed(runtime, 'ready', 'a short portrait');
-  seed(runtime, 'other', 'a short portrait', 'krea-2-gonzalomo', 'bob');
+  seed(runtime, 'ready', candidate);
+  seed(runtime, 'other', candidate, 'moss-base', 'bob');
   expect(prepareQueuedPrompts(runtime.db)).toBe(true);
   await until(() => calls === 2);
   expect(localTilesInFlight()).toBe(0);
@@ -397,9 +397,9 @@ test('a saturated existing enhance pool fails open once without a separate text 
   } finally { slot.release(); }
 });
 
-test('a recovered removed Krea model fails normal dequeue without spending preparation capacity', async () => {
+test('a recovered removed model fails normal dequeue without spending preparation capacity', async () => {
   const runtime = setup();
-  seed(runtime, 'removed', original, 'krea-2-moody-mix');
+  seed(runtime, 'removed', original, 'removed-model');
   seed(runtime, 'valid-one');
   seed(runtime, 'valid-two');
   prepareQueuedPrompts(runtime.db);
@@ -473,10 +473,11 @@ test('a prompt changed while preparing wins the completion CAS and is not overwr
   seed(runtime, 'held');
   prepareQueuedPrompts(runtime.db);
   await until(() => calls === 1);
-  runtime.db.run("UPDATE batches SET prompt='new operator prompt' WHERE id='held'");
+  const edited = `new operator prompt ${candidate}`;
+  runtime.db.run("UPDATE batches SET prompt=? WHERE id='held'", [edited]);
   gates[0]?.();
   await until(() => queue.entries('local')[0]?.promptPreparation === 'ready');
-  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='held'").get()).toEqual({ prompt: 'new operator prompt' });
+  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='held'").get()).toEqual({ prompt: edited });
   expect(calls).toBe(1);
 });
 
@@ -497,13 +498,13 @@ test('epoch rebuild aborts old preparation and prepares recovered queued work on
   expect(runtime.db.query("SELECT prompt FROM batches WHERE id='held'").get()).toEqual({ prompt: candidate });
 });
 
-test('a recovered now-short prompt waits for the old preparer controller to retire before admission', async () => {
+test('a recovered detailed prompt waits for the old preparer controller to retire before admission', async () => {
   const runtime = setup();
   seed(runtime, 'held');
   prepareQueuedPrompts(runtime.db);
   await until(() => calls === 1);
   const old = getBatchForUser('held', 'alice');
-  runtime.db.run("UPDATE batches SET prompt='new short prompt' WHERE id='held'");
+  runtime.db.run("UPDATE batches SET prompt=? WHERE id='held'", [candidate]);
   queue.rebuildFromDb(runtime.db);
   prepareQueuedPrompts(runtime.db);
   expect(queue.peekNext('local')).toBeUndefined();
@@ -511,7 +512,7 @@ test('a recovered now-short prompt waits for the old preparer controller to reti
   gates[0]?.();
   await until(() => queue.peekNext('local')?.batchId === 'held');
   expect(getBatchForUser('held', 'alice')).toBeUndefined();
-  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='held'").get()).toEqual({ prompt: 'new short prompt' });
+  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='held'").get()).toEqual({ prompt: candidate });
   expect(calls).toBe(1);
 });
 

@@ -10,7 +10,7 @@ import { namedArtifactDir, namedArtifactRoot } from '../storage/files';
 import type { AppLogger } from '../observability/logger';
 import { LEGACY_SEED, type TextSeed } from './textSeed';
 
-export const BINARY_SCHEMA_VERSION = 69;
+export const BINARY_SCHEMA_VERSION = 70;
 export const REBUILD_TABLE_PREFIX = '__atelier_rebuild_';
 
 export class MigrationError extends Error {
@@ -656,6 +656,47 @@ function migration65Run(db: Database): void {
       createSql: (name) => migration65Sql.replace('CREATE TABLE text_defaults', `CREATE TABLE ${name}`),
       columns: ['scope', 'text_model_id', 'updated_at', 'effort'],
     });
+  });
+}
+
+// Remove retired routing and preferences without touching the model labels
+// or ids stored on historical batches. Reduced migration fixtures omit tables.
+const migration70Sql = loadMigration('0070_retire_prompt_condensing.sql');
+function migration70Run(db: Database): void {
+  const [defaults, picks, index, ...rest] = splitSqlStatements(migration70Sql);
+  if (!defaults || !picks || !index || rest.length > 0) throw new MigrationError('migration v70 expected 3 SQL statements');
+  withForeignKeysOff(db, () => {
+    if (tableColumns(db, 'text_defaults').has('scope')) {
+      db.run("DELETE FROM text_defaults WHERE scope = 'condense'");
+      rebuildTable(db, {
+        table: 'text_defaults',
+        createSql: (name) => defaults.replace('CREATE TABLE text_defaults', `CREATE TABLE ${name}`),
+        columns: ['scope', 'text_model_id', 'updated_at', 'effort'],
+      });
+    }
+    if (tableColumns(db, 'user_text_models').has('task')) {
+      db.run("DELETE FROM user_text_models WHERE task = 'condense'");
+      rebuildTable(db, {
+        table: 'user_text_models',
+        createSql: (name) => picks.replace('CREATE TABLE user_text_models', `CREATE TABLE ${name}`),
+        columns: ['user_id', 'task', 'text_model_id', 'effort', 'updated_at'],
+        indexes: [index],
+      });
+    }
+    if (tableColumns(db, 'user_preferences').has('condense_prompts')) {
+      db.run('DELETE FROM user_preferences WHERE moss_fast_mode IS NULL');
+      db.run('ALTER TABLE user_preferences DROP COLUMN condense_prompts');
+    }
+    for (const [table, column] of [
+      ['image_model_writers', 'image_model_id'],
+      ['user_model_steps', 'model_id'],
+      ['user_model_resolution', 'model_id'],
+    ] as const) {
+      if (!tableColumns(db, table).has(column)) continue;
+      // Match the old classifier, including custom ids and its two higher-priority families.
+      db.run(`DELETE FROM ${table} WHERE ${column} GLOB '*krea*'
+        AND ${column} NOT GLOB '*gemini*' AND ${column} NOT GLOB '*gpt-image*'`);
+    }
   });
 }
 
@@ -1832,6 +1873,7 @@ const migrations: readonly Migration[] = [
   { version: 67, fn: (db) => { addColumnIfMissing(db, 'batches', 'queued_ai_fill', migration67Sql); } },
   { version: 68, fn: migration68Run },
   { version: 69, fn: (db) => { addColumnIfMissing(db, 'user_preferences', 'moss_fast_mode', migration69Sql); } },
+  { version: 70, fn: migration70Run },
 ];
 
 export function migrate(

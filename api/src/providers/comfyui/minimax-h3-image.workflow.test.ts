@@ -5,7 +5,7 @@ import { buildWorkflow } from './template';
 import { loadBuiltinCatalog } from './catalog';
 import { RATIO_MAPS } from './ratioMaps';
 
-const { kreaModels: KREA_MODELS, models: LOCAL_MODELS } = loadBuiltinCatalog();
+const { models: LOCAL_MODELS } = loadBuiltinCatalog();
 
 const _h3 = LOCAL_MODELS.find((m) => m.id === 'minimax-h3-image');
 if (!_h3) throw new Error('minimax-h3-image row missing from LOCAL_MODELS');
@@ -56,8 +56,7 @@ function ratioValue(ratio: string): number {
 }
 
 describe('MiniMax H3 Image workflow', () => {
-  test('row is an enabled, unbatched local image model outside the Krea family', () => {
-    expect(KREA_MODELS.map((m) => m.id)).not.toContain('minimax-h3-image');
+  test('row is an enabled, unbatched local image model', () => {
     expect(h3.name).toBe('MiniMax H3 Image');
     expect(h3.family).toBe('h3image');
     expect(h3.order).toBe(95);

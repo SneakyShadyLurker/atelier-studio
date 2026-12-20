@@ -35,9 +35,9 @@ function generateRequest(overrides: Record<string, unknown> = {}): Request {
 }
 
 test('a batched local count above COMFYUI_BATCH_MAX is rejected server-side', async () => {
-  const availability = new Map([['krea-2-gonzalomo', { ok: true as const, checkedAt: 1 }]]);
+  const availability = new Map([['moss-base', { ok: true as const, checkedAt: 1 }]]);
   const { app } = testRuntime({ availability, COMFYUI_BATCH_MAX: '2', LOCAL_MODELS_USERS: 'alice' });
-  const res = await app.fetch(generateRequest({ modelId: 'krea-2-gonzalomo', count: 3 }));
+  const res = await app.fetch(generateRequest({ modelId: 'moss-base', count: 3 }));
   expect(res.status).toBe(400);
   expect((await res.json() as Record<string, unknown>).code).toBe('COUNT_EXCEEDS_POOL');
 });

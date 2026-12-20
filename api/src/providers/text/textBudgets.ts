@@ -9,7 +9,7 @@ export const KIMI_LOW_REASONING_OVERHEAD_TOKENS = 4000;
 // Floors applied to every row whose latency profile is 'slow'. They were sized
 // on a GLM 5.3 Flash route at 'high' effort. Real Atelier prompts through the proxy,
 // uncapped: a 7-slot ai-fill took 197s (2,531 completion tokens), a 4-item
-// batch 137s, a 528-word Krea condense 248s, a six-beat story plan 240s and a
+// batch 137s, a six-beat story plan 240s and a
 // count-12 brainstorm 1,259s (21,067 tokens), at 13–17 tokens/s and up to ~55
 // SSE bytes per completion token. Stock GLM 5.3 measured 50–70 tokens/s
 // (2026-10-30; the earlier uncensored build ~20), so they stay generous ceilings. The stream drain covers emitting
@@ -88,7 +88,7 @@ export function textStreamIdleMs(profile: TextLatencyProfile, baseMs: number): n
   return profile === 'slow' ? Math.max(baseMs, SLOW_STREAM_IDLE_FLOOR_MS) : baseMs;
 }
 
-/** Deadline of a queued prompt rewrite (Krea condense, MOSS and H3 Image expand); each fails open, so a short one silently skips it. */
+/** Deadline of a queued prompt rewrite (MOSS and H3 Image expand); each fails open, so a short one silently skips it. */
 export function promptRewriteTimeoutMs(profile: TextLatencyProfile, configuredMs: number): number {
   return profile === 'slow'
     ? Math.max(configuredMs, SLOW_REWRITE_FLOOR_MS)

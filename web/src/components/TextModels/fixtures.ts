@@ -106,6 +106,6 @@ export const ROUTING: TextRoutingResponse = {
   writers: {},
   imageModels: [
     { id: 'gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst' },
-    { id: 'krea-2', label: 'Krea 2' },
+    { id: 'moss-base', label: 'MOSS Base' },
   ],
 };

@@ -6,7 +6,6 @@ import {
   buildKimiAiFillSystemPrompt,
 } from './aiFillSystemPrompt';
 import { buildBrainstormSystemPrompt } from './brainstormCharactersSystemPrompt';
-import { buildCondensePromptSystemPrompt } from './condensePromptSystemPrompt';
 import { EXTEND_LIST_SYSTEM_PROMPT, REWORK_LIST_SYSTEM_PROMPT, WRITE_LIST_SYSTEM_PROMPT } from './draftListSystemPrompt';
 import { DRAFT_TEMPLATE_SYSTEM_PROMPT } from './draftTemplateSystemPrompt';
 import {
@@ -14,7 +13,6 @@ import {
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from './enhanceSystemPrompt';
 import {
@@ -36,7 +34,6 @@ const prompts: Record<string, string> = {
   'ai-fill-batch': buildAiFillBatchSystemPrompt({ modelId: aiFillArgs.modelId, items: [aiFillArgs] }),
   'ai-fill-batch-kimi': buildKimiAiFillBatchSystemPrompt({ modelId: aiFillArgs.modelId, items: [aiFillArgs] }),
   brainstorm: buildBrainstormSystemPrompt({ count: 2, modelId: 'gpt-image-test' }),
-  condense: buildCondensePromptSystemPrompt(200),
   'extend-list': EXTEND_LIST_SYSTEM_PROMPT,
   'rework-list': REWORK_LIST_SYSTEM_PROMPT,
   'write-list': WRITE_LIST_SYSTEM_PROMPT,
@@ -45,7 +42,6 @@ const prompts: Record<string, string> = {
   'enhance-h3': H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
   'enhance-ideogram': IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   'enhance-ideogram-edit': IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
-  'enhance-krea': KREA_ENHANCE_SYSTEM_PROMPT,
   'enhance-moss': MOSS_ENHANCE_SYSTEM_PROMPT,
   'enhance-sunburst': SUNBURST_ENHANCE_SYSTEM_PROMPT,
   'fill-sunburst': SUNBURST_FILL_RULES,

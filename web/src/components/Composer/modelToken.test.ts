@@ -23,15 +23,7 @@ describe('hostLabel', () => {
 });
 
 describe('shortModelToken', () => {
-  test('local backend → variant identity', () => {
-    expect(shortModelToken({ ...base, id: 'krea-2-gonzalomo', name: 'Krea 2 GonzaLomo', backend: 'local', tag: 'comfyui' })).toBe('GonzaLomo');
-    expect(shortModelToken({ ...base, id: 'krea-2-test-alpha', name: 'Krea 2 TEST-ALPHA', backend: 'local', tag: 'comfyui' })).toBe('TEST-ALPHA');
-    expect(shortModelToken({ ...base, id: 'krea-2-test-beta', name: 'Krea 2 Test Beta', backend: 'local', tag: 'comfyui' })).toBe('Test Beta');
-    expect(shortModelToken({ ...base, id: 'krea-2-test-gamma', name: 'Krea 2 TestGamma', backend: 'local', tag: 'comfyui' })).toBe('TestGamma');
-  });
-
-  test('local name without a Krea 2 prefix falls back to its first word', () => {
-    expect(shortModelToken({ ...base, id: 'krea-2', name: 'KREA 2', backend: 'local', tag: 'comfyui' })).toBe('KREA');
+  test('local model uses its first word', () => {
     expect(shortModelToken({ ...base, id: 'minimax-h3-i2v', name: 'MiniMax H3 I2V', backend: 'local', tag: 'comfyui' })).toBe('MiniMax');
   });
 

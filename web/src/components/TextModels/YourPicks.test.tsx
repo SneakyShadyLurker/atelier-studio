@@ -335,8 +335,8 @@ describe('YourPicks reasoning effort', () => {
   });
 
   test('each model offers its own levels', async () => {
-    renderPanel(settings({ condense: { pick: 'grok', effectiveModelId: 'grok', pickState: 'active' } }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Reasoning effort for Krea condense, currently Default effort' }));
+    renderPanel(settings({ motion: { pick: 'grok', effectiveModelId: 'grok', pickState: 'active' } }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reasoning effort for Motion writer, currently Default effort' }));
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Extra high']);
   });
 
@@ -407,7 +407,7 @@ function imageModel(id: string, name: string): Model {
   return { id, name, backend: 'cloud', tag: 'test', latency: 'medium', supportedRatios: ['1:1'], pool: 'shared', concurrencyCapPerUser: 4, maxCountPerBatch: 4 };
 }
 
-const IMAGE_MODELS: readonly Model[] = [imageModel('krea-2', 'Krea 2'), imageModel('gpt-image-2.6-sunburst', 'GPT Image 2.6 Sunburst')];
+const IMAGE_MODELS: readonly Model[] = [imageModel('moss-base', 'MOSS Base'), imageModel('gpt-image-2.6-sunburst', 'GPT Image 2.6 Sunburst')];
 
 type LibraryAccess = 'enabled' | 'gated' | 'pending';
 
@@ -457,7 +457,7 @@ describe('YourPicks groups', () => {
       await screen.findByRole('region', { name: 'Your picks' });
       await act(() => Bun.sleep(20));
       expect(groupNames()).toEqual(['Composer', 'Stories']);
-      expect(screen.getAllByRole('button', { name: /^Text model for / })).toHaveLength(5);
+      expect(screen.getAllByRole('button', { name: /^Text model for / })).toHaveLength(4);
       expect(screen.queryByRole('button', { name: /^Text model for AI fill/ })).toBeNull();
       expect(screen.queryByText(TEXT_TASK_DESCRIPTIONS['ai-fill'])).toBeNull();
     });
@@ -499,22 +499,22 @@ describe('YourPicks writers note', () => {
   });
 
   test('a locked writer always writes, whichever model the person picks', async () => {
-    renderAccess(withWriters({ 'krea-2': 'grok' }, ['krea-2']), 'enabled');
+    renderAccess(withWriters({ 'moss-base': 'grok' }, ['moss-base']), 'enabled');
     const note = await screen.findByRole('note');
-    expect(note.textContent).toBe('Krea 2 is always written by Grok 4.7, whichever model you pick.');
+    expect(note.textContent).toBe('MOSS Base is always written by Grok 4.7, whichever model you pick.');
   });
 
   test('a preferred writer writes unless the person picks a model', async () => {
-    renderAccess(withWriters({ 'krea-2': 'kimi' }), 'enabled');
+    renderAccess(withWriters({ 'moss-base': 'kimi' }), 'enabled');
     const note = await screen.findByRole('note');
-    expect(note.textContent).toBe('Krea 2 is written by Kimi K3 unless you pick a model for the feature.');
+    expect(note.textContent).toBe('MOSS Base is written by Kimi K3 unless you pick a model for the feature.');
   });
 
   test('mixed writers each get a sentence, and an image model the client does not know is skipped', async () => {
-    renderAccess(withWriters({ 'krea-2': 'grok', 'gpt-image-2.6-sunburst': 'kimi', 'retired-image': 'kimi' }, ['krea-2']), 'enabled');
+    renderAccess(withWriters({ 'moss-base': 'grok', 'gpt-image-2.6-sunburst': 'kimi', 'retired-image': 'kimi' }, ['moss-base']), 'enabled');
     const note = await screen.findByRole('note');
     expect([...note.querySelectorAll('p')].map((line) => line.textContent)).toEqual([
-      'Krea 2 is always written by Grok 4.7, whichever model you pick.',
+      'MOSS Base is always written by Grok 4.7, whichever model you pick.',
       'GPT Image 2.6 Sunburst is written by Kimi K3 unless you pick a model for the feature.',
     ]);
     expect(within(note).getByText('Grok 4.7').tagName).toBe('SPAN');

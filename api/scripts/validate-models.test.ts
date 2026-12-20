@@ -45,24 +45,11 @@ describe('validate-models', () => {
 
   test('a recipe violation exits 1 naming the graph', () => {
     const dir = copyFixture(join(FIXTURES, 'builtin'));
-    const graphPath = join(dir, 'krea-test-alpha', 'workflow.json');
+    const graphPath = join(dir, 'moss-test-alpha', 'workflow.json');
     writeFileSync(graphPath, readFileSync(graphPath, 'utf8').replace('"cfg": 1.0', '"cfg": 2.0').replace('"cfg": 1', '"cfg": 2'));
     const result = run(dir);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(graphPath);
-  });
-
-  test('a krea graph accepts er_sde and rejects other samplers', () => {
-    const dir = copyFixture(join(FIXTURES, 'builtin'));
-    const graphPath = join(dir, 'krea-test-alpha', 'workflow.json');
-    const original = readFileSync(graphPath, 'utf8');
-    expect(original).toContain('"sampler_name": "euler"');
-    writeFileSync(graphPath, original.replace('"sampler_name": "euler"', '"sampler_name": "er_sde"'));
-    expect(run(dir)).toMatchObject({ code: 0, stderr: '' });
-    writeFileSync(graphPath, original.replace('"sampler_name": "euler"', '"sampler_name": "dpmpp_2m"'));
-    const result = run(dir);
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain(`${graphPath}: krea graphs sample with euler or er_sde`);
   });
 
   test('a node class outside the worker allowlist exits 1', () => {
@@ -612,7 +599,7 @@ describe('validate-models', () => {
 
   test('an unknown placeholder exits 1 without echoing it', () => {
     const dir = copyFixture(join(FIXTURES, 'external'));
-    const graphPath = join(dir, 'krea-test-delta', 'workflow.json');
+    const graphPath = join(dir, 'moss-test-delta', 'workflow.json');
     writeFileSync(graphPath, readFileSync(graphPath, 'utf8').replace('"{{prompt}}"', '"{{prompt}} {{typo}}"'));
     const result = run(dir, '--builtin', join(FIXTURES, 'builtin'));
     expect(result.code).toBe(1);

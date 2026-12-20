@@ -2,14 +2,14 @@
 
 Atelier uses a text model (an LLM) for every feature that writes words
 instead of pixels. That covers **Enhance**, `{{ai-fill: …}}` blanks,
-**Brainstorm**, story planning, the motion writer for video, Krea prompt
-condensing, the automatic expansion of short MiniMax H3 Image and MOSS
+**Brainstorm**, story planning, the motion writer for video,
+the automatic expansion of short MiniMax H3 Image and MOSS
 prompts (it uses the **Enhance** model, not a task of its own), the caption
 writer that turns prompts into the structured captions Ideogram is trained on
 and into MOSS layouts,
 and the AI helpers in the Prompt Library. Image generation works
 without one. Until an admin connects a text model and sets a default, most of
-those features fail with "No text model is set up". Krea condensing,
+those features fail with "No text model is set up".
 MiniMax H3 Image and MOSS expansion and automatic motion rewriting keep the
 original text instead.
 
@@ -282,8 +282,8 @@ with reasoning levels.
    uses it unless one is assigned below. Set this first. One default is
    enough to switch on every text feature.
 2. **Feature assignments**: give a single feature its own model. The
-   features are grouped under **Composer** (Enhance, Motion writer, Krea
-   condense), **Stories** (Story planner, Story segments) and **Prompt
+   features are grouped under **Composer** (Enhance, Motion writer),
+   **Stories** (Story planner, Story segments) and **Prompt
    Library** (AI fill, Brainstorm, Template drafts, List drafts, Dimension
    inference, Dimension rescue) and **Prompt formatting** (Caption writer).
    An unassigned feature shows the default model after a ↳; **Default model

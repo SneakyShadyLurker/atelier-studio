@@ -1,4 +1,4 @@
--- Atelier database schema, cumulative state after migrations 1-69.
+-- Atelier database schema, cumulative state after migrations 1-70.
 -- Reference only (migrate.ts is the runtime source of truth); the version
 -- in this header must track BINARY_SCHEMA_VERSION when migrations are added.
 --
@@ -292,7 +292,7 @@ CREATE INDEX idx_text_models_provider ON text_models(provider_id, model_id);
 -- effort, the model's own default applies.
 CREATE TABLE text_defaults (
   scope         TEXT PRIMARY KEY CHECK (scope IN (
-    'default', 'enhance', 'motion', 'ai-fill', 'brainstorm', 'condense', 'storytelling',
+    'default', 'enhance', 'motion', 'ai-fill', 'brainstorm', 'storytelling',
     'story-segments', 'infer', 'rescue', 'list-draft', 'template-draft', 'caption'
   )),
   text_model_id TEXT NOT NULL REFERENCES text_models(id) ON DELETE CASCADE,
@@ -316,7 +316,7 @@ CREATE TABLE image_model_writers (
 CREATE TABLE user_text_models (
   user_id       TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   task          TEXT NOT NULL CHECK (task IN (
-    'enhance', 'motion', 'ai-fill', 'brainstorm', 'condense', 'storytelling',
+    'enhance', 'motion', 'ai-fill', 'brainstorm', 'storytelling',
     'story-segments', 'infer', 'rescue', 'list-draft', 'template-draft'
   )),
   text_model_id TEXT NOT NULL REFERENCES text_models(id) ON DELETE CASCADE,
@@ -353,11 +353,10 @@ CREATE TABLE user_model_steps (
   PRIMARY KEY (user_id, model_id)
 );
 
--- NULL means the default (condensing on, MOSS fast mode off).
+-- NULL means the default (MOSS fast mode off).
 -- Rows with all defaults are deleted. updated_at is epoch ms.
 CREATE TABLE user_preferences (
   user_id          TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  condense_prompts INTEGER CHECK (condense_prompts IN (0, 1)),
   updated_at       INTEGER NOT NULL,
   moss_fast_mode   INTEGER CHECK (moss_fast_mode = 1)
 );

@@ -48,12 +48,12 @@ describe('publicModelsForUser', () => {
   test('availability snapshot is merged into matching model only', async () => {
     const { config, keyStore } = await setup();
     const availability = new Map([
-      ['krea-2-gonzalomo', { ok: false as const, checkedAt: 1_700_000_000_000, reason: 'unavailable' as const }],
+      ['moss-base', { ok: false as const, checkedAt: 1_700_000_000_000, reason: 'unavailable' as const }],
     ]);
 
     const models = await publicModelsForUser(config, { userId: 'alice', keyStore, availability });
 
-    const comfy = models.find((model) => model.id === 'krea-2-gonzalomo');
+    const comfy = models.find((model) => model.id === 'moss-base');
     expect(comfy?.availability).toEqual({ ok: false, checkedAt: 1_700_000_000_000, reason: 'unavailable' });
     const gpt = models.find((model) => model.id === 'gpt-image-2.6-sunburst');
     expect(gpt?.availability).toBeUndefined();
@@ -62,7 +62,7 @@ describe('publicModelsForUser', () => {
   test('availability merge does not mutate cached registry entries', async () => {
     const { config, keyStore } = await setup();
     const availability = new Map([
-      ['krea-2-gonzalomo', { ok: false as const, checkedAt: 1_700_000_000_000, reason: 'unavailable' as const }],
+      ['moss-base', { ok: false as const, checkedAt: 1_700_000_000_000, reason: 'unavailable' as const }],
     ]);
 
     await publicModelsForUser(config, { userId: 'alice', keyStore, availability });
@@ -70,7 +70,7 @@ describe('publicModelsForUser', () => {
     // the registry cache is shared across requests and a previous request's
     // snapshot must not leak forward.
     const second = await publicModelsForUser(config, { userId: 'alice', keyStore });
-    const comfy = second.find((model) => model.id === 'krea-2-gonzalomo');
+    const comfy = second.find((model) => model.id === 'moss-base');
     expect(comfy?.availability).toBeUndefined();
   });
 
@@ -96,7 +96,7 @@ describe('publicModelsForUser', () => {
     expect(gemini).toHaveLength(3);
     for (const model of gemini) expect(model.defaultRatio).toBe('3:4');
 
-    expect(models.find((model) => model.id === 'krea-2-gonzalomo')?.defaultRatio).toBe('3:4');
+    expect(models.find((model) => model.id === 'moss-base')?.defaultRatio).toBe('3:4');
     expect(models.find((model) => model.id === 'moss-base')?.defaultRatio).toBe('3:4');
   });
 
@@ -210,28 +210,21 @@ describe('Model.concurrencyCapPerUser matches capsForPool', () => {
     expect(entries.find((entry) => entry.model.id === 'gpt-image-2.6-sunburst')?.model.maxCountPerBatch).toBe(4);
     // Local batched models use COMFYUI_BATCH_MAX (default 4), not the
     // concurrency cap — a batch_size=N job occupies a single semaphore slot.
-    expect(entries.find((entry) => entry.model.id === 'krea-2-gonzalomo')?.model.maxCountPerBatch).toBe(4);
+    expect(entries.find((entry) => entry.model.id === 'moss-base')?.model.maxCountPerBatch).toBe(4);
   });
 
   test('wire-side maxCountPerBatch respects COMFYUI_BATCH_MAX override', () => {
     const config = testConfig({ COMFYUI_BATCH_MAX: '2' });
     const entries = registryForConfig(config);
-    expect(entries.find((entry) => entry.model.id === 'krea-2-gonzalomo')?.model.maxCountPerBatch).toBe(2);
+    expect(entries.find((entry) => entry.model.id === 'moss-base')?.model.maxCountPerBatch).toBe(2);
   });
 });
 
-describe('Krea models are registered with correct fields', () => {
-  test('Krea rows publish one reference image, MiniMax H3 Image three; video rows never do', async () => {
+describe('Local models are registered with correct fields', () => {
+  test('MiniMax H3 Image publishes three reference images; video rows never do', async () => {
     const { keyStore } = await setup();
     const config = testConfig({ LOCAL_MODELS_USERS: 'alice', VIDEO_MODELS_ENABLED: 'true' });
     const models = await publicModelsForUser(config, { userId: 'alice', keyStore });
-    const krea = models.filter((model) => model.id.startsWith('krea-2-'));
-    expect(krea).toHaveLength(1);
-    for (const model of krea) {
-      expect(model.supportsReferenceImages).toBe(true);
-      expect(model.maxRefImages).toBe(1);
-      expect(model.tag).toBe('comfyui');
-    }
     const h3 = models.filter((model) => model.id.startsWith('minimax-h3-'));
     expect(h3.map((model) => model.id)).toEqual(['minimax-h3-image', 'minimax-h3-i2v', 'minimax-h3-t2v']);
     // The image row edits from up to three pictures; the video rows take none.
@@ -249,40 +242,26 @@ describe('Krea models are registered with correct fields', () => {
     expect(registryForConfig(config).filter((entry) => entry.model.pool === 'local')).toEqual([]);
   });
 
-  test('all Krea models have batched/defaultCount/pool', () => {
-    const config = testConfig({ COMFYUI_BASE_URL: 'https://comfyui.example.internal:7860' });
-    const entries = registryForConfig(config);
-    const krea = entries.filter((entry) => entry.model.id.startsWith('krea-2-'));
-    expect(krea.map((entry) => entry.model.id)).toEqual([
-      'krea-2-gonzalomo',
-    ]);
-    for (const { model } of krea) {
-      expect(model.pool).toBe('local');
-      expect(model.batched).toBe(true);
-      expect(model.defaultCount).toBe(4);
-    }
-  });
-
-  test('promptFormat is absent on Krea models', () => {
+  test('promptFormat is absent on MOSS models', () => {
     const entries = registryForConfig(testConfig());
-    const krea = entries.find((e) => e.model.id === 'krea-2-gonzalomo');
-    expect(krea?.model.promptFormat).toBeUndefined();
-    expect(Object.prototype.hasOwnProperty.call(krea?.model ?? {}, 'promptFormat')).toBe(false);
+    const moss = entries.find((e) => e.model.id === 'moss-base');
+    expect(moss?.model.promptFormat).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(moss?.model ?? {}, 'promptFormat')).toBe(false);
   });
 
-  test('all Krea models honor COMFYUI_BATCH_MAX for maxCountPerBatch', () => {
+  test('all MOSS models honor COMFYUI_BATCH_MAX for maxCountPerBatch', () => {
     const config = testConfig({
       COMFYUI_BATCH_MAX: '2',
       COMFYUI_BASE_URL: 'https://comfyui.example.internal:7860',
     });
     const entries = registryForConfig(config);
-    for (const entry of entries.filter((candidate) => candidate.model.id.startsWith('krea-2-'))) {
+    for (const entry of entries.filter((candidate) => candidate.model.id.startsWith('moss-'))) {
       expect(entry.model.maxCountPerBatch).toBe(2);
     }
   });
 });
 
-describe('MOSS Image is registered as a local image row outside the Krea family', () => {
+describe('MOSS Image is registered as a local image row', () => {
   test('moss-base publishes batched local fields and no reference image', async () => {
     const { keyStore } = await setup();
     const config = testConfig({ LOCAL_MODELS_USERS: 'alice' });
@@ -422,7 +401,7 @@ describe('RegistryEntry.timeoutMs by pool/kind', () => {
 
   test('image local entries use the standard local timeout', () => {
     const config = testConfig({});
-    const krea = registryForConfig(config).find((e) => e.model.id === 'krea-2-gonzalomo');
-    expect(krea?.timeoutMs(TIMEOUTS)).toBe(TIMEOUTS.local);
+    const moss = registryForConfig(config).find((e) => e.model.id === 'moss-base');
+    expect(moss?.timeoutMs(TIMEOUTS)).toBe(TIMEOUTS.local);
   });
 });

@@ -95,8 +95,6 @@ export interface LocalModelDef {
 export interface LocalModelCatalog {
   /** Registered rows, sorted by `order` then `id`. */
   models: readonly LocalModelDef[];
-  /** The `krea` family rows, in catalog order. */
-  kreaModels: readonly LocalModelDef[];
   byId: ReadonlyMap<string, LocalModelDef>;
   /** Residency key of a model id; any unknown id is its own key. */
   residencyKey: (modelId: string) => string;
@@ -493,7 +491,6 @@ export function loadLocalModelCatalog(options: LoadLocalModelCatalogOptions): Lo
   const byId = new Map(models.map((model) => [model.id, model]));
   return {
     models,
-    kreaModels: models.filter((model) => model.family === 'krea'),
     byId,
     residencyKey: (modelId) => {
       const model = byId.get(modelId);

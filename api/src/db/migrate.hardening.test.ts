@@ -66,6 +66,7 @@ const MIGRATION_STATEMENT_COUNTS: Readonly<Record<string, number>> = {
   '0067_queued_ai_fill.sql': 1,
   '0068_text_models_sampling.sql': 4,
   '0069_moss_fast_mode.sql': 1,
+  '0070_retire_prompt_condensing.sql': 3,
 };
 
 const CORPUS_BOOTSTRAP_SQL = `
@@ -218,11 +219,14 @@ describe('runEach', () => {
           direct.run('DROP TABLE IF EXISTS user_text_backends');
           split.run('DROP TABLE IF EXISTS user_text_backends');
         }
-        // Migration 65 recreates the text_defaults table 0058 created (its
-        // real runner rebuilds it through rebuildTable).
-        if (filename === '0065_text_caption_task.sql') {
+        // Migrations 65 and 70 rebuild the text routing tables from 0058.
+        if (filename === '0065_text_caption_task.sql' || filename === '0070_retire_prompt_condensing.sql') {
           direct.run('DROP TABLE IF EXISTS text_defaults');
           split.run('DROP TABLE IF EXISTS text_defaults');
+        }
+        if (filename === '0070_retire_prompt_condensing.sql') {
+          direct.run('DROP TABLE IF EXISTS user_text_models');
+          split.run('DROP TABLE IF EXISTS user_text_models');
         }
         const sql = readFileSync(join(MIGRATIONS_DIR, filename), 'utf8');
         const expectedStatementCount = MIGRATION_STATEMENT_COUNTS[filename];

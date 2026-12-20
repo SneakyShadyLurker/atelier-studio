@@ -13,7 +13,6 @@ import { type AiFillResult, type TestTextFeatureProvider } from '../providers/te
 import type { AiFillProviderInput } from '../providers/text/featureHelpers';
 import { addTestTextModel, parseSseText, testRuntime, pickLegacyTextModel, legacyTextModelId } from '../test/helpers';
 import { enhancePool, resetLlmAdmissionForTests } from '../orchestrator/llmAdmission';
-import { KREA_PROMPT_WORD_BUDGET } from '../prompts/promptBudget';
 
 
 beforeEach(allowJevForProviderTests);
@@ -92,7 +91,7 @@ test('compacting arbitrary resolved slots preserves the exact original splice an
 });
 
 describe('POST /api/prompts/ai-fill', () => {
-  test('routes Krea and MOSS to Kimi and gpt-image to GPT without classification', async () => {
+  test('routes H3 Image and MOSS to Kimi and gpt-image to GPT without classification', async () => {
     const seen: AiFillProviderInput[] = [];
     setTextModelProviderForTests(fakeProvider((input) => {
       seen.push(input);
@@ -101,7 +100,7 @@ describe('POST /api/prompts/ai-fill', () => {
 
     const flashFrames = parseSseText(await (await postAiFill({
       ...BODY,
-      modelId: 'krea-2-gonzalomo',
+      modelId: 'minimax-h3-image',
       staticSegments: ['A lone figure, ', ', golden hour.'],
     })).text());
     const flashBackendIndex = flashFrames.findIndex((frame) => frame.event === 'backend');
@@ -128,7 +127,7 @@ describe('POST /api/prompts/ai-fill', () => {
       staticSegments: ['A lone figure, ', ', golden hour.'],
     })).text());
     expect(frameData(mossFrames, 'backend').label).toBe('Kimi K3');
-    // Kimi takes the Kimi-tuned body on Krea and MOSS too.
+    // Kimi takes the Kimi-tuned body on H3 Image and MOSS too.
     expect(seen[0]?.systemPrompt).toContain("Atelier's Kimi K3 image-prompt compiler");
     expect(seen[2]?.systemPrompt).toContain("Atelier's Kimi K3 image-prompt compiler");
   });
@@ -223,7 +222,7 @@ describe('POST /api/prompts/ai-fill', () => {
     expect(frameData(frames, 'result').prompt).toBe('A woman, a red high-cut bikini, golden hour.');
   });
 
-  test('uses the storage-derived budget unchanged off Krea and the smaller model budget on Krea', async () => {
+  test('uses the shared storage-derived budget across model families', async () => {
     const seen: AiFillProviderInput[] = [];
     setTextModelProviderForTests(fakeProvider((input) => {
       seen.push(input);
@@ -232,15 +231,13 @@ describe('POST /api/prompts/ai-fill', () => {
 
     await (await postAiFill(BODY)).text();
     await (await postAiFill({ ...BODY, modelId: 'gemini-3-pro-image-preview' })).text();
-    await (await postAiFill({ ...BODY, modelId: 'krea-2-gonzalomo' })).text();
+    await (await postAiFill({ ...BODY, modelId: 'minimax-h3-image' })).text();
 
     const staticLength = BODY.staticSegments.reduce((total, segment) => total + segment.length, 0);
     const existingBudget = Math.max(8, Math.floor((MAX_PROMPT_CHARS - staticLength) / 6));
-    const kreaBudget = Math.max(8, Math.floor((KREA_PROMPT_WORD_BUDGET * 6 - staticLength) / 6));
     expect(seen[0]?.systemPrompt).toContain(`${existingBudget} words per fill`);
     expect(seen[1]?.systemPrompt).toContain(`${existingBudget} words per fill`);
-    expect(seen[2]?.systemPrompt).toContain(`${kreaBudget} words per fill`);
-    expect(kreaBudget).toBeLessThan(existingBudget);
+    expect(seen[2]?.systemPrompt).toContain(`${existingBudget} words per fill`);
   });
 
   test('preserves the legacy prompt bytes, retry behavior, and result shape', async () => {
@@ -456,12 +453,12 @@ describe('POST /api/prompts/ai-fill', () => {
       }
     });
 
-    test('Generate routes a Krea target to Kimi K3 with the Kimi-tuned body', async () => {
+    test('Generate routes an H3 Image target to Kimi K3 with the Kimi-tuned body', async () => {
       const cap = captureUpstream();
       try {
         const frames = parseSseText(await (await postAiFill({
           ...BODY,
-          modelId: 'krea-2-gonzalomo',
+          modelId: 'minimax-h3-image',
           staticSegments: ['A 17-year-old girl, ', ', golden hour.'],
         })).text());
         expect(frames.some((f) => f.event === 'result')).toBe(true);
@@ -479,12 +476,12 @@ describe('POST /api/prompts/ai-fill', () => {
       }
     });
 
-    test('Krea target stays on Kimi K3 regardless of prompt age', async () => {
+    test('H3 Image target stays on Kimi K3 regardless of prompt age', async () => {
       const cap = captureUpstream();
       try {
         const frames = parseSseText(await (await postAiFill({
           ...BODY,
-          modelId: 'krea-2-gonzalomo',
+          modelId: 'minimax-h3-image',
           staticSegments: ['A lone elf, ', ', golden hour.'],
         })).text());
         expect(frames.some((f) => f.event === 'result')).toBe(true);
@@ -743,7 +740,7 @@ describe('ai-fill text model routing', () => {
       body: JSON.stringify(body),
     }));
   }
-  const BATCH = { items: [{ staticSegments: ['First ', '.'], instructions: ['wardrobe'] }], modelId: 'krea-2-gonzalomo' };
+  const BATCH = { items: [{ staticSegments: ['First ', '.'], instructions: ['wardrobe'] }], modelId: 'minimax-h3-image' };
 
   test('local refusals and empty slots in different rows share one smaller retry batch', async () => {
     const runtime = testRuntime({ PROMPT_LIBRARY_USERS: 'alice' });
@@ -815,7 +812,7 @@ describe('ai-fill text model routing', () => {
     const model = await addTestTextModel(store, { modelId: 'local-writer', displayName: 'Local Writer', promptVariant: 'kimi' });
     store.setDefault('default', model.id);
 
-    const kimiFrames = parseSseText(await (await post(runtime.app, 'ai-fill', { ...BODY, modelId: 'krea-2-gonzalomo' })).text());
+    const kimiFrames = parseSseText(await (await post(runtime.app, 'ai-fill', { ...BODY, modelId: 'minimax-h3-image' })).text());
     expect(frameData(kimiFrames, 'backend')).toEqual({ modelId: model.id, label: 'Local Writer' });
     expect(seen[0]?.systemPrompt).toContain("Atelier's Kimi K3 image-prompt compiler");
     await (await post(runtime.app, 'ai-fill/batch', BATCH)).text();
@@ -824,7 +821,7 @@ describe('ai-fill text model routing', () => {
     expect(seen[1]?.systemPrompt).not.toContain(AI_FILL_RECORD_SEPARATOR);
 
     store.updateModel(model.id, { promptVariant: 'generic' });
-    await (await post(runtime.app, 'ai-fill', { ...BODY, modelId: 'krea-2-gonzalomo' })).text();
+    await (await post(runtime.app, 'ai-fill', { ...BODY, modelId: 'minimax-h3-image' })).text();
     await (await post(runtime.app, 'ai-fill/batch', BATCH)).text();
     expect(seen[2]?.systemPrompt).toContain("Atelier's image-prompt blank-filling engine");
     expect(seen[3]?.systemPrompt).not.toContain('Kimi K3 multi-item');
@@ -883,13 +880,12 @@ describe('POST /api/prompts/ai-fill/batch', () => {
     }));
 
     await (await postAiFillBatch({ items: [item('First')], modelId: 'gpt-image-2.6-sunburst' })).text();
-    await (await postAiFillBatch({ items: [item('First')], modelId: 'krea-2-gonzalomo' })).text();
+    await (await postAiFillBatch({ items: [item('First')], modelId: 'minimax-h3-image' })).text();
 
     const staticLength = item('First').staticSegments.reduce((total, segment) => total + segment.length, 0);
     const existingBudget = Math.max(8, Math.floor((MAX_PROMPT_CHARS - staticLength) / 6));
-    const kreaBudget = Math.max(8, Math.floor((KREA_PROMPT_WORD_BUDGET * 6 - staticLength) / 6));
     expect(seen[0]?.systemPrompt).toContain(`${existingBudget} words per fill`);
-    expect(seen[1]?.systemPrompt).toContain(`${kreaBudget} words per fill`);
+    expect(seen[1]?.systemPrompt).toContain(`${existingBudget} words per fill`);
   });
 
   test('uses the batch policy envelope instead of the cloud image timeout', async () => {
@@ -1276,7 +1272,7 @@ describe('POST /api/prompts/ai-fill/batch', () => {
     expect(frameData(frames, 'error').code).toBe('provider-error');
   });
 
-  test('batch routes Krea to Kimi and gpt-image to GPT with one group each and no classification', async () => {
+  test('batch routes H3 Image to Kimi and gpt-image to GPT with one group each and no classification', async () => {
     const seen: AiFillProviderInput[] = [];
     setTextModelProviderForTests(fakeProvider((input) => {
       seen.push(input);
@@ -1294,7 +1290,7 @@ describe('POST /api/prompts/ai-fill/batch', () => {
     ];
     const flashFrames = parseSseText(await (await postAiFillBatch({
       items,
-      modelId: 'krea-2-gonzalomo',
+      modelId: 'minimax-h3-image',
     })).text());
     const gptFrames = parseSseText(await (await postAiFillBatch({
       items,
@@ -1427,7 +1423,7 @@ describe('POST /api/prompts/ai-fill/batch concurrency-based splitting', () => {
     return app.fetch(new Request('http://local/api/prompts/ai-fill/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream', 'Remote-User': 'alice' },
-      body: JSON.stringify({ items, modelId: 'krea-2-gonzalomo' }),
+      body: JSON.stringify({ items, modelId: 'minimax-h3-image' }),
     }));
   }
 

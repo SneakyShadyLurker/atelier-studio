@@ -47,7 +47,7 @@ for (const pool of ['shared', 'byok', 'local'] as const) {
     beginShutdownDrain();
     const modelId = pool === 'shared' ? 'mock-fast'
       : pool === 'byok' ? 'gemini-3-pro-image-preview' : 'moss-base';
-    const olderModelId = pool === 'local' ? 'krea-2-gonzalomo' : modelId;
+    const olderModelId = pool === 'local' ? 'minimax-h3-image' : modelId;
     const entry = findModel(modelId, runtime.config);
     const olderEntry = findModel(olderModelId, runtime.config);
     if (!entry || !olderEntry) throw new Error('expected registered models');

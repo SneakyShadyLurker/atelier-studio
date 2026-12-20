@@ -19,8 +19,8 @@ const BASE_GRAPH = {
 const REFERENCE_GRAPH = {
   ...BASE_GRAPH,
   '4': { class_type: 'LoadImage', inputs: { image: '{{referenceImage}}' } },
-  '5': { class_type: 'Krea2OstrisEditModelPatch', inputs: { model: ['3', 0], kv_cache: true } },
-  '6': { class_type: 'TextEncodeKrea2OstrisEdit', inputs: { image1: ['4', 0], prompt: '{{prompt}}' } },
+  '5': { class_type: 'ModelAttentionBackend', inputs: { model: ['3', 0], kv_cache: true } },
+  '6': { class_type: 'MiniMaxH3ImageConditioning', inputs: { image1: ['4', 0], prompt: '{{prompt}}' } },
 };
 const REQUIRED = ['{{prompt}}', '{{seed}}', '{{width}}', '{{height}}', '{{count}}'];
 const PNG = Uint8Array.from(
@@ -28,7 +28,7 @@ const PNG = Uint8Array.from(
   (c) => c.charCodeAt(0),
 );
 const REQUEST: ProviderRequest = {
-  prompt: 'portrait', modelId: 'krea-2-gonzalomo', seed: 7, ratio: '1:1', tileIndex: 0, count: 1,
+  prompt: 'portrait', modelId: 'minimax-h3-image', seed: 7, ratio: '1:1', tileIndex: 0, count: 1,
 };
 const stops: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -48,7 +48,7 @@ function startMock(metadata = currentWorkerPrivacy, uploadControl: { holdUploads
     log: [] as string[],
     uploads: [] as { token: string; bytes: Uint8Array }[],
     prompt: undefined as Record<string, Node> | undefined,
-    ostrisAvailable: true,
+    attentionAvailable: true,
     maxUploadsInFlight: 0,
   };
   let uploadsInFlight = 0;
@@ -71,7 +71,7 @@ function startMock(metadata = currentWorkerPrivacy, uploadControl: { holdUploads
       }
       if (url.pathname === '/object_info') {
         return Response.json(Object.fromEntries(Object.values(REFERENCE_GRAPH)
-          .filter((node) => state.ostrisAvailable || !node.class_type.includes('Ostris'))
+          .filter((node) => state.attentionAvailable || node.class_type !== 'ModelAttentionBackend')
           .map((node) => [node.class_type === 'LoadImage' ? 'AtelierLoadImage' : node.class_type === 'SaveImageWebsocket' ? 'AtelierSaveImages' : node.class_type, {}])));
       }
       if (url.pathname === '/free') return Response.json({});
@@ -164,11 +164,11 @@ test('image reference uploads first, uses a job-owned token and gates reference 
   const { state, baseUrl } = startMock();
   const provider = providerFor(baseUrl);
   expect((await provider.healthCheck?.(AbortSignal.timeout(5000)))?.ok).toBe(true);
-  state.ostrisAvailable = false;
+  state.attentionAvailable = false;
   const health = await provider.healthCheck?.(AbortSignal.timeout(5000));
   expect(health).toMatchObject({ ok: false });
-  if (health && !health.ok) expect(health.reason).toContain('Krea2OstrisEditModelPatch');
-  state.ostrisAvailable = true;
+  if (health && !health.ok) expect(health.reason).toContain('ModelAttentionBackend');
+  state.attentionAvailable = true;
   const results = await collect(provider, { ...REQUEST, refImages: [{ bytes: PNG, mime: 'image/png' }] });
   expect(results).toMatchObject([{ status: 'ready' }]);
   expect(state.uploads).toHaveLength(1);
@@ -220,7 +220,7 @@ test('more references than the graph has slots fail before posting anything', as
   const { state, baseUrl } = startMock();
   const refImages: NonNullable<ProviderRequest['refImages']> = [{ bytes: PNG, mime: 'image/png' }, { bytes: new Uint8Array([2]), mime: 'image/jpeg' }];
   expect(await collect(providerFor(baseUrl), { ...REQUEST, refImages }))
-    .toMatchObject([{ status: 'failed', error: "model 'krea-2-gonzalomo' takes at most 1 reference images" }]);
+    .toMatchObject([{ status: 'failed', error: "model 'minimax-h3-image' takes at most 1 reference images" }]);
   expect(state.log).toEqual([]);
   expect(state.prompt).toBeUndefined();
 });
@@ -257,7 +257,7 @@ for (const kind of ['count', 'input-size', 'payload-size'] as const) {
 test('references without a reference graph fail before posting anything', async () => {
   const { state, baseUrl } = startMock();
   expect(await collect(providerFor(baseUrl, false), { ...REQUEST, refImages: [{ bytes: PNG, mime: 'image/png' }] }))
-    .toMatchObject([{ status: 'failed', error: "model 'krea-2-gonzalomo' has no reference-image graph" }]);
+    .toMatchObject([{ status: 'failed', error: "model 'minimax-h3-image' has no reference-image graph" }]);
   expect(state.log).toEqual([]);
   expect(state.prompt).toBeUndefined();
 });
@@ -411,7 +411,7 @@ test('a moss row whose graph wraps the prompt submits a stored layout as prose',
 });
 
 test('a row of another family submits a layout-shaped prompt unchanged', async () => {
-  for (const family of ['krea', 'ideogram'] as const) {
+  for (const family of ['h3image', 'ideogram'] as const) {
     const { state, baseUrl } = startMock();
     expect(await collect(providerFor(baseUrl, true, 1, { family }), { ...REQUEST, prompt: MOSS_LAYOUT }))
       .toMatchObject([{ status: 'ready' }]);
@@ -421,7 +421,7 @@ test('a row of another family submits a layout-shaped prompt unchanged', async (
 
 test('a row of another family submits a caption-shaped prompt unchanged', async () => {
   const { state, baseUrl } = startMock();
-  expect(await collect(providerFor(baseUrl, true, 1, { family: 'krea' }), { ...REQUEST, prompt: CAPTION }))
+  expect(await collect(providerFor(baseUrl, true, 1, { family: 'h3image' }), { ...REQUEST, prompt: CAPTION }))
     .toMatchObject([{ status: 'ready' }]);
   expect(state.prompt?.['1']?.inputs.text).toBe(CAPTION);
 });

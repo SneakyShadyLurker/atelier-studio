@@ -388,7 +388,7 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
       //    a node-validation failure at /prompt, not at this health check.
       // 4. Node-class registration — every class_type the workflow references
       //    must be registered on the host, so a custom-node pack that failed to
-      //    import (for example, ComfyUI-Krea2-Ostris-Edit) fails readiness
+      //    import fails readiness
       //    instead of failing every job at /prompt.
       let bootId: string | undefined;
       try {

@@ -154,8 +154,7 @@ function layoutMossPrompt(prompt: string, modelId: string, deps: RewriteDeps): P
  * Expand a short MiniMax H3 Image or MOSS Image prompt with the model's own
  * enhance prompt.
  *
- * The opposite direction of `condenseBatchPrompt`, on the same queued
- * preparation path: it runs in the batch worker, never on the request, and
+ * Queued expansion runs in the batch worker, never on the request, and
  * resolves the `enhance` task's model, the one the manual Enhance button uses
  * for image targets. Prompts at or above the family's word threshold
  * (`H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS`, `MOSS_PROMPT_EXPAND_BELOW_WORDS`),

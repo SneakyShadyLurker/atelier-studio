@@ -196,7 +196,7 @@ describe('budgets by latency profile (spec § 11.2 item 2)', () => {
     expect(textStreamIdleMs('slow', 900_000)).toBe(900_000);
   });
 
-  test('the legacy values: 360 s ai-fill, 420 s condense, 2,700 s drain, 4 MiB', () => {
+  test('the legacy values: 360 s ai-fill, 420 s queued rewrite, 2,700 s drain, 4 MiB', () => {
     expect(SLOW_PER_ATTEMPT_FLOOR_MS).toBe(360_000);
     expect(SLOW_REWRITE_FLOOR_MS).toBe(420_000);
     expect(SLOW_STREAM_DRAIN_FLOOR_MS).toBe(2_700_000);

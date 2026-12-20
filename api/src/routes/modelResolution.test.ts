@@ -193,7 +193,7 @@ describe('model resolution settings routes', () => {
 
   test('PUT 404s alike for unknown models and rows without render sizes', async () => {
     const rt = testRuntime(LOCAL_ON);
-    for (const modelId of ['no-such-model', 'gpt-image-2.6-sunburst', 'krea-2-gonzalomo']) {
+    for (const modelId of ['no-such-model', 'gpt-image-2.6-sunburst', 'moss-base']) {
       const res = await put(rt, modelId, { textToImage: '8mp' });
       expect(res.status).toBe(404);
       expect(await res.json()).toEqual({ error: 'not found' });

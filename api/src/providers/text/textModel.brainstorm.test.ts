@@ -130,7 +130,7 @@ describe('brainstormCharacters', () => {
       budgets.push((await req.json() as { max_completion_tokens?: unknown }).max_completion_tokens);
       return chatSse(`${rec('scene', 'subject', 'details')}\n${RS}\n${rec('scene', 'subject', 'details')}\n${RS}\n${rec('scene', 'subject', 'details')}\n${RS}\n${rec('scene', 'subject', 'details')}\n${RS}\n`);
     });
-    for (const modelId of ['moss-base', 'krea-2-gonzalomo']) {
+    for (const modelId of ['moss-base', 'minimax-h3-image']) {
       const chunks: BrainstormChunk[] = [];
       for await (const chunk of provider(baseUrl).brainstormCharacters(
         { count: 4, modelId }, new AbortController().signal,
@@ -146,7 +146,7 @@ describe('brainstormCharacters', () => {
     const padding = 'x'.repeat(2600);
     const baseUrl = serve(() => chatSse(`${rec('scene', 'subject', `details ${padding}`)}\n${RS}\n`));
     const last: Record<string, unknown> = {};
-    for (const modelId of ['moss-base', 'krea-2-gonzalomo']) {
+    for (const modelId of ['moss-base', 'minimax-h3-image']) {
       const capped = testTextModelProvider({
         origin: baseUrl,
         token: 'sk-test',
@@ -158,7 +158,7 @@ describe('brainstormCharacters', () => {
       for await (const chunk of capped.brainstormCharacters({ count: 1, modelId }, new AbortController().signal)) chunks.push(chunk);
       last[modelId] = chunks.at(-1)?.type;
     }
-    expect(last).toEqual({ 'moss-base': 'done', 'krea-2-gonzalomo': 'failed' });
+    expect(last).toEqual({ 'moss-base': 'done', 'minimax-h3-image': 'failed' });
   });
 
   for (const reason of ['content_filter', 'insufficient_system_resource']) {

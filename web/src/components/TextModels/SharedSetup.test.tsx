@@ -110,9 +110,9 @@ describe('SharedSetup', () => {
     expect(screen.getByText(note)).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Features' })).toBeTruthy();
     expect(screen.getByText(FEATURES_NOTE)).toBeTruthy();
-    // The count line is gone; the chips show one assignment, ten inherited rows and the caption writer following Enhance.
+    // The count line is gone; the chips show one assignment, inherited rows and the caption writer following Enhance.
     expect(screen.queryByText(/assigned, \d+ use the default/)).toBeNull();
-    expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.includes('currently Default model'))).toHaveLength(10);
+    expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.includes('currently Default model'))).toHaveLength(TEXT_USER_TASKS.length - 1);
     expect(screen.getByRole('button', { name: 'Model for Caption writer, currently Same as Enhance' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Model for AI fill, currently Kimi K3' })).toBeTruthy();
     expect(puts(calls)).toEqual([]);
@@ -179,7 +179,7 @@ describe('SharedSetup', () => {
     expect(client.getQueryState(textModelKeys.all())?.status).toBe('success');
   });
 
-  test('feature rows list all twelve features, the inherited ones as "Default model (…)"', async () => {
+  test('feature rows list all features, the inherited ones as "Default model (…)"', async () => {
     renderPanel();
     await screen.findByRole('region', { name: 'Features' });
     for (const task of TEXT_TASKS) {
@@ -270,7 +270,7 @@ describe('SharedSetup', () => {
     const images = await screen.findByRole('region', { name: 'Image models' });
     expect(within(images).getByText('Give an image model its own prompt writer. It writes every prompt made for that image model.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Prompt writer for GPT Image 2.6 Sunburst, currently No writer' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Prompt writer for Krea 2, currently No writer' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Prompt writer for MOSS Base, currently No writer' })).toBeTruthy();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(within(images).queryByRole('button', { name: /^Reasoning effort for / })).toBeNull();
   });
@@ -284,11 +284,11 @@ describe('SharedSetup', () => {
         : { ...ROUTING, writers: { ...writers, [imageModelId]: { modelId: body.modelId, mode: body.mode ?? 'prefer' } } };
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Prompt writer for Krea 2, currently No writer' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Prompt writer for MOSS Base, currently No writer' }));
     fireEvent.click(screen.getByRole('option', { name: 'Kimi K3' }));
-    await screen.findByRole('button', { name: 'Prompt writer for Krea 2, currently Kimi K3' });
+    await screen.findByRole('button', { name: 'Prompt writer for MOSS Base, currently Kimi K3' });
 
-    const group = screen.getByRole('radiogroup', { name: 'When Krea 2 uses Kimi K3' });
+    const group = screen.getByRole('radiogroup', { name: 'When MOSS Base uses Kimi K3' });
     const prefer = within(group).getByRole('radio', { name: 'Unless someone picked their own' });
     const lock = within(group).getByRole('radio', { name: 'Always' });
     expect((prefer as HTMLInputElement).checked).toBe(true);
@@ -297,22 +297,22 @@ describe('SharedSetup', () => {
     fireEvent.click(lock);
     await waitFor(() => { expect((lock as HTMLInputElement).checked).toBe(true); });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Prompt writer for Krea 2, currently Kimi K3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Prompt writer for MOSS Base, currently Kimi K3' }));
     fireEvent.click(screen.getByRole('option', { name: 'No writer' }));
-    await screen.findByRole('button', { name: 'Prompt writer for Krea 2, currently No writer' });
+    await screen.findByRole('button', { name: 'Prompt writer for MOSS Base, currently No writer' });
     expect(screen.queryByRole('radiogroup')).toBeNull();
 
     expect(puts(calls).map((call) => [call.url, call.body])).toEqual([
-      ['/api/text-routing/writers/krea-2', { modelId: 'm-kimi' }],
-      ['/api/text-routing/writers/krea-2', { modelId: 'm-kimi', mode: 'lock' }],
-      ['/api/text-routing/writers/krea-2', { modelId: null }],
+      ['/api/text-routing/writers/moss-base', { modelId: 'm-kimi' }],
+      ['/api/text-routing/writers/moss-base', { modelId: 'm-kimi', mode: 'lock' }],
+      ['/api/text-routing/writers/moss-base', { modelId: null }],
     ]);
   });
 
   test('switching a locked writer to another model keeps the lock', async () => {
-    const locked: TextRoutingResponse = { ...ROUTING, writers: { 'krea-2': { modelId: 'm-kimi', mode: 'lock' } } };
+    const locked: TextRoutingResponse = { ...ROUTING, writers: { 'moss-base': { modelId: 'm-kimi', mode: 'lock' } } };
     const { calls } = renderPanel(locked);
-    fireEvent.click(await screen.findByRole('button', { name: 'Prompt writer for Krea 2, currently Kimi K3' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Prompt writer for MOSS Base, currently Kimi K3' }));
     fireEvent.click(screen.getByRole('option', { name: 'Llama 4 Scout' }));
     await waitFor(() => { expect(puts(calls)).toHaveLength(1); });
     expect(puts(calls)[0]?.body).toEqual({ modelId: 'm-scout', mode: 'lock' });
@@ -337,12 +337,12 @@ describe('SharedSetup', () => {
 
 describe('SharedSetup effort', () => {
   test('an effort chip appears only on rows with an assignment', async () => {
-    renderPanel({ ...ROUTING, writers: { 'krea-2': { modelId: 'm-kimi', mode: 'prefer' } } });
+    renderPanel({ ...ROUTING, writers: { 'moss-base': { modelId: 'm-kimi', mode: 'prefer' } } });
     await screen.findByRole('region', { name: 'Features' });
     expect(screen.getAllByRole('button', { name: /^Reasoning effort for / }).map((chip) => chip.getAttribute('aria-label'))).toEqual([
       'Reasoning effort for Default model, currently Default effort',
       'Reasoning effort for AI fill, currently Default effort',
-      'Reasoning effort for Krea 2, currently Default effort',
+      'Reasoning effort for MOSS Base, currently Default effort',
     ]);
   });
 
@@ -392,27 +392,27 @@ describe('SharedSetup effort', () => {
   });
 
   test('an effort change on a locked writer sends the lock with it', async () => {
-    const locked: TextRoutingResponse = { ...ROUTING, writers: { 'krea-2': { modelId: 'm-kimi', mode: 'lock' } } };
+    const locked: TextRoutingResponse = { ...ROUTING, writers: { 'moss-base': { modelId: 'm-kimi', mode: 'lock' } } };
     const { calls } = renderPanel(locked);
-    fireEvent.click(await screen.findByRole('button', { name: 'Reasoning effort for Krea 2, currently Default effort' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reasoning effort for MOSS Base, currently Default effort' }));
     fireEvent.click(screen.getByRole('option', { name: 'Low' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Reasoning effort for Krea 2, currently Default effort' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reasoning effort for MOSS Base, currently Default effort' }));
     fireEvent.click(screen.getByRole('option', { name: 'Default effort' }));
     await waitFor(() => { expect(puts(calls)).toHaveLength(2); });
     expect(puts(calls).map((call) => [call.url, call.body])).toEqual([
-      ['/api/text-routing/writers/krea-2', { modelId: 'm-kimi', mode: 'lock', effort: 'low' }],
-      ['/api/text-routing/writers/krea-2', { modelId: 'm-kimi', mode: 'lock', effort: null }],
+      ['/api/text-routing/writers/moss-base', { modelId: 'm-kimi', mode: 'lock', effort: 'low' }],
+      ['/api/text-routing/writers/moss-base', { modelId: 'm-kimi', mode: 'lock', effort: null }],
     ]);
   });
 
   test('a writer effort the model no longer offers shows as Default effort', async () => {
-    renderPanel({ ...ROUTING, writers: { 'krea-2': { modelId: 'm-glm', mode: 'prefer', effort: 'max' } } });
-    expect(await screen.findByRole('button', { name: 'Reasoning effort for Krea 2, currently Default effort' })).toBeTruthy();
+    renderPanel({ ...ROUTING, writers: { 'moss-base': { modelId: 'm-glm', mode: 'prefer', effort: 'max' } } });
+    expect(await screen.findByRole('button', { name: 'Reasoning effort for MOSS Base, currently Default effort' })).toBeTruthy();
   });
 
   test('every control in both panels is disabled while a routing save is pending', async () => {
     let release: (() => void) | undefined;
-    const writers: TextRoutingResponse['writers'] = { 'krea-2': { modelId: 'm-kimi', mode: 'prefer' } };
+    const writers: TextRoutingResponse['writers'] = { 'moss-base': { modelId: 'm-kimi', mode: 'prefer' } };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     client.setQueryData(textAdminKeys.routing(), { ...ROUTING, writers });
     client.setQueryData(textModelKeys.all(), EMPTY_LISTING);
@@ -437,7 +437,7 @@ describe('SharedSetup effort', () => {
       ...screen.getAllByRole('button', { name: /^(Default model,|Model for |Prompt writer for |Reasoning effort for )/ }),
       ...screen.getAllByRole('radio'),
     ];
-    expect(controls.length).toBe(1 + 12 + 2 + 3 + 2);
+    expect(controls.length).toBe(1 + TEXT_TASKS.length + 2 + 3 + 2);
     for (const control of controls) expect(control.hasAttribute('disabled')).toBe(true);
 
     release?.();

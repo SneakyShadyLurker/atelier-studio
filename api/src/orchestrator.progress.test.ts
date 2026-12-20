@@ -8,8 +8,8 @@ import { pngBytes } from './test/image-fixtures';
 function localImageEntry(provider: Provider, batched: boolean): RegistryEntry {
   return {
     model: {
-      id: 'krea-2-gonzalomo',
-      name: 'Krea 2 GonzaLomo',
+      id: 'moss-base',
+      name: 'MOSS Base',
       backend: 'local',
       tag: 'comfyui',
       latency: 'medium',
@@ -43,7 +43,7 @@ async function progressEvents(frames: ProviderProgress[], count: number, batched
   const provider = progressProvider(frames, batched);
   const stream = createGenerationStream({
     db, config, logger, userId: 'alice',
-    request: { prompt: 'a lighthouse', modelId: 'krea-2-gonzalomo', ratio: '1:1', count },
+    request: { prompt: 'a lighthouse', modelId: 'moss-base', ratio: '1:1', count },
     registryEntry: localImageEntry(provider, batched), boundProvider: provider,
     disconnectSignal: new AbortController().signal,
     onTileSettled: () => undefined, onSyncFailure: () => undefined,

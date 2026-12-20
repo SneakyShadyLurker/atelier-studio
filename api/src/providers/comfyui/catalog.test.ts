@@ -58,26 +58,25 @@ describe('loadLocalModelCatalog: built-ins', () => {
   test('loads enabled built-ins sorted by order, ignoring _ directories', () => {
     const { logger, events } = recordingLogger();
     const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN, logger });
-    expect(catalog.models.map((model) => model.id)).toEqual(['moss-test-beta', 'krea-test-alpha']);
-    expect(catalog.kreaModels.map((model) => model.id)).toEqual(['krea-test-alpha']);
+    expect(catalog.models.map((model) => model.id)).toEqual(['moss-test-beta', 'moss-test-alpha']);
     expect(catalog.byId.get('moss-test-beta')?.name).toBe('MOSS Test Beta');
     expect(events).toEqual([{ event: 'local_model_disabled', id: 'video-test-gamma' }]);
   });
 
   test('resolves graphs against the manifest directory and the named ratio map', () => {
     const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN });
-    const krea = catalog.byId.get('krea-test-alpha');
-    expect(krea?.workflowPath).toBe(join(BUILTIN, 'krea-test-alpha', 'workflow.json'));
-    expect(krea?.ratioDims).toEqual(RATIO_MAPS['krea-2048']);
-    expect(krea).not.toHaveProperty('referenceWorkflowPath');
-    expect(krea).not.toHaveProperty('extendWorkflowPath');
+    const alpha = catalog.byId.get('moss-test-alpha');
+    expect(alpha?.workflowPath).toBe(join(BUILTIN, 'moss-test-alpha', 'workflow.json'));
+    expect(alpha?.ratioDims).toEqual(RATIO_MAPS['h3image-4mp']);
+    expect(alpha).not.toHaveProperty('referenceWorkflowPath');
+    expect(alpha).not.toHaveProperty('extendWorkflowPath');
   });
 
   test('a disabled manifest registers when its id is in enableModels', () => {
     const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN, enableModels: ['video-test-gamma'] });
-    expect(catalog.models.map((model) => model.id)).toEqual(['moss-test-beta', 'video-test-gamma', 'krea-test-alpha']);
+    expect(catalog.models.map((model) => model.id)).toEqual(['moss-test-beta', 'video-test-gamma', 'moss-test-alpha']);
     expect(catalog.residencyKey('video-test-gamma')).toBe('video-test');
-    expect(catalog.residencyKey('krea-test-alpha')).toBe('krea-test-alpha');
+    expect(catalog.residencyKey('moss-test-alpha')).toBe('moss-test-alpha');
     expect(catalog.residencyKey('not-a-local-model')).toBe('not-a-local-model');
   });
 });
@@ -88,11 +87,10 @@ describe('loadLocalModelCatalog: external directory', () => {
     const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: EXTERNAL, logger });
     expect(catalog.models.map((model) => [model.id, model.order])).toEqual([
       ['moss-test-beta', 10],
-      ['krea-test-delta', 15],
+      ['moss-test-delta', 15],
       ['video-test-gamma', 20],
-      ['krea-test-alpha', 30],
+      ['moss-test-alpha', 30],
     ]);
-    expect(catalog.kreaModels.map((model) => model.id)).toEqual(['krea-test-delta', 'krea-test-alpha']);
     expect(events).toContainEqual({ event: 'local_model_override', id: 'moss-test-beta' });
     expect(events).toContainEqual({ event: 'local_model_override', id: 'video-test-gamma' });
     expect(events.filter((fields) => fields.event === 'local_model_disabled')).toEqual([]);
@@ -129,13 +127,13 @@ describe('loadLocalModelCatalog: external directory', () => {
 
   test('overrides on an id with no built-in stops the load', () => {
     const external = copyFixture(EXTERNAL);
-    const path = editManifest(external, 'krea-test-delta', (manifest) => { manifest.overrides = true; });
+    const path = editManifest(external, 'moss-test-delta', (manifest) => { manifest.overrides = true; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), path);
   });
 
   test('a duplicate order stops the load', () => {
     const external = copyFixture(EXTERNAL);
-    const path = editManifest(external, 'krea-test-delta', (manifest) => { manifest.order = 30; });
+    const path = editManifest(external, 'moss-test-delta', (manifest) => { manifest.order = 30; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), path);
   });
 });
@@ -143,7 +141,7 @@ describe('loadLocalModelCatalog: external directory', () => {
 describe('loadLocalModelCatalog: validation', () => {
   test('a manifest that is not JSON fails without echoing its contents', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = join(builtin, 'krea-test-alpha', 'model.json');
+    const path = join(builtin, 'moss-test-alpha', 'model.json');
     writeFileSync(path, '{ "secret-looking-content": ');
     const error = expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
     expect(error.message).not.toContain('secret-looking-content');
@@ -151,72 +149,72 @@ describe('loadLocalModelCatalog: validation', () => {
 
   test('a manifest that fails the schema fails naming the file', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.latency = 'instant'; });
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.latency = 'instant'; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('a built-in without an order fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { delete manifest.order; });
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { delete manifest.order; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('a directory whose name differs from the manifest id fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.id = 'krea-test-omega'; });
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.id = 'moss-test-omega'; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('a missing graph fails naming the graph path', () => {
     const builtin = copyFixture(BUILTIN);
-    editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.graphs = { base: 'workflow.json', reference: 'reference.json' }; });
-    expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), join(builtin, 'krea-test-alpha', 'reference.json'));
+    editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.graphs = { base: 'workflow.json', reference: 'reference.json' }; });
+    expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), join(builtin, 'moss-test-alpha', 'reference.json'));
   });
 
   test('a graph that is not a JSON node map fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = join(builtin, 'krea-test-alpha', 'workflow.json');
+    const path = join(builtin, 'moss-test-alpha', 'workflow.json');
     writeFileSync(path, '[1, 2, 3]');
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('a graph missing a required placeholder fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = join(builtin, 'krea-test-alpha', 'workflow.json');
+    const path = join(builtin, 'moss-test-alpha', 'workflow.json');
     writeFileSync(path, readFileSync(path, 'utf8').replace('"{{seed}}"', '42'));
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('a graph without the save node fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.saveImageNodeId = '99'; });
-    expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), join(builtin, 'krea-test-alpha', 'workflow.json'));
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.saveImageNodeId = '99'; });
+    expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), join(builtin, 'moss-test-alpha', 'workflow.json'));
     expect(path).toEndWith('model.json');
   });
 
   test('an unknown ratio map fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.ratioMap = 'krea-4096'; });
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.ratioMap = 'moss-4096'; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('a default ratio outside the supported ratios fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.supportedRatios = ['1:1']; });
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.supportedRatios = ['1:1']; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('an image family that disagrees with the id fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => {
-      manifest.family = 'moss';
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => {
+      manifest.family = 'ideogram';
     });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
   test('an image manifest with video fields fails', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.supportedDurations = [124]; });
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.supportedDurations = [124]; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 
@@ -247,7 +245,7 @@ describe('loadLocalModelCatalog: validation', () => {
 
   test('an image family cannot declare video output', () => {
     const builtin = copyFixture(BUILTIN);
-    const path = editManifest(builtin, 'krea-test-alpha', (manifest) => { manifest.outputKind = 'video'; });
+    const path = editManifest(builtin, 'moss-test-alpha', (manifest) => { manifest.outputKind = 'video'; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), path);
   });
 });
@@ -256,33 +254,33 @@ describe('loadLocalModelCatalog: links and unknown placeholders', () => {
   test('a symlinked model directory stops the load', () => {
     const external = copyFixture(EXTERNAL);
     const outside = copyFixture(EXTERNAL);
-    const link = join(external, 'krea-test-linked');
-    symlinkSync(join(outside, 'krea-test-delta'), link);
+    const link = join(external, 'moss-test-linked');
+    symlinkSync(join(outside, 'moss-test-delta'), link);
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), link);
   });
 
   test('a symlinked built-in model directory stops the load', () => {
     const builtin = copyFixture(BUILTIN);
     const outside = copyFixture(BUILTIN);
-    const link = join(builtin, 'krea-test-alpha');
+    const link = join(builtin, 'moss-test-alpha');
     rmSync(link, { recursive: true });
-    symlinkSync(join(outside, 'krea-test-alpha'), link);
+    symlinkSync(join(outside, 'moss-test-alpha'), link);
     expectFailure(() => loadLocalModelCatalog({ builtinDir: builtin }), link);
   });
 
   test('a symlinked manifest stops the load', () => {
     const external = copyFixture(EXTERNAL);
     const outside = copyFixture(EXTERNAL);
-    const manifest = join(external, 'krea-test-delta', 'model.json');
+    const manifest = join(external, 'moss-test-delta', 'model.json');
     rmSync(manifest);
-    symlinkSync(join(outside, 'krea-test-delta', 'model.json'), manifest);
+    symlinkSync(join(outside, 'moss-test-delta', 'model.json'), manifest);
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), manifest);
   });
 
   test('a symlinked graph pointing outside the root stops the load', () => {
     const external = copyFixture(EXTERNAL);
     const outside = copyFixture(EXTERNAL);
-    const graph = join(external, 'krea-test-delta', 'workflow.json');
+    const graph = join(external, 'moss-test-delta', 'workflow.json');
     renameSync(graph, join(outside, 'stolen.json'));
     symlinkSync(join(outside, 'stolen.json'), graph);
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), graph);
@@ -290,7 +288,7 @@ describe('loadLocalModelCatalog: links and unknown placeholders', () => {
 
   test('a graph with an unknown placeholder stops the load without echoing it', () => {
     const external = copyFixture(EXTERNAL);
-    const graph = join(external, 'krea-test-delta', 'workflow.json');
+    const graph = join(external, 'moss-test-delta', 'workflow.json');
     writeFileSync(graph, readFileSync(graph, 'utf8').replace('"{{prompt}}"', '"{{prompt}} {{typo}}"'));
     const error = expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), graph);
     expect(error.message).not.toContain('typo');
@@ -339,26 +337,26 @@ describe('loadLocalModelCatalog: residency groups', () => {
 
   test('a reference graph that only adds a LoRA loader loads', () => {
     const external = copyFixture(EXTERNAL);
-    const dir = join(external, 'krea-test-delta');
+    const dir = join(external, 'moss-test-delta');
     const graph = JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf8')) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
     graph['20'] = { class_type: 'LoadImage', inputs: { image: '{{referenceImage}}' } };
     graph['21'] = { class_type: 'LoraLoaderModelOnly', inputs: { model: ['1', 0], lora_name: 'test-lora.safetensors', strength_model: 1.0 } };
     writeFileSync(join(dir, 'reference.json'), JSON.stringify(graph));
-    editManifest(external, 'krea-test-delta', (manifest) => {
+    editManifest(external, 'moss-test-delta', (manifest) => {
       manifest.graphs = { base: 'workflow.json', reference: 'reference.json' };
       manifest.referenceRequiredModelFiles = ['test-lora.safetensors'];
     });
     const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external });
-    expect(catalog.byId.get('krea-test-delta')?.referenceWorkflowPath).toBe(join(dir, 'reference.json'));
+    expect(catalog.byId.get('moss-test-delta')?.referenceWorkflowPath).toBe(join(dir, 'reference.json'));
   });
 
   function referenceFixture(tokens: readonly string[], maxReferenceImages?: number): { external: string; manifestPath: string } {
     const external = copyFixture(EXTERNAL);
-    const dir = join(external, 'krea-test-delta');
+    const dir = join(external, 'moss-test-delta');
     const graph = JSON.parse(readFileSync(join(dir, 'workflow.json'), 'utf8')) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
     tokens.forEach((token, slot) => { graph[String(20 + slot)] = { class_type: 'LoadImage', inputs: { image: token } }; });
     writeFileSync(join(dir, 'reference.json'), JSON.stringify(graph));
-    const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => {
+    const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => {
       manifest.graphs = { base: 'workflow.json', reference: 'reference.json' };
       if (maxReferenceImages !== undefined) manifest.maxReferenceImages = maxReferenceImages;
     });
@@ -367,21 +365,21 @@ describe('loadLocalModelCatalog: residency groups', () => {
 
   test('a reference graph takes one image unless the manifest declares more slots', () => {
     const one = referenceFixture(['{{referenceImage}}']);
-    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: one.external }).byId.get('krea-test-delta')?.maxReferenceImages).toBe(1);
+    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: one.external }).byId.get('moss-test-delta')?.maxReferenceImages).toBe(1);
     const three = referenceFixture(['{{referenceImage}}', '{{referenceImage2}}', '{{referenceImage3}}'], 3);
-    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: three.external }).byId.get('krea-test-delta')?.maxReferenceImages).toBe(3);
+    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: three.external }).byId.get('moss-test-delta')?.maxReferenceImages).toBe(3);
   });
 
   test('a reference graph missing a declared slot, or carrying an undeclared one, stops the load', () => {
     const missing = referenceFixture(['{{referenceImage}}'], 2);
-    expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: missing.external }), join(missing.external, 'krea-test-delta', 'reference.json'));
+    expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: missing.external }), join(missing.external, 'moss-test-delta', 'reference.json'));
     const extra = referenceFixture(['{{referenceImage}}', '{{referenceImage2}}']);
-    expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: extra.external }), join(extra.external, 'krea-test-delta', 'reference.json'));
+    expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: extra.external }), join(extra.external, 'moss-test-delta', 'reference.json'));
   });
 
   test('maxReferenceImages without a reference graph, or above the worker input cap, stops the load', () => {
     const external = copyFixture(EXTERNAL);
-    const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => { manifest.maxReferenceImages = 2; });
+    const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => { manifest.maxReferenceImages = 2; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), manifestPath);
     const over = referenceFixture(['{{referenceImage}}'], 4);
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: over.external }), over.manifestPath);
@@ -389,42 +387,42 @@ describe('loadLocalModelCatalog: residency groups', () => {
 
   test('reference pixel limits need a reference graph and positive integers', () => {
     const fitted = referenceFixture(['{{referenceImage}}']);
-    editManifest(fitted.external, 'krea-test-delta', (manifest) => { manifest.referencePixelLimits = { each: 1_000_000, total: 2_000_000 }; });
-    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: fitted.external }).byId.get('krea-test-delta')?.referencePixelLimits)
+    editManifest(fitted.external, 'moss-test-delta', (manifest) => { manifest.referencePixelLimits = { each: 1_000_000, total: 2_000_000 }; });
+    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: fitted.external }).byId.get('moss-test-delta')?.referencePixelLimits)
       .toEqual({ each: 1_000_000, total: 2_000_000 });
     for (const limits of [{ each: 0, total: 1 }, { each: 1.5, total: 2 }, { each: 1 }]) {
-      editManifest(fitted.external, 'krea-test-delta', (manifest) => { manifest.referencePixelLimits = limits; });
+      editManifest(fitted.external, 'moss-test-delta', (manifest) => { manifest.referencePixelLimits = limits; });
       expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: fitted.external }), fitted.manifestPath);
     }
     const external = copyFixture(EXTERNAL);
-    const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => { manifest.referencePixelLimits = { each: 1, total: 1 }; });
+    const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => { manifest.referencePixelLimits = { each: 1, total: 1 }; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), manifestPath);
   });
 
   test('a reference ratio map must be known and needs a reference graph', () => {
     const known = referenceFixture(['{{referenceImage}}']);
-    editManifest(known.external, 'krea-test-delta', (manifest) => { manifest.referenceRatioMap = 'h3image-4mp'; });
-    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: known.external }).byId.get('krea-test-delta')?.referenceRatioDims?.['1:1'])
+    editManifest(known.external, 'moss-test-delta', (manifest) => { manifest.referenceRatioMap = 'h3image-4mp'; });
+    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: known.external }).byId.get('moss-test-delta')?.referenceRatioDims?.['1:1'])
       .toEqual({ width: 2048, height: 2048 });
     const unknown = referenceFixture(['{{referenceImage}}']);
-    editManifest(unknown.external, 'krea-test-delta', (manifest) => { manifest.referenceRatioMap = 'nope'; });
+    editManifest(unknown.external, 'moss-test-delta', (manifest) => { manifest.referenceRatioMap = 'nope'; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: unknown.external }), unknown.manifestPath);
     const external = copyFixture(EXTERNAL);
-    const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => { manifest.referenceRatioMap = 'h3image-4mp'; });
+    const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => { manifest.referenceRatioMap = 'h3image-4mp'; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), manifestPath);
   });
 
   describe('resolutionMaps', () => {
-    const maps = { '4mp': 'krea-2048', '8mp': 'h3image-8mp', '16mp': 'h3image-16mp' };
+    const maps = { '4mp': 'h3image-4mp', '8mp': 'h3image-8mp', '16mp': 'h3image-16mp' };
     const load = (external: string) =>
-      loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }).byId.get('krea-test-delta');
+      loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }).byId.get('moss-test-delta');
 
     test('resolves each size and takes ratioMap as the text-to-image default', () => {
       const external = copyFixture(EXTERNAL);
-      editManifest(external, 'krea-test-delta', (manifest) => { manifest.resolutionMaps = maps; });
+      editManifest(external, 'moss-test-delta', (manifest) => { manifest.resolutionMaps = maps; });
       const model = load(external);
       expect(model?.resolutionDims).toEqual({
-        '4mp': RATIO_MAPS['krea-2048'],
+        '4mp': RATIO_MAPS['h3image-4mp'],
         '8mp': RATIO_MAPS['h3image-8mp'],
         '16mp': RATIO_MAPS['h3image-16mp'],
       });
@@ -440,19 +438,19 @@ describe('loadLocalModelCatalog: residency groups', () => {
 
     test('the reference default is referenceRatioMap, else ratioMap', () => {
       const own = referenceFixture(['{{referenceImage}}']);
-      editManifest(own.external, 'krea-test-delta', (manifest) => {
+      editManifest(own.external, 'moss-test-delta', (manifest) => {
         manifest.resolutionMaps = maps;
         manifest.referenceRatioMap = 'h3image-16mp';
       });
       expect(load(own.external)?.defaultReferenceResolution).toBe('16mp');
       const inherited = referenceFixture(['{{referenceImage}}']);
-      editManifest(inherited.external, 'krea-test-delta', (manifest) => { manifest.resolutionMaps = maps; });
+      editManifest(inherited.external, 'moss-test-delta', (manifest) => { manifest.resolutionMaps = maps; });
       expect(load(inherited.external)?.defaultReferenceResolution).toBe('4mp');
     });
 
     test('an unknown map name stops the load', () => {
       const external = copyFixture(EXTERNAL);
-      const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => {
+      const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => {
         manifest.resolutionMaps = { ...maps, '8mp': 'nope' };
       });
       expectFailure(() => load(external), manifestPath);
@@ -460,30 +458,30 @@ describe('loadLocalModelCatalog: residency groups', () => {
 
     test('a missing or extra key stops the load', () => {
       const missing = copyFixture(EXTERNAL);
-      const missingPath = editManifest(missing, 'krea-test-delta', (manifest) => {
-        manifest.resolutionMaps = { '4mp': 'krea-2048', '16mp': 'h3image-16mp' };
+      const missingPath = editManifest(missing, 'moss-test-delta', (manifest) => {
+        manifest.resolutionMaps = { '4mp': 'h3image-4mp', '16mp': 'h3image-16mp' };
       });
       expectFailure(() => load(missing), missingPath);
       const extra = copyFixture(EXTERNAL);
-      const extraPath = editManifest(extra, 'krea-test-delta', (manifest) => {
-        manifest.resolutionMaps = { ...maps, '2mp': 'krea-2048' };
+      const extraPath = editManifest(extra, 'moss-test-delta', (manifest) => {
+        manifest.resolutionMaps = { ...maps, '2mp': 'h3image-4mp' };
       });
       expectFailure(() => load(extra), extraPath);
     });
 
     test('ratioMap outside the sizes stops the load', () => {
       const external = copyFixture(EXTERNAL);
-      const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => {
-        manifest.resolutionMaps = { ...maps, '4mp': 'h3image-4mp' };
+      const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => {
+        manifest.resolutionMaps = { ...maps, '4mp': 'moss-2mp' };
       });
       expect(expectFailure(() => load(external), manifestPath).message).toContain('ratioMap is not one');
     });
 
     test('a reference map outside the sizes stops the load', () => {
       const fixture = referenceFixture(['{{referenceImage}}']);
-      editManifest(fixture.external, 'krea-test-delta', (manifest) => {
+      editManifest(fixture.external, 'moss-test-delta', (manifest) => {
         manifest.resolutionMaps = maps;
-        manifest.referenceRatioMap = 'h3image-4mp';
+        manifest.referenceRatioMap = 'moss-2mp';
       });
       expect(expectFailure(() => load(fixture.external), fixture.manifestPath).message)
         .toContain('referenceRatioMap is not one');
@@ -504,7 +502,7 @@ describe('loadLocalModelCatalog: residency groups', () => {
 
   test('outputLongEdge and the {{outputScale}} placeholder must appear together, on image rows only', () => {
     const scaled = (external: string): string => {
-      const graphPath = join(external, 'krea-test-delta', 'workflow.json');
+      const graphPath = join(external, 'moss-test-delta', 'workflow.json');
       const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
       graph['30'] = { class_type: 'ImageScaleBy', inputs: { image: ['8', 0], upscale_method: 'lanczos', scale_by: '{{outputScale}}' } };
       writeFileSync(graphPath, JSON.stringify(graph));
@@ -512,20 +510,20 @@ describe('loadLocalModelCatalog: residency groups', () => {
     };
     const both = copyFixture(EXTERNAL);
     scaled(both);
-    editManifest(both, 'krea-test-delta', (manifest) => { manifest.outputLongEdge = 2048; });
-    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: both }).byId.get('krea-test-delta')?.outputLongEdge).toBe(2048);
+    editManifest(both, 'moss-test-delta', (manifest) => { manifest.outputLongEdge = 2048; });
+    expect(loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: both }).byId.get('moss-test-delta')?.outputLongEdge).toBe(2048);
 
     const placeholderOnly = copyFixture(EXTERNAL);
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: placeholderOnly }), scaled(placeholderOnly));
 
     const fieldOnly = copyFixture(EXTERNAL);
-    editManifest(fieldOnly, 'krea-test-delta', (manifest) => { manifest.outputLongEdge = 2048; });
-    expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: fieldOnly }), join(fieldOnly, 'krea-test-delta', 'workflow.json'));
+    editManifest(fieldOnly, 'moss-test-delta', (manifest) => { manifest.outputLongEdge = 2048; });
+    expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: fieldOnly }), join(fieldOnly, 'moss-test-delta', 'workflow.json'));
   });
 
   test('a base graph carrying a reference slot stops the load', () => {
     const external = copyFixture(EXTERNAL);
-    const graphPath = join(external, 'krea-test-delta', 'workflow.json');
+    const graphPath = join(external, 'moss-test-delta', 'workflow.json');
     const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
     graph['20'] = { class_type: 'LoadImage', inputs: { image: '{{referenceImage}}' } };
     writeFileSync(graphPath, JSON.stringify(graph));
@@ -534,12 +532,12 @@ describe('loadLocalModelCatalog: residency groups', () => {
 
   test('a reference graph whose base weight loaders differ stops the load', () => {
     const external = copyFixture(EXTERNAL);
-    const dir = join(external, 'krea-test-delta');
+    const dir = join(external, 'moss-test-delta');
     const text = readFileSync(join(dir, 'workflow.json'), 'utf8')
       .replace('"{{prompt}}"', '"{{prompt}} {{referenceImage}}"')
       .replace('test-vae.safetensors', 'other-vae.safetensors');
     writeFileSync(join(dir, 'reference.json'), text);
-    const manifestPath = editManifest(external, 'krea-test-delta', (manifest) => {
+    const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => {
       manifest.graphs = { base: 'workflow.json', reference: 'reference.json' };
     });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), manifestPath);
@@ -561,9 +559,8 @@ describe('loadLocalModelCatalog: residency groups', () => {
 describe('built-in catalog', () => {
   test('registers the enabled bundled rows in order and leaves the H3 templates disabled', () => {
     const catalog = loadBuiltinCatalog();
-    expect(catalog.models.map((model) => model.id)).toEqual(['krea-2-gonzalomo', 'moss-base', 'minimax-h3-image', 'ideogram-4-6']);
-    expect(catalog.models.map((model) => model.order)).toEqual([10, 70, 95, 97]);
-    expect(catalog.kreaModels.map((model) => model.id)).toEqual(['krea-2-gonzalomo']);
+    expect(catalog.models.map((model) => model.id)).toEqual(['moss-base', 'minimax-h3-image', 'ideogram-4-6']);
+    expect(catalog.models.map((model) => model.order)).toEqual([70, 95, 97]);
     expect(catalog.byId.has('minimax-h3-i2v')).toBe(false);
     expect(catalog.byId.has('minimax-h3-t2v')).toBe(false);
     expect(catalog.models.every((model) => model.workflowPath.startsWith(BUILTIN_MODELS_DIR))).toBe(true);
@@ -578,8 +575,8 @@ describe('built-in catalog', () => {
   test('COMFYUI_ENABLE_MODELS registers the H3 templates on one residency key', () => {
     const catalog = loadLocalModelCatalog({ builtinDir: BUILTIN_MODELS_DIR, enableModels: ['minimax-h3-i2v', 'minimax-h3-t2v'] });
     expect(catalog.models.map((model) => model.id))
-      .toEqual(['krea-2-gonzalomo', 'moss-base', 'minimax-h3-image', 'ideogram-4-6', 'minimax-h3-i2v', 'minimax-h3-t2v']);
-    expect(catalog.models.map((model) => model.order)).toEqual([10, 70, 95, 97, 100, 110]);
+      .toEqual(['moss-base', 'minimax-h3-image', 'ideogram-4-6', 'minimax-h3-i2v', 'minimax-h3-t2v']);
+    expect(catalog.models.map((model) => model.order)).toEqual([70, 95, 97, 100, 110]);
     expect(catalog.residencyKey('minimax-h3-i2v')).toBe('minimax-h3');
     expect(catalog.residencyKey('minimax-h3-t2v')).toBe('minimax-h3');
     expect(catalog.residencyKey('minimax-h3-image')).toBe('minimax-h3-image');

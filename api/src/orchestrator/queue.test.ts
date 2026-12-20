@@ -57,10 +57,10 @@ test('positionOf returns 0 for head and -1 when not queued', () => {
 });
 
 test('other users bypass preparation using the ready affinity projection', () => {
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
-  queue.enqueue('local', { ...entry('preparing'), modelId: 'krea-2-gonzalomo' });
+  queue.noteDispatched('local', 'minimax-h3-image');
+  queue.enqueue('local', { ...entry('preparing'), modelId: 'minimax-h3-image' });
   queue.enqueue('local', { ...entry('video', 'u2'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('ready', 'u3'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('ready', 'u3'), modelId: 'minimax-h3-image' });
   queue.setPromptPreparation('preparing', queue.currentEpoch(), 'pending');
   expect(queue.peekNext('local')?.batchId).toBe('ready');
   expect(queue.positionOf('local', 'ready')).toBe(0);
@@ -87,10 +87,10 @@ test('queue change subscriptions are deferred, coalesced and detachable', async 
 });
 
 test('model affinity never overtakes an earlier batch for the same user', () => {
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.enqueue('local', { ...entry('alice-video', 'alice'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('alice-image', 'alice'), modelId: 'krea-2-gonzalomo' });
-  queue.enqueue('local', { ...entry('bob-image', 'bob'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('alice-image', 'alice'), modelId: 'minimax-h3-image' });
+  queue.enqueue('local', { ...entry('bob-image', 'bob'), modelId: 'minimax-h3-image' });
   queue.enqueue('local', { ...entry('alice-video-2', 'alice'), modelId: 'minimax-h3-t2v' });
 
   for (const [position, id] of ['bob-image', 'alice-video', 'alice-image', 'alice-video-2'].entries()) {
@@ -109,10 +109,10 @@ test('model affinity never overtakes an earlier batch for the same user', () => 
 });
 
 test('pending heads block same-user ready tails and positions while other users progress', () => {
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
-  queue.enqueue('local', { ...entry('pending', 'alice'), modelId: 'krea-2-test-beta' });
-  queue.enqueue('local', { ...entry('later', 'alice'), modelId: 'krea-2-gonzalomo' });
-  queue.enqueue('local', { ...entry('other', 'bob'), modelId: 'krea-2-gonzalomo' });
+  queue.noteDispatched('local', 'minimax-h3-image');
+  queue.enqueue('local', { ...entry('pending', 'alice'), modelId: 'local-test-beta' });
+  queue.enqueue('local', { ...entry('later', 'alice'), modelId: 'minimax-h3-image' });
+  queue.enqueue('local', { ...entry('other', 'bob'), modelId: 'minimax-h3-image' });
   queue.setPromptPreparation('pending', queue.currentEpoch(), 'pending');
 
   expect(queue.peekNext('local')?.batchId).toBe('other');
@@ -142,72 +142,72 @@ test('canceling a pending head makes its same-user successor eligible', () => {
 
 test('local affinity picks another user\'s oldest matching model and projects dispatch positions', () => {
   const now = Date.now();
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.enqueue('local', { ...entry('h3'), modelId: 'minimax-h3-i2v', queuedAt: now });
-  queue.enqueue('local', { ...entry('gonzalomo-1', 'u2'), modelId: 'krea-2-gonzalomo', queuedAt: now });
-  queue.enqueue('local', { ...entry('gonzalomo-2', 'u2'), modelId: 'krea-2-gonzalomo', queuedAt: now });
+  queue.enqueue('local', { ...entry('still-1', 'u2'), modelId: 'minimax-h3-image', queuedAt: now });
+  queue.enqueue('local', { ...entry('still-2', 'u2'), modelId: 'minimax-h3-image', queuedAt: now });
 
-  expect(queue.peekNext('local', now)?.batchId).toBe('gonzalomo-1');
-  expect(queue.positionOf('local', 'gonzalomo-1', now)).toBe(0);
-  expect(queue.positionOf('local', 'gonzalomo-2', now)).toBe(1);
+  expect(queue.peekNext('local', now)?.batchId).toBe('still-1');
+  expect(queue.positionOf('local', 'still-1', now)).toBe(0);
+  expect(queue.positionOf('local', 'still-2', now)).toBe(1);
   expect(queue.positionOf('local', 'h3', now)).toBe(2);
 });
 
 test('an entry passed over by affinity for the maximum wait is dispatched next', () => {
   const t0 = 1_000;
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.enqueue('local', { ...entry('h3'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('gonzalomo-1', 'u2'), modelId: 'krea-2-gonzalomo' });
-  queue.enqueue('local', { ...entry('gonzalomo-2', 'u2'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('still-1', 'u2'), modelId: 'minimax-h3-image' });
+  queue.enqueue('local', { ...entry('still-2', 'u2'), modelId: 'minimax-h3-image' });
 
   const first = queue.peekNext('local', t0);
   if (!first) throw new Error('expected a pick');
-  expect(first.batchId).toBe('gonzalomo-1');
+  expect(first.batchId).toBe('still-1');
   queue.noteDispatchedFromQueue('local', first, t0);
   queue.removeById('local', first.batchId);
 
-  expect(queue.peekNext('local', t0 + 599_999)?.batchId).toBe('gonzalomo-2');
+  expect(queue.peekNext('local', t0 + 599_999)?.batchId).toBe('still-2');
   expect(queue.peekNext('local', t0 + 600_000)?.batchId).toBe('h3');
-  expect(queue.positionOf('local', 'gonzalomo-2', t0 + 600_000)).toBe(1);
+  expect(queue.positionOf('local', 'still-2', t0 + 600_000)).toBe(1);
 });
 
 test('queue age alone never trips the bound — only time passed over does', () => {
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.enqueue('local', { ...entry('h3'), modelId: 'minimax-h3-i2v', queuedAt: 0 });
-  queue.enqueue('local', { ...entry('gonzalomo', 'u2'), modelId: 'krea-2-gonzalomo', queuedAt: 0 });
+  queue.enqueue('local', { ...entry('still', 'u2'), modelId: 'minimax-h3-image', queuedAt: 0 });
 
-  expect(queue.peekNext('local', 10 * 600_000)?.batchId).toBe('gonzalomo');
+  expect(queue.peekNext('local', 10 * 600_000)?.batchId).toBe('still');
 });
 
 test('a dispatch stamps every entry it jumped ahead of, not only the head', () => {
   const t0 = 0;
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.enqueue('local', { ...entry('h3-1'), modelId: 'minimax-h3-i2v' });
   queue.enqueue('local', { ...entry('h3-2'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('gonzalomo', 'u2'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('still', 'u2'), modelId: 'minimax-h3-image' });
 
   const picked = queue.peekNext('local', t0);
   if (!picked) throw new Error('expected a pick');
-  expect(picked.batchId).toBe('gonzalomo');
+  expect(picked.batchId).toBe('still');
   queue.noteDispatchedFromQueue('local', picked, t0);
   queue.removeById('local', picked.batchId);
   // h3-1 is canceled; h3-2 becomes head with its own clock already running.
   queue.removeById('local', 'h3-1');
-  queue.enqueue('local', { ...entry('gonzalomo-2', 'u2'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('still-2', 'u2'), modelId: 'minimax-h3-image' });
 
-  expect(queue.peekNext('local', t0 + 1)?.batchId).toBe('gonzalomo-2');
+  expect(queue.peekNext('local', t0 + 1)?.batchId).toBe('still-2');
   expect(queue.peekNext('local', t0 + 600_000)?.batchId).toBe('h3-2');
 });
 
 test('pending predecessors prevent ready tails from accruing affinity wait until eligible', () => {
   const t0 = 0;
   const maxWait = 600_000;
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.enqueue('local', { ...entry('alice-pending', 'alice'), modelId: 'minimax-h3-i2v' });
   queue.enqueue('local', { ...entry('alice-ready', 'alice'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('bob-1', 'bob'), modelId: 'krea-2-gonzalomo' });
-  queue.enqueue('local', { ...entry('bob-2', 'bob'), modelId: 'krea-2-gonzalomo' });
-  queue.enqueue('local', { ...entry('bob-3', 'bob'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('bob-1', 'bob'), modelId: 'minimax-h3-image' });
+  queue.enqueue('local', { ...entry('bob-2', 'bob'), modelId: 'minimax-h3-image' });
+  queue.enqueue('local', { ...entry('bob-3', 'bob'), modelId: 'minimax-h3-image' });
   queue.setPromptPreparation('alice-pending', queue.currentEpoch(), 'pending');
   queue.setPromptPreparation('alice-ready', queue.currentEpoch(), 'ready');
 
@@ -235,17 +235,17 @@ test('pending predecessors prevent ready tails from accruing affinity wait until
 });
 
 test('configureQueueScheduling drops the key derived under the previous mapping', () => {
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.configureQueueScheduling({ affinityKeyOf: (modelId) => modelId, maxHeadWaitMs: 600_000 });
   queue.enqueue('local', { ...entry('h3'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('gonzalomo'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('still'), modelId: 'minimax-h3-image' });
 
   expect(queue.peekNext('local')?.batchId).toBe('h3');
 });
 
 test('projected positions form a permutation with the matching group first', () => {
   const now = Date.now();
-  const models = ['krea-2-gonzalomo', 'minimax-h3-i2v', 'krea-2-test-beta'];
+  const models = ['minimax-h3-image', 'minimax-h3-i2v', 'local-test-beta'];
   const total = 300;
   queue.noteDispatched('local', 'minimax-h3-i2v');
   for (let index = 0; index < total; index += 1) {
@@ -268,19 +268,19 @@ test('projected positions form a permutation with the matching group first', () 
 
 test('local queue is FIFO without a prior dispatch', () => {
   queue.enqueue('local', { ...entry('first'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('second'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('second'), modelId: 'minimax-h3-image' });
 
   expect(queue.peekNext('local')?.batchId).toBe('first');
 });
 
 test('shared pool ignores local affinity', () => {
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.enqueue('shared', { ...entry('h3'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('shared', { ...entry('gonzalomo'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('shared', { ...entry('still'), modelId: 'minimax-h3-image' });
 
   expect(queue.peekNext('shared')?.batchId).toBe('h3');
   expect(queue.positionOf('shared', 'h3')).toBe(0);
-  expect(queue.positionOf('shared', 'gonzalomo')).toBe(1);
+  expect(queue.positionOf('shared', 'still')).toBe(1);
 });
 
 test('local affinity can group models by a shared residency key', () => {
@@ -289,17 +289,17 @@ test('local affinity can group models by a shared residency key', () => {
     maxHeadWaitMs: 600_000,
   });
   queue.noteDispatched('local', 'minimax-h3-i2v');
-  queue.enqueue('local', { ...entry('gonzalomo'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('still'), modelId: 'moss-base' });
   queue.enqueue('local', { ...entry('t2v', 'u2'), modelId: 'minimax-h3-t2v' });
 
   expect(queue.peekNext('local')?.batchId).toBe('t2v');
 });
 
 test('resetQueueForTests forgets the last dispatched local key', () => {
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  queue.noteDispatched('local', 'minimax-h3-image');
   queue.resetQueueForTests();
   queue.enqueue('local', { ...entry('h3'), modelId: 'minimax-h3-i2v' });
-  queue.enqueue('local', { ...entry('gonzalomo'), modelId: 'krea-2-gonzalomo' });
+  queue.enqueue('local', { ...entry('still'), modelId: 'minimax-h3-image' });
 
   expect(queue.peekNext('local')?.batchId).toBe('h3');
 });

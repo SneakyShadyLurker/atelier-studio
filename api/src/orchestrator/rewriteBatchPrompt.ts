@@ -14,7 +14,7 @@ export class WriterRefusedError extends Error {
   constructor() { super('The writer refused this prompt.'); }
 }
 
-/** Dependencies of a queued prompt rewrite (Krea condense, H3 Image or MOSS expand, Ideogram caption). */
+/** Dependencies of a queued prompt rewrite (H3 Image or MOSS expand, Ideogram caption). */
 export interface RewriteDeps {
   readonly config: Config;
   readonly text: TextServices;
@@ -26,7 +26,7 @@ export interface RewriteDeps {
 
 export interface RewriteSpec {
   /** Only selects the model; budgets and deadlines come from the spec itself. */
-  readonly task: 'condense' | 'enhance' | 'caption';
+  readonly task: 'enhance' | 'caption';
   readonly systemPrompt: string;
   /** Pictures the writer must see; a non-empty list requires a vision model. */
   readonly images?: readonly EnhanceImageInput[];

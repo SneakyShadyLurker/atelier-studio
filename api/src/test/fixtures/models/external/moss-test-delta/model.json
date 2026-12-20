@@ -1,8 +1,8 @@
 {
-  "id": "krea-test-alpha",
-  "name": "Krea Test Alpha",
-  "family": "krea",
-  "order": 30,
+  "id": "moss-test-delta",
+  "name": "MOSS Test Delta",
+  "family": "moss",
+  "order": 15,
   "saveImageNodeId": "9",
   "requiredPlaceholders": [
     "{{prompt}}",
@@ -13,7 +13,7 @@
     "{{steps}}"
   ],
   "defaultSteps": 8,
-  "ratioMap": "krea-2048",
+  "ratioMap": "h3image-4mp",
   "supportedRatios": [
     "1:1",
     "4:5",
@@ -34,5 +34,5 @@
     "test-encoder.safetensors",
     "test-vae.safetensors"
   ],
-  "requiredClipType": "krea2"
+  "requiredClipType": "moss_image"
 }

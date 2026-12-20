@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
+  MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 import { SUNBURST_ENHANCE_SYSTEM_PROMPT } from '../prompts/gptSystemPrompt';
 import type { TestTextFeatureProvider } from '../providers/text/featureHelpers';
@@ -71,7 +71,7 @@ describe('POST /api/text-models/warm', () => {
     await warm('alice');
     await warm('alice', 'no-such-model');
     await warm('alice', 'minimax-h3-i2v');
-    await warm('alice', 'krea-2-gonzalomo');
+    await warm('alice', 'moss-base');
     expect(served).toEqual([legacyTextModelId(rt.db, 'mimo')]);
     expect(calls.map((call) => call.systemPrompt)).toEqual(['.']);
   });
@@ -118,7 +118,7 @@ describe('POST /api/text-models/warm', () => {
     expect(calls[0]?.signal.aborted).toBe(false);
   });
 
-  test('passes the matching model system prompt for Sunburst, Krea and Ideogram, and none for motion', async () => {
+  test('passes the matching model system prompt for Sunburst, MOSS and Ideogram, and none for motion', async () => {
     const { provider, calls } = captureWarm();
     setTextModelProviderForTests(provider);
     const rt = testRuntime({
@@ -131,7 +131,7 @@ describe('POST /api/text-models/warm', () => {
       I2V_MOTION_ENHANCE: 'true',
     });
 
-    for (const modelId of ['gpt-image-2.6-sunburst', 'krea-2-gonzalomo', 'ideogram-4-6', 'minimax-h3-i2v']) {
+    for (const modelId of ['gpt-image-2.6-sunburst', 'moss-base', 'ideogram-4-6', 'minimax-h3-i2v']) {
       const res = await rt.fetch('/api/text-models/warm', {
         method: 'POST',
         headers: headers('alice'),
@@ -142,7 +142,7 @@ describe('POST /api/text-models/warm', () => {
 
     expect(calls.map((c) => c.systemPrompt)).toEqual([
       SUNBURST_ENHANCE_SYSTEM_PROMPT,
-      KREA_ENHANCE_SYSTEM_PROMPT,
+      MOSS_ENHANCE_SYSTEM_PROMPT,
       IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
       undefined,
     ]);
@@ -171,7 +171,7 @@ describe('POST /api/text-models/warm', () => {
     const hidden = await rt.fetch('/api/text-models/warm', {
       method: 'POST',
       headers: headers('bob'),
-      body: JSON.stringify({ modelId: 'krea-2-gonzalomo' }),
+      body: JSON.stringify({ modelId: 'moss-base' }),
     });
     expect(hidden.status).toBe(204);
 

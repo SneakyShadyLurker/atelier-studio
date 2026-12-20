@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { ModelStepsSettingsResponse } from '@atelier/shared';
 import { MODEL_STEPS_MAX, MODEL_STEPS_MIN } from '@atelier/shared';
 import { catalogForConfig } from '../providers/comfyui/catalog';
-import { readCondensePrompts, writeCondensePrompts } from '../routing/promptCondensePreference';
 import { testConfig, testRuntime } from '../test/helpers';
 
 // The test config enables the bundled H3 templates.
@@ -34,7 +33,7 @@ async function settings(rt: ReturnType<typeof testRuntime>, user = 'alice'): Pro
 }
 
 describe('model steps settings routes', () => {
-  test('MOSS fast mode is per-user, gated and independent of overrides and prompt condensing', async () => {
+  test('MOSS fast mode is per-user, gated and independent of overrides', async () => {
     const rt = testRuntime(LOCAL_ON);
     const path = '/api/settings/moss-fast-mode';
     const getMode = async (user = 'alice') => {
@@ -52,22 +51,16 @@ describe('model steps settings routes', () => {
     expect((await setMode('true')).status).toBe(400);
 
     await put(rt, 'moss-base', { steps: 30 });
-    writeCondensePrompts(rt.db, 'alice', false);
     const enabled = await setMode(true);
     expect(enabled.status).toBe(200);
     expect(enabled.headers.get('cache-control')).toBe('private, no-store');
     expect(await enabled.json()).toEqual({ available: true, enabled: true });
     expect(await getMode('bob')).toEqual({ available: true, enabled: false });
-    expect(readCondensePrompts(rt.db, 'alice')).toBe(false);
-    writeCondensePrompts(rt.db, 'alice', true);
     expect(await getMode()).toEqual({ available: true, enabled: true });
 
-    writeCondensePrompts(rt.db, 'alice', false);
     expect((await setMode(false)).status).toBe(200);
-    expect(readCondensePrompts(rt.db, 'alice')).toBe(false);
     expect(await getMode()).toEqual({ available: true, enabled: false });
     expect((await settings(rt)).models.find((m) => m.modelId === 'moss-base')?.steps).toBe(30);
-    writeCondensePrompts(rt.db, 'alice', true);
     expect(rt.db.query('SELECT user_id FROM user_preferences').all()).toEqual([]);
   });
 
@@ -106,9 +99,9 @@ describe('model steps settings routes', () => {
   test('PUT rejects out-of-range and non-integer values', async () => {
     const rt = testRuntime(LOCAL_ON);
     for (const steps of [0, MODEL_STEPS_MAX + 1, 8.5, '8']) {
-      expect((await put(rt, 'krea-2-gonzalomo', { steps })).status).toBe(400);
+      expect((await put(rt, 'minimax-h3-image', { steps })).status).toBe(400);
     }
-    expect((await put(rt, 'krea-2-gonzalomo', {})).status).toBe(400);
+    expect((await put(rt, 'minimax-h3-image', {})).status).toBe(400);
     expect((await settings(rt)).models.every((m) => m.steps === null)).toBe(true);
   });
 
@@ -124,15 +117,15 @@ describe('model steps settings routes', () => {
   test('a user without local access sees an empty list and 404s on local models', async () => {
     const rt = testRuntime(LOCAL_ON);
     expect((await settings(rt, 'mallory')).models).toEqual([]);
-    const res = await put(rt, 'krea-2-gonzalomo', { steps: 10 }, 'mallory');
+    const res = await put(rt, 'minimax-h3-image', { steps: 10 }, 'mallory');
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'not found' });
   });
 
   test("another user's overrides are not visible", async () => {
     const rt = testRuntime(LOCAL_ON);
-    await put(rt, 'krea-2-gonzalomo', { steps: 12 }, 'alice');
+    await put(rt, 'minimax-h3-image', { steps: 12 }, 'alice');
     expect((await settings(rt, 'bob')).models.every((m) => m.steps === null)).toBe(true);
-    expect((await settings(rt, 'alice')).models.find((m) => m.modelId === 'krea-2-gonzalomo')?.steps).toBe(12);
+    expect((await settings(rt, 'alice')).models.find((m) => m.modelId === 'minimax-h3-image')?.steps).toBe(12);
   });
 });

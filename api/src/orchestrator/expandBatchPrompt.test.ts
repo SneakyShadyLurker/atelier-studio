@@ -21,9 +21,8 @@ import {
 } from '../prompts/enhanceSystemPrompt';
 import { MOSS_LAYOUT_SYSTEM_PROMPT, compileMossLayoutPrompt } from '../prompts/mossLayout';
 import { H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS, MOSS_PROMPT_EXPAND_BELOW_WORDS } from '../prompts/promptBudget';
-import { expandBatchPrompt } from './expandBatchPrompt';
+import { expandBatchPrompt, promptNeedsQueuedExpansion } from './expandBatchPrompt';
 import { WriterRefusedError } from './rewriteBatchPrompt';
-import { needsQueuedPromptPreparation } from './queuedPromptPreparation';
 
 beforeEach(() => {
   restoreFetch();
@@ -161,11 +160,11 @@ test('with reference pictures a prompt that already names a picture is kept with
   const written = 'The cup in <Picture 1> is <Subject 1>. The target image shows <Subject 1> with a blue finish.';
 
   expect(await expand(runtime, written, H3, undefined, [await picture(16)])).toBe(written);
-  expect(needsQueuedPromptPreparation(runtime.config, H3, written, 1, () => true)).toBe(false);
+  expect(promptNeedsQueuedExpansion(runtime.config, H3, written, 1)).toBe(false);
   expect(reply.calls()).toBe(0);
   // Without pictures the same short text is an ordinary short prompt.
-  expect(needsQueuedPromptPreparation(runtime.config, H3, written, 0, () => true)).toBe(true);
-  expect(needsQueuedPromptPreparation(runtime.config, H3, 'make her jacket red', 1, () => true)).toBe(true);
+  expect(promptNeedsQueuedExpansion(runtime.config, H3, written, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(runtime.config, H3, 'make her jacket red', 1)).toBe(true);
 });
 
 test('an unreadable reference picture fails open without a call', async () => {
@@ -192,11 +191,11 @@ test('expands at 59 words and leaves 60 or more untouched without a call', async
   expect(reply.calls()).toBe(1);
 });
 
-test('leaves Krea and both H3 video prompts untouched without a call', async () => {
+test('leaves cloud image and both H3 video prompts untouched without a call', async () => {
   const reply = replying(EXPANDED);
   const runtime = testRuntime({ seedLegacyText: true });
 
-  for (const modelId of ['krea-2-gonzalomo', 'minimax-h3-i2v', 'minimax-h3-t2v']) {
+  for (const modelId of ['gpt-image-2.6-sunburst', 'minimax-h3-i2v', 'minimax-h3-t2v']) {
     expect(await expand(runtime, SHORT, modelId)).toBe(SHORT);
   }
   expect(reply.calls()).toBe(0);
@@ -268,16 +267,16 @@ test('MOSS_AUTO_EXPAND=false turns the MOSS predicate and pass off and leaves H3
   const on = testRuntime({ seedLegacyText: true });
   const off = testRuntime({ seedLegacyText: true, MOSS_AUTO_EXPAND: 'false' });
 
-  expect(needsQueuedPromptPreparation(on.config, MOSS, SHORT, 0, () => true)).toBe(true);
-  expect(needsQueuedPromptPreparation(on.config, MOSS, wordPrompt(60), 0, () => true)).toBe(false);
-  expect(needsQueuedPromptPreparation(off.config, MOSS, SHORT, 0, () => true)).toBe(false);
-  expect(needsQueuedPromptPreparation(off.config, H3, SHORT, 0, () => true)).toBe(true);
+  expect(promptNeedsQueuedExpansion(on.config, MOSS, SHORT, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(on.config, MOSS, wordPrompt(60), 0)).toBe(false);
+  expect(promptNeedsQueuedExpansion(off.config, MOSS, SHORT, 0)).toBe(false);
+  expect(promptNeedsQueuedExpansion(off.config, H3, SHORT, 0)).toBe(true);
   expect(await expand(off, SHORT, MOSS)).toBe(SHORT);
   expect(reply.calls()).toBe(0);
   // The H3 switch does not reach MOSS either.
   const h3Off = testRuntime({ seedLegacyText: true, H3_IMAGE_AUTO_EXPAND: 'false' });
-  expect(needsQueuedPromptPreparation(h3Off.config, MOSS, SHORT, 0, () => true)).toBe(true);
-  expect(needsQueuedPromptPreparation(h3Off.config, H3, SHORT, 0, () => true)).toBe(false);
+  expect(promptNeedsQueuedExpansion(h3Off.config, MOSS, SHORT, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(h3Off.config, H3, SHORT, 0)).toBe(false);
 });
 
 // A long MOSS prompt with two people, and the layout a writer makes of it.
@@ -321,7 +320,7 @@ test('a MOSS prompt with two people is laid out by the layout writer and stored 
   expect(runtime.logs.some((line) => line.includes('place1') || line.includes('terrace'))).toBe(false);
   // A stored layout is never shown to a writer again.
   expect(await expand(runtime, stored, MOSS)).toBe(stored);
-  expect(needsQueuedPromptPreparation(runtime.config, MOSS, stored, 0, () => true)).toBe(false);
+  expect(promptNeedsQueuedExpansion(runtime.config, MOSS, stored, 0)).toBe(false);
   expect(seen).toHaveLength(1);
 });
 
@@ -369,24 +368,24 @@ test('MOSS_AUTO_LAYOUT=false turns the layout predicate and pass off and leaves 
   const off = testRuntime({ seedLegacyText: true, MOSS_AUTO_LAYOUT: 'false' });
   const expandOff = testRuntime({ seedLegacyText: true, MOSS_AUTO_EXPAND: 'false' });
 
-  expect(needsQueuedPromptPreparation(on.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(true);
-  expect(needsQueuedPromptPreparation(off.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(false);
-  expect(needsQueuedPromptPreparation(off.config, MOSS, SHORT, 0, () => true)).toBe(true);
+  expect(promptNeedsQueuedExpansion(on.config, MOSS, PAIR_PROSE, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(off.config, MOSS, PAIR_PROSE, 0)).toBe(false);
+  expect(promptNeedsQueuedExpansion(off.config, MOSS, SHORT, 0)).toBe(true);
   expect(await expand(off, PAIR_PROSE, MOSS)).toBe(PAIR_PROSE);
   expect(reply.calls()).toBe(0);
   // Each switch is its own: with expansion off a long prompt is still laid out,
   // and a short one with nothing to lay out is not prepared at all.
-  expect(needsQueuedPromptPreparation(expandOff.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(true);
-  expect(needsQueuedPromptPreparation(expandOff.config, MOSS, SHORT, 0, () => true)).toBe(false);
+  expect(promptNeedsQueuedExpansion(expandOff.config, MOSS, PAIR_PROSE, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(expandOff.config, MOSS, SHORT, 0)).toBe(false);
   expect(await expand(expandOff, PAIR_PROSE, MOSS)).toBe(PAIR_LAYOUT);
   expect(reply.calls()).toBe(1);
   // A MOSS row without a graph that takes the prompt unwrapped keeps prose.
-  expect(needsQueuedPromptPreparation(on.config, 'moss-base-variant', PAIR_PROSE, 0, () => true)).toBe(false);
+  expect(promptNeedsQueuedExpansion(on.config, 'moss-base-variant', PAIR_PROSE, 0)).toBe(false);
   expect(await expand(on, PAIR_PROSE, 'moss-base-variant')).toBe(PAIR_PROSE);
   expect(reply.calls()).toBe(1);
   // No other family is ever laid out.
-  for (const modelId of [H3, 'krea-2-gonzalomo']) {
-    expect(needsQueuedPromptPreparation(on.config, modelId, PAIR_PROSE, 0, () => true)).toBe(false);
+  for (const modelId of [H3, 'gpt-image-2.6-sunburst']) {
+    expect(promptNeedsQueuedExpansion(on.config, modelId, PAIR_PROSE, 0)).toBe(false);
   }
 });
 
@@ -436,14 +435,14 @@ test('a MOSS row whose graph wraps the prompt in other text is never laid out', 
 
   const reply = replying(PAIR_LAYOUT);
   const wrapped = testRuntime({ seedLegacyText: true, COMFYUI_MODELS_DIR: root });
-  expect(needsQueuedPromptPreparation(wrapped.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(false);
+  expect(promptNeedsQueuedExpansion(wrapped.config, MOSS, PAIR_PROSE, 0)).toBe(false);
   expect(await expand(wrapped, PAIR_PROSE, MOSS)).toBe(PAIR_PROSE);
   expect(reply.calls()).toBe(0);
   // Its short prompts are still expanded.
-  expect(needsQueuedPromptPreparation(wrapped.config, MOSS, SHORT, 0, () => true)).toBe(true);
+  expect(promptNeedsQueuedExpansion(wrapped.config, MOSS, SHORT, 0)).toBe(true);
   // The same prompt on the built-in graph is laid out.
   const builtin = testRuntime({ seedLegacyText: true });
-  expect(needsQueuedPromptPreparation(builtin.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(true);
+  expect(promptNeedsQueuedExpansion(builtin.config, MOSS, PAIR_PROSE, 0)).toBe(true);
 });
 
 test('MOSS expansion gives up on its own timeout knob', async () => {
@@ -463,18 +462,9 @@ test('H3_IMAGE_AUTO_EXPAND=false turns the preparation predicate and the pass of
   const on = testRuntime({ seedLegacyText: true });
   const off = testRuntime({ seedLegacyText: true, H3_IMAGE_AUTO_EXPAND: 'false' });
 
-  expect(needsQueuedPromptPreparation(on.config, H3, SHORT, 0, () => true)).toBe(true);
-  expect(needsQueuedPromptPreparation(on.config, H3, wordPrompt(60), 0, () => true)).toBe(false);
-  expect(needsQueuedPromptPreparation(off.config, H3, SHORT, 0, () => true)).toBe(false);
-  // The switch is H3-only: Krea condensation keeps its own trigger.
-  expect(needsQueuedPromptPreparation(off.config, 'krea-2-gonzalomo', wordPrompt(400), 0, () => true)).toBe(true);
-  // A user who turned "Condense long prompts" off gets no preparation at all.
-  expect(needsQueuedPromptPreparation(on.config, 'krea-2-gonzalomo', wordPrompt(400), 0, () => false)).toBe(false);
-  // The switch is read only for a condensation candidate.
-  const unread = () => { throw new Error('condense switch read for a non-candidate'); };
-  expect(needsQueuedPromptPreparation(on.config, H3, SHORT, 0, unread)).toBe(true);
-  expect(needsQueuedPromptPreparation(on.config, 'krea-2-gonzalomo', SHORT, 0, unread)).toBe(false);
-  expect(needsQueuedPromptPreparation(on.config, 'krea-2-gonzalomo', SHORT, 0, () => true)).toBe(false);
+  expect(promptNeedsQueuedExpansion(on.config, H3, SHORT, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(on.config, H3, wordPrompt(60), 0)).toBe(false);
+  expect(promptNeedsQueuedExpansion(off.config, H3, SHORT, 0)).toBe(false);
   expect(await expand(off, SHORT)).toBe(SHORT);
   expect(reply.calls()).toBe(0);
 });
@@ -694,9 +684,9 @@ describe('Ideogram caption conversion', () => {
     const written = JSON.stringify(CAPTION);
 
     expect(await expand(runtime, written, IDEOGRAM)).toBe(written);
-    expect(needsQueuedPromptPreparation(runtime.config, IDEOGRAM, written, 0, () => true)).toBe(false);
-    expect(needsQueuedPromptPreparation(runtime.config, IDEOGRAM, SHORT, 0, () => true)).toBe(true);
-    expect(needsQueuedPromptPreparation(runtime.config, IDEOGRAM, wordPrompt(400), 0, () => true)).toBe(true);
+    expect(promptNeedsQueuedExpansion(runtime.config, IDEOGRAM, written, 0)).toBe(false);
+    expect(promptNeedsQueuedExpansion(runtime.config, IDEOGRAM, SHORT, 0)).toBe(true);
+    expect(promptNeedsQueuedExpansion(runtime.config, IDEOGRAM, wordPrompt(400), 0)).toBe(true);
     expect(reply.calls()).toBe(0);
   });
 
@@ -704,11 +694,11 @@ describe('Ideogram caption conversion', () => {
     const reply = replying(JSON.stringify(CAPTION));
     const off = testRuntime({ seedLegacyText: true, IDEOGRAM_AUTO_CAPTION: 'false' });
 
-    expect(needsQueuedPromptPreparation(off.config, IDEOGRAM, SHORT, 0, () => true)).toBe(false);
+    expect(promptNeedsQueuedExpansion(off.config, IDEOGRAM, SHORT, 0)).toBe(false);
     expect(await expand(off, SHORT, IDEOGRAM)).toBe(SHORT);
     expect(reply.calls()).toBe(0);
     // The switch is Ideogram-only.
-    expect(needsQueuedPromptPreparation(off.config, H3, SHORT, 0, () => true)).toBe(true);
+    expect(promptNeedsQueuedExpansion(off.config, H3, SHORT, 0)).toBe(true);
   });
 
   test('gives up on its own timeout knob and keeps the original prompt', async () => {

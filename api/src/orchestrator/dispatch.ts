@@ -31,7 +31,7 @@ export interface DispatchDeps {
   logger: AppLogger;
   keyStore: KeyStore | undefined;
   healthSnapshot: HealthSnapshot;
-  /** Text-model routing for the pipeline's fallback prompt condensation. */
+  /** Text-model routing for the pipeline's queued prompt rewrites. */
   text: TextServices;
 }
 

@@ -36,7 +36,7 @@ function postGenerate(
 describe('POST /api/generate local-model allowlist', () => {
   test('every local model is indistinguishable from an unknown id for a non-listed user', async () => {
     const ids = LOCAL_MODELS.map((model) => model.id);
-    for (const id of ['krea-2-gonzalomo', 'moss-base', 'minimax-h3-image', 'minimax-h3-i2v', 'minimax-h3-t2v']) {
+    for (const id of ['moss-base', 'minimax-h3-image', 'minimax-h3-i2v', 'minimax-h3-t2v']) {
       expect(ids).toContain(id);
     }
     const availability = new Map<string, ModelAvailability>(
@@ -58,11 +58,11 @@ describe('POST /api/generate local-model allowlist', () => {
 
   test('a listed user still reaches the existing availability guard', async () => {
     const availability = new Map<string, ModelAvailability>([
-      ['krea-2-gonzalomo', { ok: false, checkedAt: 1, reason: 'unavailable' }],
+      ['moss-base', { ok: false, checkedAt: 1, reason: 'unavailable' }],
     ]);
     const { app } = testRuntime({ ...VIDEO_ON, availability });
 
-    const response = await postGenerate(app, 'alice', 'krea-2-gonzalomo');
+    const response = await postGenerate(app, 'alice', 'moss-base');
 
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ error: 'model offline', code: 'MODEL_OFFLINE' });

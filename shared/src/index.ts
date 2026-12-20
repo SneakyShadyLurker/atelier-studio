@@ -831,7 +831,6 @@ export const TEXT_USER_TASKS = [
   'motion',
   'ai-fill',
   'brainstorm',
-  'condense',
   'storytelling',
   'story-segments',
   'infer',
@@ -861,7 +860,6 @@ export const TEXT_TASK_LABELS = {
   motion: 'Motion writer',
   'ai-fill': 'AI fill',
   brainstorm: 'Brainstorm',
-  condense: 'Krea condense',
   storytelling: 'Story planner',
   'story-segments': 'Story segments',
   infer: 'Dimension inference',
@@ -875,7 +873,6 @@ export const TEXT_TASK_LABELS = {
 export const TEXT_TASK_DESCRIPTIONS = {
   enhance: 'Rewrites a prompt before it renders.',
   motion: 'Rewrites the motion prompt when you animate an image.',
-  condense: 'Shortens long prompts for Krea.',
   storytelling: 'Plans the segments of a story.',
   'story-segments': 'Writes the motion prompt for each story segment.',
   'ai-fill': 'Fills the ai-fill parts of a template when you generate.',
@@ -898,7 +895,7 @@ export interface TextTaskGroup {
 
 /** Features grouped by where they appear, in display order. Every task sits in exactly one group. */
 export const TEXT_TASK_GROUPS = [
-  { id: 'composer', label: 'Composer', tasks: ['enhance', 'motion', 'condense'], needsPromptLibrary: false },
+  { id: 'composer', label: 'Composer', tasks: ['enhance', 'motion'], needsPromptLibrary: false },
   { id: 'stories', label: 'Stories', tasks: ['storytelling', 'story-segments'], needsPromptLibrary: false },
   {
     id: 'prompt-library',
@@ -1295,19 +1292,6 @@ export interface ModelResolutionPutRequest {
   readonly downscale?: boolean;
 }
 
-/** The user's "Condense long prompts" switch for Krea rows. */
-export interface PromptCondenseSettingsResponse {
-  /** False when the user sees no model whose prompts are condensed; the switch is then hidden. */
-  readonly available: boolean;
-  /** True (the default) lets queued preparation shorten an over-budget prompt. */
-  readonly enabled: boolean;
-}
-
-export interface PromptCondensePutRequest {
-  /** false renders over-budget prompts as submitted. */
-  readonly enabled: boolean;
-}
-
 /** Advisory leading ai-fill frame naming the text model serving the fill. */
 export type AiFillBackendFrame = AiFillBackendFrameWire;
 
@@ -1533,8 +1517,6 @@ type _NoUserIdOnModelStepsSetting = _Assert<_NoUserIdOn<ModelStepsSetting>>;
 type _NoUserIdOnModelResolutionSettings = _Assert<_NoUserIdOn<ModelResolutionSettingsResponse>>;
 type _NoUserIdOnModelResolutionSetting = _Assert<_NoUserIdOn<ModelResolutionSetting>>;
 type _NoUserIdOnModelResolutionPut = _Assert<_NoUserIdOn<ModelResolutionPutRequest>>;
-type _NoUserIdOnPromptCondenseSettings = _Assert<_NoUserIdOn<PromptCondenseSettingsResponse>>;
-type _NoUserIdOnPromptCondensePut = _Assert<_NoUserIdOn<PromptCondensePutRequest>>;
 type _NoUserIdOnBrainstormCharactersRequest = _Assert<_NoUserIdOn<BrainstormCharactersRequest>>;
 type _NoUserIdOnDraftListRequest = _Assert<_NoUserIdOn<DraftVariableListRequest>>;
 type _NoUserIdOnDraftVariableListResponse = _Assert<_NoUserIdOn<DraftVariableListResponse>>;

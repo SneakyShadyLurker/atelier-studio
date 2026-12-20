@@ -207,9 +207,11 @@
    A native modal is below the pseudo tree too: while one is open, exclude
    every element outside modal dialogs from capture, including React's inline
    names and WebKit's header/dock names. Dialog parts keep their own motion.
-   Gate on :modal, not inert (view navigation also uses inert). */
-:root:has(dialog:modal),
-:root:has(dialog:modal) :not(dialog:modal, dialog:modal *) {
+   Gate on data-modal-open (set synchronously by DialogShell around showModal)
+   rather than :root:has(dialog:modal), which triggers full-document style
+   invalidation on every keystroke and scroll even when no modal is open. */
+:root[data-modal-open='true'],
+:root[data-modal-open='true'] :not(dialog:modal, dialog:modal *) {
   view-transition-name: none !important;
 }
 

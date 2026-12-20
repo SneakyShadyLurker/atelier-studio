@@ -4,9 +4,9 @@ import { resolveDuration } from './lib/durations';
 import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import { flushSync } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useShallow } from 'zustand/react/shallow';
 import { HISTORY_WRITE_MUTATION_KEY } from './hooks/historyWrites';
 import { invalidateLibrary } from './hooks/invalidateLibrary';
-import { useDebouncedValue } from './hooks/useDebouncedValue';
 import { resolveActiveBatchId } from './lib/burstFollow';
 import { describeError } from './lib/errorCopy';
 import { COMPOSER_FRAME_UPDATE } from './lib/composerMotion';
@@ -19,7 +19,7 @@ import { nextSeed } from './lib/seed';
 import { isFeedView, scopeTitle, shouldShowComposer } from './lib/viewChrome';
 import { viewNavDirection, type ViewNavDirection } from './lib/viewNav';
 import Canvas, { type CanvasHandle } from './components/Canvas';
-import Composer from './components/Composer';
+import Composer, { type ComposerProps } from './components/Composer';
 import Lightbox from './components/Lightbox';
 import { runWhenReachable } from './lib/focus';
 import { batchSuccessor, focusSuccessor } from './lib/focusSuccessor';
@@ -153,6 +153,48 @@ function HistoryHeadProbe({ view, q }: { view: AppView; q: string }) {
   return null;
 }
 
+// Isolates high-frequency prompt keystrokes from AppContent so typing in the
+// Composer never re-renders the shell, Sidebar, Canvas, or dialogs.
+function ComposerDock(props: Omit<ComposerProps, 'prompt'>) {
+  const prompt = useAtelierStore((state) => state.draft.prompt);
+  return <Composer {...props} prompt={prompt} />;
+}
+
+// Debounces live store.q through an external subscription so typing in Sidebar
+// search never re-renders AppContent on every keystroke.
+function useDebouncedStoreQ(delayMs: number): string {
+  const [debounced, setDebounced] = useState(() => useAtelierStore.getState().q);
+  useEffect(() => {
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = (next: string) => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = undefined;
+        setDebounced(next);
+      }, delayMs);
+    };
+    let last = useAtelierStore.getState().q;
+    // Reconcile any store.q hydrated between initial render and this effect
+    // (e.g. a direct `/?q=...` link applied by useUrlState's layout effect)
+    // without waiting for a subsequent keystroke.
+    queueMicrotask(() => {
+      if (!cancelled) setDebounced((current) => (current === last ? current : last));
+    });
+    const unsubscribe = useAtelierStore.subscribe((state) => {
+      if (state.q === last) return;
+      last = state.q;
+      sync(last);
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [delayMs]);
+  return debounced;
+}
+
 function AppContent() {
   const queryClient = useQueryClient();
   const sidebarRef = useRef<HTMLElement | null>(null);
@@ -161,7 +203,19 @@ function AppContent() {
   const promptsEnabled = promptLibrary.enabled;
   const textModelsEnabled = useTextModelsEntry();
   useUrlState(promptLibrary.gated);
-  const draft = useAtelierStore((state) => state.draft);
+  // Only subscribe to the low-churn Composer settings AppContent actually
+  // derives from. Typing prompt / motionPrompt / storyOutline / brainstormBrief
+  // or editing refImages / rollQueue never re-renders AppContent.
+  const draftSettings = useAtelierStore(useShallow((state) => ({
+    modelId: state.draft.modelId,
+    ratio: state.draft.ratio,
+    count: state.draft.count,
+    durationFrames: state.draft.durationFrames,
+    lastImageModelId: state.draft.lastImageModelId,
+    i2vSourceUploadId: state.draft.i2vSourceUploadId,
+    i2vSourcePrompt: state.draft.i2vSourcePrompt,
+    extendsTileId: state.draft.extendsTileId,
+  })));
   const activeBatchId = useAtelierStore((state) => state.activeBatchId);
   const lightbox = useAtelierStore((state) => state.lightbox);
   const requestedView = useAtelierStore((state) => state.view);
@@ -180,7 +234,6 @@ function AppContent() {
   if (stageNav.key !== stageKey) {
     setStageNav({ key: stageKey, kind: view.kind, direction: viewNavDirection(stageNav.kind, view.kind) });
   }
-  const q = useAtelierStore((state) => state.q);
   const sidebarOpen = useAtelierStore((state) => state.sidebarOpen);
   const composerExpanded = useAtelierStore((state) => state.composerExpanded);
   const setDraft = useAtelierStore((state) => state.setDraft);
@@ -210,15 +263,9 @@ function AppContent() {
   const modelsQuery = useModels();
   const models = useMemo(() => modelsQuery.data ?? [], [modelsQuery.data]);
   const modelById = useMemo(() => new Map(models.map((model) => [model.id, model])), [models]);
-  // Trailing-edge debounce of the value feeding the history infinite query +
-  // Canvas reconcile. The search input stays bound to the immediate store `q`
-  // so typing is responsive; only this lagged value drives the query KEY, so
-  // search-typing issues ONE /history request after input settles rather than
-  // one per keystroke (useDeferredValue does NOT bound network requests — per
-  // React docs debounce is the right tool here). The SSE-scope desync is
-  // handled structurally by useGenerate's pinned write key + the broad
-  // invalidate-on-settle, not by this value.
-  const debouncedQ = useDebouncedValue(q, 250);
+  // Trailing-edge debounce of store `q` feeding the history infinite query +
+  // Canvas reconcile without subscribing AppContent to every search keystroke.
+  const debouncedQ = useDebouncedStoreQ(250);
   const historyQuery = useHistory(view, debouncedQ);
   const archiveScope = view.kind === 'archive' ? view.scope : undefined;
   const archiveQuery = useArchiveQuery(archiveScope, view.kind === 'archive');
@@ -260,7 +307,6 @@ function AppContent() {
   // The action opens the optional steering dialog; its submit starts the card.
   const ephemera = useEphemera();
   const createCardFromTile = useCharacterCardFromTile();
-  const cardPendingTileIds = useAtelierStore((state) => state.cardPendingTileIds);
   const handleCreateCardTile = useCallback(
     (_batch: Batch, tile: DoneTile) => {
       setCardTile(tile);
@@ -348,33 +394,33 @@ function AppContent() {
   });
 
   const effectiveModel = useMemo(
-    () => resolveEffectiveModel(models, draft.modelId),
-    [models, draft.modelId],
+    () => resolveEffectiveModel(models, draftSettings.modelId),
+    [models, draftSettings.modelId],
   );
   const effectiveModelId = effectiveModel?.id ?? '';
-  const draftModelId = draft.modelId;
+  const draftModelId = draftSettings.modelId;
   // Remember the composer settings across reloads. The raw selection, not the
   // effective fallback, so an offline host's model is still restored once it
   // returns; the model's metadata keeps image-to-video rows out of storage.
-  const selectedIsI2V = modelById.get(draft.modelId)?.supportsI2V === true;
+  const selectedIsI2V = modelById.get(draftSettings.modelId)?.supportsI2V === true;
   useEffect(() => {
     saveComposerPrefs(composerPrefsFromDraft(
-      { modelId: draft.modelId, ratio: draft.ratio, count: draft.count, durationFrames: draft.durationFrames, lastImageModelId: draft.lastImageModelId },
+      { modelId: draftSettings.modelId, ratio: draftSettings.ratio, count: draftSettings.count, durationFrames: draftSettings.durationFrames, lastImageModelId: draftSettings.lastImageModelId },
       selectedIsI2V,
     ));
-  }, [draft.modelId, draft.ratio, draft.count, draft.durationFrames, draft.lastImageModelId, selectedIsI2V]);
+  }, [draftSettings.modelId, draftSettings.ratio, draftSettings.count, draftSettings.durationFrames, draftSettings.lastImageModelId, selectedIsI2V]);
   // A boolean, not the model object, so availability polls don't churn the
   // memoized batch-action handler.
   const pickerAvailable = promptPickerAvailable(promptsEnabled, effectiveModel);
-  const effectiveRatio: Ratio = draft.ratio !== null && effectiveModel?.supportedRatios.includes(draft.ratio) ? draft.ratio : effectiveModel?.defaultRatio ?? effectiveModel?.supportedRatios[0] ?? '1:1';
-  const effectiveStoryRatio: Ratio = draft.ratio !== null && effectiveModel?.supportedRatios.includes(draft.ratio)
-    ? draft.ratio
+  const effectiveRatio: Ratio = draftSettings.ratio !== null && effectiveModel?.supportedRatios.includes(draftSettings.ratio) ? draftSettings.ratio : effectiveModel?.defaultRatio ?? effectiveModel?.supportedRatios[0] ?? '1:1';
+  const effectiveStoryRatio: Ratio = draftSettings.ratio !== null && effectiveModel?.supportedRatios.includes(draftSettings.ratio)
+    ? draftSettings.ratio
     : effectiveModel?.supportedRatios[0] ?? '1:1';
   // Undefined on image models — the chip is hidden and no duration is sent.
   const supportedDurations = effectiveModel?.supportedDurations;
   const effectiveDuration = supportedDurations === undefined
     ? undefined
-    : resolveDuration(supportedDurations, draft.durationFrames ?? undefined, effectiveModel?.defaultDuration);
+    : resolveDuration(supportedDurations, draftSettings.durationFrames ?? undefined, effectiveModel?.defaultDuration);
   // Single source of truth for the highlighted batch in the sidebar rail:
   // while a burst is being followed this resolves to the burst anchor (the
   // newest batch of the burst). A manual selection clears the follow anchor
@@ -408,7 +454,6 @@ function AppContent() {
   }, [generateFn]);
 
   const { submitDraft, submitEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
-    draft,
     effectiveModel,
     effectiveRatio,
     effectiveDuration,
@@ -469,26 +514,26 @@ function AppContent() {
   const onCountChange = useCallback((count: Count) => { setDraft({ count }); }, [setDraft]);
   const onRetryModels = useCallback(() => { void refetchModels(); }, [refetchModels]);
   const handleComposerTellStory = useCallback(() => {
-    if (draft.extendsTileId !== undefined) {
+    if (draftSettings.extendsTileId !== undefined) {
       setStorySource({
         mode: 'extend',
-        ...(draft.i2vSourceUploadId ? { sourceUploadId: draft.i2vSourceUploadId } : {}),
-        extendsTileId: draft.extendsTileId,
+        ...(draftSettings.i2vSourceUploadId ? { sourceUploadId: draftSettings.i2vSourceUploadId } : {}),
+        extendsTileId: draftSettings.extendsTileId,
         ratio: effectiveStoryRatio,
       });
       return;
     }
-    if (draft.i2vSourceUploadId !== undefined) {
+    if (draftSettings.i2vSourceUploadId !== undefined) {
       setStorySource({
         mode: 'i2v',
-        sourceUploadId: draft.i2vSourceUploadId,
-        ...(draft.i2vSourcePrompt ? { sourcePrompt: draft.i2vSourcePrompt } : {}),
+        sourceUploadId: draftSettings.i2vSourceUploadId,
+        ...(draftSettings.i2vSourcePrompt ? { sourcePrompt: draftSettings.i2vSourcePrompt } : {}),
         ratio: effectiveStoryRatio,
       });
       return;
     }
     setStorySource({ mode: 't2v', ratio: effectiveStoryRatio });
-  }, [draft.extendsTileId, draft.i2vSourcePrompt, draft.i2vSourceUploadId, effectiveStoryRatio]);
+  }, [draftSettings.extendsTileId, draftSettings.i2vSourcePrompt, draftSettings.i2vSourceUploadId, effectiveStoryRatio]);
 
   const selectBatch = useCallback((batchId: string) => {
     // Manual selection exits burst-follow: pin the highlight to the chosen
@@ -864,7 +909,6 @@ function AppContent() {
                   onAnimateTile={handleAnimateTile}
                   onTellStoryTile={handleTellStoryTile}
                   onCreateCardTile={ephemera.enabled ? handleCreateCardTile : undefined}
-                  cardPendingTileIds={cardPendingTileIds}
                   ref={canvasHandleRef}
                   q={debouncedQ}
                 />
@@ -892,14 +936,13 @@ function AppContent() {
             */}
             <ErrorBoundary resetKeys={[composerResetKey]} fallback={composerErrorFallback}>
               <ViewTransition default="none" enter="composer-enter" exit="composer-exit" update={COMPOSER_FRAME_UPDATE}>
-              <Composer
+              <ComposerDock
                 models={models}
                 modelById={modelById}
-                prompt={draft.prompt}
                 modelId={effectiveModelId}
                 ratio={effectiveRatio}
                 durationFrames={effectiveDuration}
-                count={draft.count}
+                count={draftSettings.count}
                 disabled={models.length === 0}
                 modelsPending={modelsQuery.isPending}
                 inFlightCap={effectiveModel?.concurrencyCapPerUser ?? 0}

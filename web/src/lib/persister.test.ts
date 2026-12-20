@@ -10,9 +10,12 @@ const IDB_KEY = 'atelier-rq-cache-v1:scope-a';
 const LEGACY_IDB_KEY = 'atelier-rq-cache-v1';
 const idbStore = new Map<string, unknown>();
 let readOverride: (() => Promise<unknown>) | undefined;
+let keysOverride: (() => Promise<string[]>) | undefined;
+let delOverride: ((key: string) => Promise<void>) | undefined;
 
 void mock.module('idb-keyval', () => ({
   del: (key: string): Promise<void> => {
+    if (delOverride) return delOverride(key);
     idbStore.delete(key);
     return Promise.resolve();
   },
@@ -23,11 +26,13 @@ void mock.module('idb-keyval', () => ({
     idbStore.set(key, value);
     return Promise.resolve();
   },
-  keys: (): Promise<string[]> => Promise.resolve([...idbStore.keys()]),
+  keys: (): Promise<string[]> => keysOverride
+    ? keysOverride()
+    : Promise.resolve([...idbStore.keys()]),
 }));
 
 const { get, set } = await import('idb-keyval');
-const { createIDBPersister, flushPersisterForTests, preparePersistenceScope, PERSIST_CACHE_VERSION, removePersistedQueryClient, shouldDehydrateQuery } = await import('./persister');
+const { createIDBPersister, flushPersisterForTests, hasPreparedPersistedClient, preparePersistenceScope, PERSIST_CACHE_VERSION, removePersistedQueryClient, shouldDehydrateQuery } = await import('./persister');
 
 // happy-dom has no IndexedDB; idb-keyval is mocked above, so a stub global
 // stands in for a browser that has it. The no-IndexedDB tests remove it.
@@ -102,6 +107,8 @@ beforeEach(async () => {
   await flushPersisterForTests();
   resetSessionScopeForTests();
   readOverride = undefined;
+  keysOverride = undefined;
+  delOverride = undefined;
   idbStore.clear();
   sessionStorage.clear();
 });
@@ -616,5 +623,63 @@ describe('boundPersistedHistory (via persistClient)', () => {
     const stored = await get<PersistedClient>(IDB_KEY);
     if (!stored) throw new Error('expected a persisted client');
     expect(storedHistoryData(stored).pages.length).toBe(8);
+  });
+
+  test('survives a synchronous IndexedDB open error during scope preparation', async () => {
+    readOverride = () => {
+      throw new DOMException('storage denied', 'SecurityError');
+    };
+    await preparePersistenceScope('scope-a');
+    expect(await hasPreparedPersistedClient('scope-a')).toBe(false);
+    expect(await createIDBPersister('scope-a').restoreClient()).toBeUndefined();
+  });
+
+  test('hasPreparedPersistedClient detects cached state without consuming the prefetched restore', async () => {
+    const cached = persistedClient(PERSIST_CACHE_VERSION);
+    await set(IDB_KEY, cached);
+    let reads = 0;
+    readOverride = () => {
+      reads += 1;
+      return Promise.resolve(idbStore.get(IDB_KEY));
+    };
+
+    await preparePersistenceScope('scope-a');
+    expect(await hasPreparedPersistedClient('scope-a')).toBe(true);
+    expect(await createIDBPersister('scope-a').restoreClient()).toEqual(cached);
+    expect(reads).toBe(1);
+  });
+
+  test('preserves the prepared read when stale-key deletion or key enumeration fails', async () => {
+    const cached = clientWithHistory(DEFAULT_SCOPE_KEY, 3);
+    await set(IDB_KEY, cached);
+    await set(LEGACY_IDB_KEY, persistedClient('legacy'));
+    const warn = mock(() => undefined);
+    const originalWarn = console.warn;
+    console.warn = warn;
+    try {
+      // Case 1: stale-key deletion rejects while the active read succeeds.
+      let reads = 0;
+      readOverride = () => {
+        reads += 1;
+        return Promise.resolve(idbStore.get(IDB_KEY));
+      };
+      delOverride = () => Promise.reject(new Error('delete failed'));
+      await preparePersistenceScope('scope-a');
+      expect(await hasPreparedPersistedClient('scope-a')).toBe(true);
+      expect(await createIDBPersister('scope-a').restoreClient()).toEqual(cached);
+      expect(reads).toBe(1);
+
+      // Case 2: key enumeration rejects while the active multi-page read succeeds.
+      reads = 0;
+      delOverride = undefined;
+      keysOverride = () => Promise.reject(new Error('keys failed'));
+      await preparePersistenceScope('scope-a');
+      expect(await hasPreparedPersistedClient('scope-a')).toBe(true);
+      const restored = await createIDBPersister('scope-a').restoreClient();
+      expect(restored).toEqual(cached);
+      expect(reads).toBe(1);
+    } finally {
+      console.warn = originalWarn;
+    }
   });
 });

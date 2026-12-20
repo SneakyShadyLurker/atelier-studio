@@ -1,7 +1,8 @@
-import { isVideoMime, type DoneTile } from '@atelier/shared';
+import { isVideoMime, type DoneTile, type TextModelsResponse } from '@atelier/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { textModelKeys } from '../../../api/textModels';
 import { useCachedMedia } from '../../../hooks/useCachedMedia';
-import { useTextModelGate } from '../../../hooks/useTextModelGate';
 import { goToTextModels } from '../../../lib/textModelsNav';
 import TextModelNote from '../../TextModelNote';
 import { I } from '../../icons/I';
@@ -110,10 +111,11 @@ function TileActionButton({ label, tip, busyTip = 'Preparing…', icon, disabled
 }
 
 /** Tile-level Tell Story runs the storytelling text task, so with no text model
- *  configured it opens the text-model note under itself (decision 3). Its own
- *  component so only tiles that offer the action subscribe to the gate. */
+ *  configured it opens the text-model note under itself (decision 3). Reads the
+ *  already-populated query cache on click rather than subscribing every visible
+ *  tile to two TanStack Query observers. */
 function TellStoryAction({ label, disabled, onTellStory }: { label: string; disabled: boolean; onTellStory: () => Promise<boolean> }) {
-  const gate = useTextModelGate();
+  const queryClient = useQueryClient();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
   return (
@@ -125,7 +127,9 @@ function TellStoryAction({ label, disabled, onTellStory }: { label: string; disa
         disabled={disabled}
         buttonRef={buttonRef}
         onAction={() => {
-          if (gate.availability !== 'none') return onTellStory();
+          const data = queryClient.getQueryData<TextModelsResponse>(textModelKeys.all());
+          const list: unknown = data?.models;
+          if (!Array.isArray(list) || list.length > 0) return onTellStory();
           setNoteOpen(true);
           return Promise.resolve(false);
         }}

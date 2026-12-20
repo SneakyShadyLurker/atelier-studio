@@ -283,6 +283,10 @@ function loadingStateFromTaggedPages(pages: readonly HistoryPageWithLoading[]): 
 // repeated `select` calls with the same `data` object skip the page map walk
 // entirely. WeakMap so stale data objects GC naturally.
 const taggedHistoryCache = new WeakMap<InfiniteData<HistoryPage<Batch>>, HistoryData>();
+// Per-page cache: an SSE tile update rewrites only page 0 while older pages keep
+// their object references, so caching tagged pages avoids walking and reallocating
+// every untouched page on every stream event.
+const taggedPageCache = new WeakMap<HistoryPage<Batch>, HistoryPageWithLoading>();
 
 function tagHistoryData(data: InfiniteData<HistoryPage<Batch>>): HistoryData {
   const cached = taggedHistoryCache.get(data);
@@ -299,14 +303,21 @@ function tagHistoryData(data: InfiniteData<HistoryPage<Batch>>): HistoryData {
 }
 
 function tagHistoryPage(page: HistoryPage<Batch>): HistoryPageWithLoading {
+  const cached = taggedPageCache.get(page);
+  if (cached) return cached;
   const { loadingTileCount, loadingBatches } = loadingStateFromPages([page]);
-  return {
+  const tagged: HistoryPageWithLoading = {
     ...page,
     loadingTileCount,
     hasLoadingTiles: loadingTileCount > 0,
     loadingBatches,
     activeByModel: activeByModelFromBatches(page.items),
   };
+  taggedPageCache.set(page, tagged);
+  // Also self-index the tagged output so calling tagHistoryPage on an already-tagged
+  // page (e.g. from fetchHistoryPage) short-circuits in O(1).
+  taggedPageCache.set(tagged, tagged);
+  return tagged;
 }
 
 export function normalizeBatch(batch: Batch): Batch {

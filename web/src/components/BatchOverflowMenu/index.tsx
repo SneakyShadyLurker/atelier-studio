@@ -42,6 +42,16 @@ const GROUP_ORDER: readonly { key: GroupKey; label: string }[] = [
   { key: 'organize', label: 'Organize' },
 ];
 
+/** Zero-allocation check matching `buildBatchOverflowGroups(...).length > 0`. */
+export function hasBatchOverflowItems({
+  batch, promptsEnabled, i2vAvailable = false, promptTruncated = false, isPhone,
+}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'i2vAvailable' | 'promptTruncated'> & { isPhone: boolean }): boolean {
+  if (isPhone || promptsEnabled || promptTruncated || !batch.pinned) return true;
+  if (batch.story?.status === 'rendering') return true;
+  const sequenceActions = sequenceActionAvailability(batch, i2vAvailable);
+  return sequenceActions.playMaster || sequenceActions.downloadMaster || sequenceActions.extend || sequenceActions.discardTail;
+}
+
 export function buildBatchOverflowGroups({
   batch, promptsEnabled, readOnlyActions, i2vAvailable = false, promptTruncated = false, isPhone,
 }: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'readOnlyActions' | 'i2vAvailable' | 'promptTruncated'> & { isPhone: boolean }) {

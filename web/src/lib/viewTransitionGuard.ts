@@ -174,6 +174,14 @@ export function installViewTransitionGuard(doc: Document = document): () => void
   const native = host.startViewTransition.bind(doc);
   const shadowed = Object.getOwnPropertyDescriptor(host, 'startViewTransition');
 
+  const needsFeedVtFlag = typeof CSS === 'undefined' || !CSS.supports('view-transition-group', 'contain');
+  const syncFeedVtFlag = () => {
+    if (!needsFeedVtFlag) return;
+    const active = doc.querySelector('[data-testid="canvas-scroller"] [style*="view-transition-name"]') !== null;
+    if (active) doc.documentElement.dataset.feedVt = 'true';
+    else delete doc.documentElement.dataset.feedVt;
+  };
+
   const start: StartViewTransition = (argument) => {
     const commit: PendingCommit = { prior: doc.activeElement };
     const update = typeof argument === 'function' ? argument : argument?.update ?? undefined;
@@ -195,21 +203,34 @@ export function installViewTransitionGuard(doc: Document = document): () => void
       } finally {
         committing = false;
       }
-      if (isThenable(result)) void Promise.resolve(result).then(settle, settle);
-      else settle();
+      syncFeedVtFlag();
+      if (isThenable(result)) {
+        void Promise.resolve(result).then(() => {
+          syncFeedVtFlag();
+          settle();
+        }, settle);
+      } else {
+        settle();
+      }
       return result;
     };
     pending = commit;
+    syncFeedVtFlag();
     let transition: ViewTransition;
     try {
       transition = native(typeof argument === 'function' || argument == null ? guarded : { ...argument, update: guarded });
     } catch (error) {
       settle();
+      delete doc.documentElement.dataset.feedVt;
       throw error;
     }
+    if (needsFeedVtFlag) queueMicrotask(syncFeedVtFlag);
     running = transition;
     const ended = () => {
-      if (running === transition) running = null;
+      if (running === transition) {
+        running = null;
+        delete doc.documentElement.dataset.feedVt;
+      }
     };
     void transition.finished.then(ended, ended);
     return transition;
@@ -275,5 +296,6 @@ export function installViewTransitionGuard(doc: Document = document): () => void
     committing = false;
     running = null;
     rescued = null;
+    delete doc.documentElement.dataset.feedVt;
   };
 }

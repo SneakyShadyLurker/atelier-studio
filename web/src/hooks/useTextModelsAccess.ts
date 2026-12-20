@@ -1,5 +1,5 @@
 import { useTextModels } from './useTextModels';
-import { useTextProviders } from './useTextProviders';
+import { useTextProviders } from './useTextProvidersProbe';
 
 /**
  * Who the Text models view is for. The admin probe (`GET /api/text-providers`)

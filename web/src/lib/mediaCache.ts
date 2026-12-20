@@ -69,6 +69,7 @@ let maxRetryAfterMs = DEFAULT_MAX_RETRY_AFTER_MS;
 let totalBytes = 0;
 // Insertion order is recency: a touch re-inserts the entry at the end.
 const entries = new Map<string, Entry>();
+let newestUrl: string | undefined;
 // Listeners outlive entries: a consumer subscribes before it retains, and an
 // evicted URL that comes back must still reach the same subscribers.
 const listeners = new Map<string, Set<() => void>>();
@@ -99,13 +100,16 @@ function setSnapshot(entry: Entry, snapshot: MediaSnapshot): void {
 }
 
 function touch(entry: Entry): void {
+  if (newestUrl === entry.url) return;
   entries.delete(entry.url);
   entries.set(entry.url, entry);
+  newestUrl = entry.url;
 }
 
 function drop(entry: Entry): void {
   if (entries.get(entry.url) !== entry) return;
   entries.delete(entry.url);
+  if (newestUrl === entry.url) newestUrl = undefined;
   entry.controller?.abort();
   entry.controller = null;
   if (entry.retryTimer !== null) clearTimeout(entry.retryTimer);
@@ -163,10 +167,12 @@ function start(entry: Entry): void {
     .then(async (response) => {
       if (!current()) return;
       if (response.status === 503) {
+        void response.body?.cancel().catch(() => undefined);
         scheduleRetry(entry, retryAfterMs(response));
         return;
       }
       if (!response.ok) {
+        void response.body?.cancel().catch(() => undefined);
         entry.controller = null;
         setSnapshot(entry, ERROR);
         return;
@@ -197,8 +203,7 @@ function settleRelease(entry: Entry): void {
 export function getMediaSnapshot(url: string): MediaSnapshot | undefined {
   const entry = entries.get(url);
   if (!entry) return undefined;
-  // A read is a use: the entry a remount repaints from is the freshest.
-  if (entry.snapshot.status === 'ready') touch(entry);
+  touch(entry);
   return entry.snapshot;
 }
 
@@ -234,6 +239,7 @@ export function retainMedia(url: string, options: RetainOptions = {}): () => voi
       retryTimer: null,
     };
     entries.set(url, entry);
+    newestUrl = url;
     start(entry);
     notify(url);
   }
@@ -265,6 +271,7 @@ export function mediaCacheBytes(): number {
 export function resetMediaCacheForTests(options: { capBytes?: number; backoffMs?: number; maxRetryAfterMs?: number } = {}): void {
   for (const entry of [...entries.values()]) drop(entry);
   entries.clear();
+  newestUrl = undefined;
   listeners.clear();
   totalBytes = 0;
   capBytes = options.capBytes ?? defaultCapBytes();

@@ -1,6 +1,6 @@
 import { isVideoMime, type ArchivedTile } from '@atelier/shared';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import { useCachedMedia, useCachedThumb } from '../../hooks/useCachedMedia';
 import { getRatioDefinition } from '../../lib/ratios';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
@@ -37,21 +37,22 @@ interface ArchiveProps {
 
 interface ArchiveTileCardProps {
   tile: ArchivedTile;
-  archivedDate: string;
-  onOpen: () => void;
-  onRestore: () => void;
-  onDelete: () => void;
+  onOpen: (tile: ArchivedTile) => void;
+  onRestore: (tileId: string) => void;
+  onDelete: (tileId: string) => void;
 }
 
 // One archived tile: media, its actions and the identity block. Its own
-// component so the full-prompt card has per-tile state. Nothing about the
-// prompt line itself opens the full text (no hover, focus or tap); a cut-off
-// prompt adds a "Show full prompt" action beside Restore and Delete, the
-// Archive's counterpart of the feed's More menu item.
-function ArchiveTileCard({ tile, archivedDate, onOpen, onRestore, onDelete }: ArchiveTileCardProps) {
+// memoized component so scrolling virtual rows never re-renders staying cards
+// and each card owns its full-prompt state. Nothing about the prompt line
+// itself opens the full text (no hover, focus or tap); a cut-off prompt adds
+// a "Show full prompt" action beside Restore and Delete, the Archive's
+// counterpart of the feed's More menu item.
+const ArchiveTileCard = memo(function ArchiveTileCard({ tile, onOpen, onRestore, onDelete }: ArchiveTileCardProps) {
   const [promptOpen, setPromptOpen] = useState(false);
   const [promptTruncated, setPromptTruncated] = useState(false);
   const promptButtonRef = useRef<HTMLButtonElement | null>(null);
+  const archivedDate = archiveDateFormatter.format(tile.archivedAt);
   return (
     <div className={styles.tile}>
       <div className={styles.media}>
@@ -63,7 +64,7 @@ function ArchiveTileCard({ tile, archivedDate, onOpen, onRestore, onDelete }: Ar
           // re-chunked rows) must not replay the video develop.
           data-seen="true"
           style={{ aspectRatio: tileAspectRatio(tile) }}
-          onClick={onOpen}
+          onClick={() => { onOpen(tile); }}
         >
           {isVideoMime(tile.mime) ? (
             <ArchiveVideo tile={tile} />
@@ -97,7 +98,7 @@ function ArchiveTileCard({ tile, archivedDate, onOpen, onRestore, onDelete }: Ar
               data-tip="Restore"
               onClick={(event) => {
                 event.stopPropagation();
-                onRestore();
+                onRestore(tile.id);
               }}
             >
               <I.reroll />
@@ -110,7 +111,7 @@ function ArchiveTileCard({ tile, archivedDate, onOpen, onRestore, onDelete }: Ar
               data-tip-place="above-end"
               onClick={(event) => {
                 event.stopPropagation();
-                onDelete();
+                onDelete(tile.id);
               }}
             >
               <I.trash />
@@ -135,7 +136,7 @@ function ArchiveTileCard({ tile, archivedDate, onOpen, onRestore, onDelete }: Ar
       </div>
     </div>
   );
-}
+});
 
 function EmptyArchive() {
   return (
@@ -169,13 +170,14 @@ function ArchiveImage({ tile }: { tile: ArchivedTile }) {
   // Read through the session media cache: a virtualized remount repaints
   // from memory instead of downloading the thumbnail again.
   const thumbSrc = useCachedThumb(tile.thumbUrl, tile.url);
+  const imgRef = useCallback((image: HTMLImageElement | null) => {
+    if (image?.complete && image.naturalWidth > 0) setLoaded(true);
+  }, []);
   return (
     <>
       <span className={`${styles.skeleton} ${loaded ? styles.skeletonHidden : ''}`} aria-hidden="true" />
       <img
-        ref={(image) => {
-          if (image?.complete && image.naturalWidth > 0) setLoaded(true);
-        }}
+        ref={imgRef}
         className={loaded ? styles.imageLoaded : undefined}
         src={thumbSrc}
         alt={`${tile.prompt} — generated with ${tile.modelLabel}`}
@@ -224,6 +226,7 @@ function Archive({
   // Tiles whose Restore or Delete is in flight: filtered out at once (their
   // exit is the tile boundary's, below) and brought back if the action fails.
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingIdsRef = useRef<Set<string>>(new Set());
   // Tiles a failed action brought back: they re-enter with `tile-enter`. Every
   // other insertion (first load, pagination, a tile scrolling into the
   // rendered window) is historical and has no entrance.
@@ -269,8 +272,9 @@ function Archive({
   // A failed action must not hide the tile forever: drop it from the pending
   // set so it returns (through the same deferred snapshot, so it enters) and
   // the user can retry. The action's own error toast speaks.
-  const revealTile = (tileId: string) => {
+  const revealTile = useCallback((tileId: string) => {
     if (!mountedRef.current) return;
+    pendingIdsRef.current.delete(tileId);
     setPendingIds((current) => {
       if (!current.has(tileId)) return current;
       const next = new Set(current);
@@ -278,9 +282,9 @@ function Archive({
       return next;
     });
     setRevealedIds((current) => new Set(current).add(tileId));
-  };
+  }, []);
 
-  const runAction = (tileId: string, action: (id: string) => unknown) => {
+  const runAction = useCallback((tileId: string, action: (id: string) => unknown) => {
     let outcome: unknown;
     try {
       outcome = action(tileId);
@@ -291,10 +295,11 @@ function Archive({
     if (outcome instanceof Promise) {
       void outcome.catch(() => { revealTile(tileId); });
     }
-  };
+  }, [revealTile]);
 
-  const removeTile = (tileId: string, action: (id: string) => unknown) => {
-    if (pendingIds.has(tileId)) return;
+  const removeTile = useCallback((tileId: string, action: (id: string) => unknown) => {
+    if (pendingIdsRef.current.has(tileId)) return;
+    pendingIdsRef.current.add(tileId);
     setPendingIds((current) => new Set(current).add(tileId));
     setRevealedIds((current) => {
       if (!current.has(tileId)) return current;
@@ -303,7 +308,15 @@ function Archive({
       return next;
     });
     runAction(tileId, action);
-  };
+  }, [runAction]);
+
+  const handleRestoreTile = useCallback((tileId: string) => {
+    removeTile(tileId, onRestore);
+  }, [onRestore, removeTile]);
+
+  const handleDeleteTile = useCallback((tileId: string) => {
+    setPendingDelete(tileId);
+  }, []);
 
   const visibleItems = useMemo(() => items.filter((tile) => !pendingIds.has(tile.id)), [items, pendingIds]);
   // One render snapshot of the rows: a removal or a failure's return commits
@@ -333,29 +346,25 @@ function Archive({
     : fallbackVirtualRows(virtualRowsData.length, ARCHIVE_FALLBACK_ROWS, () => ARCHIVE_ROW_ESTIMATE, (index) => index);
   const virtualGridHeight = virtualizedHeight(virtualRows.length > 0, rowVirtualizer.getTotalSize(), virtualRowsData.length * ARCHIVE_ROW_ESTIMATE);
 
-  const renderTile = (tile: ArchivedTile) => {
-    const archivedDate = archiveDateFormatter.format(tile.archivedAt);
-    return (
-      // Same capture as a feed tile (motion.css .tile-*), named so a survivor
-      // that re-chunks into another virtual row moves as one group (share).
-      <ViewTransition
-        key={tile.id}
-        name={`tile-${tile.id}`}
-        share="tile-move"
-        default="tile-move"
-        exit="tile-exit"
-        enter={revealedIds.has(tile.id) ? 'tile-enter' : 'none'}
-      >
+  const renderTile = (tile: ArchivedTile) => (
+    // Same capture as a feed tile (motion.css .tile-*), named so a survivor
+    // that re-chunks into another virtual row moves as one group (share).
+    <ViewTransition
+      key={tile.id}
+      name={`tile-${tile.id}`}
+      share="tile-move"
+      default="tile-move"
+      exit="tile-exit"
+      enter={revealedIds.has(tile.id) ? 'tile-enter' : 'none'}
+    >
       <ArchiveTileCard
         tile={tile}
-        archivedDate={archivedDate}
-        onOpen={() => { onOpenTile(tile); }}
-        onRestore={() => { removeTile(tile.id, onRestore); }}
-        onDelete={() => { setPendingDelete(tile.id); }}
+        onOpen={onOpenTile}
+        onRestore={handleRestoreTile}
+        onDelete={handleDeleteTile}
       />
-      </ViewTransition>
-    );
-  };
+    </ViewTransition>
+  );
 
   return (
     <div className={styles.archive} aria-labelledby="atelier-archive-heading">

@@ -1,37 +1,24 @@
-import type { DraftListChanges, ListChange, UnplacedListChange } from '@atelier/shared';
+import type { DraftListChanges, ListChange } from '@atelier/shared';
 import { applyListChanges } from '@atelier/shared/list-draft';
 import { diffWordRuns, type WordRun } from '@atelier/shared/template-rework';
 import { DIFF_MAX_EDIT_LENGTH } from '../../lib/trackedTemplate';
 import type { OptionDraft } from './draftStore';
+import {
+  remapReviewKeys,
+  type ListBaseRow,
+  type ListReview,
+  type ListReviewMode,
+} from './listReviewKeys';
 import { acceptedIds } from './reviewDecisions';
+
+export { remapReviewKeys };
+export type { ListBaseRow, ListReview, ListReviewMode };
 
 /*
  * A variable-list draft under review (spec list-draft-review R5): the placed
  * changes against the editor's rows as they were sent (the base), and the
  * user's decisions. Every change starts accepted (D4). Pure.
  */
-
-export type ListReviewMode = 'extend' | 'rework';
-
-/** One non-blank editor row as the request carried it: its key, trimmed value and weight. */
-export interface ListBaseRow {
-  readonly key: string;
-  readonly value: string;
-  readonly weight: number;
-}
-
-export interface ListReview {
-  /** Add options or Rework: the mode "Rework again" reopens on. */
-  readonly mode: ListReviewMode;
-  readonly base: readonly ListBaseRow[];
-  readonly changes: readonly ListChange[];
-  readonly unplaced: readonly UnplacedListChange[];
-  readonly summary: string | null;
-  /** The instructions the draft was asked with ('' when left blank); prefill for "Rework again". */
-  readonly instructions: string;
-  /** Ids of rejected changes, ascending, without duplicates. */
-  readonly rejected: readonly number[];
-}
 
 type EditChange = Extract<ListChange, { op: 'edit' }>;
 type RemoveChange = Extract<ListChange, { op: 'remove' }>;
@@ -108,15 +95,6 @@ export function applyReview(rows: readonly OptionDraft[], review: ListReview, ne
   }
   for (const row of survivors) if (!baseKeys.has(row.key)) next.push(row);
   return next;
-}
-
-/** The review against rows whose saved keys a save just settled (spec R5.9). */
-export function remapReviewKeys(review: ListReview, keys: ReadonlyMap<string, string>): ListReview {
-  if (!review.base.some((row) => keys.has(row.key))) return review;
-  return { ...review, base: review.base.map((row) => {
-    const key = keys.get(row.key);
-    return key === undefined ? row : { ...row, key };
-  }) };
 }
 
 /** One line of the sheet. */

@@ -88,7 +88,15 @@ function getStore(intervalMs: number): TickStore {
   return store;
 }
 
-export function useNowTick(intervalMs = DEFAULT_TICK_MS): number {
+function noSubscribe(): () => void {
+  return () => undefined;
+}
+
+export function useNowTick(intervalMs = DEFAULT_TICK_MS, enabled = true): number {
   const store = getStore(intervalMs);
-  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return useSyncExternalStore(
+    enabled ? store.subscribe : noSubscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
 }

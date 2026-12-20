@@ -1,5 +1,5 @@
 import { useTextModels } from './useTextModels';
-import { useTextProviders } from './useTextProviders';
+import { useTextProviders } from './useTextProvidersProbe';
 
 export interface TextModelGate {
   /** 'none' only when `/text-models` answered with zero models. */

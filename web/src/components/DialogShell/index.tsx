@@ -38,6 +38,20 @@ interface DialogShellProps {
   children: ReactNode;
 }
 
+let openModalCount = 0;
+
+function retainModalOpen(): () => void {
+  openModalCount += 1;
+  if (openModalCount === 1) document.documentElement.dataset.modalOpen = 'true';
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    openModalCount = Math.max(0, openModalCount - 1);
+    if (openModalCount === 0) delete document.documentElement.dataset.modalOpen;
+  };
+}
+
 /** Connected and outside every inert subtree: focus() would land. */
 export function focusReachable(target: HTMLElement | null | undefined): target is HTMLElement {
   return target !== null && target !== undefined && target.isConnected && target.closest('[inert]') === null;
@@ -97,6 +111,7 @@ export function DialogShell({
         ? restoreFocusRef.current?.(opener) ?? (() => (focusReachable(opener) ? opener : null))
         : null;
     }
+    let releaseModalOpen: (() => void) | undefined;
     if (element && !element.open) {
       // The snapshot tree paints above the top layer. Excluding background
       // names in motion.css prevents future captures; end the existing one
@@ -117,9 +132,13 @@ export function DialogShell({
           if (effect?.pseudoElement?.startsWith('::view-transition')) animation.finish();
         }
       }
+      releaseModalOpen = retainModalOpen();
       element.showModal();
+    } else if (element?.open) {
+      releaseModalOpen = retainModalOpen();
     }
     return () => {
+      releaseModalOpen?.();
       // close() rather than a bare unmount so the element leaves the top layer
       // through the platform's own path; the restore is ours because the
       // platform's does not survive React removing the node in the same commit.

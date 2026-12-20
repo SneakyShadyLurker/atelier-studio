@@ -20,20 +20,13 @@ import {
   putRoutingWriter,
   refreshProvider,
   textAdminKeys,
-  textProvidersOpts,
   textRoutingOpts,
   testModel,
 } from '../api/textProviders';
 import { textModelKeys } from '../api/textModels';
-import { useGatedQuery } from './useGatedQuery';
+import { useTextProviders } from './useTextProvidersProbe';
 
-/**
- * Admin text providers. A 404 means the signed-in user is not in
- * TEXT_PROVIDER_ADMINS (same gating as `usePromptLibrary`).
- */
-export function useTextProviders() {
-  return useGatedQuery(textProvidersOpts());
-}
+export { useTextProviders };
 
 export function useTextRouting(enabled = true) {
   return useQuery({ ...textRoutingOpts(), enabled });

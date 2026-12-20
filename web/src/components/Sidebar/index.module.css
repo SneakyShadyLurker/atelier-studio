@@ -476,6 +476,7 @@
      left on, the browser's own scroll anchoring also moves scrollTop as rows
      settle, and Safari walked the rail a few pixels off its newest row. */
   overflow-anchor: none;
+  contain: layout style paint;
   /* One row of content, matching SIDEBAR_ROW_HEIGHT, plus host padding. */
   min-height: calc(var(--rail-history-min-h) + 18px);
   /* Scroll-edge fade declared on the scroller itself: the gradient reads the
@@ -505,6 +506,7 @@
   top: 0;
   left: 0;
   width: 100%;
+  contain: layout style;
 }
 
 /* Feed-less views (Archive, Prompt Library) drop `.list`; this takes over its

@@ -14,7 +14,7 @@ import { useAtelierStore } from '../store/atelier';
 import { emitHistoryInvalidate, MY_TAB_ID, onHistoryCancel, onHistoryInvalidate } from './broadcastHistory';
 import { HISTORY_WRITE_MUTATION_KEY, lastHistoryWriteId } from './historyWrites';
 import { invalidateLibrary, reReadHistory } from './invalidateLibrary';
-import { findBatchInCache, findTileInAnyScope, historyScopesWithBatch, removeBatchFromCache, removeTileFromCache, tombstoneCanceledTiles, updateBatchStatus, updateBatchTile, upsertNewBatch } from './historyCache';
+import { findBatchInCache, findTileInAnyScope, findTileInCache, historyScopesWithBatch, removeBatchFromCache, removeTileFromCache, tombstoneCanceledTiles, updateBatchStatus, updateBatchTile, upsertNewBatch } from './historyCache';
 import { refreshHistory } from '../api/historyRefresh';
 import { replaceBatchInScope } from './scopedHistoryMutation';
 import { getBatch, registerBatch, unregisterBatch } from './inFlightBatches';
@@ -383,12 +383,14 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
                 // listening to. The old `updateLoadingTilePreview` had the
                 // equivalent guard inline; this restores it now that the
                 // write target is in a separate store.
-                const cachedTile = findTileInAnyScope(queryClient, historyKeys.all(), batchId, event.data.tileId);
+                const cachedTile = findTileInCache(queryClient, writeKey, batchId, event.data.tileId)
+                  ?? findTileInAnyScope(queryClient, historyKeys.all(), batchId, event.data.tileId);
                 if (cachedTile?.status !== 'loading') continue;
                 setTilePreview(event.data.tileId, { url: event.data.preview, index: event.data.index });
                 previewTileIds.add(event.data.tileId);
               } else if (event.data.status === 'progress') {
-                const cachedTile = findTileInAnyScope(queryClient, historyKeys.all(), batchId, event.data.tileId);
+                const cachedTile = findTileInCache(queryClient, writeKey, batchId, event.data.tileId)
+                  ?? findTileInAnyScope(queryClient, historyKeys.all(), batchId, event.data.tileId);
                 if (cachedTile?.status !== 'loading') continue;
                 const { progress, step, totalSteps, pass, passCount } = event.data;
                 // sse.ts strips an incoherent step set, so the four travel together.

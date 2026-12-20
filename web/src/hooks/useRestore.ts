@@ -17,20 +17,22 @@ function restoreTiles(tileIds: string | readonly string[]): Promise<void> {
   });
 }
 
+async function restoreAndForget(tileIds: string | readonly string[]): Promise<void> {
+  try {
+    await restoreTiles(tileIds);
+  } finally {
+    // Before the settle re-read: a restored tile that had been marked
+    // cancelled (its cancel raced its completion) must not stay filtered.
+    // A partly failed set forgets them all; the re-read is authoritative.
+    forgetCanceledTiles(typeof tileIds === 'string' ? [tileIds] : tileIds);
+  }
+}
+
 export function useRestore() {
   const queryClient = useQueryClient();
   return useToastMutation({
     mutationKey: HISTORY_WRITE_MUTATION_KEY,
-    mutationFn: async (tileIds: string | readonly string[]) => {
-      try {
-        await restoreTiles(tileIds);
-      } finally {
-        // Before the settle re-read: a restored tile that had been marked
-        // cancelled (its cancel raced its completion) must not stay filtered.
-        // A partly failed set forgets them all; the re-read is authoritative.
-        forgetCanceledTiles(typeof tileIds === 'string' ? [tileIds] : tileIds);
-      }
-    },
+    mutationFn: restoreAndForget,
     successToast: 'Restored',
     errorFallback: "Couldn't restore that.",
     onSettled: () => invalidateLibrary(queryClient),

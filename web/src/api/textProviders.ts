@@ -16,32 +16,9 @@ import type {
 } from '@atelier/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { apiPath, requestJson, retryGatedQuery } from './client';
+import { textAdminKeys, textProvidersOpts } from './textProvidersProbe';
 
-// Admin text-provider API (spec § 10.2). Every route answers 404 to anyone
-// outside TEXT_PROVIDER_ADMINS, which the hook reads as "gated". Not
-// persisted: `shouldDehydrateQuery` (lib/persister.ts) keeps only its own key
-// families, and availability is live data.
-export const textAdminKeys = {
-  all: () => ['text-admin'] as const,
-  providers: () => ['text-admin', 'providers'] as const,
-  routing: () => ['text-admin', 'routing'] as const,
-  /**
-   * A provider's live upstream model list. Outside the `all()` family on
-   * purpose: admin writes invalidate that family, and refetching this list
-   * would hold every write on a slow upstream call and the probe limiter.
-   */
-  available: (providerId: string) => ['text-admin-available', providerId] as const,
-};
-
-export const textProvidersOpts = () =>
-  queryOptions({
-    queryKey: textAdminKeys.providers(),
-    queryFn: () => requestJson<{ providers: readonly AdminProvider[] }>('/text-providers'),
-    // Availability comes from the server's 60s poller; follow its cadence.
-    staleTime: 60_000,
-    refetchInterval: 60_000,
-    retry: retryGatedQuery,
-  });
+export { textAdminKeys, textProvidersOpts };
 
 export const textRoutingOpts = () =>
   queryOptions({

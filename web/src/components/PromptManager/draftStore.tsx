@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { ListOptionDraft } from '@atelier/shared';
 import { registerUnsavedWork } from '../../lib/preloadRecovery';
 import type { TemplateReview } from './templateReview';
-import { remapReviewKeys, type ListReview } from './listReview';
+import { remapReviewKeys, type ListReview } from './listReviewKeys';
 
 export interface TemplateDraft {
   readonly name: string;

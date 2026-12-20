@@ -19,7 +19,7 @@ export const ACCEPTED_REF_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,im
 // no-store, so it reads through the session media cache.
 function RefChipImage({ previewUrl, alt, describedBy }: { previewUrl: string; alt: string; describedBy: string | undefined }) {
   const { src } = useCachedMedia(previewUrl);
-  return <img src={src} alt={alt} aria-describedby={describedBy} />;
+  return <img src={src} alt={alt} aria-describedby={describedBy} decoding="async" />;
 }
 
 export function RefImageRow({

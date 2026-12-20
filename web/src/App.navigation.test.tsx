@@ -52,3 +52,31 @@ test('external navigation defers the view while preserving one URL/store owner a
   expect(view.container.querySelector('[data-view-pending="true"]')).toBeNull();
   client.clear();
 });
+
+test('direct search links hydrate store.q and request the filtered history without subsequent keystrokes', async () => {
+  useAtelierStore.setState(initialAtelierState, true);
+  if (window.location.origin === 'null') window.location.href = 'http://localhost/';
+  window.history.replaceState({}, '', 'http://localhost/?q=orchid');
+  window.matchMedia = mock((media: string) => ({ matches: false, media, onchange: null, addEventListener: mock(), removeEventListener: mock(), addListener: mock(), removeListener: mock(), dispatchEvent: () => true }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const model: Model = { id: 'm', name: 'M', backend: 'cloud', tag: 'cloud', latency: 'fast', pool: 'shared', supportedRatios: ['1:1'], concurrencyCapPerUser: 1, maxCountPerBatch: 1 };
+  const historyUrls: string[] = [];
+  globalThis.fetch = mock((input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith('/models')) return Promise.resolve(Response.json([model]));
+    if (url.endsWith('/collections')) return Promise.resolve(Response.json({ items: [], summary: { totalCount: 0, pinnedCount: 0, unsortedCount: 0, archivedTotalCount: 0, archivedPinnedCount: 0, archivedUnsortedCount: 0 } }));
+    if (url.includes('/history')) {
+      historyUrls.push(url);
+      return Promise.resolve(Response.json({ items: [], nextCursor: null }));
+    }
+    return Promise.resolve(Response.json({}));
+  }) as unknown as typeof fetch;
+  render(<QueryClientProvider client={client}><App /></QueryClientProvider>);
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(useAtelierStore.getState().q).toBe('orchid');
+  expect(historyUrls.some((url) => url.includes('q=orchid'))).toBe(true);
+  client.clear();
+});

@@ -40,6 +40,67 @@ export function pendingCardRequest(tileId: string): PendingCardRequest {
   return { direction: operation?.direction ?? '', kind: operation?.kind ?? 'subject' };
 }
 
+interface CharacterCardDeps {
+  origin: string | null;
+  timeoutMs: number | null;
+  queryClient: ReturnType<typeof useQueryClient>;
+  addToast: ReturnType<typeof useAtelierStore.getState>['addToast'];
+  setCardPending: ReturnType<typeof useAtelierStore.getState>['setCardPending'];
+}
+
+async function runCharacterCardFromTile(
+  deps: CharacterCardDeps,
+  tile: DoneTile,
+  direction = '',
+  kind: CharacterCardKind = 'subject',
+): Promise<boolean> {
+  if (useAtelierStore.getState().cardPendingTileIds.has(tile.id)) return false;
+  if (deps.timeoutMs === null) {
+    deps.addToast(UNAVAILABLE_ERROR, 'error');
+    return false;
+  }
+  const steer = direction.trim();
+  let operation = operations.get(tile.id);
+  if (operation?.direction !== steer || operation.kind !== kind) {
+    operation = { id: crypto.randomUUID(), direction: steer, kind };
+    operations.set(tile.id, operation);
+  }
+  const controller = new AbortController();
+  const watchdog = setTimeout(() => { controller.abort(); }, deps.timeoutMs + CARD_CLIENT_GRACE_MS);
+  deps.setCardPending(tile.id, true);
+  try {
+    const card = await createCharacterCard(tile.id, operation.id, steer, kind, () => undefined, controller.signal);
+    operations.delete(tile.id);
+    deps.addToast(`Character card saved to Ephemera: ${card.name}.`, 'success', SUCCESS_TOAST_MS, {
+      label: 'Open in Ephemera',
+      onClick: () => {
+        // Only ever open a page on the configured Ephemera origin.
+        if (deps.origin !== null && card.url.startsWith(`${deps.origin}/`)) {
+          window.open(card.url, '_blank', 'noopener,noreferrer');
+        }
+      },
+    });
+    return true;
+  } catch (error) {
+    if (controller.signal.aborted) {
+      deps.addToast(TIMEOUT_ERROR, 'error');
+    } else if (error instanceof CharacterCardError) {
+      deps.addToast(error.message, 'error');
+    } else if (error instanceof ApiError && error.status === 404) {
+      // Leak-safe 404 before the stream: the tile is gone, or the
+      // integration is off for this user. Re-probe so the action hides.
+      deps.addToast(UNAVAILABLE_ERROR, 'error');
+      void deps.queryClient.invalidateQueries({ queryKey: ephemeraKeys.status() });
+    } else {
+      deps.addToast(describeError(error, FALLBACK_ERROR), 'error');
+    }
+    return false;
+  } finally {
+    clearTimeout(watchdog);
+    deps.setCardPending(tile.id, false);
+  }
+}
+
 /**
  * Create an Ephemera character card from a done image tile, optionally
  * steered by the user's `direction` (blank means none), of the given `kind`
@@ -58,51 +119,13 @@ export function useCharacterCardFromTile(): (
   const addToast = useAtelierStore((state) => state.addToast);
   const setCardPending = useAtelierStore((state) => state.setCardPending);
 
-  return useCallback(async (tile, direction = '', kind = 'subject') => {
-    if (useAtelierStore.getState().cardPendingTileIds.has(tile.id)) return false;
-    if (timeoutMs === null) {
-      addToast(UNAVAILABLE_ERROR, 'error');
-      return false;
-    }
-    const steer = direction.trim();
-    let operation = operations.get(tile.id);
-    if (operation?.direction !== steer || operation.kind !== kind) {
-      operation = { id: crypto.randomUUID(), direction: steer, kind };
-      operations.set(tile.id, operation);
-    }
-    const controller = new AbortController();
-    const watchdog = setTimeout(() => { controller.abort(); }, timeoutMs + CARD_CLIENT_GRACE_MS);
-    setCardPending(tile.id, true);
-    try {
-      const card = await createCharacterCard(tile.id, operation.id, steer, kind, () => undefined, controller.signal);
-      operations.delete(tile.id);
-      addToast(`Character card saved to Ephemera: ${card.name}.`, 'success', SUCCESS_TOAST_MS, {
-        label: 'Open in Ephemera',
-        onClick: () => {
-          // Only ever open a page on the configured Ephemera origin.
-          if (origin !== null && card.url.startsWith(`${origin}/`)) {
-            window.open(card.url, '_blank', 'noopener,noreferrer');
-          }
-        },
-      });
-      return true;
-    } catch (error) {
-      if (controller.signal.aborted) {
-        addToast(TIMEOUT_ERROR, 'error');
-      } else if (error instanceof CharacterCardError) {
-        addToast(error.message, 'error');
-      } else if (error instanceof ApiError && error.status === 404) {
-        // Leak-safe 404 before the stream: the tile is gone, or the
-        // integration is off for this user. Re-probe so the action hides.
-        addToast(UNAVAILABLE_ERROR, 'error');
-        void queryClient.invalidateQueries({ queryKey: ephemeraKeys.status() });
-      } else {
-        addToast(describeError(error, FALLBACK_ERROR), 'error');
-      }
-      return false;
-    } finally {
-      clearTimeout(watchdog);
-      setCardPending(tile.id, false);
-    }
-  }, [addToast, origin, queryClient, setCardPending, timeoutMs]);
+  return useCallback(
+    (tile, direction = '', kind = 'subject') => runCharacterCardFromTile(
+      { origin, timeoutMs, queryClient, addToast, setCardPending },
+      tile,
+      direction,
+      kind,
+    ),
+    [addToast, origin, queryClient, setCardPending, timeoutMs],
+  );
 }

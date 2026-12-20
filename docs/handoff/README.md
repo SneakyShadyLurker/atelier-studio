@@ -70,7 +70,7 @@ There is one screen with overlay states. Below, every visible component document
 The sidebar is a sheet laid on the table: `var(--bg-elev)` on `var(--bg)` with a 1px `var(--line)` edge.
 
 **Header** — `min-height: var(--app-header-h)` (56px), 18px sides; flex row with gap 10; bottom border `1px solid var(--line)`.
-- **Brand mark**: the engraved capital A in its plate (`web/src/assets/atelier-mark.png`, 128×128 source) shown at 30×30 with `--radius-control`. See Brand mark.
+- **Brand mark**: the engraved capital A in its plate (`web/src/assets/atelier-mark.webp`, derived from the 128×128 `atelier-mark.png` source) shown at 30×30 with `--radius-control`. See Brand mark.
 - **Title** "Atelier": serif `--text-xl`, weight 500, letter-spacing -0.04em, margin-right auto. The brand stands alone: no version or other label beside it.
 
 **Section headers** use the shared sentence-case label for "Library" or the history scope, with 14px 18px 8px padding. When batches exist, the "Archive all" icon on the right moves every live item to the archive. Users can restore them there.
@@ -597,7 +597,7 @@ Every empty, error and crash surface shows an etched still life in a plate; noth
 
 ### Brand mark
 
-The mark is a capital A engraved in a small plate, the one letterform in the art set. The sidebar shows `web/src/assets/atelier-mark.png` at 30×30. The favicons (`web/public/favicon-16.png`, `web/public/favicon-32.png`) and the iOS icon (`web/public/apple-touch-icon.png`, 180×180) carry the same mark; `web/index.html` links them with a `?v=` cache-busting query.
+The mark is a capital A engraved in a small plate, the one letterform in the art set. The sidebar shows `web/src/assets/atelier-mark.webp` (derived from `web/src/assets/atelier-mark.png`, retained for README and handoff references) at 30×30. The favicons (`web/public/favicon-16.png`, `web/public/favicon-32.png`) and the iOS icon (`web/public/apple-touch-icon.png`, 180×180) carry the same mark; `web/index.html` links them with a `?v=` cache-busting query.
 
 The placeholder images shown in the prototype are deterministic SVG gradients generated client-side by `generateMockImage()`. Delete that function — production will receive real image URLs from the backend.
 

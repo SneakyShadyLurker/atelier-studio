@@ -5,7 +5,7 @@ import {
   type Ratio,
   type VideoDurationFrames,
 } from '@atelier/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   APP_VIEW_UNSORTED,
   appViewEquals,
@@ -59,7 +59,8 @@ const SUBMIT_COALESCE_MAX_MS = 900;
 const CAPACITY_TOAST = 'At capacity — queued, will generate automatically.';
 
 interface UseRollQueueSubmitArgs {
-  draft: ComposerDraft;
+  /** Optional override for standalone tests; App omits it and reads live store draft at submit time. */
+  draft?: ComposerDraft | undefined;
   effectiveModel: Model | undefined;
   effectiveRatio: Ratio;
   /** Resolved clip length; undefined on image models. */
@@ -135,6 +136,8 @@ export function useRollQueueSubmit({
   libraryPending,
 }: UseRollQueueSubmitArgs): UseRollQueueSubmitResult {
   const effectiveModelId = effectiveModel?.id ?? '';
+  const draftPropRef = useRef(draft);
+  useLayoutEffect(() => { draftPropRef.current = draft; }, [draft]);
   // Controller for the in-progress drain, so the Stop button can abort it from
   // outside the submit closure. Ref (not state): aborting must not re-render.
   const drainAbortRef = useRef<AbortController | null>(null);
@@ -238,6 +241,7 @@ export function useRollQueueSubmit({
     const preparedRequest = options.preparedRequest;
     const { coalescedItems } = options;
     const store = useAtelierStore.getState;
+    const currentDraft = draftPropRef.current ?? store().draft;
     // Clear or a template switch retires this press, including while Resume
     // waits to adopt a standalone replay's unanswered POST.
     const pressEpoch = store().queueEpoch;
@@ -261,7 +265,7 @@ export function useRollQueueSubmit({
     // depends on what the composer shows now.
     if (coalescedItems === undefined && !queueOnly && preparedRequest === undefined) {
       if (!effectiveModelId) return;
-      if (!canSubmitDraft(draft, effectiveModel)) return;
+      if (!canSubmitDraft(currentDraft, effectiveModel)) return;
     }
     // Where the user was standing when they pressed Generate. A drain fires
     // batches over many seconds; pinning the feed to Unsorted at EVERY fire
@@ -279,7 +283,7 @@ export function useRollQueueSubmit({
       if (state.q !== '' && state.q === qAtPress) state.setQ('');
     });
     const { prompt: draftPrompt, provenance: _draftProvenance, seed: capturedSeed, idempotencyKey: _capturedKey, ...pressRequest } = preparedRequest ?? toGenerateRequest(
-      draft,
+      currentDraft,
       effectiveModelId,
       effectiveRatio,
       effectiveModel,
@@ -287,12 +291,12 @@ export function useRollQueueSubmit({
     );
     const activePrompt = queueOnly ? '' : draftPrompt.trim();
     const motionFields: MotionFields = {
-      ...(draft.i2vSourcePrompt ? { sourcePrompt: draft.i2vSourcePrompt } : {}),
+      ...(currentDraft.i2vSourcePrompt ? { sourcePrompt: currentDraft.i2vSourcePrompt } : {}),
       ...(effectiveDuration !== undefined ? { durationFrames: effectiveDuration } : {}),
-      ...(draft.extendsTileId && draft.extendPrevPrompt && draft.i2vSourceUploadId ? {
+      ...(currentDraft.extendsTileId && currentDraft.extendPrevPrompt && currentDraft.i2vSourceUploadId ? {
         extendContext: {
-          previousMotionPrompt: draft.extendPrevPrompt,
-          handoffUploadId: draft.i2vSourceUploadId,
+          previousMotionPrompt: currentDraft.extendPrevPrompt,
+          handoffUploadId: currentDraft.i2vSourceUploadId,
         },
       } : {}),
     };
@@ -342,7 +346,7 @@ export function useRollQueueSubmit({
     const libraryRollsBindable = !boundOnly && preparedRequest === undefined && effectiveModelId !== ''
       && effectiveModel?.supportsI2V !== true
       && !requiresKey
-      && canSubmitDraft(draft, effectiveModel);
+      && canSubmitDraft(currentDraft, effectiveModel);
     // Historical replay never resumes paused work, even when old rolls carry
     // bound settings. It joins an active owner, or admits only its own click.
     const canTake = (roll: QueuedRoll): boolean => preparedRequest === undefined
@@ -503,7 +507,7 @@ export function useRollQueueSubmit({
         if (measuredLength > MAX_PROMPT_CHARS) {
           addToast(`Prompt is too long after expanding tokens — ${measuredLength} / ${MAX_PROMPT_CHARS} chars.`, 'error');
         } else if (resolvedText.length > 0) {
-          activeItem = { key: pressKey, text: resolvedText, provenance: draft.provenance, submission };
+          activeItem = { key: pressKey, text: resolvedText, provenance: currentDraft.provenance, submission };
         } else {
           // Non-empty raw prompt that resolved to nothing (comment / noop only).
           addToast('Prompt resolved to empty — nothing to generate.', 'soft');
@@ -944,7 +948,6 @@ export function useRollQueueSubmit({
       }
     }
   }, [
-    draft,
     effectiveModelId,
     effectiveModel,
     effectiveDuration,

@@ -8,6 +8,50 @@ import { batchSuccessor, focusSuccessor } from '../../lib/focusSuccessor';
 import { isImeComposing } from '../../lib/ime';
 import styles from './index.module.css';
 
+// One shared ResizeObserver for every mounted BatchPrompt instance so mounting
+// or scrolling virtual rows never allocates dozens of observers and sidebar
+// resize reads all prompt geometries in one layout pass before any state write.
+const promptResizeListeners = new Map<Element, (truncated: boolean) => void>();
+let sharedPromptResizeObserver: ResizeObserver | null = null;
+let sharedPromptResizeObserverCtor: typeof ResizeObserver | null = null;
+
+function isPromptTruncated(element: Element): boolean {
+  return element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight;
+}
+
+function observePromptResize(element: Element, callback: (truncated: boolean) => void): () => void {
+  if (typeof ResizeObserver === 'undefined') {
+    const onWindowResize = () => { callback(isPromptTruncated(element)); };
+    window.addEventListener('resize', onWindowResize);
+    return () => { window.removeEventListener('resize', onWindowResize); };
+  }
+  if (sharedPromptResizeObserver === null || sharedPromptResizeObserverCtor !== ResizeObserver) {
+    sharedPromptResizeObserver?.disconnect();
+    sharedPromptResizeObserverCtor = ResizeObserver;
+    sharedPromptResizeObserver = new ResizeObserver((entries) => {
+      const targets = Array.isArray(entries)
+        ? entries.map((entry) => entry.target)
+        : Array.from(promptResizeListeners.keys());
+      const results: [((truncated: boolean) => void), boolean][] = [];
+      for (const target of targets) {
+        const listener = promptResizeListeners.get(target);
+        if (listener) results.push([listener, isPromptTruncated(target)]);
+      }
+      for (const [listener, truncated] of results) listener(truncated);
+    });
+    for (const existing of promptResizeListeners.keys()) {
+      sharedPromptResizeObserver.observe(existing);
+    }
+  }
+  const observer = sharedPromptResizeObserver;
+  promptResizeListeners.set(element, callback);
+  observer.observe(element);
+  return () => {
+    promptResizeListeners.delete(element);
+    observer.unobserve(element);
+  };
+}
+
 interface BatchPromptProps {
   prompt: string;
   className?: string;
@@ -63,9 +107,13 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
     else if (shown) requestClose();
   }, [cancelClose, requestClose, shown, visible]);
 
+  const lastReportedRef = useRef<boolean | null>(null);
   const reportTruncated = useEffectEvent((next: boolean) => {
-    setTruncated(next);
-    onTruncatedChange?.(next);
+    if (lastReportedRef.current !== next) {
+      lastReportedRef.current = next;
+      setTruncated(next);
+      onTruncatedChange?.(next);
+    }
     // The prompt fits again (a resize, a rotation): the card has nothing to
     // show, so the owner closes it. Left open, it would come back by itself,
     // and take focus, the next time the prompt truncated.
@@ -74,17 +122,8 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
   useLayoutEffect(() => {
     const text = textRef.current;
     if (!text) return;
-    const measure = () => {
-      reportTruncated(text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure);
-      return () => { window.removeEventListener('resize', measure); };
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(text);
-    return () => { observer.disconnect(); };
+    reportTruncated(isPromptTruncated(text));
+    return observePromptResize(text, reportTruncated);
   }, [prompt]);
 
   const requestCardClose = useEffectEvent(() => { onClose?.(); });

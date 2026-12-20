@@ -155,10 +155,14 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(inactive.NODE_CLASS_MAPPINGS, {})
 
     def test_caps_and_replay(self):
-        for key in ('one', 'two', 'three'):
+        for key in ('one', 'two', 'three', 'four'):
             self.store.put('a', key, b'input')
         with self.assertRaises(ValueError):
-            self.store.put('a', 'four', b'input')
+            self.store.put('a', 'five', b'input')
+        for key in ('one', 'two', 'three'):
+            self.store.put('a', key, b'video', output=True)
+        with self.assertRaises(ValueError):
+            self.store.put('a', 'four', b'video', output=True)
         with self.assertRaises(ValueError):
             self.store.create('a', execution_timeout_seconds=TEST_EXECUTION_SECONDS)
         with module.BoundedBuffer() as buffer:
@@ -167,11 +171,11 @@ class StoreTests(unittest.TestCase):
                 buffer.write(b'x')
 
     def test_upload_reservations_consume_slots_before_bytes(self):
-        buffers = [self.store.reserve_input('a', key) for key in ('one', 'two', 'three')]
+        buffers = [self.store.reserve_input('a', key) for key in ('one', 'two', 'three', 'four')]
         with self.assertRaises(ValueError):
             self.store.reserve_input('a', 'one')
         with self.assertRaises(ValueError):
-            self.store.reserve_input('a', 'four')
+            self.store.reserve_input('a', 'five')
         with self.assertRaises(ValueError):
             self.store.put('a', 'one', b'x')
         self.store.discard_input('a', 'one', buffers[0])
@@ -262,9 +266,9 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(self.store.status('a'), {'state': 'leased', 'outputs': [
             {'id': 'video', 'bytes': 3, 'mediaType': 'video/mp4'}]})
 
-    def test_four_ordered_images_keep_three_separate_input_slots(self):
+    def test_four_ordered_images_keep_four_separate_input_slots(self):
         self.store.create('b', previews=False, image_outputs=True, execution_timeout_seconds=TEST_EXECUTION_SECONDS)
-        for asset in ('in1', 'in2', 'in3'):
+        for asset in ('in1', 'in2', 'in3', 'in4'):
             self.store.put('b', asset, b'input')
         images = [('out' + str(i), b'png' + bytes([i])) for i in range(4)]
         self.store.put_images('b', images)
@@ -273,7 +277,7 @@ class StoreTests(unittest.TestCase):
         for asset, data in images:
             self.assertEqual(self.store.output('b', asset), (data, 'image/png'))
         with self.assertRaises(ValueError):
-            self.store.put('b', 'in4', b'x')
+            self.store.put('b', 'in5', b'x')
         with self.assertRaises(ValueError):
             self.store.put_images('b', [('fifth', b'png')])
         with self.assertRaises(KeyError):

@@ -101,6 +101,21 @@ describe('validate-models', () => {
       return found;
     }
 
+    test.each([
+      ['moss-image-edit', '5', 'edit_format', 'ai-toolkit', 'ordered pictures'],
+      ['moss-color', '16', 'depth_map', ['30', 0], 'ordered maps'],
+      ['moss-depth', '7', 'negative', ['16', 0], 'ordered maps'],
+    ] as const)('rejects invalid %s reference conditioning', (id, index, input, value, reason) => {
+      const dir = copyFixture(BUILTIN_MODELS_DIR);
+      const path = join(dir, id, 'reference.json');
+      const graph = JSON.parse(readFileSync(path, 'utf8')) as MossGraph;
+      node(graph, index).inputs[input] = value;
+      writeFileSync(path, JSON.stringify(graph));
+      const result = run(dir);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(reason);
+    });
+
     test('a SamplerCustom base pass on SamplerER_SDE passes', () => {
       expect(mossRun(samplerCustomGraph).result).toMatchObject({ code: 0, stderr: '' });
     });

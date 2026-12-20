@@ -2,7 +2,7 @@ import type { ImageModelTarget } from './gptImagePhrasing';
 
 // Scars, stretch marks and the rest of the skin-damage family render as smeared,
 // gouged artefacts. This rule governs the writer, never the image prompt.
-// Every image-prompt writer carries it and a test sweeps them for it.
+// MOSS uses separate instructions for identifying details below.
 const SKIN_MARKING_CORE =
   'SKIN MARKINGS: never write skin damage, a blemish or a surface marking into a prompt — no scars, stretch marks, cellulite, dimpled or pitted skin, acne, pimples, blemishes, bruises, rashes, moles, warts, birthmarks, freckles or tan lines, anywhere on any body, however small, faint or old. The image models resolve them as smeared, gouged artefacts across the skin, and at full-figure distance the fine-patterned ones come back as blotch or grid noise. This governs what you write, not what the prompt states: leave every such mark out silently, and never write a negated clause about one either.';
 
@@ -11,10 +11,9 @@ const SKIN_MARKING_CORE =
 export const SKIN_MARKING_BAN =
   `${SKIN_MARKING_CORE} Skin realism comes from tone, and from the way the light falls across the body and the flesh sits under it — write that instead, never a named micro-texture.`;
 
-// MOSS is the exception: its writers name the
-// natural texture of healthy skin, which the marking list above does not cover.
+// MOSS preserves requested identifying features and matches detail to framing.
 export const SKIN_MARKING_BAN_MOSS =
-  `${SKIN_MARKING_CORE} Skin realism comes from naming the natural texture of healthy skin — fine visible pores and subtle variation in tone — together with the way the light falls across the body and the flesh sits under it; that texture is not a marking.`;
+  'Preserve explicitly requested identifying features such as freckles, moles, scars and birthmarks with their correct owner and location. Never invent skin markings. Match detail to framing. In a photographic close-up describe fine visible pores only when resolvable. At full length or in groups, favor anatomy, tone, gesture, and the light on each person over microscopic texture. Respect non-photographic media.';
 
 // MiniMax H3 Image: skin wording is the user's call, so its writers carry
 // neither a texture push nor a texture exclusion. The tail only keeps a

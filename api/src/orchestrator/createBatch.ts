@@ -110,6 +110,10 @@ export function createBatch(
       batch.started_at,
       batch.idempotency_key,
     );
+    if (req.moss) {
+      batch.moss_json = JSON.stringify(req.moss);
+      db.query('UPDATE batches SET moss_json = ? WHERE id = ? AND user_id = ?').run(batch.moss_json, batch.id, userId);
+    }
     // Same shape for tiles: ext/mime/error/completed_at/archived_at are NULL on insert.
     const insertTile = db.query(
       'INSERT INTO tiles (id, batch_id, user_id, tile_index, seed, status, ext, mime, error, completed_at, archived_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',

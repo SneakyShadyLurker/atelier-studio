@@ -3,6 +3,7 @@ import type { ApiErrorCode } from '@atelier/shared';
 import { BYOK_NOT_CONFIGURED_ERROR } from '@atelier/shared';
 import type { ResolvedGenerateRequest } from '../orchestrator';
 import { createBatch } from '../orchestrator/createBatch';
+import { supportsMossPlanning } from './moss';
 import { RefImagesNotFoundError, refImageByteTotal } from '../orchestrator/refImages';
 import { reportIfCorruption } from '../db/integrity';
 import { isUniqueConstraintError } from '../db/constraints';
@@ -243,6 +244,17 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
   );
 
   const refImageIds = parsed.value.refImageIds;
+  if (registryEntry.model.requiresReferenceImages && !refImageIds?.length) {
+    return invalidFieldResponse(c, 'refImageIds', 'model requires a reference image');
+  }
+  const moss = parsed.value.moss;
+  // A wrapped encoder can replay its automatic prose expansion, but cannot
+  // consume a plan or promise placement. Reference-only rows have no prose mode.
+  const proseOnly = entry.localFamily === 'moss' && !registryEntry.model.requiresReferenceImages
+    && !moss?.plan && moss?.mode !== 'layout' && moss?.mode !== 'diptych';
+  if (moss && ((!proseOnly && !supportsMossPlanning(entry)) || refImageIds?.length || (moss.plan && !parsed.value.prompt))) {
+    return invalidFieldResponse(c, 'moss', 'MOSS plans require a compatible text-to-image request');
+  }
   if (refImageIds && refImageIds.length > 0) {
     if (registryEntry.model.supportsReferenceImages !== true) {
       return invalidFieldResponse(c, 'refImageIds', 'model does not support reference images');
@@ -290,6 +302,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
   try {
     const request: ResolvedGenerateRequest = {
       prompt,
+      ...(moss ? { moss } : {}),
       modelId: parsed.value.modelId,
       ratio: parsed.value.ratio,
       count: parsed.value.count,
@@ -395,7 +408,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     const prepared = created.prepared;
     // Sealed artifact storage queues instead of starting: the batch may need
     // to read stored refs/sources, and dequeue resumes it on unseal.
-    const needsPreparation = queuedFill !== null || (pool === 'local' && promptNeedsQueuedExpansion(
+    const needsPreparation = queuedFill !== null || moss !== undefined || (pool === 'local' && promptNeedsQueuedExpansion(
       c.var.config, request.modelId, request.prompt, request.refImageIds?.length ?? 0,
     ));
     // Every pool keeps this user's accepted queue order even if a newer,

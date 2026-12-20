@@ -5,6 +5,7 @@ import { BACKEND_VALUES, HISTORY_REFRESH_MAX_IDS, LATENCY_VALUES, MAX_HISTORY_Q_
 import type { MediaExt, MediaMime } from './index';
 import { GptModerationNoticeSchema, type GptModerationNotice } from './moderation';
 import { SseTerminalErrorSchema } from './sse-error';
+import { MOSS_MODES, MossPlanSchema } from './moss';
 
 // JSON omits undefined fields. Preserve the project's exact optional-property
 // contract while deriving DTOs from Zod's `field?: T | undefined` inference.
@@ -63,6 +64,13 @@ export const StorySummarySchema = z.readonly(z.object({
 export type StorySummaryWire = JsonFields<z.infer<typeof StorySummarySchema>>;
 
 export const BatchSchema = z.object({
+  moss: z.optional(z.object({
+    mode: z.enum(MOSS_MODES),
+    plan: z.optional(MossPlanSchema),
+    prose: z.optional(z.string()),
+    conditioning: z.optional(z.string()),
+    fallback: z.optional(z.string()),
+  })),
   id: z.string(),
   prompt: z.string(),
   ratio: z.enum(RATIO_VALUES),
@@ -169,6 +177,7 @@ export const ModelAvailabilitySchema = z.object({
 export type ModelAvailabilityWire = JsonFields<z.infer<typeof ModelAvailabilitySchema>>;
 
 export const ModelSchema = z.object({
+  mossLayout: z.optional(z.boolean()),
   id: z.string(),
   name: z.string(),
   backend: z.enum(BACKEND_VALUES),
@@ -187,6 +196,7 @@ export const ModelSchema = z.object({
    * carries no explicit ratio choice. Must be a member of `supportedRatios`. */
   defaultRatio: z.optional(z.enum(RATIO_VALUES)),
   supportsReferenceImages: z.optional(z.boolean()),
+  requiresReferenceImages: z.optional(z.boolean()),
   /**
    * Server-defined upper bound on reference images per generation, when
    * `supportsReferenceImages` is true. Authoritative for the client's

@@ -5,6 +5,7 @@ import { I } from '../icons/I';
 import styles from './index.module.css';
 
 interface RefImageRowProps {
+  attachLabel?: string;
   files: readonly RefImageDraft[];
   maxRefImages: number;
   onAdd: (files: File[]) => void;
@@ -23,6 +24,7 @@ function RefChipImage({ previewUrl, alt, describedBy }: { previewUrl: string; al
 }
 
 export function RefImageRow({
+  attachLabel = 'Attach reference images',
   files,
   maxRefImages,
   onAdd,
@@ -36,8 +38,8 @@ export function RefImageRow({
       <button
         className={styles.attach}
         type="button"
-        aria-label="Attach reference images"
-        data-tip="Attach refs"
+        aria-label={attachLabel}
+        data-tip={attachLabel}
         disabled={disabled || atCap}
         onClick={(event) => {
           if (atCap) {
@@ -50,7 +52,7 @@ export function RefImageRow({
         }}
       >
         <I.paperclip />
-        {files.length === 0 && <span className={styles.attachLabel}>Attach reference images</span>}
+        {files.length === 0 && <span className={styles.attachLabel}>{attachLabel}</span>}
       </button>
       <input
         className={styles.fileInput}

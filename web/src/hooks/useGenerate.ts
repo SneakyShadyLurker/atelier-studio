@@ -28,6 +28,17 @@ function modelLabel(modelById: ReadonlyMap<string, Model>, modelId: string): str
   return modelById.get(modelId)?.name ?? modelId;
 }
 
+// Match the JSON history shape even before the first server refresh.
+function optimisticMoss({ mode, plan }: NonNullable<GenerateRequest['moss']>): NonNullable<Batch['moss']> {
+  if (!plan) return { mode };
+  const items = plan.items.map(({ subjectId, text, ...box }) => ({
+    ...box,
+    ...(subjectId !== undefined ? { subjectId } : {}),
+    ...(text !== undefined ? { text } : {}),
+  }));
+  return { mode, plan: { ...plan, items } };
+}
+
 // Sentinel thrown when the SSE stream ends without a `done` event. SWAG/Authelia
 // idle timeouts close long-lived SSE responses cleanly, so the for-await loop
 // sees a quiet EOF — without this guard the mutation resolves successfully and
@@ -323,6 +334,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
                 // the loading tile can veil it immediately — no wait for refetch.
                 ...(request.i2vSourceUploadId ? { i2vSourceUploadId: request.i2vSourceUploadId } : {}),
                 ...(request.motionPrompt !== undefined ? { motionPrompt: request.motionPrompt } : {}),
+                ...(request.moss ? { moss: optimisticMoss(request.moss) } : {}),
                 // Mirror the server's clip-length resolution so an immediate
                 // Re-roll/Retry of this batch replays the same duration.
                 ...(optimisticDuration !== undefined ? { durationFrames: optimisticDuration } : {}),

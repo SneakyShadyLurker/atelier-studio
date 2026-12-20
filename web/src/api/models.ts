@@ -17,6 +17,8 @@ const _modelKeyExhaustive = {
   size: true,
   supportedRatios: true,
   defaultRatio: true,
+  mossLayout: true,
+  requiresReferenceImages: true,
   supportsReferenceImages: true,
   supportsI2V: true,
   outputsVideo: true,
@@ -52,6 +54,8 @@ function modelEqualByRenderedFields(a: Model, b: Model): boolean {
     && a.tag === b.tag
     && a.latency === b.latency
     && a.size === b.size
+    && a.mossLayout === b.mossLayout
+    && a.requiresReferenceImages === b.requiresReferenceImages
     && a.supportsReferenceImages === b.supportsReferenceImages
     && a.supportsI2V === b.supportsI2V
     && a.outputsVideo === b.outputsVideo

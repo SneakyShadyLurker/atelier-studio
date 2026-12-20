@@ -248,6 +248,7 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
             referenceWorkflowText: loadWorkflowText(def.referenceWorkflowPath, def.id),
             referenceRequiredPlaceholders: def.referenceRequiredPlaceholders ?? [...def.requiredPlaceholders, '{{referenceImage}}'],
             maxReferenceImages: def.maxReferenceImages ?? 1,
+            ...(def.requiresReferenceImages ? { requiresReferenceImages: true } : {}),
             ...(def.referenceRatioDims !== undefined ? { referenceRatioDims: def.referenceRatioDims } : {}),
             ...(def.referencePixelLimits !== undefined ? { referencePixelLimits: def.referencePixelLimits } : {}),
           }
@@ -266,6 +267,7 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
       ratioDims: def.ratioDims,
       modelId: def.id,
       family: def.family,
+      ...(def.mossTrigger ? { mossTrigger: def.mossTrigger } : {}),
       residencyKey: catalog.residencyKey(def.id),
       ...(def.outputLongEdge !== undefined ? { outputLongEdge: def.outputLongEdge } : {}),
       requiredModelFiles: [...def.requiredModelFiles, ...(def.referenceRequiredModelFiles ?? [])],
@@ -285,6 +287,8 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
         supportedRatios: def.supportedRatios,
         ...(def.defaultRatio !== undefined ? { defaultRatio: def.defaultRatio } : {}),
         batched: def.batched,
+        ...(def.family === 'moss' && !def.requiresReferenceImages ? { mossLayout: def.promptIsEncoderText } : {}),
+        ...(def.requiresReferenceImages ? { requiresReferenceImages: true } : {}),
         defaultCount: Math.min(def.defaultCount, config.COMFYUI_BATCH_MAX),
         ...(def.outputKind === 'video' ? { outputsVideo: true } : {}),
         ...(def.outputKind !== 'video' && def.referenceWorkflowPath !== undefined

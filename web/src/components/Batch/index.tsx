@@ -14,6 +14,7 @@ import { useIsPhone } from '../../hooks/useIsPhone';
 import { useAtelierStore, type AppView } from '../../store/atelier';
 import { I } from '../icons/I';
 import { Meta } from '../Meta';
+import { Review } from '../Moss/Review';
 import BatchOverflowMenu, { hasBatchOverflowItems, type BatchOverflowAction } from '../BatchOverflowMenu';
 import BatchPrompt from './BatchPrompt';
 import MovePopover from '../MovePopover';
@@ -241,6 +242,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   // batch's status) commits at once, with no view transition (lib/feedMotion).
   const batch = useMotionSnapshot(liveBatch, batchKeptShape);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   // The header prompt is cut off (BatchPrompt measures it), so the More menu
   // offers its full text; the card itself opens only from that item.
@@ -285,7 +287,9 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   // the header reads, so it costs nothing extra and stays memo-stable.
   const i2vModel = findI2VModel(modelById.values());
   const i2vAvailable = i2vModel !== undefined;
-  const hasMoreItems = hasBatchOverflowItems({ batch, promptsEnabled, i2vAvailable, promptTruncated, isPhone });
+  const mossReview = (batch.moss !== undefined || batchModel?.mossLayout !== undefined || batchModel?.requiresReferenceImages === true)
+    && batch.status === 'done' && batch.tiles.some((tile) => tile.status === 'done');
+  const hasMoreItems = hasBatchOverflowItems({ batch, mossReview, promptsEnabled, i2vAvailable, promptTruncated, isPhone });
   // Losing the last canonical item dismisses the existing menu through its
   // ordinary exit lifecycle, and cannot leave a latent open state behind.
   if (moreOpen && !hasMoreItems) setMoreOpen(false);
@@ -350,6 +354,11 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   };
   const onOverflowSelect = (action: BatchOverflowAction) => {
     if (action === 'move') { openMove(moveBtnRef.current); return; }
+    if (action === 'reviewMoss') {
+      setMoreOpen(false);
+      setReviewOpen(true);
+      return;
+    }
     if (action === 'showPrompt') {
       setMoreOpen(false);
       setPromptOpen(true);
@@ -538,9 +547,15 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
             readOnlyActions={readOnlyActions}
             i2vAvailable={i2vAvailable}
             promptTruncated={promptTruncated}
+            mossReview={mossReview}
             onSelect={onOverflowSelect}
             onClose={() => { setMoreOpen(false); }}
           />
+        )}
+        {reviewOpen && mossReview && !readOnlyActions && (
+          <Review key={JSON.stringify(batch.tiles.map((tile) => tile.id))} batch={batch} trigger={moreBtnRef}
+            requiresReference={batchModel?.requiresReferenceImages === true}
+            onClose={() => { setReviewOpen(false); }} onReroll={(selected) => { onBatchAction('reroll', selected); }} />
         )}
         {moveOpen && !readOnlyActions && (
           <MovePopover

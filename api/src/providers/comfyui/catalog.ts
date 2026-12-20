@@ -34,6 +34,8 @@ export interface LocalModelDef {
   id: string;
   name: string;
   family: LocalModelFamily;
+  mossProfile?: NonNullable<LocalModelManifest['mossProfile']>;
+  mossTrigger?: string;
   order: number;
   /** Models sharing a key load byte-identical loader nodes. Defaults to `id`. */
   residencyKey?: string;
@@ -71,6 +73,7 @@ export interface LocalModelDef {
   referenceRequiredPlaceholders?: readonly Placeholder[];
   /** Reference images the reference graph accepts; set whenever that graph is. */
   maxReferenceImages?: number;
+  requiresReferenceImages?: boolean;
   /** Render sizes of the reference graph, when they differ from `ratioDims`. */
   referenceRatioDims?: RatioDims;
   /** Pixel budget the reference pictures are fitted to before upload. */
@@ -138,7 +141,8 @@ export type LocalModelGraphKind = (typeof GRAPH_NAMES)[number];
 
 /** Enumerates every configured graph path of `model` in canonical kind order. */
 export function modelGraphPaths(model: LocalModelDef): readonly { readonly kind: LocalModelGraphKind; readonly path: string }[] {
-  const out: { readonly kind: LocalModelGraphKind; readonly path: string }[] = [{ kind: 'base', path: model.workflowPath }];
+  const out: { readonly kind: LocalModelGraphKind; readonly path: string }[] = [];
+  if (!model.requiresReferenceImages) out.push({ kind: 'base', path: model.workflowPath });
   if (model.referenceWorkflowPath !== undefined) out.push({ kind: 'reference', path: model.referenceWorkflowPath });
   if (model.extendWorkflowPath !== undefined) out.push({ kind: 'extend', path: model.extendWorkflowPath });
   return out;
@@ -323,6 +327,9 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
     throw new LocalModelCatalogError('default duration is not a supported duration', path);
   }
 
+  if (m.requiresReferenceImages && (m.family !== 'moss' || m.graphs.reference !== m.graphs.base || m.mossProfile || m.mossTrigger)) {
+    throw new LocalModelCatalogError('reference-only MOSS rows use one shared base and reference graph without text-only profiles or triggers', path);
+  }
   if (m.maxReferenceImages !== undefined && m.graphs.reference === undefined) {
     throw new LocalModelCatalogError('maxReferenceImages requires a reference graph', path);
   }
@@ -358,7 +365,7 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
     if (!required[kind].every((placeholder) => text.includes(placeholder))) {
       throw new LocalModelCatalogError('graph lacks a required placeholder', graphPath);
     }
-    const slots: readonly string[] = kind === 'reference' ? referenceSlots : [];
+    const slots: readonly string[] = kind === 'reference' || m.requiresReferenceImages ? referenceSlots : [];
     if (REFERENCE_IMAGE_PLACEHOLDERS.some((token) => text.includes(token) && !slots.includes(token))) {
       throw new LocalModelCatalogError('graph declares a reference slot the model does not take', graphPath);
     }
@@ -377,12 +384,20 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
     }
   }
   const workflowPath = graphPaths.base;
+  if ((m.mossProfile || m.mossTrigger) && m.family !== 'moss') {
+    throw new LocalModelCatalogError('MOSS settings require a MOSS model', path);
+  }
+  if (m.mossTrigger && !promptIsEncoderText(baseText)) {
+    throw new LocalModelCatalogError('mossTrigger requires a direct text encoder prompt', path);
+  }
   if (workflowPath === undefined) throw new LocalModelCatalogError('manifest names no base graph', path);
 
   const model: LocalModelDef = {
     id: m.id,
     name: m.name,
     family: m.family,
+    ...(m.mossProfile ? { mossProfile: m.mossProfile } : {}),
+    ...(m.mossTrigger ? { mossTrigger: m.mossTrigger } : {}),
     order,
     ...(m.residencyKey !== undefined ? { residencyKey: m.residencyKey } : {}),
     saveImageNodeId: m.saveImageNodeId,
@@ -400,7 +415,8 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
     defaultCount: m.defaultCount,
     ...(m.outputKind !== undefined ? { outputKind: m.outputKind } : {}),
     ...(m.promptFormat !== undefined ? { promptFormat: m.promptFormat } : {}),
-    promptIsEncoderText: promptIsEncoderText(baseText),
+    promptIsEncoderText: !m.requiresReferenceImages && promptIsEncoderText(baseText),
+    ...(m.requiresReferenceImages ? { requiresReferenceImages: true } : {}),
     workflowPath,
     ...(graphPaths.extend !== undefined ? { extendWorkflowPath: graphPaths.extend } : {}),
     ...(m.extendRequiredPlaceholders !== undefined ? { extendRequiredPlaceholders: m.extendRequiredPlaceholders } : {}),

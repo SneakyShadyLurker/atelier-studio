@@ -310,6 +310,13 @@ export function useRollQueueSubmit({
     // setting change made afterwards never rewrites a press already made. A
     // seed locked in the picker reproduces; otherwise every fire draws a fresh
     // one (see makeGenerateRequest).
+    // A queued roll shares the press settings, never the active prompt's edited plan.
+    // Historical requests have their own settings and replay the recorded plan.
+    const activeMoss = preparedRequest === undefined ? pressRequest.moss : undefined;
+    if (activeMoss) {
+      if (wantsEnhance || activeMoss.plan) delete pressRequest.moss;
+      else pressRequest.moss = { mode: activeMoss.mode };
+    }
     const submission: RollSubmission = {
       request: {
         ...pressRequest,
@@ -507,7 +514,13 @@ export function useRollQueueSubmit({
         if (measuredLength > MAX_PROMPT_CHARS) {
           addToast(`Prompt is too long after expanding tokens — ${measuredLength} / ${MAX_PROMPT_CHARS} chars.`, 'error');
         } else if (resolvedText.length > 0) {
-          activeItem = { key: pressKey, text: resolvedText, provenance: currentDraft.provenance, submission };
+          const bound = activeMoss && !wantsEnhance ? {
+            ...submission, request: {
+              ...submission.request,
+              moss: resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? activeMoss : { mode: activeMoss.mode },
+            },
+          } : submission;
+          activeItem = { key: pressKey, text: resolvedText, provenance: currentDraft.provenance, submission: bound };
         } else {
           // Non-empty raw prompt that resolved to nothing (comment / noop only).
           addToast('Prompt resolved to empty — nothing to generate.', 'soft');

@@ -1,3 +1,4 @@
+import { BatchSchema } from '@atelier/shared/wire-schemas';
 import type { Batch, Tile } from '@atelier/shared';
 import type { Query } from '@tanstack/react-query';
 import type { PersistedClient, Persister } from '@tanstack/react-query-persist-client';
@@ -66,6 +67,7 @@ const MAX_PERSISTED_HISTORY_BATCHES = 150;
 // The one list: the persisted type, the key set and the projection derive from it.
 const PERSISTED_HISTORY_BATCH_FIELDS = [
   'id',
+  'moss',
   'prompt',
   'ratio',
   'modelId',
@@ -314,6 +316,7 @@ function projectBatchForPersist(batch: Batch): PersistedHistoryBatch {
 
 function isBatchForPersist(batch: Record<PropertyKey, unknown>): batch is Batch & Record<PropertyKey, unknown> {
   return typeof batch.id === 'string'
+    && (batch.moss === undefined || BatchSchema.shape.moss.safeParse(batch.moss).success)
     && typeof batch.prompt === 'string'
     && typeof batch.ratio === 'string'
     && typeof batch.modelId === 'string'

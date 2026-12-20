@@ -381,7 +381,7 @@ describe('loadLocalModelCatalog: residency groups', () => {
     const external = copyFixture(EXTERNAL);
     const manifestPath = editManifest(external, 'moss-test-delta', (manifest) => { manifest.maxReferenceImages = 2; });
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: external }), manifestPath);
-    const over = referenceFixture(['{{referenceImage}}'], 4);
+    const over = referenceFixture(['{{referenceImage}}'], 5);
     expectFailure(() => loadLocalModelCatalog({ builtinDir: BUILTIN, externalDir: over.external }), over.manifestPath);
   });
 

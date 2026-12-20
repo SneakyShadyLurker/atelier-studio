@@ -16,6 +16,10 @@ export function buildHistoricalRequest(batch: Batch, replay: HistoricalReplay): 
     ? replay.tile.refImageIds
     : batchRefImageIds;
   return {
+    ...(batch.moss ? { moss: {
+      mode: batch.moss.mode,
+      ...(batch.moss.plan ? { plan: batch.moss.plan } : {}),
+    } } : {}),
     prompt: batch.prompt,
     ...(batch.prompt === '' ? { retryAiFillBatchId: batch.id } : {}),
     modelId: batch.modelId,

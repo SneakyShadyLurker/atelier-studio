@@ -12,6 +12,7 @@ import type {
 } from '@atelier/shared';
 
 export interface BatchRow {
+  moss_json?: string | null;
   id: string;
   user_id: string;
   prompt: string;

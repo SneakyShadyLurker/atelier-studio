@@ -46,6 +46,7 @@ export default function BrainstormPhase({
   // Brief/count live in the composer draft so they survive the picker closing
   // (same session-persistence as the composer prompt) instead of resetting on
   // unmount.
+  const diptych = useAtelierStore((s) => s.draft.brainstormDiptych) ?? false;
   const brief = useAtelierStore((s) => s.draft.brainstormBrief) ?? '';
   const count = useAtelierStore((s) => s.draft.brainstormCount) ?? BRAINSTORM_DEFAULT_COUNT;
   const setDraft = useAtelierStore((s) => s.setDraft);
@@ -109,7 +110,7 @@ export default function BrainstormPhase({
     // adjust-during-render resync only fires on a store change, so without this
     // the field could stay visually empty.
     setCountText(String(effectiveCount));
-    void run({ ...(resolvedBrief ? { brief: resolvedBrief } : {}), count: effectiveCount, modelId });
+    void run({ ...(resolvedBrief ? { brief: resolvedBrief } : {}), count: effectiveCount, modelId, ...(selectedModel?.mossLayout && diptych ? { layout: 'diptych' as const } : {}) });
   };
 
   return (
@@ -127,6 +128,13 @@ export default function BrainstormPhase({
           disabled={running}
           onChange={(e) => { setBrief(e.target.value); }}
         />
+        {selectedModel?.mossLayout && (
+          <label>
+            <input type="checkbox" checked={diptych} disabled={running}
+              onChange={(event) => { setDraft({ brainstormDiptych: event.target.checked }); }} />
+            Front and back in one diptych
+          </label>
+        )}
         <div className={styles.brainstormControls}>
           <label htmlFor={countId}>Count</label>
           <input

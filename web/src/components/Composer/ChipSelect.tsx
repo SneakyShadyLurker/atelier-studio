@@ -11,6 +11,7 @@ import anchors from '../../styles/anchors.module.css';
 import styles from './index.module.css';
 
 export interface ChipSelectOption<TValue extends string | number> {
+  mossLayout?: boolean;
   value: TValue;
   label: string;
   hint?: string;

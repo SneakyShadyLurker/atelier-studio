@@ -11,7 +11,8 @@ TERMINAL_SECONDS = 120
 TERMINAL_MAX_SECONDS = 600
 MAX_PNG_BYTES = 50 * 1024 * 1024
 MAX_IMAGES = 4
-MAX_INPUT_SLOTS = 3
+MAX_INPUT_SLOTS = 4
+MAX_VIDEO_OUTPUTS = 3
 MAX_TOMBSTONES = 256
 # Busy lease requests wait in arrival order. Clients re-poll every second, so a
 # waiter silent for longer than this has gone and loses its place.
@@ -148,7 +149,9 @@ class Store:
             target = job.outputs if output else job.inputs
             if not output:
                 self._input_job(identity)
-            if asset in target or (not output and asset in job.uploads) or len(target) + (0 if output else len(job.uploads)) >= MAX_INPUT_SLOTS:
+            used = len(target) + (0 if output else len(job.uploads))
+            limit = MAX_VIDEO_OUTPUTS if output else MAX_INPUT_SLOTS
+            if asset in target or (not output and asset in job.uploads) or used >= limit:
                 raise ValueError("asset limit")
             if len(value) + self._total_bytes() > MAX_BYTES:
                 raise ValueError("memory limit")

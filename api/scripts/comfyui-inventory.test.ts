@@ -3,10 +3,15 @@ import { comfyuiInventory } from './comfyui-inventory';
 
 test('inventory covers configured graph modes, private worker classes and source hashes', () => {
   const inventory = comfyuiInventory();
-  expect(inventory.models).toHaveLength(6);
+  expect(inventory.models).toHaveLength(9);
   const graphs = inventory.models.flatMap((model) => model.graphs);
-  // Six base graphs, two reference graphs and one extend graph.
-  expect(graphs).toHaveLength(9);
+  // Six base graphs, five reference graphs and one extend graph.
+  expect(graphs).toHaveLength(12);
+  for (const id of ['moss-image-edit', 'moss-depth', 'moss-color']) {
+    const model = inventory.models.find((m) => m.id === id);
+    expect(model?.graphs.map((graph) => graph.kind)).toEqual(['reference']);
+    expect(model?.graphs[0]?.privateClasses).toContain('AtelierLoadImage');
+  }
   const ck = inventory.models.find((model) => model.id === 'ideogram-4-6-ck');
   expect(ck?.graphs.map((graph) => graph.kind)).toEqual(['base']);
   expect(ck?.graphs[0]?.requiredClasses).toContain('ModelAttentionBackend');

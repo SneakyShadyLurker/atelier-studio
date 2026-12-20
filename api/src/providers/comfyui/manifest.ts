@@ -20,6 +20,8 @@ export const localModelManifestSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9-]+$/),
   name: z.string().min(1),
   family: z.enum(['moss', 'h3image', 'ideogram', 'video']),
+  mossProfile: z.enum(['phone', 'film', 'snapshot', 'detail', 'amateur']).optional(),
+  mossTrigger: z.string().regex(/\S/).max(128).optional(),
   /** Sort key across built-in and external rows; an override may omit it to keep the built-in's. */
   order: z.number().int().optional(),
   /** Defaults to true. A disabled row registers only when listed in `COMFYUI_ENABLE_MODELS`. */
@@ -60,6 +62,8 @@ export const localModelManifestSchema = z.strictObject({
     /** Continuation graph anchored on the previous segment's tail. */
     extend: graphFileName.optional(),
   }),
+  /** Reference-only image workflows cannot run without at least one upload. */
+  requiresReferenceImages: z.literal(true).optional(),
   /**
    * Reference images the reference graph accepts, one `{{referenceImage}}`,
    * `{{referenceImage2}}`, ... slot each. Defaults to 1.

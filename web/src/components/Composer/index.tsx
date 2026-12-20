@@ -36,6 +36,7 @@ import { registerComposerYield } from './composerYield';
 import { protectPresses } from '../../lib/viewTransitionGuard';
 import { useComposerIdleYield } from './useComposerIdleYield';
 import { elementContainsPoint, useRootClickRescue } from './useRootClickRescue';
+import { Composition } from '../Moss/Composition';
 import EnhanceControl from './EnhanceControl';
 import InFlightIndicator from './InFlightIndicator';
 import { hostLabel, shortModelToken } from './modelToken';
@@ -341,6 +342,10 @@ function Composer({
   const hasRefs = refImages.length > 0;
   const hasUploadingRefs = refImages.some((ref) => ref.status === 'uploading');
   const hasErrorRefs = refImages.some((ref) => ref.status === 'error');
+  const requiredReference = !selectedModel?.requiresReferenceImages ? undefined
+    : selectedModel.id === 'moss-depth' ? 'Attach a depth map'
+      : selectedModel.id === 'moss-color' ? 'Attach a color map first, then an optional depth map'
+        : 'Attach a source image for editing';
   const refsUnsupported = hasRefs && selectedModel?.supportsReferenceImages !== true;
   const draftSubmittable = canSubmitDraft({ refImages, i2vSourceUploadId, motionPrompt }, selectedModel);
   const refsOverCap = hasRefs && refImages.length > maxRefImages;
@@ -365,7 +370,7 @@ function Composer({
   // hidden-prompt I2V mode never fires ai-fill, so leftover tokens can't block it.
   const aiFillCount = hasAiFillTokens(prompt) ? parseAiFillTokens(prompt).slots.length : 0;
   const aiFillExceeded = !isI2VMode && aiFillCount > AI_FILL_MAX_SLOTS;
-  const warmModelId = selectedModelOffline || (!isI2VMode && (refsUnsupported || refsOverCap))
+  const warmModelId = requiredReference || selectedModelOffline || (!isI2VMode && (refsUnsupported || refsOverCap))
     ? undefined
     : selectedModel?.id;
   const visionRequired = isI2VMode
@@ -421,6 +426,7 @@ function Composer({
         ? `${baseTitle}, host offline (${formatCheckedAgo(model.availability.checkedAt)})`
         : baseTitle;
       return {
+        ...(model.mossLayout && !model.requiresReferenceImages ? { mossLayout: true } : {}),
         value: model.id,
         label: model.name,
         ...(hint === undefined ? {} : { hint }),
@@ -620,7 +626,7 @@ function Composer({
   // note anchored to the pressed button (the dock's or the collapsed bar's).
   // It rewrites the prompt in the Composer and nothing else, so it needs one:
   // rolls waiting in the queue are Generate's to fire.
-  const enhanceAvailable = !isI2VMode;
+  const enhanceAvailable = !isI2VMode && !requiredReference;
   const canEnhanceNow = enhanceAvailable && promptHasContent && canSubmitNow && !retryingPrepared;
   const enhanceFrom = (anchorRef: RefObject<HTMLButtonElement | null>) => {
     if (!enhanceAvailable || !promptHasContent) return;
@@ -921,6 +927,9 @@ function Composer({
   } else if (selectedModelOffline) {
     statusMessage = `${selectedModel.name} is offline`;
     statusTone = 'danger';
+  } else if (requiredReference && !hasRefs) {
+    statusMessage = requiredReference;
+    statusTone = 'info';
   } else if (!hasSubmittableInput) {
     statusMessage = isI2VMode ? 'Add source still' : 'Write a prompt or queue a roll';
     statusTone = 'info';
@@ -1092,6 +1101,7 @@ function Composer({
           <I.caret />
         </button>
         <RefImageRow
+          {...(requiredReference ? { attachLabel: requiredReference } : {})}
           files={parts.refImages}
           maxRefImages={maxRefImages}
           onAdd={enqueueFiles}
@@ -1281,6 +1291,11 @@ function Composer({
         ) : null}
         <div className={styles.footer}>
           <div className={styles.controls} data-zone="controls">
+            {selectedModel.mossLayout === true && !selectedModel.requiresReferenceImages && (
+              <Composition key={JSON.stringify([modelId, ratio, prompt, selectedModel.mossLayout])}
+                modelId={modelId} ratio={ratio} prompt={prompt}
+                chip={styles.chip} disabled={disabled} />
+            )}
             {promptPickerAvailable(promptsEnabled, selectedModel) && (
               <>
                 <button

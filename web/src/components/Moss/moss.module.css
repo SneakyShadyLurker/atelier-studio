@@ -1,0 +1,80 @@
+.panel {
+  display: grid;
+  gap: 14px;
+  max-width: 720px;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.panel > * { min-width: 0; }
+.panel summary { cursor: pointer; font-weight: 500; }
+.copy { white-space: pre-wrap; line-height: 1.5; }
+.note { margin: 0; color: var(--ink-2); line-height: 1.5; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stack, .label, .candidate { display: grid; min-width: 0; gap: 6px; align-content: start; }
+.stack { gap: 12px; }
+.label { color: var(--ink-2); font-weight: 500; }
+.control {
+  composes: control from '../../styles/field.module.css';
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--bg-elev);
+  color: var(--ink);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  padding: 8px;
+  font: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+.grid, .editor, .edges { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.edges { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.edges input { padding-inline: 5px; }
+.canvas {
+  position: relative;
+  width: 100%;
+  margin: 0 auto 10px;
+  background-color: var(--bg-sunk);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 10% 10%;
+  outline: 1px solid var(--line-2);
+}
+.region {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: move;
+  color: var(--ink);
+  border: 1px solid var(--ink-3);
+  background: color-mix(in srgb, var(--bg-elev) 60%, transparent);
+  font-size: var(--text-lg);
+}
+.region[aria-pressed='true'] {
+  z-index: 1;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border: 2px solid var(--accent);
+}
+.corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 26px;
+  height: 26px;
+  background: linear-gradient(135deg, transparent 65%, var(--accent) 65%);
+  cursor: nwse-resize;
+}
+.candidate { cursor: pointer; gap: 8px; }
+.candidate:has(:checked) .image { outline: 2px solid var(--accent); outline-offset: 2px; }
+.candidate input { accent-color: var(--accent); }
+.image { background: var(--bg-sunk); border-radius: var(--radius-tile); width: 100%; max-height: 34dvh; object-fit: contain; }
+@media (width < 768px) {
+  .editor { grid-template-columns: minmax(0, 1fr); }
+  .control { font-size: var(--text-base); }
+  .panel { max-width: 100%; }
+}

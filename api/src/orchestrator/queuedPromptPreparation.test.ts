@@ -7,6 +7,7 @@ import * as files from '../storage/files';
 import { setTextModelProviderForTests } from '../providers/text/registry';
 import { jsonRequest, openBatchEvents, parseSse, submitGenerate, testRuntime } from '../test/helpers';
 import { createMockProvider } from '../providers/mock';
+import { MossPreviewSchema } from '@atelier/shared';
 import { findModel } from '../providers/registry';
 import { type TestTextFeatureProvider } from '../providers/text/featureHelpers';
 import { configureQueuedPromptPreparation, prepareQueuedPrompts, stopQueuedPromptPreparation } from './queuedPromptPreparation';
@@ -99,14 +100,87 @@ const fillRequest = {
   aiFill: { staticSegments: ['a ', '!'], instructions: ['private instruction'.repeat(400)] },
 };
 
-function mockRendering(runtime: ReturnType<typeof testRuntime>) {
-  const model = findModel(fillRequest.modelId, runtime.config);
+function mockRendering(runtime: ReturnType<typeof testRuntime>, modelId = fillRequest.modelId) {
+  const model = findModel(modelId, runtime.config);
   if (!model) throw new Error('missing local model');
   const provider = createMockProvider({ slowDelayMs: 1, tileDelays: undefined });
   const render = spyOn(provider, 'generate');
   const binding = spyOn(model, 'bind').mockReturnValue(provider);
   return { render, restore: () => { binding.mockRestore(); render.mockRestore(); } };
 }
+
+test('two active MOSS previews leave JSON admission available for the same user', async () => {
+  const { app } = testRuntime({ ...fillConfig, MAX_CONCURRENT_LLM_ENHANCE_PER_USER: '2' });
+  const body = { prompt: 'A musician', modelId: 'moss-base', ratio: '1:1', mode: 'enhance' };
+  const preview = () => jsonRequest(app, '/api/moss/preview', body, 'alice', 'text/event-stream');
+  const responses = await Promise.all([preview(), preview()]);
+  try {
+    await until(() => gates.length === 2);
+    expect((await jsonRequest(app, '/api/collections', { name: 'Audition' }, 'alice')).status).toBe(201);
+  } finally {
+    for (const release of gates) release();
+  }
+  for (const response of responses) expect((await parseSse(response))[0]?.event).toBe('done');
+});
+
+test('MOSS preview and edited plan preserve original wording through submission, replay and owner history', async () => {
+  const runtime = testRuntime({ ...fillConfig, LOCAL_MODELS_USERS: 'alice' });
+  const modelId = 'moss-base';
+  const mock = mockRendering(runtime, modelId);
+  const prompt = 'Two women. On the left is Ada in red. On the right is Bea in blue.';
+  const body = { prompt, modelId, ratio: '1:1', mode: 'diptych' };
+  reply = JSON.stringify({ arrangement: 'front-back', panels: 2, contact: false, regions: [
+    {label:'character',ids:[2]}, {label:'character',ids:[3]},
+  ] });
+  try {
+    expect((await jsonRequest(runtime.app, '/api/moss/preview', body, 'bob')).status).toBe(400);
+    const preview = jsonRequest(runtime.app, '/api/moss/preview', body, 'alice', 'text/event-stream');
+    await until(() => calls === 1);
+    gates[0]?.();
+    const events = await parseSse(await preview);
+    expect(events.map((event) => event.event)).toEqual(['done']);
+    const result = MossPreviewSchema.parse(events[0]?.data);
+    if (!result.plan?.items[0]) throw new Error('missing MOSS plan');
+    expect(result.plan.items.length).toBe(4);
+    result.plan.items[0].caption = 'Edited front view.';
+    const request = { prompt, modelId, ratio: '1:1', count: 1, idempotencyKey: 'same-roll', moss: { mode: 'diptych', plan: result.plan } };
+    const { batchId } = await submitGenerate(runtime.app, request, 'alice');
+    await until(() => localTilesInFlight() === 0 && mock.render.mock.calls.length === 1);
+    expect(mock.render.mock.calls[0]?.[0].mossConditioning).toContain('Edited front view.');
+    expect((await submitGenerate(runtime.app, request, 'alice')).batchId).toBe(batchId);
+    expect(calls).toBe(1);
+    const readHistory = async (user: string) => (await runtime.fetch('/api/history', { headers: { 'Remote-User': user } })).text();
+    const history = await readHistory('alice');
+    expect(history).toContain(prompt);
+    expect(history).toContain('Edited front view.');
+    expect(await readHistory('bob')).not.toContain('Edited front view.');
+  } finally { mock.restore(); }
+});
+
+test('MOSS still renders edited boxes if the prepared conditioning could not be saved', async () => {
+  const runtime = testRuntime(fillConfig);
+  const modelId = 'moss-base';
+  const mock = mockRendering(runtime, modelId);
+  const plan = {
+    version: 1, canvas: 'single', summary: 'A garden.', subjects: [],
+    items: [{ label: 'object', caption: 'Edited blue bench.', bbox: [100, 200, 400, 600] }],
+  };
+  try {
+    runtime.db.run(`CREATE TRIGGER skip_preparation BEFORE UPDATE OF moss_json ON batches
+      WHEN json_extract(NEW.moss_json, '$.conditioning') IS NOT NULL
+      BEGIN SELECT RAISE(ABORT, 'preparation write failed'); END`);
+    const { batchId } = await submitGenerate(runtime.app, {
+      prompt: 'A garden.', modelId, ratio: '1:1', count: 1, moss: { mode: 'layout', plan },
+    }, 'alice');
+    await until(() => localTilesInFlight() === 0 && mock.render.mock.calls.length === 1);
+    expect(runtime.db.query("SELECT json_extract(moss_json, '$.conditioning') AS saved FROM batches WHERE id = ?").get(batchId))
+      .toEqual({ saved: null });
+    const conditioning = mock.render.mock.calls[0]?.[0].mossConditioning;
+    expect(conditioning).toContain('Edited blue bench.');
+    expect(conditioning).toContain('"bbox_coord_space":"abs_centralized"');
+    expect(calls).toBe(0);
+  } finally { mock.restore(); }
+});
 
 test('a disconnected client can recover an accepted fill from history and only the filled prompt renders', async () => {
   const runtime = testRuntime(fillConfig);
@@ -327,7 +401,8 @@ test('preparation caps work at two and blocks same-user ready tails while other 
   expect(snapshotBatchDonePromises()).toHaveLength(2);
   gates[0]?.();
   await until(() => calls === 3);
-  expect(runtime.db.query('SELECT prompt FROM batches WHERE id = ?').get('one')).toEqual({ prompt: candidate });
+  expect(runtime.db.query("SELECT prompt, json_extract(moss_json, '$.conditioning') AS conditioning FROM batches WHERE id = ?").get('one'))
+    .toEqual({ prompt: original, conditioning: candidate });
   expect(queue.entries('local').find((entry) => entry.batchId === 'one')?.promptPreparation).toBe('ready');
   expect(queue.peekNext('local')?.batchId).toBe('one');
   expect(getBatchForUser('one', 'alice')).toBeUndefined();
@@ -495,7 +570,8 @@ test('epoch rebuild aborts old preparation and prepares recovered queued work on
   expect(runtime.db.query("SELECT prompt FROM batches WHERE id='held'").get()).toEqual({ prompt: original });
   gates[1]?.();
   await until(() => queue.peekNext('local')?.batchId === 'held');
-  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='held'").get()).toEqual({ prompt: candidate });
+  expect(runtime.db.query("SELECT prompt, json_extract(moss_json, '$.conditioning') AS conditioning FROM batches WHERE id='held'").get())
+    .toEqual({ prompt: original, conditioning: candidate });
 });
 
 test('a recovered detailed prompt waits for the old preparer controller to retire before admission', async () => {
@@ -633,7 +709,7 @@ test('with H3_IMAGE_AUTO_EXPAND off a short H3 Image prompt is ready without pre
   expect(calls).toBe(0);
 });
 
-test('a short MOSS prompt is expanded before dispatch and the batch keeps the expanded text', async () => {
+test('a short MOSS prompt preserves the original and stores its expanded conditioning independently', async () => {
   reply = expandedH3;
   const runtime = setup();
   seed(runtime, 'moss', shortH3, 'moss-base');
@@ -642,7 +718,8 @@ test('a short MOSS prompt is expanded before dispatch and the batch keeps the ex
   await until(() => calls === 1);
   gates[0]?.();
   await until(() => queue.entries('local')[0]?.promptPreparation === 'ready');
-  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='moss'").get()).toEqual({ prompt: expandedH3 });
+  expect(runtime.db.query("SELECT prompt, json_extract(moss_json, '$.conditioning') AS conditioning FROM batches WHERE id='moss'").get())
+    .toEqual({ prompt: shortH3, conditioning: expandedH3 });
 });
 
 test('a MOSS prompt with two people is laid out before dispatch and the batch keeps the layout', async () => {
@@ -658,7 +735,9 @@ test('a MOSS prompt with two people is laid out before dispatch and the batch ke
   await until(() => calls === 1);
   gates[0]?.();
   await until(() => queue.entries('local')[0]?.promptPreparation === 'ready');
-  expect(runtime.db.query("SELECT prompt FROM batches WHERE id='moss'").get()).toEqual({ prompt: layout });
+  const prepared = runtime.db.query<{ prompt: string; conditioning: string }, []>("SELECT prompt, json_extract(moss_json, '$.conditioning') AS conditioning FROM batches WHERE id='moss'").get();
+  expect(prepared?.prompt).toBe(`${summary} ${left} ${right}`);
+  expect(prepared?.conditioning).toContain('"bbox_coord_space":"abs_centralized"');
   // The stored layout needs no second pass.
   prepareQueuedPrompts(runtime.db);
   expect(queue.entries('local')[0]?.promptPreparation).toBe('ready');

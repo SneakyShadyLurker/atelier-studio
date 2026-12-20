@@ -5,6 +5,14 @@ export type RatioDims = Readonly<Record<Ratio, { width: number; height: number }
 // Named render-size maps. A model manifest selects one by name (`ratioMap`);
 // the dimensions stay code so every row on a map shares one definition.
 export const RATIO_MAPS = {
+  // MOSS reference adapters run near 1 MP with a 16-pixel latent grid.
+  'moss-1mp': {
+    '1:1': { width: 1024, height: 1024 },
+    '4:5': { width: 896, height: 1120 },
+    '3:4': { width: 864, height: 1152 },
+    '16:9': { width: 1344, height: 752 },
+    '9:16': { width: 752, height: 1344 },
+  },
   // MOSS Image: ~2 MP, the top of the recommended 1 / 1.5 / 2 MP band. The
   // built-in graph renders this size in a single pass. Every side is a multiple
   // of 32, which keeps a custom graph's 1.5x upscale on the model's 16-pixel

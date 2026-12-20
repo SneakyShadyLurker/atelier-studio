@@ -1,8 +1,10 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import { setTextModelProviderForTests } from '../providers/text/registry';
-import { legacyTextModelId, restoreFetch, testRuntime } from '../test/helpers';
-import { resetLlmAdmissionForTests } from './llmAdmission';
+import { createMockProvider } from '../providers/mock';
+import { findModel } from '../providers/registry';
+import { generateEvents, jsonRequest, legacyTextModelId, restoreFetch, testRuntime } from '../test/helpers';
+import { enhancePool, resetLlmAdmissionForTests } from './llmAdmission';
 import {
   type EnhanceChunk,
   type TestTextFeatureProvider,
@@ -20,8 +22,9 @@ import {
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 import { MOSS_LAYOUT_SYSTEM_PROMPT, compileMossLayoutPrompt } from '../prompts/mossLayout';
+import { mossPlannerInput } from '../prompts/mossScene';
 import { H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS, MOSS_PROMPT_EXPAND_BELOW_WORDS } from '../prompts/promptBudget';
-import { expandBatchPrompt, promptNeedsQueuedExpansion } from './expandBatchPrompt';
+import { expandBatchPrompt, prepareMoss, promptNeedsQueuedExpansion } from './expandBatchPrompt';
 import { WriterRefusedError } from './rewriteBatchPrompt';
 
 beforeEach(() => {
@@ -311,7 +314,7 @@ test('a MOSS prompt with two people is laid out by the layout writer and stored 
 
   const stored = await expand(runtime, PAIR_PROSE, MOSS);
   expect(stored).toBe(PAIR_LAYOUT);
-  expect(seen).toEqual([{ prompt: PAIR_PROSE, systemPrompt: MOSS_LAYOUT_SYSTEM_PROMPT }]);
+  expect(seen).toEqual([{ prompt: mossPlannerInput(PAIR_PROSE), systemPrompt: MOSS_LAYOUT_SYSTEM_PROMPT }]);
   // The stored layout renders with a box for each woman.
   expect(compileMossLayoutPrompt(stored, { width: 1216, height: 1632 })).toContain('"bbox":[-751,-536,751,-36]');
   const log = logRecords(runtime.logs).find((entry) => entry.event === 'moss_prompt_laid_out');
@@ -362,6 +365,51 @@ test('a short MOSS prompt is expanded first and the expanded text is then laid o
   expect(seen).toEqual([MOSS_ENHANCE_SYSTEM_PROMPT, MOSS_LAYOUT_SYSTEM_PROMPT]);
 });
 
+test('Auto expands a group sketch that cannot be assigned, then lays out the new phrases', async () => {
+  const { config, logger, text } = testRuntime({ seedLegacyText: true });
+  const deps = { config, logger, text, userId: 'alice', signal: AbortSignal.timeout(5000) };
+  const sketch = 'Two women in a park.';
+  const expanded = 'Two women in a park. Ada wears red. Bea wears blue.';
+  const seen: string[] = [];
+  setTextModelProviderForTests(fakeProvider(async function* (prompt, _images, _signal, systemPrompt) {
+    await Promise.resolve();
+    seen.push(prompt);
+    yield { type: 'delta', text: systemPrompt === MOSS_ENHANCE_SYSTEM_PROMPT ? expanded : JSON.stringify({
+      arrangement: 'single', panels: 1, contact: false,
+      regions: [{ label: 'character', ids: [2] }, { label: 'character', ids: [3] }],
+    }) };
+    yield { type: 'done' };
+  }));
+  const result = await prepareMoss(sketch, MOSS, '1:1', deps, { mode: 'auto' });
+  expect(result.prose).toBe(expanded);
+  expect(result.plan?.subjects.map((s) => s.description)).toEqual(['Ada wears red.', 'Bea wears blue.']);
+  expect(seen).toEqual([sketch, mossPlannerInput(expanded)]);
+  seen.length = 0;
+  const incomplete = 'Two women in a park. A calm afternoon.';
+  expect((await prepareMoss(incomplete, MOSS, '1:1', deps, { mode: 'auto' })).plan).toEqual(result.plan);
+  expect(seen).toEqual([mossPlannerInput(incomplete), incomplete, mossPlannerInput(expanded)]);
+  seen.length = 0;
+  expect((await prepareMoss(expanded, MOSS, '1:1', deps, { mode: 'auto' })).plan).toEqual(result.plan);
+  expect(seen).toEqual([mossPlannerInput(expanded)]);
+  for (const mode of ['preserve', 'layout'] as const) {
+    expect((await prepareMoss(sketch, MOSS, '1:1', deps, { mode })).prose).toBe(sketch);
+  }
+  expect(seen).not.toContain(sketch);
+});
+
+test('automatic diptych fallback keeps both views when repeated text exceeds the budget', async () => {
+  const { config, logger, text } = testRuntime({ seedLegacyText: true });
+  const deps = { config, logger, text, userId: 'alice', signal: AbortSignal.timeout(5000) };
+  const prompt = 'A woman in red ' + '花'.repeat(2200);
+  replying(JSON.stringify({ items: [] }));
+  const preview = await prepareMoss(prompt, MOSS, '16:9', deps, { mode: 'diptych' });
+  expect(preview.plan).toBeUndefined();
+  expect(preview.fallback).toContain('4,096-token');
+  expect(preview.conditioning).toContain('Left shows the front, right the rear');
+  expect(preview.conditioning).toContain(prompt);
+  expect(preview.prose).toBe(preview.conditioning);
+});
+
 test('MOSS_AUTO_LAYOUT=false turns the layout predicate and pass off and leaves expansion on', async () => {
   const reply = replying(PAIR_LAYOUT);
   const on = testRuntime({ seedLegacyText: true });
@@ -371,6 +419,7 @@ test('MOSS_AUTO_LAYOUT=false turns the layout predicate and pass off and leaves 
   expect(promptNeedsQueuedExpansion(on.config, MOSS, PAIR_PROSE, 0)).toBe(true);
   expect(promptNeedsQueuedExpansion(off.config, MOSS, PAIR_PROSE, 0)).toBe(false);
   expect(promptNeedsQueuedExpansion(off.config, MOSS, SHORT, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(off.config, MOSS, 'Two women in a park.', 0)).toBe(true);
   expect(await expand(off, PAIR_PROSE, MOSS)).toBe(PAIR_PROSE);
   expect(reply.calls()).toBe(0);
   // Each switch is its own: with expansion off a long prompt is still laid out,
@@ -417,6 +466,72 @@ test('a word-for-word layout of a short prompt is accepted: words are counted pe
     .toMatchObject({ beforeWords: 16, afterWords: 16 });
 });
 
+test('spatial language in independent panels does not force opposite views', async () => {
+  const { config, logger, text } = testRuntime({ seedLegacyText: true });
+  const deps = { config, logger, text, userId: 'alice', signal: AbortSignal.timeout(5000) };
+  const prose = 'Two panels side by side. Left panel: Ada stands in front of a blue door. Right panel: Ben sits with trees behind him.';
+  replying(JSON.stringify({ arrangement: 'columns', panels: 2, contact: false, regions: [
+    { label: 'character', ids: [2], panel: 1 }, { label: 'character', ids: [3], panel: 2 },
+  ] }));
+  for (const mode of ['auto', 'preserve', 'layout'] as const) {
+    const preview = await prepareMoss(prose, MOSS, '16:9', deps, { mode });
+    expect(preview.plan?.items.map((item) => item.subjectId)).toEqual(['s1', 's2']);
+    expect(preview.plan?.subjects.map((s) => s.description)).toEqual([
+      'Left panel: Ada stands in front of a blue door.', 'Right panel: Ben sits with trees behind him.',
+    ]);
+  }
+  replying(JSON.stringify({ items: [] }));
+  const views = await prepareMoss('A front-and-back diptych. A woman in red.', MOSS, '16:9', deps, { mode: 'auto' });
+  expect(views.plan?.items.map((item) => item.subjectId)).toEqual(['s1', 's1']);
+});
+
+test('Auto and Preserve plan both views when only the view directions identify the diptych', async () => {
+  const { config, logger, text } = testRuntime({ seedLegacyText: true });
+  const deps = { config, logger, text, userId: 'alice', signal: AbortSignal.timeout(5000) };
+  const reply = replying(JSON.stringify({ items: [] }));
+  for (const mode of ['auto', 'preserve'] as const) {
+    for (const views of ['Front/back', 'Front-and-back', 'Front view and rear view']) {
+      const prompt = views + '. A woman in red.';
+      const result = await prepareMoss(prompt, MOSS, '16:9', deps, { mode });
+      expect(result.prose).toBe(prompt);
+      expect(result.plan?.items.map((item) => item.subjectId)).toEqual(['s1', 's1']);
+    }
+  }
+  expect(reply.calls()).toBe(6);
+});
+
+test('explicit Enhance can polish without lengthening, automatic expansion cannot', async () => {
+  const { config, logger, text } = testRuntime({ seedLegacyText: true });
+  const deps = { config, logger, text, userId: 'alice', signal: AbortSignal.timeout(5000) };
+  const prose = 'A woman playing her violin.';
+  replying('A violinist performing.');
+  expect((await prepareMoss(prose, MOSS, '1:1', deps, { mode: 'enhance' })).prose).toBe('A violinist performing.');
+  expect((await prepareMoss(prose, MOSS, '1:1', deps, { mode: 'auto' })).prose).toBe(prose);
+});
+
+test('explicit Enhance reports unchanged text, missing writers and busy admission without masking refusal', async () => {
+  const prompt = 'A violinist in a green coat.';
+  const preview = (runtime: ReturnType<typeof testRuntime>, mode: 'enhance' | 'original' = 'enhance') => {
+    const { config, logger, text } = runtime;
+    return prepareMoss(prompt, MOSS, '1:1', { config, logger, text, userId: 'alice', signal: AbortSignal.timeout(5000) }, { mode });
+  };
+  const fallback = { prose: prompt, conditioning: prompt, fallback: 'No rewrite was applied. Using your original prompt.' };
+  const reply = replying(prompt);
+  expect(await preview(testRuntime({ seedLegacyText: false }))).toEqual(fallback);
+  const runtime = testRuntime({ seedLegacyText: true, MAX_CONCURRENT_LLM_ENHANCE_PER_USER: '1' });
+  const slot = enhancePool.acquire('alice');
+  if (!slot.ok) throw new Error('expected enhance slot');
+  try {
+    expect(await preview(runtime)).toEqual(fallback);
+  } finally { slot.release(); }
+  expect(await preview(runtime, 'original')).toEqual({ prose: prompt, conditioning: prompt });
+  expect(reply.calls()).toBe(0);
+  expect(await preview(runtime)).toEqual(fallback);
+  expect(reply.calls()).toBe(1);
+  replying("I'm sorry, but I can't help with that request.");
+  expect(await preview(runtime).catch((error: unknown) => error)).toBeInstanceOf(WriterRefusedError);
+});
+
 test('a MOSS row whose graph wraps the prompt in other text is never laid out', async () => {
   // The built-in row, overridden with a graph that joins a trigger word to the prompt.
   const root = mkdtempSync(join(tmpdir(), 'atelier-moss-wrapped-'));
@@ -434,12 +549,28 @@ test('a MOSS row whose graph wraps the prompt in other text is never laid out', 
   writeFileSync(graphPath, JSON.stringify(graph));
 
   const reply = replying(PAIR_LAYOUT);
-  const wrapped = testRuntime({ seedLegacyText: true, COMFYUI_MODELS_DIR: root });
+  const wrapped = testRuntime({ seedLegacyText: true, COMFYUI_MODELS_DIR: root, LOCAL_MODELS_USERS: 'alice' });
   expect(promptNeedsQueuedExpansion(wrapped.config, MOSS, PAIR_PROSE, 0)).toBe(false);
   expect(await expand(wrapped, PAIR_PROSE, MOSS)).toBe(PAIR_PROSE);
   expect(reply.calls()).toBe(0);
   // Its short prompts are still expanded.
   expect(promptNeedsQueuedExpansion(wrapped.config, MOSS, SHORT, 0)).toBe(true);
+  expect(promptNeedsQueuedExpansion(wrapped.config, MOSS, 'Two women in a park.', 0)).toBe(true);
+  // History replays a wrapped row's auto mode even though it has no box editor.
+  const entry = findModel(MOSS, wrapped.config);
+  if (!entry) throw new Error('missing wrapped model');
+  expect(entry.model.mossLayout).toBe(false);
+  const binding = spyOn(entry, 'bind').mockReturnValue(createMockProvider({ slowDelayMs: 1, tileDelays: undefined }));
+  const base = { modelId: MOSS, ratio: '1:1', count: 1, prompt: SHORT };
+  try {
+    replying('A portrait of a violinist in a green coat on the stage of a small concert hall.');
+    const events = await generateEvents(wrapped.app, { ...base, moss: { mode: 'auto' } }, 'alice');
+    expect(events.some((e) => e.event === 'done')).toBe(true);
+    for (const mode of ['layout', 'diptych']) {
+      const response = await jsonRequest(wrapped.app, '/api/generate', { ...base, moss: { mode } }, 'alice');
+      expect(response.status).toBe(400);
+    }
+  } finally { binding.mockRestore(); }
   // The same prompt on the built-in graph is laid out.
   const builtin = testRuntime({ seedLegacyText: true });
   expect(promptNeedsQueuedExpansion(builtin.config, MOSS, PAIR_PROSE, 0)).toBe(true);

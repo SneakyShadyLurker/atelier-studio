@@ -14,6 +14,7 @@ import {
   mossPromptWantsLayout,
   normalizeMossLayout,
   parseMossLayout,
+  requestsOppositeViews,
 } from './mossLayout';
 
 // The built-in MOSS row's 3:4 canvas.
@@ -238,6 +239,20 @@ describe('the words of a stored layout', () => {
 });
 
 describe('the layout gate', () => {
+  test('opposite views request a layout without explicit panel words', () => {
+    for (const prompt of [
+      'A violinist front/back.', 'Front-and-back portraits.', 'Front and rear photographs.',
+      'A front view followed by a rear view.', 'From the front and from directly behind.',
+    ]) {
+      expect(requestsOppositeViews(prompt)).toBe(true);
+      expect(mossPromptWantsLayout(prompt)).toBe(true);
+    }
+    for (const prompt of [
+      'A triptych of front and rear views.', 'Three stacked panels showing front/back and profile.',
+      'Ada in front of a wall. Bea behind a car.', 'A sign reads "front/back".',
+    ]) expect(requestsOppositeViews(prompt)).toBe(false);
+  });
+
   test('asks the writer for panels, titled designed images and two or three people', () => {
     for (const prompt of [
       'A diptych of two photographs side by side, the same woman from the front and from behind.',
@@ -315,12 +330,9 @@ describe('a layout writer\'s answer', () => {
   });
 });
 
-test('the writer\'s system prompt names every slot the table accepts and forbids coordinates', () => {
-  for (const slot of [...MOSS_PERSON_SLOTS[3], ...MOSS_PANEL_SLOTS, ...MOSS_TITLE_SLOTS]) {
-    expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain(`"${slot}"`);
-  }
-  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('Never write a coordinate, a size or a "bbox" key.');
-  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('reply with exactly {"items":[]}');
-  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('Rearrange the prompt; do not rewrite it.');
-  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('with \\n where the prompt breaks the line');
+test('the writer assigns source phrases and leaves geometry to the compiler', () => {
+  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('Use only integer source ids');
+  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('Never write coordinates');
+  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('each person exactly once');
+  expect(MOSS_LAYOUT_SYSTEM_PROMPT).toContain('{"items":[]}');
 });

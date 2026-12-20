@@ -113,7 +113,11 @@ Choose **Attach reference images** in the composer, then describe what you
 want to do with the picture. Look for the paperclip when space is tight or
 you’ve already added a picture. GPT accepts up to four references and Gemini
 up to ten. MiniMax
-H3 Image and Ideogram 4.6 take up to three pictures. MOSS does not accept references.
+H3 Image and Ideogram 4.6 take up to three pictures. MOSS Base uses text.
+If your operator enables the optional MOSS models, **MOSS Edit** accepts
+one to four source pictures. Say what to change and what to keep. **MOSS
+Depth** takes a depth map. **MOSS Color** takes a flat color map first,
+then an optional depth map. Prepare the maps before uploading them.
 
 On **MiniMax H3 Image** the pictures are numbered in the order you attached
 them, and the prompt can name them `<Picture 1>`, `<Picture 2>` and
@@ -307,20 +311,41 @@ image model. A note above your picks names each one. If it is always used,
 your pick does not apply to that image model and the result can come from a
 different model than the one you chose. Otherwise your pick still wins.
 
-On **MiniMax H3 Image** and **MOSS**, a prompt under 60 words is expanded
-automatically before it renders, because those models draw very short prompts
-poorly. The batch then shows the expanded prompt. A prompt of 60 words or more
-is sent as written, so write a fuller prompt, or press **Enhance**, copy the
-batch's prompt and edit it, to keep full control. An operator can switch the
-expansion off for either model.
+On **MiniMax H3 Image**, prompts under 60 words expand automatically
+unless the operator switches expansion off. The batch shows the result.
 
-On **MOSS**, a prompt that describes a diptych, a poster or cover with a
-title in quotes, or two or three people side by side is also rearranged
-before it renders into the model's layout form: a summary plus one entry for
-each person, panel and title, each with a place in the frame such as `left`
-or `top`. The batch then shows that layout, and each entry is drawn inside
-its own box. Your wording is kept and only moved. A prompt that fits none of
-these renders as written, and an operator can switch the conversion off.
+#### Composing a MOSS image
+
+Open **MOSS / Auto** in the composer. **Auto** looks for placement cues
+first. It can expand a short sketch that needs more detail. **Original**
+keeps your text, **Enhance** develops it without boxes, and **Preserve**
+keeps your wording while allowing placement. **Layout** asks for boxes.
+**Front and back** shows the same people from opposite sides, with the
+front view on the left. Brainstorm has its own front-and-back checkbox.
+
+Give each person a sentence with a name, position, clothes and action.
+For example, “Two friends stand in a courtyard. On the left is Ada in a
+red raincoat. On the right is Ben in a mustard sweater.” Put exact lettering
+in quotes. Choose **Preview prompt** to inspect the result. If the planner
+cannot assign the details, you can still generate from prose.
+
+Drag a box to move it or pull its lower right corner to resize it. You can
+also type the four edges on a scale from 0 to 1,000. Editing a subject
+updates both views. The box description applies to that appearance alone.
+Choose **Apply layout** to keep your changes. Changing the prompt, ratio
+or model invalidates the plan. Boxes guide the model. Check the finished
+image for swapped people, missing details or a change in pose.
+
+#### Reviewing MOSS images
+
+Open the batch menu and choose **Review MOSS images**. Select pictures
+manually or choose a review criterion. **Send for review** sends the prompt
+and finished images to the configured vision provider, which may be external.
+The model scores each picture separately. Identity checks consistency
+within that picture. It cannot verify a face against a source photo.
+Scores and selections last while the dialog is open. Check any flagged
+images yourself, then generate the selection again with fresh seeds.
+The original images stay in history.
 
 On **Ideogram 4.6**, every prompt is rewritten before it renders into the
 structured caption the model is trained on, and the batch then shows that

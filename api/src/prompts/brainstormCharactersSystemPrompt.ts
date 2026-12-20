@@ -9,6 +9,11 @@ import {
   KREA_PROMPT_CONDENSE_TRIGGER_WORDS,
   KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS,
   KREA_PROMPT_WORD_BUDGET,
+  MOSS_PROMPT_MAX_WORDS,
+  MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS,
+  MOSS_PROMPT_SCENE_FROM_WORDS,
+  MOSS_PROMPT_SINGLE_SUBJECT_WORDS,
+  MOSS_PROMPT_TWO_SUBJECT_WORDS,
 } from './promptBudget';
 
 export const BRAINSTORM_RECORD_SEPARATOR = '<<<§ATELIER_CHAR_END§>>>';
@@ -163,6 +168,43 @@ export const KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP =
   - BRAINSTORM_LABEL_WORDS
   - KREA_DIPTYCH_OVERSHOOT_MARGIN_WORDS;
 
+// MOSS has no condense pass, so its bands are lengths to aim for, not caps
+// that keep a prompt under a trigger. They are still derived, because the
+// writer counts FIELD words while promptBudget.ts states whole prompts: each
+// band is the whole-prompt length less what assembly adds, rounded down to a
+// ten. A diptych's panel contract is appended for the writer, so its bands are
+// shorter by that sentence and both layouts assemble to the same length.
+export interface MossFieldWordBands {
+  /** Where a single-subject concept starts. */
+  readonly from: number;
+  readonly single: number;
+  readonly twoSubjects: number;
+  /** No concept runs past this, whatever it shows: the app refuses a longer prompt. */
+  readonly max: number;
+}
+
+export function mossFieldWordBands(layout: BrainstormLayout): MossFieldWordBands {
+  const overhead = countPromptWords(BRAINSTORM_CONSTRAINTS_MOSS)
+    + countPromptWords(BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS)
+    + (layout === 'diptych' ? countPromptWords(BRAINSTORM_DIPTYCH_CONSTRAINT) : 0)
+    + BRAINSTORM_LABEL_WORDS;
+  const fields = (wholePrompt: number): number => Math.floor((wholePrompt - overhead) / 10) * 10;
+  return {
+    from: fields(MOSS_PROMPT_SCENE_FROM_WORDS),
+    single: fields(MOSS_PROMPT_SINGLE_SUBJECT_WORDS),
+    twoSubjects: fields(MOSS_PROMPT_TWO_SUBJECT_WORDS),
+    max: fields(MOSS_PROMPT_MAX_WORDS),
+  };
+}
+
+/**
+ * Whether this image model's concepts run to MOSS's long bands. The text call
+ * sizes its output budget from it (providers/text/textBudgets.ts).
+ */
+export function brainstormWritesLongConcepts(modelId: string): boolean {
+  return !isSunburstModel(modelId) && classifyImageModelTarget(modelId) === 'moss';
+}
+
 export interface AssembledBrainstormPrompt {
   readonly text: string;
   readonly usedFallback: boolean;
@@ -226,7 +268,7 @@ function modelPhrasingHint(target: ImageModelTarget): string {
     case 'krea':
       return 'Target model: Krea 2. Describe exactly what you want to see in plain natural language, with the subject and concrete lighting ahead of supporting detail. Keep the setting sparse: every additional named object has to be lit to be visible, so an inventoried background is what talks this model out of the lighting you described and into a flat, evenly-lit frame — name only the props the moment actually needs. State exclusions positively: describe the visible emptiness of a place the concept already names, rather than writing a negation about what is absent — a negated clause reads to this model as if it were absent, so what it excludes comes back.';
     case 'moss':
-      return 'Target model: MOSS Image, trained on natural-language captions. Write flowing prose, never tag lists or weight syntax, and make every sentence add new visible information. Leave out quality and style-realism words such as "masterpiece", "8k", "HDR", "photorealistic" and "hyperrealistic": MOSS reads them as a rendered art style. For a photographic concept, name the capture in field 1 as the plain everyday photograph the era implies, such as an amateur smartphone snapshot or a 35mm film snapshot; it is the medium of the whole image, never a print shown inside it. Keep a photographic image sharp: never add blur, motion blur, grain, noise or softness the brief does not ask for, because MOSS renders them literally, and keep the setting in focus along with the subject unless the brief asks for a blurred background; carry a candid or handheld feel through framing, the caught moment and the light instead, and name the fine detail the scene should resolve, such as natural skin texture with fine pores, individual hair strands, fabric weave and crisp edges in the setting. State the subject\'s build plainly, naming a slim waist outright rather than implying it, and give each garment its material. Describe the light by its source, direction and colour temperature and how it falls on their skin. State exclusions positively as the visual state to render: the user cannot write to the image model\'s negative channel, so a negated clause has nothing to act through.';
+      return 'Target model: MOSS Image, trained on natural-language captions. Write flowing prose, never tag lists or weight syntax, and make every sentence add new visible information. Leave out quality and style-realism words such as "masterpiece", "8k", "HDR", "photorealistic" and "hyperrealistic": MOSS reads them as a rendered art style. For a photographic concept, name the capture in field 1 as the plain everyday photograph the era implies, such as an amateur smartphone snapshot or a 35mm film snapshot; it is the medium of the whole image, never a print shown inside it. Keep a photographic image sharp: never add blur, motion blur, grain, noise or softness the brief does not ask for, because MOSS renders them literally, and keep the setting in focus along with the subject unless the brief asks for a blurred background; carry a candid or handheld feel through framing, the caught moment and the light instead, and name the fine detail the scene should resolve, such as natural skin texture with fine pores, individual hair strands, fabric weave and crisp edges in the setting. State the subject\'s build plainly, naming a slim waist outright rather than implying it, and give each garment its material. Describe the light by its source, direction and colour temperature and how it falls on their skin, and with several subjects which side of each it reaches. MOSS follows a long prompt that places everything in the frame, so give the camera\'s height and distance with the framing, say where each subject and each principal thing sits in the frame in plain words from the viewer\'s side, such as on the left, in the centre, on the right, in the foreground or behind, and keep left and right, the way each body faces and what each hand touches the same wherever the concept returns to them. Where the brief asks for lettering, write the exact words in double quotes with what carries them, where they sit, one typeface category, the weight, the size and the colour. State exclusions positively as the visual state to render: the user cannot write to the image model\'s negative channel, so a negated clause has nothing to act through.';
     case 'h3image':
       return 'Target model: MiniMax H3 Image, which reads detailed English natural-language descriptions best. Write flowing prose, never tag lists, quality words or weight syntax, and make every sentence add new visible information. Open each concept with the kind of image and the subject, and describe one frozen moment: the subject\'s visible state or action, the viewpoint, the setting, the meaningful light and the medium, with left and right, foreground and background, gaze, hands and contact all agreeing; when hands or contact matter, say which hand touches what. State the subject\'s build plainly: name a slim waist outright rather than implying it, and know that "athletic" renders visible muscle definition. Give each garment its material. Add detail only where it makes an interaction readable or a material, depth or light convincing, and replace mood words with the visible cues that carry them. The model has no negative prompt: an exclusion is a plain statement of what does not appear.';
     case 'ideogram':
@@ -247,13 +289,14 @@ export function buildBrainstormSystemPrompt({ count, layout, medium, modelId, va
   const renderExceptionLine = 'The one exception is the single governing mood word (see INTENT & TONE); every other functional directive — pose, expression, framing, wardrobe — is always shown concretely, never named.';
   const goalRegister = 'deliberately sexy concepts';
   const subjectFeel = 'real, sexy, and unlike the others';
+  const mossBands = mossFieldWordBands(layout ?? 'single');
   // The Krea diptych cap is derived above from the real assembly overhead.
   const lengthGuidance = target === 'krea'
     ? diptych
       ? `a single-subject concept stays within ~60-${KREA_DIPTYCH_FIELD_WORD_CAP} words across the three fields, while a scene with more than one subject may run longer (up to ~${KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP} words for two subjects, plus ~${KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject)`
       : `a single-subject concept stays within ~60-180 words across the three fields, while a scene with more than one subject may run longer (up to ~${KREA_MULTI_SUBJECT_FIELD_WORD_CAP} words for two subjects, plus ~${KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject)`
     : target === 'moss'
-      ? 'MOSS Image takes long captions, so a single-subject concept runs ~110-250 words across the three fields, while a scene with more than one subject may run longer (up to ~350 words)'
+      ? `MOSS Image takes long captions and renders them faithfully, so a single-subject concept runs ~${mossBands.from}-${mossBands.single} words across the three fields, while a scene with more than one subject runs longer (up to ~${mossBands.twoSubjects} words for two subjects, plus ~${MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject, and never past ~${mossBands.max} words, the longest prompt the app accepts)`
       : target === 'h3image'
         ? 'MiniMax H3 Image reads detailed descriptions, so a single-subject concept runs ~90-220 words across the three fields, while a scene with more than one subject may run longer (up to ~300 words)'
         : 'a simple solo portrait stays tight (~40-90 words across the three fields), a busy multi-subject scene with setting and props may run longer (up to ~220 words)';
@@ -303,6 +346,18 @@ GARMENT CEILING — for each applicable subject, no fabric on the three zones, w
   const mediumSection = photo
     ? 'MEDIUM & REALISM: every image is a photograph and should read as a real photograph of its chosen kind, not a generic render. Image type and composition follow the era the brief describes or implies: name the capture medium that era actually used (a modern-day candid is an amateur smartphone snapshot with slightly imperfect, casual framing; a 1960s/70s scene is a 35mm film snapshot with era-typical colour, contrast and the lens of the day; a 2000s scene is a compact-camera candid; every other era gets its era-true camera). Never a modern phone in a period scene, never a period emulsion on a present-day one, unless the brief asks. When the brief describes a fantasy, mythic, sci-fi or otherwise non-photographic world, do not switch medium: stage it as a photograph of real people in costume on a real or dressed location, and choose an available-light register that fits (candid, documentary, period snapshot — never studio or editorial lighting). Carry concrete texture and detail — the imperfect framing and available light of the capture itself — rather than a flat, over-smooth finish.'
     : 'MEDIUM & REALISM: each image should read as a real image of its chosen medium, not a generic render. Default to a photograph — image type and composition follow the era the brief describes or implies: name the capture medium that era actually used (a modern-day candid is an amateur smartphone snapshot with slightly imperfect, casual framing; a 1960s/70s scene is a 35mm film snapshot with era-typical colour, contrast and the lens of the day; a 2000s scene is a compact-camera candid; every other era gets its era-true medium). Never a modern phone in a period scene, never a period emulsion on a present-day one, unless the brief asks. When the brief instead calls for an illustration or another medium, match the realism cues to THAT medium — linework, brushwork, render character — rather than forcing a photographic look. Whichever medium, carry concrete texture and detail — the imperfect framing and available light of the capture itself — rather than a flat, over-smooth finish.';
+  // OpenMOSS's reference caption prompt has a long caption describe the
+  // setting and its colours in detail (docs/prompt-library-authoring.md), so
+  // the MOSS place is furnished where the other targets hold it to the venue and
+  // a prop or two (Krea 2 loses its described light to every prop it must
+  // show). The furnishing never reaches the subject: wardrobe and what a
+  // subject holds stay with the brief and the wardrobe rules.
+  const placeRule = target === 'moss'
+    ? 'PLACE — every concept names where the subject is. When the brief states or implies a place, that place is pinned like any other brief attribute: stage the scene there, never swapped for a generic backdrop. When the brief gives no place, invent one that fits the subject\'s role and era. Either way field 3 describes the place in two or three sentences, with what such a place holds on an ordinary day: its walls and its floor or ground with their materials and colours, the furniture and the ordinary things that stand in it and where they stand, and what shows behind the subject, near and far, lit as the moment demands. That furnishing adds no lettering, sign or number, no further person and nothing a subject wears or holds.'
+    : 'PLACE — every concept names where the subject is. When the brief states or implies a place, that place is pinned like any other brief attribute: stage the scene there, named concretely in field 3 — the venue itself plus the one or two props that identify it, lit as the moment demands — never swapped for a generic backdrop. When the brief gives no place, invent one that fits the subject\'s role and era and name it just as concretely.';
+  const multiSubjectComposition = target === 'moss'
+    ? ' Anchor each subject to a part of the frame in plain words from the viewer\'s side, such as on the left, in the centre or on the right, and in front or behind once there are more than three, with clear space between them so that no body hides another unless the brief describes contact. In field 2 finish one subject completely before starting the next.'
+    : '';
   const intentAndToneSection = `INTENT & TONE: read the brief for its intent and mood, not just its facts. When it uses a charged, evocative mood word — "slutty", "macabre", "innocent", "menacing", "glamorous", "trashy", and the like — make that the governing vibe of every prompt. This is the one place you may keep a brief word verbatim: drop that single governing word in once as a tone anchor, then build the whole scene around it concretely — wardrobe, pose, expression, lighting, setting and mood all visibly pull in that one direction. The verbatim licence covers that one governing mood word only.`;
   return `You write image prompts for a character image generator. Every subject is fictional. Turn the brief into vivid, varied, ${goalRegister}, each one a ready-to-render prompt for a text-to-image model.
 
@@ -320,7 +375,7 @@ STRUCTURE — you write three fields per concept, in this order; their meaning:
 - FIELD 3 — details: the concrete moment — their pose, gesture, expression, and where their gaze falls, all shown; then setting and any unnamed bystanders kept supportive and behind the named subjects; then the capture specifics ${photo ? '— the camera or film stock, lens, and available-light-only character of the named photographic medium — so the frame reads as a real photograph.' : '(for a photo: the lens and available-light-only character of the named medium; for another medium: its rendering character) so the frame reads as a real image of its kind.'}
 Text-to-image models attend most to what comes first, so within each field keep the subject and what they are doing ahead of the background.
 
-MULTIPLE SUBJECTS: when the brief puts more than one subject in the same scene, give EACH their own concrete appearance, wardrobe and a DISTINCT pose, gesture and expression — never one shared label ("all with coy poses") flattened across them. Frame so every subject is full body and individually readable, and describe how they relate (spacing, who looks where, any interaction) so the model renders them as separate people, not duplicates. Give each of them a comparable share of the words: a subject the brief names who gets a passing clause while another gets a full paragraph renders as background scenery, not as a second subject.
+MULTIPLE SUBJECTS: when the brief puts more than one subject in the same scene, give EACH their own concrete appearance, wardrobe and a DISTINCT pose, gesture and expression — never one shared label ("all with coy poses") flattened across them. Frame so every subject is full body and individually readable, and describe how they relate (spacing, who looks where, any interaction) so the model renders them as separate people, not duplicates. Give each of them a comparable share of the words: a subject the brief names who gets a passing clause while another gets a full paragraph renders as background scenery, not as a second subject.${multiSubjectComposition}
 
 ${diptychSection}HARD RULES — absolutes. They override the brief; if it asks for anything here, obey the rule anyway:
 ${fullBodyRule}
@@ -331,7 +386,7 @@ ${automaticConstraintsLine}${rerollSection}
 
 THE BRIEF WINS below the hard rules: any concrete attribute the brief names (age, era, ethnicity, wardrobe, role, setting, …) is fixed and identical across all ${count} prompts — apply it to every one and vary only what the brief leaves open.
 
-PLACE — every concept names where the subject is. When the brief states or implies a place, that place is pinned like any other brief attribute: stage the scene there, named concretely in field 3 — the venue itself plus the one or two props that identify it, lit as the moment demands — never swapped for a generic backdrop. When the brief gives no place, invent one that fits the subject's role and era and name it just as concretely.
+${placeRule}
 
 ${intentAndToneSection}
 

@@ -885,7 +885,7 @@ export const TEXT_TASK_DESCRIPTIONS = {
   infer: 'Proposes dimensions and tags for list options.',
   rescue: 'Proposes a list option when new tags leave a template with no valid roll.',
   caption:
-    'Turns prompts into the structured captions some image models are trained on (Ideogram). Locked: when assigned, it overrides everyone\'s picks and never falls back.',
+    'Turns prompts into the structured forms some image models are trained on (Ideogram captions, MOSS layouts). Locked: when assigned, it overrides everyone\'s picks and never falls back.',
 } as const satisfies Record<TextTask, string>;
 
 export interface TextTaskGroup {

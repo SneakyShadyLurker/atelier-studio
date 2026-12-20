@@ -20,7 +20,11 @@ import type { IPolicy } from 'cockatiel';
 import type { TextModelRecord, TextProviderRecord } from '../../db/textProviders';
 import { abortableDelay, isAbortError } from '../../lifecycle/abort';
 import { FinalAttemptFailure, policyBreakerState, QuotaExhaustedError, type ResilientAttempt, TransientUpstreamError } from '../../lifecycle/resilient-call';
-import { buildBrainstormBrief, buildBrainstormSystemPrompt } from '../../prompts/brainstormCharactersSystemPrompt';
+import {
+  brainstormWritesLongConcepts,
+  buildBrainstormBrief,
+  buildBrainstormSystemPrompt,
+} from '../../prompts/brainstormCharactersSystemPrompt';
 import {
   EXTEND_LIST_SYSTEM_PROMPT,
   REWORK_LIST_SYSTEM_PROMPT,
@@ -83,6 +87,7 @@ import {
   AI_FILL_BATCH_MAX_OUTPUT_TOKENS,
   AI_FILL_MAX_OUTPUT_TOKENS,
   brainstormMaxOutputTokens,
+  brainstormMaxResponseBytes,
   draftListMaxOutputTokens,
   draftListMaxResponseBytes,
   draftTemplateMaxOutputTokens,
@@ -1203,7 +1208,11 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
       // Budget and cap follow the effort actually sent, which can be the row default.
       const sentEffort = effectiveEffort(model, input.reasoningEffort) ?? undefined;
       const request: TextCallRequest = {
-        maxOutputTokens: brainstormMaxOutputTokens(input.count, sentEffort),
+        maxOutputTokens: brainstormMaxOutputTokens(
+          input.count,
+          sentEffort,
+          brainstormWritesLongConcepts(input.modelId),
+        ),
         systemPrompt: buildBrainstormSystemPrompt({
           count: input.count,
           modelId: input.modelId,
@@ -1237,7 +1246,13 @@ export function createTextModelProvider(init: TextModelProviderInit): TextModelP
           opened = await enhancePolicy.execute(
             ({ signal: policySignal }) => openWithTimeout(
               request,
-              pinnedEffortMaxResponseBytes(init.brainstormMaxResponseBytes ?? init.maxResponseBytes, sentEffort),
+              pinnedEffortMaxResponseBytes(
+                brainstormMaxResponseBytes(
+                  init.brainstormMaxResponseBytes ?? init.maxResponseBytes,
+                  brainstormWritesLongConcepts(input.modelId),
+                ),
+                sentEffort,
+              ),
               AbortSignal.any([policySignal, signal]),
               init.brainstormOpenTimeoutMs ?? init.enhanceOpenTimeoutMs ?? 15_000,
               call,

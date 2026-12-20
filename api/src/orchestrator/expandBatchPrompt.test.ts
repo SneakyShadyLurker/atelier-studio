@@ -7,7 +7,11 @@ import {
   type EnhanceChunk,
   type TestTextFeatureProvider,
 } from '../providers/text/featureHelpers';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import sharp from 'sharp';
+import { BUILTIN_MODELS_DIR } from '../providers/comfyui/catalog';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
@@ -15,8 +19,10 @@ import {
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
+import { MOSS_LAYOUT_SYSTEM_PROMPT, compileMossLayoutPrompt } from '../prompts/mossLayout';
 import { H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS, MOSS_PROMPT_EXPAND_BELOW_WORDS } from '../prompts/promptBudget';
 import { expandBatchPrompt } from './expandBatchPrompt';
+import { WriterRefusedError } from './rewriteBatchPrompt';
 import { needsQueuedPromptPreparation } from './queuedPromptPreparation';
 
 beforeEach(() => {
@@ -24,10 +30,13 @@ beforeEach(() => {
   resetLlmAdmissionForTests();
 });
 
+const temps: string[] = [];
+
 afterEach(() => {
   restoreFetch();
   setTextModelProviderForTests(null);
   resetLlmAdmissionForTests();
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 const H3 = 'minimax-h3-image';
@@ -269,6 +278,172 @@ test('MOSS_AUTO_EXPAND=false turns the MOSS predicate and pass off and leaves H3
   const h3Off = testRuntime({ seedLegacyText: true, H3_IMAGE_AUTO_EXPAND: 'false' });
   expect(needsQueuedPromptPreparation(h3Off.config, MOSS, SHORT, 0, () => true)).toBe(true);
   expect(needsQueuedPromptPreparation(h3Off.config, H3, SHORT, 0, () => true)).toBe(false);
+});
+
+// A long MOSS prompt with two people, and the layout a writer makes of it.
+const PAIR_SUMMARY = `A candid photograph of two women standing side by side on a terrace. ${wordPrompt(40, 'place')}`;
+const PAIR_LEFT = `The woman on the left ${wordPrompt(30, 'left')}`;
+const PAIR_RIGHT = `The woman on the right ${wordPrompt(30, 'right')}`;
+const PAIR_PROSE = `${PAIR_SUMMARY} ${PAIR_LEFT} ${PAIR_RIGHT}`;
+const PAIR_LAYOUT = JSON.stringify({
+  summary: PAIR_SUMMARY,
+  items: [{ slot: 'left', caption: PAIR_LEFT }, { slot: 'right', caption: PAIR_RIGHT }],
+});
+
+function layoutSkips(runtime: ReturnType<typeof testRuntime>): unknown[] {
+  return logRecords(runtime.logs)
+    .filter((entry) => entry.event === 'moss_prompt_layout_skipped')
+    .map((entry) => entry.skipReason);
+}
+
+test('a MOSS prompt with two people is laid out by the layout writer and stored in the slot form', async () => {
+  const seen: { prompt: string; systemPrompt?: string }[] = [];
+  setTextModelProviderForTests(fakeProvider(async function* (prompt, _images, _signal, systemPrompt) {
+    await Promise.resolve();
+    seen.push({ prompt, ...(systemPrompt === undefined ? {} : { systemPrompt }) });
+    // Writers wrap JSON in fences and write the entries in any order.
+    yield { type: 'delta', text: `\`\`\`json\n${JSON.stringify({
+      summary: PAIR_SUMMARY,
+      items: [{ slot: 'right', caption: PAIR_RIGHT }, { slot: 'left', caption: PAIR_LEFT }],
+    })}\n\`\`\`` } satisfies EnhanceChunk;
+    yield { type: 'done' } satisfies EnhanceChunk;
+  }));
+  const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+
+  const stored = await expand(runtime, PAIR_PROSE, MOSS);
+  expect(stored).toBe(PAIR_LAYOUT);
+  expect(seen).toEqual([{ prompt: PAIR_PROSE, systemPrompt: MOSS_LAYOUT_SYSTEM_PROMPT }]);
+  // The stored layout renders with a box for each woman.
+  expect(compileMossLayoutPrompt(stored, { width: 1216, height: 1632 })).toContain('"bbox":[-751,-536,751,-36]');
+  const log = logRecords(runtime.logs).find((entry) => entry.event === 'moss_prompt_laid_out');
+  expect(log).toMatchObject({ beforeWords: 123, afterWords: 123 });
+  // Content-free: no prompt text reaches the logs.
+  expect(runtime.logs.some((line) => line.includes('place1') || line.includes('terrace'))).toBe(false);
+  // A stored layout is never shown to a writer again.
+  expect(await expand(runtime, stored, MOSS)).toBe(stored);
+  expect(needsQueuedPromptPreparation(runtime.config, MOSS, stored, 0, () => true)).toBe(false);
+  expect(seen).toHaveLength(1);
+});
+
+test('a MOSS layout answer that fits no slot, cuts the prompt or repeats it keeps the prose', async () => {
+  const answers = [
+    '{"items":[]}',
+    'not json at all',
+    // The place is gone: the answer holds well under nine tenths of the words.
+    JSON.stringify({ summary: 'A candid photograph of two women.', items: [{ slot: 'left', caption: PAIR_LEFT }, { slot: 'right', caption: PAIR_RIGHT }] }),
+    JSON.stringify({ summary: `${PAIR_SUMMARY} ${PAIR_SUMMARY}`, items: [{ slot: 'left', caption: PAIR_LEFT }, { slot: 'right', caption: PAIR_RIGHT }] }),
+    // A box of the writer's own.
+    JSON.stringify({ summary: PAIR_SUMMARY, items: [{ slot: 'left', caption: PAIR_LEFT, bbox: [0, 0, 500, 500] }, { slot: 'right', caption: PAIR_RIGHT }] }),
+  ];
+  let attempt = 0;
+  setTextModelProviderForTests(fakeProvider(async function* () {
+    await Promise.resolve();
+    yield { type: 'delta', text: answers[attempt++] ?? '' } satisfies EnhanceChunk;
+    yield { type: 'done' } satisfies EnhanceChunk;
+  }));
+  const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+
+  for (const _answer of answers) expect(await expand(runtime, PAIR_PROSE, MOSS)).toBe(PAIR_PROSE);
+  expect(attempt).toBe(answers.length);
+  expect(layoutSkips(runtime)).toEqual(answers.map(() => 'no-layout'));
+});
+
+test('a short MOSS prompt is expanded first and the expanded text is then laid out', async () => {
+  const seen: (string | undefined)[] = [];
+  setTextModelProviderForTests(fakeProvider(async function* (_prompt, _images, _signal, systemPrompt) {
+    await Promise.resolve();
+    seen.push(systemPrompt);
+    yield { type: 'delta', text: systemPrompt === MOSS_LAYOUT_SYSTEM_PROMPT ? PAIR_LAYOUT : PAIR_PROSE } satisfies EnhanceChunk;
+    yield { type: 'done' } satisfies EnhanceChunk;
+  }));
+  const runtime = testRuntime({ seedLegacyText: true });
+
+  // The short prompt names no layout itself; the expanded one does.
+  expect(await expand(runtime, SHORT, MOSS)).toBe(PAIR_LAYOUT);
+  expect(seen).toEqual([MOSS_ENHANCE_SYSTEM_PROMPT, MOSS_LAYOUT_SYSTEM_PROMPT]);
+});
+
+test('MOSS_AUTO_LAYOUT=false turns the layout predicate and pass off and leaves expansion on', async () => {
+  const reply = replying(PAIR_LAYOUT);
+  const on = testRuntime({ seedLegacyText: true });
+  const off = testRuntime({ seedLegacyText: true, MOSS_AUTO_LAYOUT: 'false' });
+  const expandOff = testRuntime({ seedLegacyText: true, MOSS_AUTO_EXPAND: 'false' });
+
+  expect(needsQueuedPromptPreparation(on.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(true);
+  expect(needsQueuedPromptPreparation(off.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(false);
+  expect(needsQueuedPromptPreparation(off.config, MOSS, SHORT, 0, () => true)).toBe(true);
+  expect(await expand(off, PAIR_PROSE, MOSS)).toBe(PAIR_PROSE);
+  expect(reply.calls()).toBe(0);
+  // Each switch is its own: with expansion off a long prompt is still laid out,
+  // and a short one with nothing to lay out is not prepared at all.
+  expect(needsQueuedPromptPreparation(expandOff.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(true);
+  expect(needsQueuedPromptPreparation(expandOff.config, MOSS, SHORT, 0, () => true)).toBe(false);
+  expect(await expand(expandOff, PAIR_PROSE, MOSS)).toBe(PAIR_LAYOUT);
+  expect(reply.calls()).toBe(1);
+  // A MOSS row without a graph that takes the prompt unwrapped keeps prose.
+  expect(needsQueuedPromptPreparation(on.config, 'moss-base-variant', PAIR_PROSE, 0, () => true)).toBe(false);
+  expect(await expand(on, PAIR_PROSE, 'moss-base-variant')).toBe(PAIR_PROSE);
+  expect(reply.calls()).toBe(1);
+  // No other family is ever laid out.
+  for (const modelId of [H3, 'krea-2-gonzalomo']) {
+    expect(needsQueuedPromptPreparation(on.config, modelId, PAIR_PROSE, 0, () => true)).toBe(false);
+  }
+});
+
+test('a refusal from the layout writer stops the batch like any other writer refusal', async () => {
+  setTextModelProviderForTests(fakeProvider(async function* () {
+    await Promise.resolve();
+    yield { type: 'delta', text: "I'm sorry, but I can't help with that request." } satisfies EnhanceChunk;
+    yield { type: 'done' } satisfies EnhanceChunk;
+  }));
+  const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info' });
+
+  const failure = await expand(runtime, PAIR_PROSE, MOSS).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(WriterRefusedError);
+});
+
+test('a word-for-word layout of a short prompt is accepted: words are counted per field, not on the JSON', async () => {
+  // 16 words in three fields. As whitespace tokens the compact JSON has 14,
+  // which is under nine tenths.
+  const prose = 'Two women stand side by side. The left one wears red. The right one wears blue.';
+  const layout = JSON.stringify({
+    summary: 'Two women stand side by side.',
+    items: [{ slot: 'left', caption: 'The left one wears red.' }, { slot: 'right', caption: 'The right one wears blue.' }],
+  });
+  replying(layout);
+  const runtime = testRuntime({ seedLegacyText: true, LOG_LEVEL: 'info', MOSS_AUTO_EXPAND: 'false' });
+
+  expect(await expand(runtime, prose, MOSS)).toBe(layout);
+  expect(logRecords(runtime.logs).find((entry) => entry.event === 'moss_prompt_laid_out'))
+    .toMatchObject({ beforeWords: 16, afterWords: 16 });
+});
+
+test('a MOSS row whose graph wraps the prompt in other text is never laid out', async () => {
+  // The built-in row, overridden with a graph that joins a trigger word to the prompt.
+  const root = mkdtempSync(join(tmpdir(), 'atelier-moss-wrapped-'));
+  temps.push(root);
+  const dir = join(root, MOSS);
+  cpSync(join(BUILTIN_MODELS_DIR, MOSS), dir, { recursive: true });
+  const manifestPath = join(dir, 'model.json');
+  writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, 'utf8')) as object, overrides: true }));
+  const graphPath = join(dir, 'workflow.json');
+  const graph = JSON.parse(readFileSync(graphPath, 'utf8')) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+  const encoder = Object.values(graph).find((node) => node.inputs.text === '{{prompt}}');
+  if (!encoder) throw new Error('the built-in MOSS graph has no prompt encoder');
+  encoder.inputs.text = ['90', 0];
+  graph['90'] = { class_type: 'StringConcatenate', inputs: { string_a: 'photo', string_b: '{{prompt}}', delimiter: '. ' } };
+  writeFileSync(graphPath, JSON.stringify(graph));
+
+  const reply = replying(PAIR_LAYOUT);
+  const wrapped = testRuntime({ seedLegacyText: true, COMFYUI_MODELS_DIR: root });
+  expect(needsQueuedPromptPreparation(wrapped.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(false);
+  expect(await expand(wrapped, PAIR_PROSE, MOSS)).toBe(PAIR_PROSE);
+  expect(reply.calls()).toBe(0);
+  // Its short prompts are still expanded.
+  expect(needsQueuedPromptPreparation(wrapped.config, MOSS, SHORT, 0, () => true)).toBe(true);
+  // The same prompt on the built-in graph is laid out.
+  const builtin = testRuntime({ seedLegacyText: true });
+  expect(needsQueuedPromptPreparation(builtin.config, MOSS, PAIR_PROSE, 0, () => true)).toBe(true);
 });
 
 test('MOSS expansion gives up on its own timeout knob', async () => {

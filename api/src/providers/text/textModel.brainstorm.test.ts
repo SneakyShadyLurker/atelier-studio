@@ -124,6 +124,43 @@ describe('brainstormCharacters', () => {
     expect(chunks.at(-1)).toEqual({ type: 'done', count: 1 });
   });
 
+  test('a MOSS image model sizes the output budget for its long concepts', async () => {
+    const budgets: unknown[] = [];
+    const baseUrl = serve(async (req) => {
+      budgets.push((await req.json() as { max_completion_tokens?: unknown }).max_completion_tokens);
+      return chatSse(`${rec('scene', 'subject', 'details')}\n${RS}\n${rec('scene', 'subject', 'details')}\n${RS}\n${rec('scene', 'subject', 'details')}\n${RS}\n${rec('scene', 'subject', 'details')}\n${RS}\n`);
+    });
+    for (const modelId of ['moss-base', 'krea-2-gonzalomo']) {
+      const chunks: BrainstormChunk[] = [];
+      for await (const chunk of provider(baseUrl).brainstormCharacters(
+        { count: 4, modelId }, new AbortController().signal,
+      )) chunks.push(chunk);
+      expect(chunks.at(-1), modelId).toEqual({ type: 'done', count: 4 });
+    }
+    expect(budgets).toEqual([brainstormMaxOutputTokens(4, 'low', true), brainstormMaxOutputTokens(4)]);
+    expect(budgets[0]).toBeGreaterThan(budgets[1] as number);
+  });
+
+  test('a MOSS image model admits a longer raw stream than the configured cap', async () => {
+    // About 3 KiB of stream against a 2 KiB cap: only the long-concept cap (11/6 of it) admits it.
+    const padding = 'x'.repeat(2600);
+    const baseUrl = serve(() => chatSse(`${rec('scene', 'subject', `details ${padding}`)}\n${RS}\n`));
+    const last: Record<string, unknown> = {};
+    for (const modelId of ['moss-base', 'krea-2-gonzalomo']) {
+      const capped = testTextModelProvider({
+        origin: baseUrl,
+        token: 'sk-test',
+        model: seededTextModel('kimi', { modelId: 'kimi-latest' }),
+        maxResponseBytes: 2048,
+        brainstormMaxResponseBytes: 2048,
+      });
+      const chunks: BrainstormChunk[] = [];
+      for await (const chunk of capped.brainstormCharacters({ count: 1, modelId }, new AbortController().signal)) chunks.push(chunk);
+      last[modelId] = chunks.at(-1)?.type;
+    }
+    expect(last).toEqual({ 'moss-base': 'done', 'krea-2-gonzalomo': 'failed' });
+  });
+
   for (const reason of ['content_filter', 'insufficient_system_resource']) {
     test(`a ${reason} finish in the frame that fulfils the count still fails`, async () => {
       const data = JSON.stringify({ choices: [{ delta: { content: `${rec('scene', 'subject', 'details')}\n${RS}\n` }, finish_reason: reason }] });

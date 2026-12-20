@@ -5,7 +5,8 @@ instead of pixels. That covers **Enhance**, `{{ai-fill: …}}` blanks,
 **Brainstorm**, story planning, the motion writer for video, Krea prompt
 condensing, the automatic expansion of short MiniMax H3 Image and MOSS
 prompts (it uses the **Enhance** model, not a task of its own), the caption
-writer that turns prompts into the structured captions Ideogram is trained on,
+writer that turns prompts into the structured captions Ideogram is trained on
+and into MOSS layouts,
 and the AI helpers in the Prompt Library. Image generation works
 without one. Until an admin connects a text model and sets a default, most of
 those features fail with "No text model is set up". Krea condensing,

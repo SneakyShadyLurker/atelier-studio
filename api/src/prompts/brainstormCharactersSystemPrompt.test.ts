@@ -17,14 +17,20 @@ import {
   KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP,
   KREA_MULTI_SUBJECT_FIELD_WORD_CAP,
   assembleBrainstormCharacterPrompt,
+  brainstormWritesLongConcepts,
   buildBrainstormSystemPrompt,
   buildBrainstormBrief,
+  mossFieldWordBands,
 } from './brainstormCharactersSystemPrompt';
 import {
   countPromptWords,
   KREA_PROMPT_CONDENSE_TRIGGER_WORDS,
   KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS,
   KREA_PROMPT_WORD_BUDGET,
+  MOSS_PROMPT_MAX_WORDS,
+  MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS,
+  MOSS_PROMPT_SINGLE_SUBJECT_WORDS,
+  MOSS_PROMPT_TWO_SUBJECT_WORDS,
 } from './promptBudget';
 import { BRAINSTORM_MAX_COUNT_CEILING } from '@atelier/shared';
 import { joinBrainstormPrompt, splitBrainstormPrompt } from '@atelier/shared/brainstorm-prompt';
@@ -709,9 +715,60 @@ describe('MOSS brainstorm target', () => {
     expect(sys).not.toContain('apparent age');
     expect(sys).toContain('never add blur, motion blur, grain, noise or softness the brief does not ask for');
     expect(sys).not.toContain('RAW photo');
-    expect(sys).toContain('~110-250 words across the three fields');
+    expect(sys).not.toContain('~110-250 words');
     expect(sys).not.toContain('Target model: Krea 2');
     expect(sys).not.toContain('~60-180 words');
+  });
+
+  it('derives its field bands from the whole-prompt lengths less what assembly adds', () => {
+    const record = (words: number): string => {
+      const field = Array.from({ length: Math.ceil(words / 3) }, () => 'word').join(' ');
+      return [field, field, field].join(BRAINSTORM_FIELD_SEPARATOR);
+    };
+    for (const layout of ['single', 'diptych'] as const) {
+      const bands = mossFieldWordBands(layout);
+      const assembled = (words: number): number =>
+        countPromptWords(assembleBrainstormCharacterPrompt(record(words), 'moss', layout, 'photograph').text);
+      // A concept written to a band assembles to no more than the length promptBudget.ts states.
+      expect(assembled(bands.single)).toBeLessThanOrEqual(MOSS_PROMPT_SINGLE_SUBJECT_WORDS + 2);
+      expect(assembled(bands.single)).toBeGreaterThan(MOSS_PROMPT_SINGLE_SUBJECT_WORDS - 15);
+      expect(assembled(bands.twoSubjects)).toBeLessThanOrEqual(MOSS_PROMPT_TWO_SUBJECT_WORDS + 2);
+      expect(assembled(bands.max)).toBeLessThanOrEqual(MOSS_PROMPT_MAX_WORDS + 2);
+      expect(bands.from).toBeLessThan(bands.single);
+      expect(bands.single).toBeLessThan(bands.twoSubjects);
+      expect(bands.twoSubjects + MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS).toBeLessThanOrEqual(bands.max);
+
+      const sys = buildBrainstormSystemPrompt({ count: 3, modelId: 'moss-base', layout });
+      expect(sys).toContain(`a single-subject concept runs ~${bands.from}-${bands.single} words across the three fields`);
+      expect(sys).toContain(`up to ~${bands.twoSubjects} words for two subjects, plus ~${MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject`);
+      expect(sys).toContain(`never past ~${bands.max} words`);
+    }
+    // The panel contract is appended for the writer, so a diptych's fields are shorter by it.
+    expect(mossFieldWordBands('diptych').single).toBeLessThan(mossFieldWordBands('single').single);
+  });
+
+  it('furnishes the place and composes several subjects, on MOSS alone', () => {
+    const moss = buildBrainstormSystemPrompt({ count: 3, modelId: 'moss-base' });
+    expect(moss).toContain('field 3 describes the place in two or three sentences');
+    expect(moss).toContain('That furnishing adds no lettering, sign or number, no further person and nothing a subject wears or holds.');
+    expect(moss).not.toContain('the one or two props that identify it');
+    expect(moss).toContain('Anchor each subject to a part of the frame');
+    expect(moss).toContain('In field 2 finish one subject completely before starting the next.');
+    expect(moss).toContain('MOSS follows a long prompt that places everything in the frame');
+    for (const modelId of ['krea-2-gonzalomo', 'minimax-h3-image', 'ideogram-4-6', 'gemini-3-pro-image-preview', 'some-other-model']) {
+      const other = buildBrainstormSystemPrompt({ count: 3, modelId });
+      expect(other, modelId).toContain('the venue itself plus the one or two props that identify it');
+      expect(other, modelId).not.toContain('furnishing');
+      expect(other, modelId).not.toContain('Anchor each subject to a part of the frame');
+    }
+  });
+
+  it('marks its concepts long for the output budget, and no other target', () => {
+    expect(brainstormWritesLongConcepts('moss-base')).toBe(true);
+    expect(brainstormWritesLongConcepts('moss-test-beta')).toBe(true);
+    for (const modelId of ['krea-2-gonzalomo', 'minimax-h3-image', 'ideogram-4-6', 'gpt-image-2.6-sunburst', 'some-other-model']) {
+      expect(brainstormWritesLongConcepts(modelId), modelId).toBe(false);
+    }
   });
 });
 

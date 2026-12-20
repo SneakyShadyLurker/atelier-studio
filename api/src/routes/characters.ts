@@ -8,7 +8,8 @@ import { parseBody } from './_http';
 import { BrainstormCharactersRequestSchema } from './characters.schema';
 import { textFailureToSseError } from '../lifecycle/llm-error';
 import { resolveFailoverTextModel, type ResolvedTextModelOk, type ResolveTextModelInput } from '../routing/textModelResolver';
-import { brainstormRouteTimeoutMs, textStreamDrainMs } from '../providers/text/textBudgets';
+import { brainstormRouteTimeoutMs, brainstormStreamDrainMs } from '../providers/text/textBudgets';
+import { brainstormWritesLongConcepts } from '../prompts/brainstormCharactersSystemPrompt';
 
 const SAFE_ERROR_MESSAGE = "Couldn't brainstorm characters. Please try again.";
 
@@ -44,14 +45,15 @@ export const charactersRoutes = new Hono<AppEnv>().post('/prompts/characters/bra
   };
 
   // The longer stream drain of the two models that may serve (CLOUD_TIMEOUT_MS,
-  // longer for slow models) is the budget once one has opened; the open
-  // envelope of both sequential attempts is added on top so a failover that
-  // finally opens is not cut off mid-stream by the route deadline.
+  // longer for slow models and for an image model whose concepts run long) is
+  // the budget once one has opened; the open envelope of both sequential
+  // attempts is added on top so a failover that finally opens is not cut off
+  // mid-stream by the route deadline.
+  const longConcepts = brainstormWritesLongConcepts(parsed.value.modelId);
+  const drainMs = (model: ResolvedTextModelOk): number =>
+    brainstormStreamDrainMs(model.model.latencyProfile, c.var.config.CLOUD_TIMEOUT_MS, longConcepts);
   const timeoutMs = brainstormRouteTimeoutMs(
-    Math.max(
-      textStreamDrainMs(resolved.model.latencyProfile, c.var.config.CLOUD_TIMEOUT_MS),
-      partner === null ? 0 : textStreamDrainMs(partner.model.latencyProfile, c.var.config.CLOUD_TIMEOUT_MS),
-    ),
+    Math.max(drainMs(resolved), partner === null ? 0 : drainMs(partner)),
     c.var.config.BRAINSTORM_OPEN_TIMEOUT_MS,
     c.var.config.RESILIENT_MAX_ATTEMPTS,
     c.var.config.RESILIENT_MAX_BACKOFF_MS,

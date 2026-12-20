@@ -27,6 +27,8 @@ import {
   PINNED_EFFORT_MAX_RESPONSE_BYTES,
   pinnedEffortMaxResponseBytes,
   brainstormRouteTimeoutMs,
+  brainstormMaxResponseBytes,
+  brainstormStreamDrainMs,
   INFER_DIMENSIONS_MAX_OUTPUT_TOKENS,
   KIMI_LOW_REASONING_OVERHEAD_TOKENS,
   RESCUE_ROUTE_TIMEOUT_MS,
@@ -55,6 +57,34 @@ describe('Kimi brainstorm budget', () => {
     expect(brainstormMaxOutputTokens(10, 'max')).toBe(38000);
     expect(brainstormMaxOutputTokens(60, 'low')).toBe(24000);
     expect(brainstormMaxOutputTokens(60, 'high')).toBe(36000);
+  });
+  test('long concepts get the room their word bands need', () => {
+    // A three-subject MOSS concept runs to about 620 field words, some 840 tokens:
+    // more than the 600 a prompt the other targets are sized for.
+    expect(brainstormMaxOutputTokens(4, 'low', true)).toBe(8400);
+    expect(brainstormMaxOutputTokens(12, 'low', true)).toBe(17200);
+    expect(brainstormMaxOutputTokens(12, 'low', true)).toBeGreaterThan(brainstormMaxOutputTokens(12));
+    // The floor and the pinned-effort headroom are the shared ones.
+    expect(brainstormMaxOutputTokens(1, 'low', true)).toBe(brainstormMaxOutputTokens(1));
+    expect(brainstormMaxOutputTokens(12, 'high', true) - brainstormMaxOutputTokens(12, 'low', true)).toBe(12000);
+    // The cap rises in proportion, so the largest count is not cut back to the short budget.
+    expect(brainstormMaxOutputTokens(60, 'low', true)).toBe(44000);
+    expect(brainstormMaxOutputTokens(60, 'low', false)).toBe(brainstormMaxOutputTokens(60));
+  });
+  test('long concepts raise the raw-stream byte cap in the proportion of their token budget', () => {
+    const configured = 4 * 1024 * 1024;
+    expect(brainstormMaxResponseBytes(configured, false)).toBe(configured);
+    expect(brainstormMaxResponseBytes(configured, true)).toBe(Math.ceil(configured * 1100 / 600));
+    // The share of the cap one token may take stays what it was at the largest count.
+    const perToken = (bytes: number, long: boolean): number => bytes / brainstormMaxOutputTokens(30, 'low', long);
+    expect(perToken(brainstormMaxResponseBytes(configured, true), true)).toBeGreaterThanOrEqual(perToken(configured, false));
+  });
+  test('long concepts get a proportionally longer stream drain on a standard row', () => {
+    expect(brainstormStreamDrainMs('standard', 300_000, false)).toBe(300_000);
+    expect(brainstormStreamDrainMs('standard', 300_000, true)).toBe(550_000);
+    // A slow row already drains for longer than either.
+    expect(brainstormStreamDrainMs('slow', 300_000, true)).toBe(SLOW_STREAM_DRAIN_FLOOR_MS);
+    expect(brainstormStreamDrainMs('slow', 300_000, false)).toBe(SLOW_STREAM_DRAIN_FLOOR_MS);
   });
 });
 

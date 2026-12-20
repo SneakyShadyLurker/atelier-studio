@@ -11,12 +11,9 @@ import { resolveAiFillModel, runSingleFill, singleFillTimeout } from './singleAi
 import { WriterRefusedError } from './rewriteBatchPrompt';
 import { findModel } from '../providers/registry';
 import { readCondensePrompts } from '../routing/promptCondensePreference';
-import {
-  promptNeedsCondensationForModel,
-  promptNeedsExpansionForModel,
-} from '../prompts/promptBudget';
+import { promptNeedsCondensationForModel } from '../prompts/promptBudget';
 import { condenseBatchPrompt } from './condenseBatchPrompt';
-import { expandBatchPrompt, promptExpansionEnabled } from './expandBatchPrompt';
+import { expandBatchPrompt, promptExpansionEnabled, promptNeedsQueuedExpansion } from './expandBatchPrompt';
 import * as queue from './queue';
 import { loadRefImages, refImageIdsForBatch } from './refImages';
 import { getBatchForUser, preRegisterBatch, setBatchDonePromise, unregisterBatch, type BatchEntry } from './registry';
@@ -71,10 +68,11 @@ export function promptNeedsCondensation(modelId: string, prompt: string): boolea
   return promptNeedsCondensationForModel(modelId, prompt);
 }
 
-// Krea condensation, H3 Image or MOSS expansion and Ideogram caption
-// conversion are exclusive by target. With a family's switch off
-// (H3_IMAGE_AUTO_EXPAND, MOSS_AUTO_EXPAND, IDEOGRAM_AUTO_CAPTION) its prompts
-// are not prepared at all, so they gain no queue delay. The
+// Krea condensation, H3 Image expansion, MOSS expansion and layout
+// conversion, and Ideogram caption conversion are exclusive by target. With
+// a step's switch off (H3_IMAGE_AUTO_EXPAND, MOSS_AUTO_EXPAND,
+// MOSS_AUTO_LAYOUT, IDEOGRAM_AUTO_CAPTION) its prompts are not prepared at
+// all, so they gain no queue delay. The
 // same holds for over-budget Krea prompts of a user who turned "Condense
 // long prompts" off (`condensePrompts` returns false): they render as
 // submitted. The switch is read only for a condensation candidate.
@@ -86,7 +84,7 @@ export function needsQueuedPromptPreparation(
   condensePrompts: () => boolean,
 ): boolean {
   if (promptNeedsCondensation(modelId, prompt)) return condensePrompts();
-  return promptExpansionEnabled(config, modelId) && promptNeedsExpansionForModel(modelId, prompt, referenceCount);
+  return promptNeedsQueuedExpansion(config, modelId, prompt, referenceCount);
 }
 
 // The batch's reference pictures in order. Missing or unreadable pictures
@@ -289,7 +287,7 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
       if (readCondensePrompts(configured.db, entry.userId)) prompt = await condenseBatchPrompt(original, entry.modelId, deps);
     } else if (promptExpansionEnabled(configured.config, entry.modelId)) {
       const ids = refImageIdsForBatch(configured.db, entry.batchId);
-      if (promptNeedsExpansionForModel(entry.modelId, original, ids.length)) {
+      if (promptNeedsQueuedExpansion(configured.config, entry.modelId, original, ids.length)) {
         if (isStorageSealed()) { retry = true; return; }
         prompt = await expandBatchPrompt(original, entry.modelId, deps, await referenceBytes(configured, entry, ids));
       }

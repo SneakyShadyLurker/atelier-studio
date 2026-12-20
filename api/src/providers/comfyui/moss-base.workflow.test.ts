@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { buildWorkflow } from './template';
+import { buildWorkflow, promptIsEncoderText } from './template';
 import { loadBuiltinCatalog } from './catalog';
 
 const { kreaModels: KREA_MODELS, models: LOCAL_MODELS } = loadBuiltinCatalog();
@@ -43,6 +43,28 @@ function single(graph: Record<string, Node>, classType: string): Node {
   if (!match) throw new Error(`missing ${classType}`);
   return match;
 }
+
+describe('a graph that can render a structured prompt', () => {
+  const graph = (nodes: Record<string, Node>): string => JSON.stringify(nodes);
+  const encoder = (text: unknown): Node => ({ class_type: 'CLIPTextEncode', inputs: { clip: ['2', 0], text } });
+
+  test('hands the prompt to a text encoder as its whole text', () => {
+    expect(promptIsEncoderText(workflowText)).toBe(true);
+    expect(moss.promptIsEncoderText).toBe(true);
+    expect(promptIsEncoderText(graph({ '4': encoder('{{prompt}}'), '5': encoder('blurry') }))).toBe(true);
+    expect(promptIsEncoderText(`// a header comment\n${graph({ '4': encoder('{{prompt}}') })}`)).toBe(true);
+  });
+
+  test('is not one that wraps the prompt in other text or routes it through another node', () => {
+    const joined = { class_type: 'StringConcatenate', inputs: { string_a: 'photo', string_b: '{{prompt}}', delimiter: '. ' } };
+    expect(promptIsEncoderText(graph({ '4': encoder(['15', 0]), '15': joined }))).toBe(false);
+    expect(promptIsEncoderText(graph({ '4': encoder('photo. {{prompt}}') }))).toBe(false);
+    // One wrapped use is enough, even beside a direct one.
+    expect(promptIsEncoderText(graph({ '4': encoder('{{prompt}}'), '15': joined }))).toBe(false);
+    expect(promptIsEncoderText(graph({ '4': encoder('a fixed prompt') }))).toBe(false);
+    expect(promptIsEncoderText('not a graph')).toBe(false);
+  });
+});
 
 describe('MOSS Base workflow', () => {
   test('row is a batched local image model outside the Krea family', () => {

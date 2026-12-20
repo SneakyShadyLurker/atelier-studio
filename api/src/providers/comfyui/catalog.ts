@@ -18,6 +18,7 @@ import {
 } from '../comfyui.config';
 import { localModelManifestSchema, type LocalModelManifest } from './manifest';
 import { RATIO_MAPS, isRatioMapName, type RatioDims, type RatioMapName } from './ratioMaps';
+import { promptIsEncoderText } from './template';
 
 /** Directory of the bundled model manifests, one `<id>/model.json` per row. */
 export const BUILTIN_MODELS_DIR = join(import.meta.dir, 'models');
@@ -54,6 +55,11 @@ export interface LocalModelDef {
   /** Defaults to image when omitted. */
   outputKind?: 'image' | 'video';
   promptFormat?: 'h3-motion';
+  /**
+   * Whether the base graph hands `{{prompt}}` to a text encoder unwrapped, so
+   * the row can render a structured prompt such as a MOSS layout.
+   */
+  promptIsEncoderText: boolean;
   /** Absolute path of the base graph. */
   workflowPath: string;
   /** Absolute path of the continuation graph, when the model has one. */
@@ -396,6 +402,7 @@ function resolveModel(file: ManifestFile, order: number): ResolvedModel {
     defaultCount: m.defaultCount,
     ...(m.outputKind !== undefined ? { outputKind: m.outputKind } : {}),
     ...(m.promptFormat !== undefined ? { promptFormat: m.promptFormat } : {}),
+    promptIsEncoderText: promptIsEncoderText(baseText),
     workflowPath,
     ...(graphPaths.extend !== undefined ? { extendWorkflowPath: graphPaths.extend } : {}),
     ...(m.extendRequiredPlaceholders !== undefined ? { extendRequiredPlaceholders: m.extendRequiredPlaceholders } : {}),

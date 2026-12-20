@@ -42,6 +42,11 @@ export interface RewriteSpec {
    * `over-char-limit`.
    */
   readonly finalize?: (text: string) => string | null;
+  /**
+   * Counts the words of the finalized text for `accepts` and the logs; absent
+   * counts whitespace-separated tokens. For a result that is not prose.
+   */
+  readonly countWords?: (text: string) => number;
   /** Skip reason logged when `finalize` or `accepts` rejects the rewrite. */
   readonly rejectReason: string;
   readonly skippedEvent: string;
@@ -221,7 +226,7 @@ export async function rewriteBatchPrompt(
   if (text.length > MAX_PROMPT_CHARS) {
     return skip({ type: 'skipped', skipReason: 'over-char-limit', textModelId: outcome.textModelId });
   }
-  const afterWords = countPromptWords(text);
+  const afterWords = (spec.countWords ?? countPromptWords)(text);
   if (!spec.accepts(afterWords, beforeWords)) {
     return skip({ type: 'skipped', skipReason: spec.rejectReason, afterWords, textModelId: outcome.textModelId });
   }

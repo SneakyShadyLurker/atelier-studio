@@ -13,9 +13,10 @@ import {
   COMFYUI_SYSTEM_STATS_PATH,
   COMFYUI_WS_PATH,
 } from './comfyui.config';
-import { buildWorkflow } from './comfyui/template';
+import { buildWorkflow, promptIsEncoderText } from './comfyui/template';
 import type { LocalModelFamily } from './comfyui/catalog';
 import { normalizeIdeogramCaption } from '../prompts/ideogramCaption';
+import { compileMossLayoutPrompt, mossLayoutProse } from '../prompts/mossLayout';
 import { fitReferencePixels, type ReferencePixelLimits } from '../storage/fitReferencePixels';
 import {
   createPrivacyTransport,
@@ -79,7 +80,8 @@ export interface ComfyuiProviderConfig {
   referencePixelLimits?: ReferencePixelLimits;
   /**
    * Prompt family of the row. An `ideogram` row receives a structured caption
-   * in its trained key order (prose passes through as written).
+   * in its trained key order, and a `moss` row a stored layout compiled to
+   * pixel boxes for the render size (prose passes through as written).
    */
   family?: LocalModelFamily;
   /** Render sizes of the reference graph. Defaults to `ratioDims`. */
@@ -155,6 +157,24 @@ export class ComfyuiResponseTooLargeError extends ResponseTooLargeError {
     super(`ComfyUI response exceeded ${limit} bytes (saw ${seenBytes})`, limit, seenBytes);
     this.name = 'ComfyuiResponseTooLargeError';
   }
+}
+
+// The prompt a row's family renders for a stored one: an Ideogram caption in
+// its trained key order, a MOSS layout compiled to pixel boxes for the render
+// size. A MOSS graph that wraps the prompt in other text cannot carry a
+// layout, so it renders the layout's prose. Prose, and anything that is not
+// that family's structured form, is rendered as written.
+function familyPrompt(
+  family: LocalModelFamily | undefined,
+  prompt: string,
+  size: { readonly width: number; readonly height: number },
+  workflowText: string,
+): string {
+  if (family === 'ideogram') return normalizeIdeogramCaption(prompt) ?? prompt;
+  if (family !== 'moss') return prompt;
+  const prose = mossLayoutProse(prompt);
+  if (prose === null) return prompt;
+  return promptIsEncoderText(workflowText) ? compileMossLayoutPrompt(prompt, size) ?? prose : prose;
 }
 
 function failedTerminals(req: ProviderRequest, error: unknown): ProviderResult[] {
@@ -545,7 +565,7 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
         let workflow: Record<string, unknown>;
         try {
           workflow = buildWorkflow(activeWorkflowText, {
-            prompt: config.family === 'ideogram' ? normalizeIdeogramCaption(req.prompt) ?? req.prompt : req.prompt,
+            prompt: familyPrompt(config.family, req.prompt, dims, activeWorkflowText),
             seed: req.seed,
             width: dims.width,
             height: dims.height,

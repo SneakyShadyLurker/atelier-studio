@@ -798,13 +798,14 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 | `RESILIENT_HALF_OPEN_AFTER_MS` | 30000 | 5000-120000 | Cooldown before the breaker tries half-open. |
 | `ENHANCE_OPEN_TIMEOUT_MS` | 15000 | 5000-60000 | Per-attempt cap for the `/enhance` open phase. The stream drain stays outside the policy. The bundled `infra/docker/docker-compose.yml` defaults it to 60000; setting it in `.env` overrides that. |
 | `BRAINSTORM_OPEN_TIMEOUT_MS` | 45000 | 5000-120000 | Per-attempt open-phase cap for character brainstorming. A transient failure before any prompt was emitted fails over once to the next model in routing order (`brainstorm_backend_fallback`). |
-| `BRAINSTORM_MAX_RESPONSE_BYTES` | 4194304 | positive | Raw stream cap for character brainstorming, larger than the enhance cap and sized for the largest count. A pinned reasoning effort above `low` raises it to at least 16 MiB. |
+| `BRAINSTORM_MAX_RESPONSE_BYTES` | 4194304 | positive | Raw stream cap for character brainstorming, larger than the enhance cap and sized for the largest count. A MOSS image model, whose concepts run longer, gets 11/6 of it. A pinned reasoning effort above `low` raises it to at least 16 MiB. |
 | `AI_FILL_PER_ATTEMPT_TIMEOUT_MS` | 120000 | 30000-180000 | Per-attempt timeout for ai-fill. Models marked Slow model use at least 360000. |
 | `KREA_CONDENSE_TIMEOUT_MS` | 150000 | 1000-300000 | Per-call Krea condensation cap. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `H3_IMAGE_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MiniMax H3 Image prompt under 60 words. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `H3_IMAGE_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MiniMax H3 Image prompts are not prepared at all and render as submitted. |
-| `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MOSS Image prompt under 60 words. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
-| `MOSS_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MOSS Image prompts are not prepared at all and render as submitted. |
+| `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MOSS Image prompt under 60 words, and on converting one into a layout. On timeout the prompt is used as it stood. Models marked Slow model use at least 420000. |
+| `MOSS_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MOSS Image prompts are not expanded and render as submitted. |
+| `MOSS_AUTO_LAYOUT` | true | true/false | Kill-switch for MOSS layout conversion: a prompt naming a diptych, a titled poster or cover, or two or three people is rewritten into a layout with a box for each. Off: no prompt is converted; a layout already stored still renders with its boxes. |
 | `IDEOGRAM_CAPTION_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on converting an Ideogram 4.6 prompt into the model's structured caption. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `IDEOGRAM_AUTO_CAPTION` | true | true/false | Kill-switch for that conversion. Off: Ideogram 4.6 prompts are not prepared at all and render as submitted. |
 | `TEXT_STREAM_IDLE_TIMEOUT_MS` | 120000 | positive | Silence on the upstream body before a streamed text call is cut as a transient failure. Models marked Slow model use at least 600000. |

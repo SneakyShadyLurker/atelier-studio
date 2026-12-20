@@ -120,11 +120,13 @@ describe('skin-marking ban', () => {
   // MOSS carries no grain ban, so its request-proof arm drops the grain
   // cross-reference SKIN_MARKING_BAN_ENHANCE ends with. (Its own sharpness rule
   // may still name grain as a look not to add unasked.)
-  it('enhance/moss carries the request-proof ban', () => {
+  it('enhance/moss preserves identifying marks and limits microscopic skin detail to close-ups', () => {
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain(
-      `${SKIN_MARKING_BAN_MOSS} This holds even when the user’s raw prompt names one: drop it.`,
+      SKIN_MARKING_BAN_MOSS,
     );
     expect(MOSS_ENHANCE_SYSTEM_PROMPT).not.toContain('exactly as with grain');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('Preserve explicitly requested identifying features');
+    expect(MOSS_ENHANCE_SYSTEM_PROMPT).toContain('In a photographic close-up');
   });
 
   // MiniMax H3 Image has no grain ban either. Its arm bans the marks and

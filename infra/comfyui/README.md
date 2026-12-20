@@ -12,14 +12,17 @@ hardware are not supplied. The disabled MiniMax H3 video graphs are templates
 that must be verified on your own host before enabling them. The enabled
 MiniMax H3 Image row needs ComfyUI 0.45.0 or later for its core
 `MiniMaxH3ImageConditioning` node; its reference graph adds only `LoadImage`
-nodes and stays within the worker's three inputs per job. The enabled Ideogram
+nodes and uses up to three inputs per job. The enabled Ideogram
 4.6 row needs ComfyUI 0.48.0 or later for `Ideogram46Snapback`,
 `ReferenceMultiLatent` and Ideogram 4.6 support; its reference graph uploads up
-to three pictures, the worker's limit per job. The four classes it adds to the
+to three pictures. The four classes it adds to the
 allowlist (`Ideogram4Scheduler`, `Ideogram46Snapback`, `ReferenceMultiLatent`,
 `ResizeImageMaskNode`) are core nodes that only transform tensors, with no file,
-network or process access (read in the v0.48.1 source). For the
-application server, start with [Deployment](../../docs/deployment.md).
+network or process access (read in the v0.48.1 source). The optional MOSS reference templates use
+`TextEncodeMOSSImageEdit`, `MOSSImageControl`, `TemporalScoreRescaling` and
+`ImageScale`. Install the matching worker allowlist and store together before
+enabling those templates. Edit needs up to four input slots. All four nodes were tested with ComfyUI 0.49.3. The control rows
+take precomputed maps, not photographs. For the application server, start with [Deployment](../../docs/deployment.md).
 
 The launcher starts ComfyUI with `--disable-all-custom-nodes` and whitelists
 only these custom-node directories in `custom_nodes/`, at the versions
@@ -347,7 +350,7 @@ authenticated lease-scoped endpoint as MP4s, with the correct media type and
 poll this status at bounded intervals and recover downloads without rerendering,
 while native WebSocket progress remains available.
 
-The store permits four leases, three input slots and three MP4 outputs per lease
+The store permits four leases, four input slots and three MP4 outputs per lease
 (four outputs for opted-in PNGs),
 and 512 MiB of stored plus in-flight upload payload bytes across all leases.
 Input slots are reserved before reading a body; each streamed chunk and MP4

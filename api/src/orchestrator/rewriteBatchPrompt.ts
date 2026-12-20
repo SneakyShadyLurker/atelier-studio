@@ -25,6 +25,9 @@ export interface RewriteDeps {
 }
 
 export interface RewriteSpec {
+  readonly writerInput?: string;
+  /** Structured scene descriptions include framing metadata outside the prose allowance. */
+  readonly sceneLayout?: boolean;
   /** Only selects the model; budgets and deadlines come from the spec itself. */
   readonly task: 'enhance' | 'caption';
   readonly systemPrompt: string;
@@ -66,16 +69,17 @@ export type RewriteCheck =
  * segment writing and the enhance route: empty output, refusal prose and a
  * result over MAX_PROMPT_CHARS never reach an image or video model.
  */
-export function validateRewrite(raw: string): RewriteCheck {
+export function validateRewrite(raw: string, sceneLayout = false): RewriteCheck {
   const text = raw.trim();
   if (text.length === 0) return { ok: false, reason: 'empty' };
   if (isLikelyModelRefusal(text)) return { ok: false, reason: 'refusal' };
-  if (text.length > MAX_PROMPT_CHARS) return { ok: false, reason: 'over-char-limit' };
+  if (text.length > (sceneLayout ? 32000 : MAX_PROMPT_CHARS)) return { ok: false, reason: 'over-char-limit' };
   return { ok: true, text };
 }
 
 /** One rewrite through the shared core: what to write and how long it may take. */
 export interface TextRewriteRequest {
+  readonly sceneLayout?: boolean;
   readonly task: TextTask;
   readonly prompt: string;
   readonly systemPrompt: string;
@@ -159,7 +163,7 @@ export async function runTextRewrite(deps: RewriteDeps, request: TextRewriteRequ
         fault: { failureKind: result.kind, status: result.status },
       };
     }
-    const checked = validateRewrite(result.text);
+    const checked = validateRewrite(result.text, request.sceneLayout);
     if (!checked.ok) {
       return {
         type: 'skipped',
@@ -211,8 +215,9 @@ export async function rewriteBatchPrompt(
     return prompt;
   };
   const outcome = await runTextRewrite(deps, {
+    ...(spec.sceneLayout ? { sceneLayout: true } : {}),
     task: spec.task,
-    prompt,
+    prompt: spec.writerInput ?? prompt,
     systemPrompt: spec.systemPrompt,
     images: spec.images ?? [],
     ...(spec.responseFormat === undefined ? {} : { responseFormat: spec.responseFormat }),
@@ -223,7 +228,7 @@ export async function rewriteBatchPrompt(
   const text = spec.finalize === undefined ? outcome.text : spec.finalize(outcome.text);
   if (text === null) return skip({ type: 'skipped', skipReason: spec.rejectReason, textModelId: outcome.textModelId });
   // `finalize` may lengthen the text the core already validated.
-  if (text.length > MAX_PROMPT_CHARS) {
+  if (text.length > (spec.sceneLayout ? 32000 : MAX_PROMPT_CHARS)) {
     return skip({ type: 'skipped', skipReason: 'over-char-limit', textModelId: outcome.textModelId });
   }
   const afterWords = (spec.countWords ?? countPromptWords)(text);

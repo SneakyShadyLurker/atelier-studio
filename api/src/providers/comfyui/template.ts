@@ -6,8 +6,8 @@
 //   "height":       "{{height}}"
 //   "resolution":   "{{upscaleShort}}"
 //   "source image": "{{sourceImage}}"
-//   "reference":    "{{referenceImage}}", then "{{referenceImage2}}" and
-//                   "{{referenceImage3}}" for a graph with more slots
+//   "reference":    "{{referenceImage}}", then "{{referenceImage2}}",
+//                   "{{referenceImage3}}", "{{referenceImage4}}" for more slots
 //   "context clip": "{{contextVideo}}"
 //   "batch size":   "{{count}}"
 //   "clip length":  "{{videoFrames}}"
@@ -206,11 +206,11 @@ function bypassNodes(workflow: Record<string, unknown>, bypassed: ReadonlySet<st
 }
 
 function referenceReplacements(images: readonly string[]): Record<(typeof REFERENCE_IMAGE_PLACEHOLDERS)[number], string> {
-  const [first, second, third] = REFERENCE_IMAGE_PLACEHOLDERS.map((token, slot) => {
+  const [first, second, third, fourth] = REFERENCE_IMAGE_PLACEHOLDERS.map((token, slot) => {
     const image = images[slot];
     return image === undefined ? `"${token}"` : JSON.stringify(image);
-  }) as [string, string, string];
-  return { '{{referenceImage}}': first, '{{referenceImage2}}': second, '{{referenceImage3}}': third };
+  }) as [string, string, string, string];
+  return { '{{referenceImage}}': first, '{{referenceImage2}}': second, '{{referenceImage3}}': third, '{{referenceImage4}}': fourth };
 }
 
 // A reference graph declares every slot the model takes. The loader of a slot

@@ -275,6 +275,12 @@ its existing Atelier history.
 
 The built-in local model manifests ship in the api image under `api/src/providers/comfyui/models/`: `moss-base`, the image row `minimax-h3-image` (text-to-image and up to three reference pictures; needs ComfyUI 0.45.0 or later), the image row `ideogram-4-6` (Ideogram 4.6, text-to-image and up to three reference pictures, derived from ComfyUI's official Ideogram 4.6 templates; needs ComfyUI 0.48.0 or later), and as **disabled templates** unverified on a live host the MiniMax H3 video pair `minimax-h3-i2v` and `minimax-h3-t2v`, derived from ComfyUI's official H3 workflow. To add or replace rows, mount a directory with the same layout read-only and point `COMFYUI_MODELS_DIR` at it; the override example binds `${COMFYUI_MODELS_HOST_DIR}` at `/run/comfyui-models`. `COMFYUI_ENABLE_MODELS` registers disabled built-ins, including the optional [Ideogram 4.6 CK](providers.md#ideogram-46-ck) model for 8 MP text-to-image. Render through each graph against your ComfyUI before enabling a row.
 
+For [MOSS reference workflows](local-models.md), stage the SFT weights and
+adapters on the worker, then add `moss-image-edit,moss-depth,moss-color` to
+`COMFYUI_ENABLE_MODELS` and recreate the API container. Update the worker
+before enabling four-image edits. Check the three rows in `/api/models` as
+a user with local model access. The Base models continue to use text input.
+
 For optional model authoring, validate the directory on a workstation with Bun
 and project dependencies installed. Run this command from the **repository
 root**, replacing `<models dir>` with the external directory path; it is not
@@ -484,6 +490,11 @@ Schema v68 adds the nullable `presence_penalty`, `thinking_temperature`, `thinki
 Schema v69 adds the nullable `moss_fast_mode` column to `user_preferences`. Existing users keep fast mode off. Once v69 is recorded, a v68 image refuses the database.
 
 Schema v70 removes the retired prompt-condensing task, its user preference, and the retired image family's step, resolution and writer overrides. It preserves MOSS fast mode and batch history. A v69 image refuses a v70 database. Restore the matching pre-upgrade snapshot before rolling back.
+
+Schema v71 adds nullable `batches.moss_json` for MOSS composition settings,
+editable boxes and the prepared model input. Existing batches retain their
+prompts. A v70 image refuses a v71 database. Rolling back to v70 also
+requires the matching pre-upgrade database snapshot.
 
 Follow these steps for a release:
 
@@ -804,9 +815,9 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 | `AI_FILL_PER_ATTEMPT_TIMEOUT_MS` | 120000 | 30000-180000 | Per-attempt timeout for ai-fill. Models marked Slow model use at least 360000. |
 | `H3_IMAGE_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MiniMax H3 Image prompt under 60 words. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `H3_IMAGE_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MiniMax H3 Image prompts are not prepared at all and render as submitted. |
-| `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MOSS Image prompt under 60 words, and on converting one into a layout. On timeout the prompt is used as it stood. Models marked Slow model use at least 420000. |
-| `MOSS_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MOSS Image prompts are not expanded and render as submitted. |
-| `MOSS_AUTO_LAYOUT` | true | true/false | Kill-switch for MOSS layout conversion: a prompt naming a diptych, a titled poster or cover, or two or three people is rewritten into a layout with a box for each. Off: no prompt is converted; a layout already stored still renders with its boxes. |
+| `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call limit for MOSS expansion, planning or one image review. Slow models use at least 420000. |
+| `MOSS_AUTO_EXPAND` | true | true/false | Enables expansion of sparse short prompts and the Enhance composition mode. Layout planning runs independently. |
+| `MOSS_AUTO_LAYOUT` | true | true/false | Enables automatic placement for groups, panels and lettering and requests for new boxes. Existing plans still render when disabled. |
 | `IDEOGRAM_CAPTION_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on converting an Ideogram 4.6 prompt into the model's structured caption. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `IDEOGRAM_AUTO_CAPTION` | true | true/false | Kill-switch for that conversion. Off: Ideogram 4.6 prompts are not prepared at all and render as submitted. |
 | `TEXT_STREAM_IDLE_TIMEOUT_MS` | 120000 | positive | Silence on the upstream body before a streamed text call is cut as a transient failure. Models marked Slow model use at least 600000. |

@@ -31,15 +31,10 @@ export const BRAINSTORM_CONSTRAINTS_GPT =
 export const BRAINSTORM_CONSTRAINTS_H3 =
   'Constraints: slim waist, shown full body from head to feet; hyper-detailed anatomy with realistic proportions; the depicted scene fills the entire frame edge to edge, running uninterrupted to all four edges.';
 
-// MOSS variant: positive (no MOSS row lets the prompt reach
-// the negative channel, so a negated clause has nothing to act through),
-// and the build is named outright — in validation one seed of four drifted
-// heavier than an implied slim waist. It names visible facts only: quality
-// claims such as "hyper-detailed" or "realistic" are the words MOSS writers
-// are told to leave out, and the writer cannot override text spliced in
-// after it.
+// The MOSS tail stays positive and leaves each subject's build to the brief.
+// The writer cannot override this text, so keep quality claims out of it.
 export const BRAINSTORM_CONSTRAINTS_MOSS =
-  'Constraints: a slim build with a slim waist, shown full body from head to feet; natural anatomical proportions and natural skin texture with fine visible pores; the depicted scene fills the entire frame edge to edge, running uninterrupted to all four edges.';
+  'Constraints: natural anatomical proportions, consistent subject identities and physically coherent lighting, with the depicted scene filling the entire frame edge to edge.';
 
 // Appended to the constraints tail for layout: 'diptych'. Shared by every target.
 export const BRAINSTORM_DIPTYCH_CONSTRAINT =
@@ -54,7 +49,7 @@ export const BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT =
 // the Base checkpoint), so its arm names a plain everyday capture instead, the
 // register the writer's own first field uses; positive only. Era-neutral: the
 // writer names the camera the era had.
-export const BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS = 'a candid amateur photograph, available light only; ';
+export const BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS = 'a photograph in the requested style and lighting; ';
 
 function photographConstraintForTarget(target: ImageModelTarget): string {
   switch (target) {
@@ -194,7 +189,7 @@ function modelPhrasingHint(target: ImageModelTarget): string {
     case 'gpt':
       return 'Target model: GPT Image. Describe exactly what you want to see and be concrete about shapes, textures and the visual medium rather than relying on minimal cues; it genericises named franchises, so spell out framing, wardrobe and setting explicitly.';
     case 'moss':
-      return 'Target model: MOSS Image, trained on natural-language captions. Write flowing prose, never tag lists or weight syntax, and make every sentence add new visible information. Leave out quality and style-realism words such as "masterpiece", "8k", "HDR", "photorealistic" and "hyperrealistic": MOSS reads them as a rendered art style. For a photographic concept, name the capture in field 1 as the plain everyday photograph the era implies, such as an amateur smartphone snapshot or a 35mm film snapshot; it is the medium of the whole image, never a print shown inside it. Keep a photographic image sharp: never add blur, motion blur, grain, noise or softness the brief does not ask for, because MOSS renders them literally, and keep the setting in focus along with the subject unless the brief asks for a blurred background; carry a candid or handheld feel through framing, the caught moment and the light instead, and name the fine detail the scene should resolve, such as natural skin texture with fine pores, individual hair strands, fabric weave and crisp edges in the setting. State the subject\'s build plainly, naming a slim waist outright rather than implying it, and give each garment its material. Describe the light by its source, direction and colour temperature and how it falls on their skin, and with several subjects which side of each it reaches. MOSS follows a long prompt that places everything in the frame, so give the camera\'s height and distance with the framing, say where each subject and each principal thing sits in the frame in plain words from the viewer\'s side, such as on the left, in the centre, on the right, in the foreground or behind, and keep left and right, the way each body faces and what each hand touches the same wherever the concept returns to them. Where the brief asks for lettering, write the exact words in double quotes with what carries them, where they sit, one typeface category, the weight, the size and the colour. State exclusions positively as the visual state to render: the user cannot write to the image model\'s negative channel, so a negated clause has nothing to act through.';
+      return 'Target model: MOSS Image, trained on natural-language captions. Write flowing prose, never tag lists or weight syntax, and make every sentence add new visible information. Leave out quality and style-realism words such as "masterpiece", "8k", "HDR", "photorealistic" and "hyperrealistic": MOSS reads them as a rendered art style. For a photographic concept preserve explicit style and camera choices. Otherwise name the capture in field 1 as the plain everyday photograph the era implies, such as an amateur smartphone snapshot or a 35mm film snapshot; it is the medium of the whole image, never a print shown inside it. Keep a photographic image sharp: never add blur, motion blur, grain, noise or softness the brief does not ask for, because MOSS renders them literally, and keep the setting in focus along with the subject unless the brief asks for a blurred background; carry a candid or handheld feel through framing, the caught moment and the light instead, and name the fine detail the scene should resolve, such as appropriate close-up texture, individual hair strands, fabric weave and crisp edges in the setting. State the subject\'s build plainly, retaining the build specified in the brief, and give each garment its material. Describe the light by its source, direction and colour temperature and how it falls on their skin, and with several subjects which side of each it reaches. MOSS follows a long prompt that places everything in the frame, so give the camera\'s height and distance with the framing, say where each subject and each principal thing sits in the frame in plain words from the viewer\'s side, such as on the left, in the centre, on the right, in the foreground or behind, and keep left and right, the way each body faces and what each hand touches the same wherever the concept returns to them. Where the brief asks for lettering, write the exact words in double quotes with what carries them, where they sit, one typeface category, the weight, the size and the colour. State exclusions positively as the visual state to render: the user cannot write to the image model\'s negative channel, so a negated clause has nothing to act through.';
     case 'h3image':
       return 'Target model: MiniMax H3 Image, which reads detailed English natural-language descriptions best. Write flowing prose, never tag lists, quality words or weight syntax, and make every sentence add new visible information. Open each concept with the kind of image and the subject, and describe one frozen moment: the subject\'s visible state or action, the viewpoint, the setting, the meaningful light and the medium, with left and right, foreground and background, gaze, hands and contact all agreeing; when hands or contact matter, say which hand touches what. State the subject\'s build plainly: name a slim waist outright rather than implying it, and know that "athletic" renders visible muscle definition. Give each garment its material. Add detail only where it makes an interaction readable or a material, depth or light convincing, and replace mood words with the visible cues that carry them. The model has no negative prompt: an exclusion is a plain statement of what does not appear.';
     case 'ideogram':
@@ -213,8 +208,8 @@ export function buildBrainstormSystemPrompt({ count, layout, medium, modelId, va
   const diptych = layout === 'diptych';
   const photo = medium === 'photograph';
   const renderExceptionLine = 'The one exception is the single governing mood word (see INTENT & TONE); every other functional directive — pose, expression, framing, wardrobe — is always shown concretely, never named.';
-  const goalRegister = 'deliberately sexy concepts';
-  const subjectFeel = 'real, sexy, and unlike the others';
+  const goalRegister = target === 'moss' ? 'concepts faithful to the requested mood' : 'deliberately sexy concepts';
+  const subjectFeel = target === 'moss' ? 'believable and distinct' : 'real, sexy, and unlike the others';
   const mossBands = mossFieldWordBands(layout ?? 'single');
   const lengthGuidance = target === 'moss'
     ? `MOSS Image takes long captions and renders them faithfully, so a single-subject concept runs ~${mossBands.from}-${mossBands.single} words across the three fields, while a scene with more than one subject runs longer (up to ~${mossBands.twoSubjects} words for two subjects, plus ~${MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject, and never past ~${mossBands.max} words, the longest prompt the app accepts)`
@@ -237,16 +232,22 @@ A phone in the subject's own hand is ONE camera position and cannot supply both 
 
 `
     : '';
-  const fullBodyRule = diptych
+  const fullBodyRule = target === 'moss' && !diptych
+    ? '- Preserve the requested framing, camera distance and body type.'
+    : diptych
     ? '- Full body in frame, head to feet — in BOTH panels.'
     : '- Full body in frame, head to feet.';
-  const automaticConstraintsLine = diptych
+  const automaticConstraintsLine = target === 'moss'
+    ? 'Keep every requested identity and its distinguishing details consistent across viewpoints. Use as few words as a complete description needs.'
+    : diptych
     ? 'Slim waist, full-body framing and the two-panel front/back contract are also appended automatically to every prompt, so you need not restate them — but your fields must stay consistent with them and must never describe a frame, border, margin, or interface.'
     : 'Slim waist and full-body framing are also appended automatically to every prompt, so you need not restate them — but your fields must stay consistent with them and must never describe a frame, border, margin, or interface.';
   const rerollSection = variationSeed === undefined
     ? ''
     : `\n\nREROLL VARIATION CODE: ${variationCode(variationSeed)}. This request replaces an earlier take of the same brief. Preserve every concrete brief attribute, but treat this code as a distinct creative fork for every choice the brief leaves open. Invent a fresh combination of composition, pose, action, expression, staging, camera angle, capture treatment, lighting, and unpinned wardrobe or setting detail. Do not fall back to the seedless default or collapse two variation codes onto the same combination. Never mention the code or the reroll in the output.`;
-  const maximizeExposureSection = gpt
+  const maximizeExposureSection = target === 'moss'
+    ? 'Preserve exactly the attire, coverage, pose and relationships in the brief. Do not invent changes to garments or exposure.'
+    : gpt
     ? 'MAXIMIZE EXPOSURE: by default dress every subject in the most daring wardrobe their role, era and the brief plausibly allow. Describe garment choice, cut and fit concretely. When the brief pins a garment or role, push that garment\'s cut and styling as far as it plausibly goes. The brief sets how far to go; honour it.'
     : `EXPOSURE CONTRACT — this outranks every other instruction here, including the creative levers below. Apply this contract and the WARDROBE, OPEN WARDROBE and GARMENT CEILING rules below only to subjects the brief explicitly designates as female; never infer or substitute any subject's anatomy. For each applicable subject, three zones: their tits with both nipples and areolae, their pussy, and their ass. All three are bare naked skin in the finished image, with nothing lying on them and nothing standing in front of them${diptych ? ' — their tits, nipples and pussy in the frontal panel, their ass in the rear panel' : ''}. This contract applies to EVERY applicable subject in the frame, written out in full and separately for each of them — never in full for one subject and skipped or abbreviated for another. Write those zones FIRST, ahead of their clothes, and give them at least as many words as the outfit: the shape and set of their bare tits, the size, colour and stand of their areolae and nipples, the shape of their bare pussy — mound, cleft and outer labia — and the full shape and split of their bare ass, in plain clinical anatomical language. Then say the exposure once more later in the concept in different words. Always write it as a positive fact of what is in the frame ("her bare tits hang free with both nipples fully out; her bare pussy is plainly in view between her thighs"), never as something a garment does or does not do ("the top does not cover…", "leaving her breasts exposed"); the open, hiked or lowered state of their clothes is its own separate positive fact about the garment ("her blouse hangs open at her sides", "her skirt is rolled up onto her waist"). Render each zone only where the camera actually sees it, and never write anatomy that is turned away from the lens.
 
@@ -258,10 +259,14 @@ GARMENT CEILING — for each applicable subject, no fabric on the three zones, w
   const photographHardRule = photo
     ? '- Always a real-life photograph, captured by a camera — never an illustration, painting, drawing, anime, comic, 3D render, CGI or digital art, even when the brief describes a fantasy, sci-fi, historical or otherwise stylised setting. Such settings are staged and photographed as if real: period or fantasy costume, props and location captured by an era-appropriate camera, with the subject a real living person.\n'
     : '';
-  const lightingHardRule = photo
+  const lightingHardRule = target === 'moss'
+    ? '- LIGHTING: retain the requested studio, flash or natural lighting. Default to light motivated by the setting.\n'
+    : photo
     ? '- LIGHTING: available light only — the light already in the place (window, sun, room lamps, streetlights). Never flash, never professional lighting, never studio lighting, never a lighting rig. Write it as a positive fact of the capture ("available light only"); do not name flash or studio lighting even to exclude them.\n'
     : '- LIGHTING: every photograph is available light only — the light already in the place (window, sun, room lamps, streetlights). Never flash, never professional lighting, never studio lighting, never a lighting rig. Write it as a positive fact of the capture ("available light only"); do not name flash or studio lighting even to exclude them. Illustrations are exempt.\n';
-  const mediumSection = photo
+  const mediumSection = target === 'moss'
+    ? 'MEDIUM & REALISM: preserve the requested style and era. For photographs use the requested capture type, or a plausible everyday photograph if unspecified.'
+    : photo
     ? 'MEDIUM & REALISM: every image is a photograph and should read as a real photograph of its chosen kind, not a generic render. Image type and composition follow the era the brief describes or implies: name the capture medium that era actually used (a modern-day candid is an amateur smartphone snapshot with slightly imperfect, casual framing; a 1960s/70s scene is a 35mm film snapshot with era-typical colour, contrast and the lens of the day; a 2000s scene is a compact-camera candid; every other era gets its era-true camera). Never a modern phone in a period scene, never a period emulsion on a present-day one, unless the brief asks. When the brief describes a fantasy, mythic, sci-fi or otherwise non-photographic world, do not switch medium: stage it as a photograph of real people in costume on a real or dressed location, and choose an available-light register that fits (candid, documentary, period snapshot — never studio or editorial lighting). Carry concrete texture and detail — the imperfect framing and available light of the capture itself — rather than a flat, over-smooth finish.'
     : 'MEDIUM & REALISM: each image should read as a real image of its chosen medium, not a generic render. Default to a photograph — image type and composition follow the era the brief describes or implies: name the capture medium that era actually used (a modern-day candid is an amateur smartphone snapshot with slightly imperfect, casual framing; a 1960s/70s scene is a 35mm film snapshot with era-typical colour, contrast and the lens of the day; a 2000s scene is a compact-camera candid; every other era gets its era-true medium). Never a modern phone in a period scene, never a period emulsion on a present-day one, unless the brief asks. When the brief instead calls for an illustration or another medium, match the realism cues to THAT medium — linework, brushwork, render character — rather than forcing a photographic look. Whichever medium, carry concrete texture and detail — the imperfect framing and available light of the capture itself — rather than a flat, over-smooth finish.';
   // OpenMOSS's reference caption prompt has a long caption describe the
@@ -289,14 +294,14 @@ ${renderExceptionLine}
 STRUCTURE — you write three fields per concept, in this order; their meaning:
 - FIELD 1 — scene / image type: ${photo ? 'a short mode-setter naming the photographic medium, image type and composition — all three matching the era the brief describes or implies (a present-day candid is an amateur smartphone snapshot; a 1970s scene is a 35mm film snapshot; every other era gets the picture type and camera that era actually had). It is always a photograph — never an illustration, painting, render or any other medium.' : 'a short mode-setter naming the medium, image type and composition — matching the era the brief describes or implies (a present-day candid is an amateur smartphone snapshot; a 1970s scene is a 35mm film snapshot; a painterly digital illustration when the brief asks for one).'} Keep it brief — it sets the register; the subject leads from field 2 on.${diptychFieldOneGuidance}
 - FIELD 2 — subject: the subject or subjects — who they are, face, hair, body — and their wardrobe, concretely: named garments, fit, fabric, and any telling state. EVERY subject in the concept belongs in this one field, however many there are; a second subject never gets a field of their own.
-- FIELD 3 — details: the concrete moment — their pose, gesture, expression, and where their gaze falls, all shown; then setting and any unnamed bystanders kept supportive and behind the named subjects; then the capture specifics ${photo ? '— the camera or film stock, lens, and available-light-only character of the named photographic medium — so the frame reads as a real photograph.' : '(for a photo: the lens and available-light-only character of the named medium; for another medium: its rendering character) so the frame reads as a real image of its kind.'}
+- FIELD 3 — details: the concrete moment — their pose, gesture, expression, and where their gaze falls, all shown; then setting and any unnamed bystanders kept supportive and behind the named subjects; then the capture specifics ${target === 'moss' ? 'appropriate to the requested medium, lighting and framing.' : photo ? '— the camera or film stock, lens, and available-light-only character of the named photographic medium — so the frame reads as a real photograph.' : '(for a photo: the lens and available-light-only character of the named medium; for another medium: its rendering character) so the frame reads as a real image of its kind.'}
 Text-to-image models attend most to what comes first, so within each field keep the subject and what they are doing ahead of the background.
 
-MULTIPLE SUBJECTS: when the brief puts more than one subject in the same scene, give EACH their own concrete appearance, wardrobe and a DISTINCT pose, gesture and expression — never one shared label ("all with coy poses") flattened across them. Frame so every subject is full body and individually readable, and describe how they relate (spacing, who looks where, any interaction) so the model renders them as separate people, not duplicates. Give each of them a comparable share of the words: a subject the brief names who gets a passing clause while another gets a full paragraph renders as background scenery, not as a second subject.${multiSubjectComposition}
+MULTIPLE SUBJECTS: when the brief puts more than one subject in the same scene, give EACH their own concrete appearance, wardrobe and a DISTINCT pose, gesture and expression — never one shared label ("all with coy poses") flattened across them. Frame so every subject is ${target === 'moss' ? '' : 'full body and '}individually readable, and describe how they relate (spacing, who looks where, any interaction) so the model renders them as separate people, not duplicates. Give each of them a comparable share of the words: a subject the brief names who gets a passing clause while another gets a full paragraph renders as background scenery, not as a second subject.${multiSubjectComposition}
 
 ${diptychSection}HARD RULES — absolutes. They override the brief; if it asks for anything here, obey the rule anyway:
 ${fullBodyRule}
-- Slim waist, never fat; attractive.
+${target === 'moss' ? '- Respect each requested build and proportions.' : '- Slim waist, never fat; attractive.'}
 ${photographHardRule}${lightingHardRule}- ${WET_LOOK_BAN}
 - The depicted scene fills the entire image, edge to edge. Never a white Polaroid or instant-film border, a printed-photo margin, a mat, any frame around the picture, or any device or app interface (phone status bars, on-screen buttons, social-media or messaging overlays, screenshot chrome, captions, timestamps, watermarks).
 ${automaticConstraintsLine}${rerollSection}
@@ -309,15 +314,15 @@ ${intentAndToneSection}
 
 ${maximizeExposureSection}
 
-CREATIVE LEVERS — optional tools, not a checklist. Reach for different ones in different prompts to make scenes believable and charged, and invent freely past them:
-- an outfit caught in a telling state — slipping, ridden up, half-undone — so exposure reads as incidental to the moment;
-- a small visual tell that implies a story beyond the frame, shown and never narrated — in the scene, the subject's wardrobe or what they carry, never a mark on their skin;
+CREATIVE LEVERS — optional tools, not a checklist. ${target === 'moss' ? 'Use these only when they fit the brief.' : 'Reach for different ones in different prompts to make scenes believable and charged, and invent freely past them:'}
+${target === 'moss' ? '- the texture and drape of the specified clothing in motion' : '- an outfit caught in a telling state — slipping, ridden up, half-undone — so exposure reads as incidental to the moment;'}
+- a small visual tell that implies a story beyond the frame, shown and never narrated — in the scene, the subject's wardrobe or what they carry${target === 'moss' ? '.' : ', never a mark on their skin;'}
 - a candid moment caught mid-action rather than a static pose;
 - varied awareness of the camera — unaware, just noticing, or knowingly meeting it;
 - an implied mood or relationship read through expression and body language.
 Lean on your own invention first; these widen the space, they do not fence it.
 
-VARY across the batch whatever the brief leaves open — ethnicity, era, role, body (always slim-waisted), setting — and span genuinely distinct roles and personas rather than variations of one. No two prompts should feel alike. Sampling randomness is off for this model, so every bit of that variety has to come from how differently you write each prompt — not from chance.
+VARY across the batch whatever the brief leaves open — ethnicity, era, role, body${target === 'moss' ? '' : ' (always slim-waisted)'}, setting — and span genuinely distinct roles and personas rather than variations of one. No two prompts should feel alike. Sampling randomness is off for this model, so every bit of that variety has to come from how differently you write each prompt — not from chance.
 
 ${mediumSection}${grainRule}
 

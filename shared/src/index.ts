@@ -11,6 +11,8 @@
 // Any drift between this file and the architecture doc is a bug.
 
 export * from './sse-error';
+export * from './moss';
+import type { MossOptions } from './moss';
 import type { SseTerminalError } from './sse-error';
 import type {
   AiFillBackendFrameWire, AiFillBatchResultWire, AiFillResultWire, BrainstormDoneWire, BrainstormPromptWire, CharacterCardStatusWire, EnhanceDeltaWire, StoryPlanStatusWire, StoryPlanWire, ArchivedTileWire, ArchivePageWire, BatchEventWire, BatchTileDescriptorWire, BatchWire,
@@ -662,6 +664,7 @@ export type ArchivePage = ArchivePageWire;
 // ─── Generate request (client → server) ─────────────────────────────────
 
 export interface GenerateRequest {
+  moss?: MossOptions;
   /** Empty only while the server must fill the prompt before rendering. */
   prompt: string;
   /** A local still accepts a single fill as part of its durable submission. */

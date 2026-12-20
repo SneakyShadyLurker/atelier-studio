@@ -467,11 +467,11 @@ describe('MOSS brainstorm target', () => {
   it('appends a positive tail of visible facts that names the build and a plain capture', () => {
     const single = assembleBrainstormCharacterPrompt(record, 'moss');
     expect(single.text).toEndWith(BRAINSTORM_CONSTRAINTS_MOSS);
-    expect(single.text).toContain('slim build with a slim waist');
-    expect(single.text).toContain('natural anatomical proportions and natural skin texture with fine visible pores');
+    expect(single.text).not.toContain('slim build with a slim waist');
+    expect(single.text).toContain('natural anatomical proportions, consistent subject identities');
     const photo = assembleBrainstormCharacterPrompt(record, 'moss', 'single', 'photograph');
-    expect(photo.text).toContain(`Constraints: ${BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS}a slim build`);
-    expect(photo.text).toContain('a candid amateur photograph, available light only; ');
+    expect(photo.text).toContain(`Constraints: ${BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS}natural anatomical proportions`);
+    expect(photo.text).toContain('a photograph in the requested style and lighting');
     expect(photo.text).not.toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT);
     const diptych = assembleBrainstormCharacterPrompt(record, 'moss', 'diptych', 'photograph');
     expect(diptych.text).toEndWith(BRAINSTORM_DIPTYCH_CONSTRAINT);
@@ -480,6 +480,22 @@ describe('MOSS brainstorm target', () => {
       expect(tail).not.toMatch(/\bno\b|\bnot\b|\bwithout\b|\bnever\b/i);
       // The quality and style-realism words MOSS writers are told to leave out.
       expect(tail).not.toMatch(/photorealistic|hyper|realistic|masterpiece|\b8k\b|\bHDR\b/i);
+    }
+  });
+
+  it('preserves the brief across the single and multi-subject MOSS instructions', () => {
+    for (const layout of ['single', 'diptych'] as const) {
+      for (const medium of [undefined, 'photograph'] as const) {
+        const sys = buildBrainstormSystemPrompt({ count: 2, modelId: 'moss-base', layout, ...(medium ? { medium } : {}) });
+        expect(sys).toContain('Respect each requested build and proportions');
+        expect(sys).toContain('retain the requested studio, flash or natural lighting');
+        expect(sys).toContain('Preserve explicitly requested identifying features');
+        expect(sys).toContain('Preserve exactly the attire, coverage, pose and relationships');
+        expect(sys).toContain('Frame so every subject is individually readable');
+        expect(sys).not.toMatch(/sexy|slim.waist|available.light.only|slipping, ridden up|never a mark on their skin/i);
+        if (layout === 'single') expect(sys).not.toMatch(/full.body|head to feet/i);
+        else expect(sys).toContain('Full body in frame, head to feet');
+      }
     }
   });
 

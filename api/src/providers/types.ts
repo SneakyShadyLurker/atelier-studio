@@ -15,6 +15,8 @@ export const NOOP_PROVIDER_LOGGER: ProviderLogger = {
 };
 
 export interface ProviderRequest {
+  /** Prepared and validated by server-side scene planning, never taken from the client. */
+  mossConditioning?: string;
   prompt: string;
   modelId: string;
   ratio: Ratio;

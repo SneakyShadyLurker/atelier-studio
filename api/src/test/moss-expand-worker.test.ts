@@ -41,20 +41,20 @@ function mossRuntime() {
   });
 }
 
-async function waitForPrompt(
+async function waitForConditioning(
   runtime: ReturnType<typeof testRuntime>,
   batchId: string,
   expected: string,
-): Promise<string | undefined> {
-  const query = runtime.db.query<{ prompt: string }, [string]>(
-    'SELECT prompt FROM batches WHERE id = ?',
+): Promise<{ prompt: string; conditioning: string | null } | null> {
+  const query = runtime.db.query<{ prompt: string; conditioning: string | null }, [string]>(
+    "SELECT prompt, json_extract(moss_json, '$.conditioning') AS conditioning FROM batches WHERE id = ?",
   );
   for (let attempt = 0; attempt < 200; attempt += 1) {
     const row = query.get(batchId);
-    if (row?.prompt === expected) return row.prompt;
+    if (row?.conditioning === expected) return row;
     await Bun.sleep(10);
   }
-  return query.get(batchId)?.prompt;
+  return query.get(batchId);
 }
 
 beforeEach(() => {
@@ -113,7 +113,8 @@ test('the batch id comes back before expansion has even started', async () => {
   expect(beforeRow?.prompt).toBe(original);
 
   releaseExpand();
-  expect(await waitForPrompt(runtime, payload.batchId, expanded)).toBe(expanded);
+  expect(await waitForConditioning(runtime, payload.batchId, expanded))
+    .toEqual({ prompt: original, conditioning: expanded });
 });
 
 for (const failOpen of [false, true]) {
@@ -136,8 +137,8 @@ for (const failOpen of [false, true]) {
     const events = await runtime.fetch(`/api/batches/${batchId}/events`, { headers: { 'Remote-User': 'alice' } });
     expect(await events.text()).toContain('event: done');
     expect(calls).toBe(1);
-    expect(runtime.db.query('SELECT prompt FROM batches WHERE id = ?').get(batchId))
-      .toEqual({ prompt: failOpen ? original : candidate });
+    expect(runtime.db.query("SELECT prompt, json_extract(moss_json, '$.conditioning') AS conditioning FROM batches WHERE id = ?").get(batchId))
+      .toEqual({ prompt: original, conditioning: failOpen ? original : candidate });
   });
 }
 

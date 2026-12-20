@@ -1,0 +1,240 @@
+{
+  "1": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "moss_image_sft_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+      "type": "moss_image",
+      "device": "default"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    }
+  },
+  "4": {
+    "class_type": "TextEncodeMOSSImageEdit",
+    "inputs": {
+      "clip": [
+        "2",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ],
+      "prompt": "{{prompt}}",
+      "edit_format": "Moss-Image-Edit",
+      "image_strength": 1,
+      "images.image_0": [
+        "30",
+        0
+      ],
+      "images.image_1": [
+        "31",
+        0
+      ],
+      "images.image_2": [
+        "32",
+        0
+      ],
+      "images.image_3": [
+        "33",
+        0
+      ]
+    }
+  },
+  "5": {
+    "class_type": "TextEncodeMOSSImageEdit",
+    "inputs": {
+      "clip": [
+        "2",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ],
+      "prompt": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+      "edit_format": "Moss-Image-Edit",
+      "image_strength": 1,
+      "images.image_0": [
+        "30",
+        0
+      ],
+      "images.image_1": [
+        "31",
+        0
+      ],
+      "images.image_2": [
+        "32",
+        0
+      ],
+      "images.image_3": [
+        "33",
+        0
+      ]
+    }
+  },
+  "6": {
+    "class_type": "EmptyFlux2LatentImage",
+    "inputs": {
+      "width": "{{width}}",
+      "height": "{{height}}",
+      "batch_size": "{{count}}"
+    }
+  },
+  "7": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "11",
+        0
+      ],
+      "seed": "{{seed}}",
+      "steps": "{{steps}}",
+      "cfg": 4,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "positive": [
+        "4",
+        0
+      ],
+      "negative": [
+        "5",
+        0
+      ],
+      "latent_image": [
+        "6",
+        0
+      ],
+      "denoise": 1
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "7",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ]
+    }
+  },
+  "9": {
+    "class_type": "SaveImageWebsocket",
+    "inputs": {
+      "images": [
+        "8",
+        0
+      ]
+    }
+  },
+  "10": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "model": [
+        "1",
+        0
+      ],
+      "lora_name": "moss_image_edit_lora_rank_64_bf16.safetensors",
+      "strength_model": 1
+    }
+  },
+  "11": {
+    "class_type": "SkipLayerGuidanceDiTSimple",
+    "inputs": {
+      "model": [
+        "10",
+        0
+      ],
+      "double_layers": "",
+      "single_layers": "22",
+      "start_percent": 0,
+      "end_percent": 1
+    }
+  },
+  "20": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{referenceImage}}"
+    }
+  },
+  "21": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{referenceImage2}}"
+    }
+  },
+  "22": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{referenceImage3}}"
+    }
+  },
+  "23": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{referenceImage4}}"
+    }
+  },
+  "30": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "20",
+        0
+      ],
+      "resize_type": "stretch to multiple",
+      "scale_method": "lanczos",
+      "resize_type.multiple": 16
+    }
+  },
+  "31": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "21",
+        0
+      ],
+      "resize_type": "stretch to multiple",
+      "scale_method": "lanczos",
+      "resize_type.multiple": 16
+    }
+  },
+  "32": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "22",
+        0
+      ],
+      "resize_type": "stretch to multiple",
+      "scale_method": "lanczos",
+      "resize_type.multiple": 16
+    }
+  },
+  "33": {
+    "class_type": "ResizeImageMaskNode",
+    "inputs": {
+      "input": [
+        "23",
+        0
+      ],
+      "resize_type": "stretch to multiple",
+      "scale_method": "lanczos",
+      "resize_type.multiple": 16
+    }
+  }
+}

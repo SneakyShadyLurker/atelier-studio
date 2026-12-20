@@ -7,6 +7,7 @@ import type {
   GenerateRequest,
   MediaExt,
   MediaMime,
+  MossPreview,
   RenderResolution,
   TileMime,
   TileErrorCategory,
@@ -18,6 +19,8 @@ import {
   renderedVideoFrames,
 } from '@atelier/shared';
 import type { Config } from './config';
+import { compileMossPlan } from './prompts/mossScene';
+import { catalogForConfig } from './providers/comfyui/catalog';
 import type { BatchRow, TileRow, UploadRow } from './db/types';
 import { tileModeration } from './db/moderation';
 import { SQL_LOADING_GUARD } from './db/tombstone';
@@ -559,8 +562,22 @@ function providerRequestForTile(
   seed: number,
   count?: number,
 ): ProviderRequest {
+  const moss = ctx.registryEntry.localFamily === 'moss' && !ctx.request.refImages?.length
+    ? ctx.db.query<{ moss_json: string | null }, [string, string]>(
+      'SELECT moss_json FROM batches WHERE id = ? AND user_id = ?',
+    ).get(batchId, ctx.userId)?.moss_json : null;
+  const scene = moss ? JSON.parse(moss) as Partial<MossPreview> : undefined;
+  let conditioning = scene?.conditioning;
+  // Preparation can fail open after a failed write. A submitted box plan
+  // already has everything needed to compile without contacting the writer.
+  if (!conditioning && scene?.plan) {
+    const model = catalogForConfig(ctx.config).byId.get(ctx.request.modelId);
+    if (!model?.promptIsEncoderText) throw new Error('MOSS layout requires a direct text encoder');
+    conditioning = compileMossPlan(scene.plan, model.ratioDims[ctx.request.ratio], model.mossTrigger);
+  }
   return {
     prompt: ctx.request.prompt,
+    ...(conditioning ? { mossConditioning: conditioning } : {}),
     modelId: ctx.request.modelId,
     ratio: ctx.request.ratio,
     tileIndex,

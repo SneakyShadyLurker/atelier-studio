@@ -42,6 +42,8 @@ import { archiveRoutes } from './routes/archive';
 import { batchesEventsRoutes } from './routes/batches.events';
 import { collectionsRoutes } from './routes/collections';
 import { generateRoutes } from './routes/generate';
+import { mossCurationRoutes } from './routes/mossCuration';
+import { mossRoutes } from './routes/moss';
 import { configureUpstreamGateWiring, kickQueues, type DispatchDeps } from './orchestrator/dispatch';
 import { configureLocalHostGate, noteLocalHostAvailability } from './orchestrator/localHostGate';
 import { configureLlmAdmissionPools } from './orchestrator/llmAdmission';
@@ -225,6 +227,8 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   app.route('/api', modelResolutionRoutes);
   app.route('/api', sessionRoutes);
   app.route('/api', generateRoutes);
+  app.route('/api', mossRoutes);
+  app.route('/api', mossCurationRoutes);
   app.route('/api', batchesEventsRoutes);
   app.route('/api', enhanceRoutes);
   app.route('/api', historyRoutes);

@@ -5,6 +5,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { historyKeys, historyOpts } from '../api/history';
 import { modelKeys } from '../api/models';
+import { buildHistoricalRequest } from '../lib/historicalGeneration';
 import { resetAnnouncedBatchesForTests } from '../lib/queueLiveAnnouncer';
 import { useAtelierStore } from '../store/atelier';
 import { emitHistoryCancel, MY_TAB_ID, resetBroadcastForTests } from './broadcastHistory';
@@ -716,7 +717,7 @@ describe('useGenerate accepted batch identity', () => {
   });
 });
 
-describe('useGenerate optimistic video batch', () => {
+describe('useGenerate optimistic batch', () => {
   const videoModel: Model = {
     id: 'minimax-h3-i2v',
     name: 'MiniMax H3',
@@ -763,6 +764,23 @@ describe('useGenerate optimistic video batch', () => {
     const data = client.getQueryData<{ pages: readonly { items: readonly Batch[] }[] }>(historyKeys.list());
     return data?.pages[0]?.items.find((batch) => batch.id === batchId);
   }
+
+  test('an immediate MOSS reroll or retry preserves the requested mode and edited boxes', async () => {
+    const moss: GenerateRequest['moss'] = {
+      mode: 'layout',
+      plan: {
+        version: 1, canvas: 'single', summary: 'A garden.', subjects: [],
+        items: [{ label: 'object', caption: 'Edited bench.', bbox: [100, 200, 400, 600] }],
+      },
+    };
+    const batch = await optimisticBatch({
+      prompt: 'A garden.', modelId: 'moss-base', ratio: '1:1', count: 1, moss,
+    }, '00000000-0000-4000-8000-000000000a03');
+    const tile = batch?.tiles[0];
+    if (!batch || !tile) throw new Error('missing optimistic MOSS batch');
+    expect(buildHistoricalRequest(batch, { kind: 'reroll' }).moss).toEqual(moss);
+    expect(buildHistoricalRequest(batch, { kind: 'retry', tile, seed: tile.seed }).moss).toEqual(moss);
+  });
 
   test('preserves the requested duration and source for an immediate rerun', async () => {
     const batch = await optimisticBatch({

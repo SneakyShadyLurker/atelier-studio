@@ -16,7 +16,7 @@ import {
 import { buildWorkflow, promptIsEncoderText } from './comfyui/template';
 import type { LocalModelFamily } from './comfyui/catalog';
 import { normalizeIdeogramCaption } from '../prompts/ideogramCaption';
-import { compileMossLayoutPrompt, mossLayoutProse } from '../prompts/mossLayout';
+import { mossConditioning } from '../prompts/mossScene';
 import { fitReferencePixels, type ReferencePixelLimits } from '../storage/fitReferencePixels';
 import {
   createPrivacyTransport,
@@ -73,6 +73,7 @@ export interface ComfyuiProviderConfig {
   referenceRequiredPlaceholders?: readonly string[];
   /** Reference images the reference graph accepts. Defaults to 1. */
   maxReferenceImages?: number;
+  requiresReferenceImages?: boolean;
   /**
    * Pixel budget the reference pictures are fitted to before they are
    * validated and uploaded; absent uploads them as given.
@@ -84,6 +85,7 @@ export interface ComfyuiProviderConfig {
    * pixel boxes for the render size (prose passes through as written).
    */
   family?: LocalModelFamily;
+  mossTrigger?: string;
   /** Render sizes of the reference graph. Defaults to `ratioDims`. */
   referenceRatioDims?: Record<string, { width: number; height: number } | undefined>;
   /**
@@ -169,12 +171,11 @@ function familyPrompt(
   prompt: string,
   size: { readonly width: number; readonly height: number },
   workflowText: string,
+  trigger?: string,
 ): string {
   if (family === 'ideogram') return normalizeIdeogramCaption(prompt) ?? prompt;
   if (family !== 'moss') return prompt;
-  const prose = mossLayoutProse(prompt);
-  if (prose === null) return prompt;
-  return promptIsEncoderText(workflowText) ? compileMossLayoutPrompt(prompt, size) ?? prose : prose;
+  return mossConditioning(prompt, size, promptIsEncoderText(workflowText), trigger);
 }
 
 function failedTerminals(req: ProviderRequest, error: unknown): ProviderResult[] {
@@ -475,6 +476,10 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
         const useExtendGraph = outputKind === 'video'
           && req.i2vContext !== undefined
           && extendWorkflowText !== undefined;
+        if (config.requiresReferenceImages && references.length === 0) {
+          yield* failedTerminals(req, `model '${modelId}' requires a reference image`);
+          return;
+        }
         if (references.length > 0 && referenceWorkflowText === undefined) {
           yield* failedTerminals(req, `model '${modelId}' has no reference-image graph`);
           return;
@@ -565,7 +570,7 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
         let workflow: Record<string, unknown>;
         try {
           workflow = buildWorkflow(activeWorkflowText, {
-            prompt: familyPrompt(config.family, req.prompt, dims, activeWorkflowText),
+            prompt: req.mossConditioning ?? familyPrompt(config.family, req.prompt, dims, activeWorkflowText, config.mossTrigger),
             seed: req.seed,
             width: dims.width,
             height: dims.height,

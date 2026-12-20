@@ -1,5 +1,7 @@
 import type { TextTask } from '@atelier/shared';
 import type { Config } from '../config';
+import { catalogForConfig } from '../providers/comfyui/catalog';
+import { profilePrompt } from '../prompts/mossScene';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
@@ -77,6 +79,8 @@ export function selectEnhanceTarget(input: {
     wantsMotion: false,
     target,
     task,
-    systemPrompt,
+    systemPrompt: target === 'moss' && entry && systemPrompt
+      ? profilePrompt(systemPrompt, catalogForConfig(input.config).byId.get(entry.model.id)?.mossProfile)
+      : systemPrompt,
   };
 }

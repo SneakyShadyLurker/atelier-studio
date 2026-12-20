@@ -1,4 +1,5 @@
 import type {
+  MossOptions,
   EnhancePromptRequest,
   GenerateRequest,
   Model,
@@ -76,6 +77,9 @@ export function collectionFallbackView(view: AppView): AppView {
 }
 
 export interface ComposerDraft {
+  /** Layout coordinates belong only to the exact prompt, model and canvas previewed. */
+  moss?: { prompt: string; ratio: Ratio; modelId: string; options: MossOptions };
+  brainstormDiptych?: boolean;
   prompt: string;
   modelId: string;
   ratio: Ratio | null;
@@ -539,6 +543,12 @@ const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (
   setDraft: (patch) => {
     set((state) => {
       const next = { ...state.draft, ...patch };
+      if (!('moss' in patch) && next.moss) {
+        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.moss;
+        else if (next.prompt !== state.draft.prompt) {
+          next.moss = { ...next.moss, prompt: next.prompt, options: { mode: next.moss.options.mode } };
+        }
+      }
       // Invalidation: a patch that changes the prompt WITHOUT also supplying a
       // new provenance is a manual edit — drop stale provenance. The picker
       // sets prompt + provenance in one call, so that path is preserved.
@@ -1100,6 +1110,8 @@ export function toGenerateRequest(
   const readyRefIds = draft.refImages.every((ref) => ref.status === 'ready')
     ? draft.refImages.map((ref) => ref.serverId).filter((id): id is string => typeof id === 'string')
     : [];
+  const moss = model?.mossLayout === true && !model.requiresReferenceImages && draft.moss?.modelId === modelId
+    && draft.moss.ratio === ratio && draft.moss.prompt === draft.prompt ? draft.moss.options : undefined;
   const motionPrompt = draft.motionPrompt?.trim();
   return {
     // The H3 video workflow's only text conditioning is the motion prompt, so
@@ -1108,6 +1120,7 @@ export function toGenerateRequest(
     prompt: supportsI2V ? (motionPrompt ?? '') : draft.prompt.trim(),
     modelId,
     ratio,
+    ...(moss ? { moss } : {}),
     count: supportsI2V ? 1 : draft.count,
     ...(readyRefIds.length > 0 ? { refImageIds: readyRefIds } : {}),
     ...(supportsI2V && draft.i2vSourceUploadId ? { i2vSourceUploadId: draft.i2vSourceUploadId } : {}),
@@ -1203,14 +1216,15 @@ export function holdUploadsForUndo(ids: readonly string[]): () => void {
  */
 export function canSubmitDraft(
   draft: Pick<ComposerDraft, 'refImages' | 'i2vSourceUploadId' | 'motionPrompt'>,
-  model: { supportsReferenceImages?: boolean; supportsI2V?: boolean } | undefined,
+  model: { supportsReferenceImages?: boolean; requiresReferenceImages?: boolean; maxRefImages?: number; supportsI2V?: boolean } | undefined,
 ): boolean {
   if (model?.supportsI2V === true) {
     // Video batches need a source still AND a motion prompt: the motion prompt
     // is the H3 workflow's only text conditioning (it becomes the wire prompt).
     return Boolean(draft.i2vSourceUploadId) && Boolean(draft.motionPrompt?.trim());
   }
-  if (draft.refImages.length === 0) return true;
+  if (draft.refImages.length === 0) return !model?.requiresReferenceImages;
+  if (model?.maxRefImages !== undefined && draft.refImages.length > model.maxRefImages) return false;
   if (draft.refImages.some((r) => r.status !== 'ready')) return false;
   return model?.supportsReferenceImages === true;
 }

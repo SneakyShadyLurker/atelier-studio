@@ -10,6 +10,7 @@ export const PLACEHOLDER_VALUES = [
   '{{referenceImage}}',
   '{{referenceImage2}}',
   '{{referenceImage3}}',
+  '{{referenceImage4}}',
   '{{contextVideo}}',
   '{{videoFrames}}',
   '{{steps}}',
@@ -26,12 +27,13 @@ export const COMFYUI_MAX_BATCH_IMAGES = 4;
 
 // Reference slots of a reference graph, in order: the first is required, the
 // later ones are pruned from the submitted graph when the request carries
-// fewer images. Three is the private worker's per-job input cap
+// fewer images. Four is the private worker's per-job input cap
 // (infra/comfyui/atelier_private/store.py `reserve_input`).
 export const REFERENCE_IMAGE_PLACEHOLDERS = [
   '{{referenceImage}}',
   '{{referenceImage2}}',
   '{{referenceImage3}}',
+  '{{referenceImage4}}',
 ] as const satisfies readonly Placeholder[];
 export const MAX_LOCAL_REFERENCE_IMAGES = REFERENCE_IMAGE_PLACEHOLDERS.length;
 

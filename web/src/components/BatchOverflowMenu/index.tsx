@@ -6,7 +6,7 @@ import OverflowMenu from '../OverflowMenu';
 import { useIsPhone } from '../../hooks/useIsPhone';
 
 export type BatchOverflowAction =
-  | 'reroll' | 'reopen' | 'showPrompt' | 'copy' | 'saveTemplate' | 'pin' | 'move'
+  | 'reviewMoss' | 'reroll' | 'reopen' | 'showPrompt' | 'copy' | 'saveTemplate' | 'pin' | 'move'
   | 'playMaster' | 'downloadMaster' | 'extendSequence' | 'discardSequenceTail' | 'cancelStory';
 
 interface BatchOverflowMenuProps {
@@ -17,6 +17,7 @@ interface BatchOverflowMenuProps {
   readOnlyActions: boolean;
   i2vAvailable?: boolean;
   /** The header prompt is cut off: offer the full text (read-only, so never disabled). */
+  mossReview?: boolean;
   promptTruncated?: boolean;
   onSelect: (action: BatchOverflowAction) => void;
   onClose: () => void;
@@ -44,21 +45,22 @@ const GROUP_ORDER: readonly { key: GroupKey; label: string }[] = [
 
 /** Zero-allocation check matching `buildBatchOverflowGroups(...).length > 0`. */
 export function hasBatchOverflowItems({
-  batch, promptsEnabled, i2vAvailable = false, promptTruncated = false, isPhone,
-}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'i2vAvailable' | 'promptTruncated'> & { isPhone: boolean }): boolean {
-  if (isPhone || promptsEnabled || promptTruncated || !batch.pinned) return true;
+  batch, promptsEnabled, mossReview = false, i2vAvailable = false, promptTruncated = false, isPhone,
+}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'i2vAvailable' | 'mossReview' | 'promptTruncated'> & { isPhone: boolean }): boolean {
+  if (mossReview || isPhone || promptsEnabled || promptTruncated || !batch.pinned) return true;
   if (batch.story?.status === 'rendering') return true;
   const sequenceActions = sequenceActionAvailability(batch, i2vAvailable);
   return sequenceActions.playMaster || sequenceActions.downloadMaster || sequenceActions.extend || sequenceActions.discardTail;
 }
 
 export function buildBatchOverflowGroups({
-  batch, promptsEnabled, readOnlyActions, i2vAvailable = false, promptTruncated = false, isPhone,
-}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'readOnlyActions' | 'i2vAvailable' | 'promptTruncated'> & { isPhone: boolean }) {
+  batch, promptsEnabled, readOnlyActions, mossReview = false, i2vAvailable = false, promptTruncated = false, isPhone,
+}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'readOnlyActions' | 'i2vAvailable' | 'mossReview' | 'promptTruncated'> & { isPhone: boolean }) {
   const hasTemplate = batch.provenance != null && batch.provenance.templateId !== null;
   const sequenceActions = sequenceActionAvailability(batch, i2vAvailable);
 
   const items: readonly MenuItem[] = [
+    { action: 'reviewMoss', label: 'Review MOSS images', icon: <I.sparkle />, group: 'generate', show: mossReview, disabled: readOnlyActions },
     // The picker only exists behind the prompt-library gate, like Save below.
     { action: 'reopen', label: 'Reopen in picker', icon: <I.sparkle />, group: 'generate', show: hasTemplate && promptsEnabled, disabled: readOnlyActions },
     { action: 'playMaster', label: 'Play master', icon: <I.play />, group: 'sequence', show: sequenceActions.playMaster, disabled: false },
@@ -79,9 +81,9 @@ export function buildBatchOverflowGroups({
 }
 
 export default function BatchOverflowMenu({
-  batch, anchorRef, open, promptsEnabled, readOnlyActions, i2vAvailable = false, promptTruncated = false, onSelect, onClose,
+  batch, anchorRef, open, mossReview = false, promptsEnabled, readOnlyActions, i2vAvailable = false, promptTruncated = false, onSelect, onClose,
 }: BatchOverflowMenuProps) {
   const isPhone = useIsPhone();
-  const groups = buildBatchOverflowGroups({ batch, promptsEnabled, readOnlyActions, i2vAvailable, promptTruncated, isPhone });
+  const groups = buildBatchOverflowGroups({ batch, mossReview, promptsEnabled, readOnlyActions, i2vAvailable, promptTruncated, isPhone });
   return <OverflowMenu label="Batch actions" anchorRef={anchorRef} open={open && groups.length > 0} groups={groups} onSelect={onSelect} onClose={onClose} />;
 }

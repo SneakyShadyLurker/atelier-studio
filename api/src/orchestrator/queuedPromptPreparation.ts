@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import type { MossOptions, MossPreview, Ratio } from '@atelier/shared';
 import type { Config } from '../config';
 import { reportOrLogError } from '../db/integrity';
 import type { AppLogger } from '../observability/logger';
@@ -10,7 +11,7 @@ import { recoverableDatabaseError } from './dequeue';
 import { resolveAiFillModel, runSingleFill, singleFillTimeout } from './singleAiFill';
 import { WriterRefusedError } from './rewriteBatchPrompt';
 import { findModel } from '../providers/registry';
-import { expandBatchPrompt, promptExpansionEnabled, promptNeedsQueuedExpansion } from './expandBatchPrompt';
+import { expandBatchPrompt, prepareMoss, promptExpansionEnabled, promptNeedsQueuedExpansion } from './expandBatchPrompt';
 import * as queue from './queue';
 import { loadRefImages, refImageIdsForBatch } from './refImages';
 import { getBatchForUser, preRegisterBatch, setBatchDonePromise, unregisterBatch, type BatchEntry } from './registry';
@@ -74,13 +75,17 @@ function current(job: PreparationJob): boolean {
   return runtime === job.runtime && job.entry.epoch === queue.currentEpoch();
 }
 
-function livePrompt(configured: PreparationRuntime, entry: queue.QueueEntry): string | undefined {
-  return configured.db.query<{ prompt: string }, [string, string]>(
-    `SELECT prompt FROM batches b WHERE id = ? AND user_id = ?
+function liveBatch(configured: PreparationRuntime, entry: queue.QueueEntry) {
+  return configured.db.query<{ prompt: string; ratio: Ratio; moss_json: string | null }, [string, string]>(
+    `SELECT prompt, ratio, moss_json FROM batches b WHERE id = ? AND user_id = ?
        AND status = 'queued' AND archived_at IS NULL
        AND EXISTS (SELECT 1 FROM tiles t WHERE t.batch_id = b.id
          AND t.user_id = b.user_id AND t.status = 'loading' AND t.archived_at IS NULL)`,
-  ).get(entry.batchId, entry.userId)?.prompt;
+  ).get(entry.batchId, entry.userId);
+}
+
+function livePrompt(configured: PreparationRuntime, entry: queue.QueueEntry): string | undefined {
+  return liveBatch(configured, entry)?.prompt;
 }
 
 function logFailure(configured: PreparationRuntime, error: unknown): void {
@@ -126,14 +131,15 @@ export function prepareQueuedPrompts(db: Database): boolean {
         queue.setPromptPreparation(entry.batchId, entry.epoch, 'pending');
         continue;
       }
-      const prompt = livePrompt(configured, entry);
-      if (prompt === undefined) { queue.removeById('local', entry.batchId); continue; }
+      const batch = liveBatch(configured, entry);
+      if (!batch) { queue.removeById('local', entry.batchId); continue; }
+      const { prompt, moss_json: moss } = batch;
       const registered = findModel(entry.modelId, configured.config);
       const eligible = registered?.model.pool === 'local'
         && configured.config.LOCAL_MODELS_USERS.has(entry.userId);
-      const needsPreparation = prompt === '' || (eligible && promptNeedsQueuedExpansion(
+      const needsPreparation = prompt === '' || (eligible && (moss ? !(JSON.parse(moss) as Partial<MossPreview>).conditioning : promptNeedsQueuedExpansion(
         configured.config, entry.modelId, prompt, refImageIdsForBatch(configured.db, entry.batchId).length,
-      ));
+      )));
       queue.setPromptPreparation(entry.batchId, entry.epoch, needsPreparation ? 'pending' : 'ready');
     }
     // The unseal listener kicks local dequeue, including prompt preparation.
@@ -254,7 +260,15 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
     }
     const deps = { ...configured, userId: entry.userId, signal: registered.batchController.signal };
     let prompt = original;
-    if (promptExpansionEnabled(configured.config, entry.modelId)) {
+    const batch = liveBatch(configured, entry);
+    if (batch?.prompt !== original) { retry = Boolean(batch); return; }
+    let scene = batch.moss_json;
+    if (findModel(entry.modelId, configured.config)?.localFamily === 'moss'
+      && refImageIdsForBatch(configured.db, entry.batchId).length === 0) {
+      const options: MossOptions = scene ? JSON.parse(scene) as MossOptions : { mode: 'auto' };
+      const result = await prepareMoss(original, entry.modelId, batch.ratio, deps, options);
+      scene = JSON.stringify({ mode: options.mode, ...result });
+    } else if (promptExpansionEnabled(configured.config, entry.modelId)) {
       const ids = refImageIdsForBatch(configured.db, entry.batchId);
       if (promptNeedsQueuedExpansion(configured.config, entry.modelId, original, ids.length)) {
         if (isStorageSealed()) { retry = true; return; }
@@ -262,14 +276,14 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
       }
     }
     if (!current(job) || registered.batchController.signal.aborted) return;
-    if (prompt === original) ready = livePrompt(configured, entry) === original;
+    if (prompt === original && scene === batch.moss_json) ready = livePrompt(configured, entry) === original;
     else {
       const result = configured.db.query(
-        `UPDATE batches SET prompt = ? WHERE id = ? AND user_id = ? AND prompt = ?
+        `UPDATE batches SET prompt = ?, moss_json = ? WHERE id = ? AND user_id = ? AND prompt = ? AND moss_json IS ?
            AND status = 'queued' AND archived_at IS NULL
            AND EXISTS (SELECT 1 FROM tiles t WHERE t.batch_id = batches.id
              AND t.user_id = batches.user_id AND t.status = 'loading' AND t.archived_at IS NULL)`,
-      ).run(prompt, entry.batchId, entry.userId, original);
+      ).run(prompt, scene, entry.batchId, entry.userId, original, batch.moss_json);
       ready = result.changes > 0;
     }
     if (!ready) {

@@ -1,0 +1,43 @@
+{
+  "id": "moss-depth",
+  "name": "MOSS Depth · depth map",
+  "family": "moss",
+  "order": 73,
+  "enabled": false,
+  "saveImageNodeId": "9",
+  "requiredPlaceholders": [
+    "{{prompt}}",
+    "{{seed}}",
+    "{{width}}",
+    "{{height}}",
+    "{{count}}",
+    "{{steps}}"
+  ],
+  "defaultSteps": 25,
+  "ratioMap": "moss-1mp",
+  "supportedRatios": [
+    "1:1",
+    "4:5",
+    "3:4",
+    "16:9",
+    "9:16"
+  ],
+  "defaultRatio": "1:1",
+  "size": "≈1MP · SFT · INT8 ConvRot",
+  "latency": "medium",
+  "batched": true,
+  "defaultCount": 1,
+  "graphs": {
+    "base": "reference.json",
+    "reference": "reference.json"
+  },
+  "requiresReferenceImages": true,
+  "maxReferenceImages": 1,
+  "requiredModelFiles": [
+    "moss_image_sft_int8_convrot.safetensors",
+    "qwen3.5_9b_int8_convrot.safetensors",
+    "flux2-vae.safetensors",
+    "moss_image_color_depth_control.safetensors"
+  ],
+  "requiredClipType": "moss_image"
+}

@@ -1,3 +1,4 @@
+import { MossOptionsSchema } from '@atelier/shared';
 import type { AiFillBatchItem, MotionEnhanceExtendContext } from '@atelier/shared';
 import type { QueuedRoll, RollSubmission, RollSubmissionRequest } from '../store/atelier';
 import { isDurationFrames, isNonEmptyString, isRatio, isRecord, isTileCount } from './guards';
@@ -73,6 +74,8 @@ function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefin
   if (!isRecord(value)) return undefined;
   const { modelId, ratio, count } = value;
   if (!isNonEmptyString(modelId) || !isRatio(ratio) || !isTileCount(count)) return undefined;
+  const moss = value.moss === undefined ? undefined : MossOptionsSchema.safeParse(value.moss);
+  if (moss && !moss.success) return undefined;
   const aiFill = optionalField(value.aiFill, isAiFill);
   const retryAiFillBatchId = optionalField(value.retryAiFillBatchId, isNonEmptyString);
   if (aiFill === INVALID || retryAiFillBatchId === INVALID || (aiFill && retryAiFillBatchId)) return undefined;
@@ -92,6 +95,7 @@ function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefin
     modelId,
     ratio,
     count,
+    ...(moss ? { moss: moss.data } : {}),
     ...(aiFill ? { aiFill } : {}),
     ...(retryAiFillBatchId ? { retryAiFillBatchId } : {}),
     ...(refImageIds !== undefined ? { refImageIds: [...refImageIds] } : {}),
@@ -172,7 +176,7 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
   const submission = value.submission === undefined ? undefined : parseSubmission(value.submission);
   if (!value.text && !submission?.request.retryAiFillBatchId) return null;
   if (!submission && isRecord(value.submission) && (value.submission.queueAiFill === true
-    || (isRecord(value.submission.request) && ('aiFill' in value.submission.request || 'retryAiFillBatchId' in value.submission.request)))) return null;
+    || (isRecord(value.submission.request) && ('aiFill' in value.submission.request || 'retryAiFillBatchId' in value.submission.request || 'moss' in value.submission.request)))) return null;
   return {
     id: value.id,
     text: value.text,

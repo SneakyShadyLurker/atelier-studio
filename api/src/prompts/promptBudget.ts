@@ -27,8 +27,7 @@ const H3_IMAGE_PICTURE_TOKEN = /<Picture \d+>/;
 // prompt too short to carry subject, setting, light and framing is expanded
 // with the MOSS enhance prompt instead, the same job the official ComfyUI
 // template's upsampler does. The threshold follows the H3 Image one and was
-// not measured on MOSS. MOSS takes no reference pictures, so the count never
-// matters here.
+// not measured on MOSS. Edit and control bypass this expansion.
 export const MOSS_PROMPT_EXPAND_BELOW_WORDS = 60;
 
 // The lengths the MOSS writers aim for. They exist so that Enhance, the queued expansion and
@@ -56,7 +55,13 @@ export function promptNeedsExpansionForModel(modelId: string, prompt: string, re
   if (target === 'ideogram') return !looksLikeIdeogramCaption(prompt);
   // A MOSS prompt that is one JSON object is a layout, the app's or the
   // model's own, and is rendered as written.
-  if (target === 'moss') return countPromptWords(prompt) < MOSS_PROMPT_EXPAND_BELOW_WORDS && !isStructuredPrompt(prompt);
+  if (target === 'moss') {
+    if (isStructuredPrompt(prompt)) return false;
+    const framing = /\b(?:portrait|full[ -]body|wide shot|close[ -]up|eye level|waist[ -]up|headshot)\b/i.test(prompt);
+    const light = /\b(?:light(?:ing)?|sunlight|shade|flash|backlit|daylight|sunset)\b/i.test(prompt);
+    const action = /\b(?:wearing|holding|seated|standing|walking|sitting|gazing|looking|facing)\b/i.test(prompt);
+    return !(framing && light && action) && countPromptWords(prompt) < MOSS_PROMPT_EXPAND_BELOW_WORDS;
+  }
   return target === 'h3image'
     && countPromptWords(prompt) < H3_IMAGE_PROMPT_EXPAND_BELOW_WORDS
     && !(referenceCount > 0 && H3_IMAGE_PICTURE_TOKEN.test(prompt));

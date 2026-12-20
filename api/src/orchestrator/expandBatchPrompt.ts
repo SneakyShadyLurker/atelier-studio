@@ -1,4 +1,5 @@
 import type { Config } from '../config';
+import type { MossMode, MossOptions, MossPlan, MossPreview, Ratio } from '@atelier/shared';
 import { errorTypeOf } from '../observability/logger';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
@@ -10,7 +11,8 @@ import {
 import { catalogForConfig } from '../providers/comfyui/catalog';
 import { classifyImageModelTarget } from '../prompts/gptImagePhrasing';
 import { parseIdeogramCaption, type IdeogramCaptionKind } from '../prompts/ideogramCaption';
-import { MOSS_LAYOUT_SYSTEM_PROMPT, mossLayoutFromAnswer, mossLayoutWords, mossPromptWantsLayout } from '../prompts/mossLayout';
+import { MOSS_LAYOUT_SYSTEM_PROMPT, isStructuredPrompt, mossLayoutFromAnswer, mossLayoutWords, mossPromptWantsLayout, parseMossLayout, requestsOppositeViews } from '../prompts/mossLayout';
+import { compileMossPlan, coversMossSource, fallbackScene, isSinglePhraseGroup, mossConditioning, mossPlannerInput, mossTokenEstimate, profilePrompt, sceneFromAnswer } from '../prompts/mossScene';
 import { countPromptWords, promptNeedsExpansionForModel } from '../prompts/promptBudget';
 import { promptRewriteTimeoutMs } from '../providers/text/textBudgets';
 import { downscaleForVision, type DownscaledImage } from '../storage/downscaleForVision';
@@ -39,10 +41,12 @@ export function promptExpansionEnabled(config: Config, modelId: string): boolean
 // of the text as it stands, so it is asked again once a short prompt is
 // expanded. Only a row whose graph hands the prompt to the encoder unwrapped
 // can render a layout; any other MOSS row keeps prose.
-function mossSteps(config: Config, modelId: string, prompt: string): { readonly expand: boolean; readonly layout: boolean } {
+function mossSteps(config: Config, modelId: string, prompt: string, mode: MossMode = 'auto'): { readonly expand: boolean; readonly layout: boolean } {
+  if (mode === 'original' || isStructuredPrompt(prompt)) return { expand: false, layout: false };
+  const layout = mode === 'layout' || mode === 'diptych' || (mode !== 'enhance' && mossPromptWantsLayout(prompt));
   return {
-    expand: config.MOSS_AUTO_EXPAND && promptNeedsExpansionForModel(modelId, prompt),
-    layout: config.MOSS_AUTO_LAYOUT && mossPromptWantsLayout(prompt)
+    expand: config.MOSS_AUTO_EXPAND && (mode === 'enhance' || (mode === 'auto' && promptNeedsExpansionForModel(modelId, prompt))),
+    layout: config.MOSS_AUTO_LAYOUT && layout
       && catalogForConfig(config).byId.get(modelId)?.promptIsEncoderText === true,
   };
 }
@@ -53,6 +57,7 @@ function mossSteps(config: Config, modelId: string, prompt: string): { readonly 
  */
 export function promptNeedsQueuedExpansion(config: Config, modelId: string, prompt: string, referenceCount = 0): boolean {
   if (classifyImageModelTarget(modelId) === 'moss') {
+    if (referenceCount > 0) return false;
     const steps = mossSteps(config, modelId, prompt);
     return steps.expand || steps.layout;
   }
@@ -121,33 +126,41 @@ async function captionIdeogramPrompt(
   });
 }
 
-// A layout only rearranges the prompt, so its words stay within these bounds
-// of the prose it came from; outside them the writer cut or repeated text.
-const LAYOUT_MIN_WORD_SHARE = 0.9;
-const LAYOUT_MAX_WORD_SHARE = 1.3;
-
-// MOSS Image reads a layout with a box for each person, panel and title. The
-// writer's answer counts only when it is a slot-form layout of this prompt;
-// "no slot fits" is an expected answer and keeps the prose.
-function layoutMossPrompt(prompt: string, modelId: string, deps: RewriteDeps): Promise<string> {
-  return rewriteBatchPrompt(prompt, modelId, deps, {
+async function layoutMossPrompt(prompt: string, modelId: string, deps: RewriteDeps, frontBack: boolean): Promise<{ text: string; plan?: MossPlan }> {
+  const layout: { plan: MossPlan | null } = { plan: null };
+  const text = await rewriteBatchPrompt(prompt, modelId, deps, {
     // The caption writer, as for Ideogram: an admin's assignment locks it,
     // and without one the task resolves as Enhance.
     task: 'caption',
-    systemPrompt: MOSS_LAYOUT_SYSTEM_PROMPT,
+    systemPrompt: frontBack ? MOSS_LAYOUT_SYSTEM_PROMPT + '\nUse front-back and two panels. Include each person only once.' : MOSS_LAYOUT_SYSTEM_PROMPT,
+    writerInput: mossPlannerInput(prompt),
+    sceneLayout: true,
     responseFormat: 'json_object',
     timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.MOSS_EXPAND_TIMEOUT_MS),
-    finalize: (text) => mossLayoutFromAnswer(text, prompt),
-    // The stored layout is compact JSON, so its words are counted per field.
-    countWords: (text) => mossLayoutWords(text) ?? countPromptWords(text),
-    accepts: (afterWords, beforeWords) => afterWords >= beforeWords * LAYOUT_MIN_WORD_SHARE
-      && afterWords <= beforeWords * LAYOUT_MAX_WORD_SHARE,
+    finalize: (answer) => {
+      const plan = sceneFromAnswer(answer, prompt, frontBack);
+      layout.plan = plan;
+      if (plan) return JSON.stringify(plan);
+      if (frontBack) return null;
+      // Older slot writers must still account for every source phrase.
+      const legacy = mossLayoutFromAnswer(answer, prompt);
+      const parsed = legacy && parseMossLayout(legacy);
+      return parsed && !parsed.title && coversMossSource(prompt, [parsed.summary, ...parsed.entries.map((entry) => entry.caption)])
+        ? legacy : null;
+    },
+    countWords: (value) => layout.plan ? countPromptWords(prompt) : mossLayoutWords(value) ?? countPromptWords(value),
+    accepts: () => true,
     rejectReason: 'no-layout',
     skippedEvent: 'moss_prompt_layout_skipped',
     skippedMessage: 'MOSS prompt layout skipped',
     doneEvent: 'moss_prompt_laid_out',
     doneMessage: 'MOSS prompt laid out',
   });
+  if (text === prompt) {
+    const fallback = fallbackScene(prompt, frontBack);
+    if (fallback) return { text: JSON.stringify(fallback), plan: fallback };
+  }
+  return layout.plan && text !== prompt ? { text, plan: layout.plan } : { text };
 }
 
 /**
@@ -196,22 +209,7 @@ export async function expandBatchPrompt(
   if (!promptNeedsQueuedExpansion(deps.config, modelId, prompt, references.length)) return prompt;
   const target = classifyImageModelTarget(modelId);
   if (target === 'ideogram') return captionIdeogramPrompt(prompt, modelId, deps, references);
-  if (target === 'moss') {
-    let text = prompt;
-    if (mossSteps(deps.config, modelId, text).expand) {
-      text = await rewriteBatchPrompt(text, modelId, deps, {
-        ...EXPAND_BASE_SPEC,
-        systemPrompt: MOSS_ENHANCE_SYSTEM_PROMPT,
-        timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.MOSS_EXPAND_TIMEOUT_MS),
-        skippedEvent: 'moss_prompt_expand_skipped',
-        skippedMessage: 'MOSS prompt expansion skipped',
-        doneEvent: 'moss_prompt_expanded',
-        doneMessage: 'MOSS prompt expanded',
-      });
-    }
-    if (!deps.signal.aborted && mossSteps(deps.config, modelId, text).layout) text = await layoutMossPrompt(text, modelId, deps);
-    return text;
-  }
+  if (target === 'moss') return (await planMoss(prompt, modelId, deps, { mode: 'auto' })).text;
   const images = await visionReferences(references, deps, 'h3_image_prompt_expand_skipped', 'H3 Image prompt expansion skipped');
   if (images === null) return prompt;
   return rewriteBatchPrompt(prompt, modelId, deps, {
@@ -224,4 +222,79 @@ export async function expandBatchPrompt(
     doneEvent: 'h3_image_prompt_expanded',
     doneMessage: 'H3 Image prompt expanded',
   });
+}
+
+async function planMoss(prompt: string, modelId: string, deps: RewriteDeps, options: MossOptions): Promise<{
+  prose: string; text: string; plan?: MossPlan; fallback?: string;
+}> {
+  if (options.plan) return { text: JSON.stringify(options.plan), prose: prompt, plan: options.plan };
+  const mode = options.mode;
+  let prose = prompt;
+  const steps = mossSteps(deps.config, modelId, prompt, mode);
+  // Keep the original phrasing when it already yields a layout. Skip a
+  // guaranteed failed assignment if Auto can expand the group sketch.
+  if (steps.layout && !deps.signal.aborted && !(steps.expand && isSinglePhraseGroup(prompt))) {
+    const layout = await layoutMossPrompt(prose, modelId, deps, mode === 'diptych' || requestsOppositeViews(prose));
+    if (layout.text !== prose) return { prose, ...layout };
+  }
+  if (steps.expand && !deps.signal.aborted) {
+    const model = catalogForConfig(deps.config).byId.get(modelId);
+    prose = await rewriteBatchPrompt(prompt, modelId, deps, {
+      ...EXPAND_BASE_SPEC,
+      // Requested enhancement may tighten a complete brief. Only automatic
+      // expansion requires extra detail. Both still validate the writer output.
+      accepts: mode === 'enhance' ? () => true : EXPAND_BASE_SPEC.accepts,
+      systemPrompt: profilePrompt(MOSS_ENHANCE_SYSTEM_PROMPT, model?.mossProfile),
+      timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.MOSS_EXPAND_TIMEOUT_MS),
+      skippedEvent: 'moss_prompt_expand_skipped',
+      skippedMessage: 'MOSS prompt expansion skipped',
+      doneEvent: 'moss_prompt_expanded',
+      doneMessage: 'MOSS prompt expanded',
+    });
+  }
+  const wantsLayout = prose === prompt ? steps.layout : mossSteps(deps.config, modelId, prose, mode).layout;
+  if (!deps.signal.aborted && wantsLayout) {
+    const frontBack = mode === 'diptych' || requestsOppositeViews(prose);
+    if (prose !== prompt) {
+      const layout = await layoutMossPrompt(prose, modelId, deps, frontBack);
+      if (layout.text !== prose) return { prose, ...layout };
+    }
+    if (frontBack) return frontBackProse(prose);
+    return { prose, text: prose, fallback: 'No verified layout. The description will be used unchanged.' };
+  }
+  if (mode === 'diptych' && !isStructuredPrompt(prose)) return frontBackProse(prose);
+  return { prose, text: prose };
+}
+
+function frontBackProse(prose: string) {
+  const text = 'Two equal panels side by side sharing a centre seam. Left shows the front, right the rear of the same subjects in identical clothing, pose, setting and light. ' + prose;
+  return { prose: text, text, fallback: 'Using front and rear view instructions without boxes.' };
+}
+
+/** Preview and queue share the exact same planning and compilation path. */
+export async function prepareMoss(prompt: string, modelId: string, ratio: Ratio, deps: RewriteDeps, options: MossOptions): Promise<MossPreview> {
+  const model = catalogForConfig(deps.config).byId.get(modelId);
+  if (model?.family !== 'moss') throw new Error('Unknown MOSS model');
+  const { text, ...result } = await planMoss(prompt, modelId, deps, options);
+  if (options.mode === 'enhance' && result.prose === prompt) {
+    result.fallback = 'No rewrite was applied. Using your original prompt.';
+  }
+  const size = model.ratioDims[ratio];
+  const conditioning = result.plan && model.promptIsEncoderText
+    ? compileMossPlan(result.plan, size, model.mossTrigger)
+    : mossConditioning(result.plan ? result.prose : text, size, model.promptIsEncoderText, model.mossTrigger);
+  if (mossTokenEstimate(conditioning) > 4096) {
+    if (result.plan && !options.plan) {
+      const prose = options.mode === 'diptych' && !requestsOppositeViews(result.prose)
+        ? frontBackProse(result.prose).prose : result.prose;
+      return {
+        prose,
+        conditioning: mossConditioning(prose, size, model.promptIsEncoderText, model.mossTrigger),
+        fallback: 'Repeated descriptions may exceed the 4,096-token training window. Using the full prose without boxes.',
+      };
+    }
+    const warning = 'This input may exceed the 4,096-token training window. Your text has been kept in full.';
+    return { ...result, conditioning, fallback: result.fallback ? result.fallback + ' ' + warning : warning };
+  }
+  return { ...result, conditioning };
 }

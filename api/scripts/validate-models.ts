@@ -61,6 +61,61 @@ function checkMossSamplerCustom(graph: Graph, sampler: Node, fail: (reason: stri
 
 const MOSS_SKIP_LAYERS: ReadonlySet<unknown> = new Set(['22', '22, 24']);
 
+// Reference adapters use distinct upstream recipes. Keep those exceptions
+// separate from the photographic text-to-image recipe.
+function checkMossReference(graph: Graph, model: LocalModelDef, sampler: Node, fail: (reason: string) => void): void {
+  const pos = linkedNode(graph, sampler.inputs.positive);
+  const neg = linkedNode(graph, sampler.inputs.negative);
+  const skip = linkedNode(graph, sampler.inputs.model);
+  const slots = REFERENCE_IMAGE_PLACEHOLDERS.slice(0, model.maxReferenceImages ?? 1);
+  const edit = pos?.class_type === 'TextEncodeMOSSImageEdit';
+  const adapter = edit ? 'moss_image_edit_lora_rank_64_bf16.safetensors' : 'moss_image_color_depth_control.safetensors';
+  const patch = linkedNode(graph, skip?.inputs.model);
+  const tsr = linkedNode(graph, patch?.inputs.model);
+  const lora = edit ? patch : linkedNode(graph, tsr?.inputs.model);
+  if (skip?.class_type !== 'SkipLayerGuidanceDiTSimple' || skip.inputs.single_layers !== (edit ? '22' : '24')
+    || lora?.class_type !== 'LoraLoaderModelOnly' || lora.inputs.lora_name !== adapter || lora.inputs.strength_model !== 1
+    || !model.requiredModelFiles.includes(adapter)
+    || linkedNode(graph, lora.inputs.model)?.inputs.unet_name !== 'moss_image_sft_int8_convrot.safetensors'
+    || nodesOf(graph, 'LoadImage').length !== slots.length) {
+    fail('MOSS reference graphs require the matching SFT adapter, guidance layer and one loader per slot');
+  }
+  if (edit) {
+    if (sampler.class_type !== 'KSampler' || sampler.inputs.cfg !== 4 || sampler.inputs.sampler_name !== 'euler'
+      || sampler.inputs.scheduler !== 'normal' || pos.inputs.prompt !== '{{prompt}}' || neg === pos) {
+      fail('MOSS edit requires Euler/normal at CFG 4 with separate conditioning branches');
+    }
+    for (const encoder of [pos, neg]) {
+      if (encoder?.class_type !== 'TextEncodeMOSSImageEdit' || encoder.inputs.edit_format !== 'Moss-Image-Edit'
+        || linkedNode(graph, encoder.inputs.vae)?.class_type !== 'VAELoader'
+        || linkedNode(graph, encoder.inputs.clip)?.class_type !== 'CLIPLoader'
+        || !slots.every((slot, i) => {
+          const resize = linkedNode(graph, encoder.inputs[`images.image_${i}`]);
+          return resize?.class_type === 'ResizeImageMaskNode' && resize.inputs['resize_type.multiple'] === 16
+            && linkedNode(graph, resize.inputs.input)?.inputs.image === slot;
+        })) fail('MOSS edit requires ordered pictures and the matching edit format on both branches');
+    }
+    return;
+  }
+  if (pos?.class_type !== 'MOSSImageControl' || pos !== neg || !Array.isArray(sampler.inputs.positive)
+    || !sameLink(sampler.inputs.positive, [sampler.inputs.positive[0], 0])
+    || !sameLink(sampler.inputs.negative, [sampler.inputs.positive[0], 1])
+    || sampler.class_type !== 'SamplerCustom' || sampler.inputs.cfg !== 3
+    || patch?.class_type !== 'ModelSamplingAuraFlow' || patch.inputs.shift !== 5
+    || tsr?.class_type !== 'TemporalScoreRescaling' || tsr.inputs.tsr_k !== 0.95 || tsr.inputs.tsr_sigma !== 1
+    || linkedNode(graph, pos.inputs.positive)?.inputs.text !== '{{prompt}}'
+    || linkedNode(graph, pos.inputs.negative)?.class_type !== 'CLIPTextEncode'
+    || linkedNode(graph, pos.inputs.vae)?.class_type !== 'VAELoader'
+    || pos.inputs.strength !== 1 || pos.inputs.start_percent !== 0 || pos.inputs.end_percent !== 0.6
+    || slots.length > 2 || !slots.every((slot, i) => {
+      const color = i === 0 && slots.length === 2;
+      const resize = linkedNode(graph, pos.inputs[color ? 'color_map' : 'depth_map']);
+      return resize?.class_type === 'ImageScale' && resize.inputs.width === '{{width}}' && resize.inputs.height === '{{height}}'
+        && resize.inputs.upscale_method === (color ? 'nearest-exact' : 'bilinear')
+        && linkedNode(graph, resize.inputs.image)?.inputs.image === slot;
+    })) fail('MOSS control requires both conditioning branches and ordered maps fitted to the canvas');
+}
+
 function checkMoss(graph: Graph, model: LocalModelDef, fail: (reason: string) => void): void {
   if (model.requiredClipType !== 'moss_image') fail('moss rows require requiredClipType moss_image');
   const samplers = nodesOf(graph, 'KSampler');
@@ -73,6 +128,10 @@ function checkMoss(graph: Graph, model: LocalModelDef, fail: (reason: string) =>
   if (custom) {
     checkMossSamplerCustom(graph, sampler, fail);
     if (samplers.some((node) => node.inputs.sampler_name !== 'er_sde')) fail('a KSampler after a SamplerCustom base pass samples with er_sde');
+  }
+  if (model.requiresReferenceImages) {
+    checkMossReference(graph, model, sampler, fail);
+    return;
   }
   const cfg = sampler.inputs.cfg;
   if (typeof cfg !== 'number') { fail('base sampler has no numeric cfg'); return; }

@@ -366,10 +366,19 @@ test('an undecodable picture on a row with pixel limits fails before posting any
 });
 
 const CAPTION = '```json\n{"compositional_deconstruction":{"elements":[{"desc":"A cup.","type":"obj","bbox":[1,2,3]}],"background":"A table."},"aspect_ratio":"1:1"}\n```';
-const NORMALIZED_CAPTION = '{"compositional_deconstruction":{"background":"A table.","elements":[{"type":"obj","desc":"A cup."}]}}';
+const VALID_CAPTION = CAPTION.replace('[1,2,3]', '[1,2,3,4]');
+const NORMALIZED_CAPTION = '{"compositional_deconstruction":{"background":"A table.","elements":[{"type":"obj","bbox":[1,2,3,4],"desc":"A cup."}]}}';
+
+test('an ideogram row stops malformed geometry before worker submission', async () => {
+  const { state, baseUrl } = startMock();
+  expect(await collect(providerFor(baseUrl, true, 1, { family: 'ideogram' }), { ...REQUEST, prompt: CAPTION }))
+    .toMatchObject([{ status: 'failed' }]);
+  expect(state.prompt).toBeUndefined();
+});
 
 test('an ideogram row submits a caption in the trained key order and prose as written', async () => {
-  for (const [prompt, expected] of [[CAPTION, NORMALIZED_CAPTION], ['portrait of a cup', 'portrait of a cup']] as const) {
+  const amendment = VALID_CAPTION + ' Add a saucer.';
+  for (const [prompt, expected] of [[VALID_CAPTION, NORMALIZED_CAPTION], [amendment, amendment], ['portrait of a cup', 'portrait of a cup']] as const) {
     const { state, baseUrl } = startMock();
     expect(await collect(providerFor(baseUrl, true, 1, { family: 'ideogram' }), { ...REQUEST, prompt }))
       .toMatchObject([{ status: 'ready' }]);

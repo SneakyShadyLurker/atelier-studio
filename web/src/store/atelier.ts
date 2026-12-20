@@ -1,4 +1,5 @@
 import type {
+  IdeogramOptions,
   MossOptions,
   EnhancePromptRequest,
   GenerateRequest,
@@ -7,7 +8,7 @@ import type {
   UploadRef,
   VideoDurationFrames,
 } from '@atelier/shared';
-import { BRAINSTORM_DEFAULT_COUNT, MAX_HISTORY_Q_LEN, MAX_TILE_COUNT } from '@atelier/shared';
+import { ideogramSettings, BRAINSTORM_DEFAULT_COUNT, MAX_HISTORY_Q_LEN, MAX_TILE_COUNT } from '@atelier/shared';
 import { create, type StateCreator } from 'zustand';
 import { refImageThumbUrl } from '../api/uploads';
 import { pinAt, withoutPin } from '../lib/promptPins';
@@ -78,6 +79,7 @@ export function collectionFallbackView(view: AppView): AppView {
 
 export interface ComposerDraft {
   /** Layout coordinates belong only to the exact prompt, model and canvas previewed. */
+  ideogram?: { prompt: string; ratio: Ratio; modelId: string; references: string[]; options: IdeogramOptions };
   moss?: { prompt: string; ratio: Ratio; modelId: string; options: MossOptions };
   brainstormDiptych?: boolean;
   prompt: string;
@@ -543,6 +545,12 @@ const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (
   setDraft: (patch) => {
     set((state) => {
       const next = { ...state.draft, ...patch };
+      if (!('ideogram' in patch) && next.ideogram) {
+        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.ideogram;
+        else if (next.prompt !== state.draft.prompt) {
+          next.ideogram = { ...next.ideogram, prompt: next.prompt, options: ideogramSettings(next.ideogram.options) };
+        }
+      }
       if (!('moss' in patch) && next.moss) {
         if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.moss;
         else if (next.prompt !== state.draft.prompt) {
@@ -1110,6 +1118,9 @@ export function toGenerateRequest(
   const readyRefIds = draft.refImages.every((ref) => ref.status === 'ready')
     ? draft.refImages.map((ref) => ref.serverId).filter((id): id is string => typeof id === 'string')
     : [];
+  const stored = draft.ideogram;
+  const ideogram = model?.ideogramLayout ? (stored?.modelId === modelId && stored.ratio === ratio && stored.prompt === draft.prompt
+    && JSON.stringify(stored.references) === JSON.stringify(readyRefIds) ? stored.options : { mode: 'auto' as const }) : undefined;
   const moss = model?.mossLayout === true && !model.requiresReferenceImages && draft.moss?.modelId === modelId
     && draft.moss.ratio === ratio && draft.moss.prompt === draft.prompt ? draft.moss.options : undefined;
   const motionPrompt = draft.motionPrompt?.trim();
@@ -1120,6 +1131,7 @@ export function toGenerateRequest(
     prompt: supportsI2V ? (motionPrompt ?? '') : draft.prompt.trim(),
     modelId,
     ratio,
+    ...(ideogram ? { ideogram } : {}),
     ...(moss ? { moss } : {}),
     count: supportsI2V ? 1 : draft.count,
     ...(readyRefIds.length > 0 ? { refImageIds: readyRefIds } : {}),

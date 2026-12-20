@@ -190,16 +190,16 @@ The layout writer was sampled the same way on 2026-12-19 (the local writer at ef
 | Exclusions | Stated plainly in one closing sentence, as the official examples do ("No lettering or additional people appear."); the model has no negative prompt. This differs from MOSS. |
 | Anti-patterns | Abstract mood words and generic adjectives in place of visible cues; hype and quality words; hidden backstory; extra principal subjects; tag lists; weight syntax. |
 
-**Ideogram 4.6** (`ideogram-4-6`) uses structured captions. Neither MOSS nor H3 Image prompting rules carry over. The house rules on skin markings (the generic arm), liquids, user-provided age, quoted text, and no quality tags or weight syntax do. Sources: the vendor's prompting guide and inference guide and its published magic-prompt system prompts (text-to-image and image-to-image).
+**Ideogram 4.6** (`ideogram-4-6`) uses [structured captions](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md). Write the scene in plain language in templates, AI Fill and Brainstorm. See [scene planning](providers.md#ideogram-composition-and-review) for the controls.
 
-| Axis | Ideogram 4.6 (Qwen3-VL 8B encoder · euler 12 steps · no CFG · ~4 MP default, up to 16 MP) |
+| Axis | Ideogram 4.6 |
 |---|---|
-| Structure | The model is trained on structured JSON captions. Templates, ai-fill and brainstorm still write plain prose: queued preparation converts every prompt that is not already a caption, whatever its length, with the caption writer (`IDEOGRAM_AUTO_CAPTION`), and the batch keeps the caption. A caption written or pasted by hand is used as given, put into the trained key order at dispatch. A writer refusal stops the batch. If conversion fails for technical reasons, the original prose renders. |
-| Caption | `high_level_description` (one or two sentences, opening with the kind of image and the subject), `style_description` (for a photograph `aesthetics`, `lighting`, `photo`, `medium`; otherwise `aesthetics`, `lighting`, `medium`, `art_style`) and `compositional_deconstruction` with the scene shell in `background` and one `elements` entry per subject or object, farthest to nearest, each placed in words. Atelier's writers leave out bounding boxes and palettes. |
-| Reference pictures | Up to three, named image 1 to image 3 in attachment order. With pictures the writer emits an instruction caption: one high-level instruction, one change entry per requested change, and keep entries for everything else visible. Each picture is fitted to the model's reference pixel budget before upload. |
-| Length | No word budget and no condense pass; the caption stays under 5,000 characters. |
-| People | User-provided age as a number or a decade, preserved exactly, omitted when the user gives none. Build named outright (a slim waist). Every stated attribute of a person stays in that person's element. |
-| Photoreal | A kind of photograph the user names is kept; with none named, a plain everyday capture (a phone or compact-camera snapshot in ambient light, neutral white balance). No unrequested bokeh, rim light, cinematic grade or boosted saturation. |
+| Structure | State the medium, framing, setting and action. Finish each person’s description before starting the next. Name a shared object once and say who touches which part. |
+| Composition | Place people from the viewer’s perspective. Describe depth, gaze, support and contact. Leave room for gestures. The planner uses the selected aspect ratio. Only text-to-image captions support coordinates. |
+| Reference pictures | Name image 1 through image 3 in attachment order. Give each a role and say what changes and what stays. Use Edit first picture for local changes and Compose new image to build a new scene. |
+| Length | Preserve requested details and interactions first. Keep background detail concise. Check the estimated length of the compiled caption when repeating identities across panels. |
+| People | Keep stated ages, builds and identifying features with their owners. Avoid invented skin marks. Match fine detail to the distance of the camera. |
+| Photographs | Respect requested lighting and capture style. Use a single plausible light setup. Automatic, smartphone, candid, amateur, documentary, editorial, studio and film treatments guide photographic scenes. |
 | Exclusions | Stated as the positive visual state ("bareheaded", "the only person in an otherwise empty room"); the model has no negative prompt and naming an unwanted thing summons it. |
 | Text rendering | Each piece of lettering is its own text element with the exact characters; no unrequested lettering. |
 | Anti-patterns | Tag lists; quality and realism words ("masterpiece", "8k", "photorealistic"); weight syntax; hedged values ("or", "such as", "various"). |

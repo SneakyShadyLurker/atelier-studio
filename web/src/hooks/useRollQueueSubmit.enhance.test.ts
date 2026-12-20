@@ -58,6 +58,7 @@ function stubEnhance(answer: (request: EnhancePromptRequest, call: number) => Pr
 
 function setup(opts: {
   prompt: string;
+  target?: Model;
   generate?: (req: GenerateRequest, options?: { onAccepted?: (batchId: string) => void }) => Promise<unknown>;
 }) {
   const toasts: { text: string; tone: string | undefined }[] = [];
@@ -68,7 +69,7 @@ function setup(opts: {
   });
   const { result, rerender } = renderHook(() => useRollQueueSubmit({
     draft: useAtelierStore.getState().draft,
-    effectiveModel: model, effectiveRatio: '4:5', effectiveDuration: undefined,
+    effectiveModel: opts.target ?? model, effectiveRatio: '4:5', effectiveDuration: undefined,
     generate, fireGenerate: () => undefined,
     addToast: (text: string, tone?: string) => { toasts.push({ text, tone }); return ''; },
     setComposerExpanded: () => undefined,
@@ -93,6 +94,71 @@ describe('useRollQueueSubmit — Enhance presses', () => {
     batchFillGate = Promise.withResolvers<undefined>();
   });
   afterEach(() => { globalThis.fetch = realFetch; });
+
+  test('Ideogram Enhance keeps the original edit, mode and roles and requests a fresh instruction', async () => {
+    const prompt = 'Keep the violin. Change only the coat to navy.';
+    const target = { ...model, id: 'ideogram-4-6', ideogramLayout: true };
+    const h = setup({ prompt, target });
+    const settings = { mode: 'auto' as const, profile: 'film' as const, roles: ['identity' as const], referenceMode: 'compose' as const };
+    const accepted = JSON.stringify({ instruction_caption: { high_level_instruction: 'Make the coat blue.' } });
+    const rewritten = JSON.stringify({ instruction_caption: { high_level_instruction: 'Change only the coat to navy. Preserve the violin.' } });
+    useAtelierStore.getState().setDraft({
+      modelId: target.id, ratio: '4:5',
+      ideogram: { prompt, modelId: target.id, ratio: '4:5', references: ['ref-1'], options: { ...settings, caption: accepted } },
+    });
+    h.rerender();
+    const seen: unknown[] = [];
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.includes('/ideogram/preview')) return Promise.reject(new Error('Unexpected request'));
+      seen.push(JSON.parse(typeof init?.body === 'string' ? init.body : ''));
+      return Promise.resolve(new Response('event: done\ndata: ' + JSON.stringify({ ...settings, conditioning: rewritten }) + '\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } }));
+    }) as typeof fetch;
+    act(() => { h.result.current.submitEnhanced(); });
+    await settle(() => h.generate.mock.calls.length > 0);
+    expect(seen).toEqual([{ prompt, ratio: '4:5', modelId: target.id, options: settings, refImageIds: ['ref-1'], enhance: true }]);
+    expect(h.generate.mock.calls[0]?.[0]).toMatchObject({ prompt, refImageIds: ['ref-1'], ideogram: { ...settings, caption: rewritten } });
+    expect(useAtelierStore.getState().draft.ideogram?.options.caption).toBe(accepted);
+  });
+
+  test('Ideogram Enhance retries busy admission and generates only from a completed rewrite', async () => {
+    const prompt = 'Keep the violin.';
+    const target = { ...model, id: 'ideogram-4-6', ideogramLayout: true };
+    const h = setup({ prompt, target });
+    const caption = JSON.stringify({ instruction_caption: { high_level_instruction: 'Keep the violin in image 1.' } });
+    let requests = 0;
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      expect(input instanceof Request ? input.url : String(input)).toContain('/ideogram/preview');
+      requests++;
+      return Promise.resolve(requests === 1
+        ? Response.json({ error: 'queue full', code: 'QUEUE_FULL', retry_after_seconds: 1 }, { status: 429 })
+        : new Response('event: done\ndata: ' + JSON.stringify({ mode: 'auto', conditioning: caption }) + '\n\n',
+          { headers: { 'Content-Type': 'text/event-stream' } }));
+    }) as typeof fetch;
+    act(() => { h.result.current.submitEnhanced(); });
+    await settle(() => h.generate.mock.calls.length > 0);
+    expect(requests).toBe(2);
+    expect(h.generate).toHaveBeenCalledTimes(1);
+    expect(h.generate.mock.calls[0]?.[0]).toMatchObject({ prompt, ideogram: { caption } });
+  });
+
+  test('Ideogram Enhance keeps a pasted caption in the draft and never generates after writer failure', async () => {
+    const prompt = '{ "compositional_deconstruction": { "background": "Sky", "elements": [{ "type": "obj", "desc": "Cat" }] } }';
+    const h = setup({ prompt, target: { ...model, id: 'ideogram-4-6', ideogramLayout: true } });
+    useAtelierStore.getState().setDraft({ refImages: [] });
+    h.rerender();
+    globalThis.fetch = ((input: RequestInfo | URL) => {
+      expect(input instanceof Request ? input.url : String(input)).toContain('/ideogram/preview');
+      return Promise.resolve(new Response('event: error\ndata: {"message":"Writer unavailable."}\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } }));
+    }) as typeof fetch;
+    act(() => { h.result.current.submitEnhanced(); });
+    await settle(() => h.toasts.length > 0);
+    expect(h.toasts).toHaveLength(1);
+    expect(h.generate).not.toHaveBeenCalled();
+    expect(useAtelierStore.getState().draft.prompt).toBe(prompt);
+  });
 
   test('rewrites the resolved prompt, generates from the rewrite and leaves the draft byte-identical', async () => {
     const prompt = 'a {{random::red::blue}} fox in the {{var::era}}';

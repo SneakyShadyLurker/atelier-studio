@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import type { MossOptions, MossPreview, Ratio } from '@atelier/shared';
+import type { IdeogramScene, MossOptions, MossPreview, Ratio } from '@atelier/shared';
 import type { Config } from '../config';
 import { reportOrLogError } from '../db/integrity';
 import type { AppLogger } from '../observability/logger';
@@ -11,7 +11,7 @@ import { recoverableDatabaseError } from './dequeue';
 import { resolveAiFillModel, runSingleFill, singleFillTimeout } from './singleAiFill';
 import { WriterRefusedError } from './rewriteBatchPrompt';
 import { findModel } from '../providers/registry';
-import { expandBatchPrompt, prepareMoss, promptExpansionEnabled, promptNeedsQueuedExpansion } from './expandBatchPrompt';
+import { expandBatchPrompt, prepareIdeogram, prepareMoss, promptExpansionEnabled, promptNeedsQueuedExpansion } from './expandBatchPrompt';
 import * as queue from './queue';
 import { loadRefImages, refImageIdsForBatch } from './refImages';
 import { getBatchForUser, preRegisterBatch, setBatchDonePromise, unregisterBatch, type BatchEntry } from './registry';
@@ -76,8 +76,8 @@ function current(job: PreparationJob): boolean {
 }
 
 function liveBatch(configured: PreparationRuntime, entry: queue.QueueEntry) {
-  return configured.db.query<{ prompt: string; ratio: Ratio; moss_json: string | null }, [string, string]>(
-    `SELECT prompt, ratio, moss_json FROM batches b WHERE id = ? AND user_id = ?
+  return configured.db.query<{ prompt: string; ratio: Ratio; ideogram_json: string | null; moss_json: string | null }, [string, string]>(
+    `SELECT prompt, ratio, ideogram_json, moss_json FROM batches b WHERE id = ? AND user_id = ?
        AND status = 'queued' AND archived_at IS NULL
        AND EXISTS (SELECT 1 FROM tiles t WHERE t.batch_id = b.id
          AND t.user_id = b.user_id AND t.status = 'loading' AND t.archived_at IS NULL)`,
@@ -137,7 +137,9 @@ export function prepareQueuedPrompts(db: Database): boolean {
       const registered = findModel(entry.modelId, configured.config);
       const eligible = registered?.model.pool === 'local'
         && configured.config.LOCAL_MODELS_USERS.has(entry.userId);
-      const needsPreparation = prompt === '' || (eligible && (moss ? !(JSON.parse(moss) as Partial<MossPreview>).conditioning : promptNeedsQueuedExpansion(
+      const needsPreparation = prompt === '' || (eligible && (batch.ideogram_json
+        ? !(JSON.parse(batch.ideogram_json) as IdeogramScene).conditioning
+        : moss ? !(JSON.parse(moss) as Partial<MossPreview>).conditioning : promptNeedsQueuedExpansion(
         configured.config, entry.modelId, prompt, refImageIdsForBatch(configured.db, entry.batchId).length,
       )));
       queue.setPromptPreparation(entry.batchId, entry.epoch, needsPreparation ? 'pending' : 'ready');
@@ -262,12 +264,20 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
     let prompt = original;
     const batch = liveBatch(configured, entry);
     if (batch?.prompt !== original) { retry = Boolean(batch); return; }
+    let ideogram = batch.ideogram_json;
     let scene = batch.moss_json;
     if (findModel(entry.modelId, configured.config)?.localFamily === 'moss'
       && refImageIdsForBatch(configured.db, entry.batchId).length === 0) {
       const options: MossOptions = scene ? JSON.parse(scene) as MossOptions : { mode: 'auto' };
       const result = await prepareMoss(original, entry.modelId, batch.ratio, deps, options);
       scene = JSON.stringify({ mode: options.mode, ...result });
+    } else if (findModel(entry.modelId, configured.config)?.localFamily === 'ideogram') {
+      const ids = refImageIdsForBatch(configured.db, entry.batchId);
+      const options: IdeogramScene = ideogram ? JSON.parse(ideogram) as IdeogramScene : { mode: 'auto' };
+      if (!options.conditioning) {
+        if (isStorageSealed()) { retry = true; return; }
+        ideogram = JSON.stringify(await prepareIdeogram(original, entry.modelId, batch.ratio, deps, options, await referenceBytes(configured, entry, ids)));
+      }
     } else if (promptExpansionEnabled(configured.config, entry.modelId)) {
       const ids = refImageIdsForBatch(configured.db, entry.batchId);
       if (promptNeedsQueuedExpansion(configured.config, entry.modelId, original, ids.length)) {
@@ -276,14 +286,14 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
       }
     }
     if (!current(job) || registered.batchController.signal.aborted) return;
-    if (prompt === original && scene === batch.moss_json) ready = livePrompt(configured, entry) === original;
+    if (prompt === original && scene === batch.moss_json && ideogram === batch.ideogram_json) ready = livePrompt(configured, entry) === original;
     else {
       const result = configured.db.query(
-        `UPDATE batches SET prompt = ?, moss_json = ? WHERE id = ? AND user_id = ? AND prompt = ? AND moss_json IS ?
+        `UPDATE batches SET prompt = ?, moss_json = ?, ideogram_json = ? WHERE id = ? AND user_id = ? AND prompt = ? AND moss_json IS ? AND ideogram_json IS ?
            AND status = 'queued' AND archived_at IS NULL
            AND EXISTS (SELECT 1 FROM tiles t WHERE t.batch_id = batches.id
              AND t.user_id = batches.user_id AND t.status = 'loading' AND t.archived_at IS NULL)`,
-      ).run(prompt, scene, entry.batchId, entry.userId, original, batch.moss_json);
+      ).run(prompt, scene, ideogram, entry.batchId, entry.userId, original, batch.moss_json, batch.ideogram_json);
       ready = result.changes > 0;
     }
     if (!ready) {

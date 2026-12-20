@@ -1,4 +1,5 @@
 import {
+  ideogramSettings,
   MAX_PROMPT_CHARS,
   type GenerateRequest,
   type Model,
@@ -312,6 +313,8 @@ export function useRollQueueSubmit({
     // one (see makeGenerateRequest).
     // A queued roll shares the press settings, never the active prompt's edited plan.
     // Historical requests have their own settings and replay the recorded plan.
+    const activeIdeogram = preparedRequest === undefined ? pressRequest.ideogram : undefined;
+    if (activeIdeogram) pressRequest.ideogram = ideogramSettings(activeIdeogram);
     const activeMoss = preparedRequest === undefined ? pressRequest.moss : undefined;
     if (activeMoss) {
       if (wantsEnhance || activeMoss.plan) delete pressRequest.moss;
@@ -514,7 +517,9 @@ export function useRollQueueSubmit({
         if (measuredLength > MAX_PROMPT_CHARS) {
           addToast(`Prompt is too long after expanding tokens — ${measuredLength} / ${MAX_PROMPT_CHARS} chars.`, 'error');
         } else if (resolvedText.length > 0) {
-          const bound = activeMoss && !wantsEnhance ? {
+          const bound = activeIdeogram && resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? {
+            ...submission, request: { ...submission.request, ideogram: activeIdeogram },
+          } : activeMoss && !wantsEnhance ? {
             ...submission, request: {
               ...submission.request,
               moss: resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? activeMoss : { mode: activeMoss.mode },

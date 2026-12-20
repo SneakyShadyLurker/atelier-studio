@@ -53,8 +53,8 @@ describe('prompt budgets', () => {
       expect(promptNeedsExpansionForModel('ideogram-4-6', prose, 2)).toBe(true);
     }
     for (const written of [caption, edit]) {
-      expect(promptNeedsExpansionForModel('ideogram-4-6', written)).toBe(false);
-      expect(promptNeedsExpansionForModel('ideogram-4-6', written, 1)).toBe(false);
+      expect(promptNeedsExpansionForModel('ideogram-4-6', written)).toBe(written === edit);
+      expect(promptNeedsExpansionForModel('ideogram-4-6', written, 1)).toBe(written === caption);
     }
   });
 

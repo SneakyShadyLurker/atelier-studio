@@ -112,10 +112,11 @@ to an image model.
 Each local model is a manifest and its ComfyUI graphs, validated at startup and
 extendable from a mounted directory without rebuilding the image. Generation
 runs through a hardened ComfyUI worker: bearer-token TLS on every route,
-per-job leases, a node allowlist and in-memory inputs and outputs. The Ideogram
-4.6 row converts its prompts into the structured captions the model is trained
-on. MOSS rows lay out a diptych, a titled poster or two or three people with a box
-for each person, panel and title.
+per-job leases, a node allowlist and in-memory inputs and outputs. MOSS and Ideogram
+4.6 let you preview a scene, move subject boxes and share one identity across
+front and rear views. Ideogram also offers photographic treatments and roles
+for reference pictures. History keeps the original prompt alongside the model
+input. Review completed images and choose which ones to generate again.
 
 ### ✦ Video, Extend and AI Storytelling
 MiniMax H3 turns a still or a text prompt into a clip with native audio.

@@ -58,6 +58,31 @@ test('the draft cannot reuse a plan for another ratio, model or edited prompt', 
   expect(canSubmitDraft({ refImages: [] }, { supportsReferenceImages: true, requiresReferenceImages: true })).toBe(false);
 });
 
+test('Ideogram binds a caption and its reference roles only to the same ordered pictures', () => {
+  const { setDraft, removeRefImage } = useAtelierStore.getState();
+  const target = { ...model, id: 'ideogram-4-6', mossLayout: false, ideogramLayout: true, supportsReferenceImages: true };
+  const draft = { modelId: target.id, ratio: '16:9' as const, prompt: 'Move the performer to the stage' };
+  const references = ['performer', 'stage'];
+  const refImages = references.map((id) => ({
+    clientId: id, serverId: id, status: 'ready' as const, mime: 'image/png', sizeBytes: 1, previewUrl: '/ref.png',
+  }));
+  const caption = JSON.stringify({ instruction_caption: { high_level_instruction: 'Put the performer on the stage in image 2.' } });
+  const settings = { mode: 'auto' as const, referenceMode: 'compose' as const, roles: ['identity' as const, 'environment' as const] };
+  const options = { ...settings, caption };
+  const submit = () => toGenerateRequest(useAtelierStore.getState().draft, target.id, draft.ratio, target);
+  setDraft({ ...draft, refImages, ideogram: { ...draft, references, options } });
+  expect(submit()).toMatchObject({ refImageIds: references, ideogram: options });
+  setDraft({ refImages: [...refImages].reverse() });
+  expect(submit().refImageIds).toEqual(['stage', 'performer']);
+  expect(submit().ideogram).toEqual({ mode: 'auto' });
+  setDraft({ refImages, ideogram: { ...draft, references, options } });
+  setDraft({ prompt: 'Move the performer to the back of the stage' });
+  expect(submit().ideogram).toEqual(settings);
+  removeRefImage('stage');
+  expect(submit().refImageIds).toEqual(['performer']);
+  expect(submit().ideogram).toEqual({ mode: 'auto' });
+});
+
 test('reroll keeps the prompt, plan and references without history-only fields', () => {
   const batch: Batch = {
     id: 'b', prompt: 'A violinist', ratio: '16:9', modelId: model.id, modelLabel: model.name,

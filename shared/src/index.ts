@@ -12,6 +12,8 @@
 
 export * from './sse-error';
 export * from './moss';
+export * from './ideogram';
+import type { IdeogramOptions } from './ideogram';
 import type { MossOptions } from './moss';
 import type { SseTerminalError } from './sse-error';
 import type {
@@ -664,6 +666,7 @@ export type ArchivePage = ArchivePageWire;
 // ─── Generate request (client → server) ─────────────────────────────────
 
 export interface GenerateRequest {
+  ideogram?: IdeogramOptions;
   moss?: MossOptions;
   /** Empty only while the server must fill the prompt before rendering. */
   prompt: string;

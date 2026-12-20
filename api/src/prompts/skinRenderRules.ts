@@ -2,16 +2,15 @@ import type { ImageModelTarget } from './gptImagePhrasing';
 
 // Scars, stretch marks and the rest of the skin-damage family render as smeared,
 // gouged artefacts. This rule governs the writer, never the image prompt.
-// MOSS uses separate instructions for identifying details below.
+// MOSS and Ideogram use separate instructions for identifying details below.
 const SKIN_MARKING_CORE =
   'SKIN MARKINGS: never write skin damage, a blemish or a surface marking into a prompt — no scars, stretch marks, cellulite, dimpled or pitted skin, acne, pimples, blemishes, bruises, rashes, moles, warts, birthmarks, freckles or tan lines, anywhere on any body, however small, faint or old. The image models resolve them as smeared, gouged artefacts across the skin, and at full-figure distance the fine-patterned ones come back as blotch or grid noise. This governs what you write, not what the prompt states: leave every such mark out silently, and never write a negated clause about one either.';
 
-// The cloud and generic writers are never handed a named micro-texture. MOSS and MiniMax H3 Image have their own
-// tails below.
+// The cloud and generic writers omit named micro-texture.
 export const SKIN_MARKING_BAN =
   `${SKIN_MARKING_CORE} Skin realism comes from tone, and from the way the light falls across the body and the flesh sits under it — write that instead, never a named micro-texture.`;
 
-// MOSS preserves requested identifying features and matches detail to framing.
+// MOSS and Ideogram preserve requested identifying features and match detail to framing.
 export const SKIN_MARKING_BAN_MOSS =
   'Preserve explicitly requested identifying features such as freckles, moles, scars and birthmarks with their correct owner and location. Never invent skin markings. Match detail to framing. In a photographic close-up describe fine visible pores only when resolvable. At full length or in groups, favor anatomy, tone, gesture, and the light on each person over microscopic texture. Respect non-photographic media.';
 
@@ -23,13 +22,13 @@ export const SKIN_MARKING_BAN_H3 =
 
 export function skinMarkingBanFor(target: ImageModelTarget): string {
   switch (target) {
+    case 'ideogram':
     case 'moss':
       return SKIN_MARKING_BAN_MOSS;
     case 'h3image':
       return SKIN_MARKING_BAN_H3;
     case 'gemini':
     case 'gpt':
-    case 'ideogram':
     case 'other':
       return SKIN_MARKING_BAN;
   }

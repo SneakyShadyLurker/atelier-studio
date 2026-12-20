@@ -750,6 +750,7 @@ function toPublicBatch(
   return {
     id: batch.id,
     prompt: batch.prompt,
+    ...(batch.ideogram_json ? { ideogram: JSON.parse(batch.ideogram_json) as NonNullable<Batch['ideogram']> } : {}),
     ...(batch.moss_json ? { moss: JSON.parse(batch.moss_json) as NonNullable<Batch['moss']> } : {}),
     ratio: batch.ratio,
     ...(isVideoDurationFrames(batch.duration_frames) ? { durationFrames: batch.duration_frames } : {}),

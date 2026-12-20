@@ -17,6 +17,7 @@ const _modelKeyExhaustive = {
   size: true,
   supportedRatios: true,
   defaultRatio: true,
+  ideogramLayout: true,
   mossLayout: true,
   requiresReferenceImages: true,
   supportsReferenceImages: true,
@@ -54,6 +55,7 @@ function modelEqualByRenderedFields(a: Model, b: Model): boolean {
     && a.tag === b.tag
     && a.latency === b.latency
     && a.size === b.size
+    && a.ideogramLayout === b.ideogramLayout
     && a.mossLayout === b.mossLayout
     && a.requiresReferenceImages === b.requiresReferenceImages
     && a.supportsReferenceImages === b.supportsReferenceImages

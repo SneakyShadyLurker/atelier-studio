@@ -121,7 +121,7 @@ export function mossPlannerInput(source: string): string {
 
 // Sum a joined list. Separate mentions may overlap, so the largest group
 // is a lower bound when another phrase describes people too.
-function foregroundCount(parts: string[]): { count: number; exact: boolean } | undefined {
+export function foregroundCount(parts: string[]): { count: number; exact: boolean } | undefined {
   const people = /\b(a|an|one|two|three|four|five|six|[1-9])\s+(?:adult\s+)?(?:people|subjects?|woman|women|man|men|friends?|characters?|models?|persons?|musicians?|actors?|players?|dancers?|sisters?|brothers?)\b/gi;
   const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
   let largest = 0;

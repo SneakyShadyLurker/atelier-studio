@@ -287,6 +287,7 @@ function buildLocalEntries(config: Config): RegistryEntryDraft[] {
         supportedRatios: def.supportedRatios,
         ...(def.defaultRatio !== undefined ? { defaultRatio: def.defaultRatio } : {}),
         batched: def.batched,
+        ...(def.family === 'ideogram' ? { ideogramLayout: true } : {}),
         ...(def.family === 'moss' && !def.requiresReferenceImages ? { mossLayout: def.promptIsEncoderText } : {}),
         ...(def.requiresReferenceImages ? { requiresReferenceImages: true } : {}),
         defaultCount: Math.min(def.defaultCount, config.COMFYUI_BATCH_MAX),

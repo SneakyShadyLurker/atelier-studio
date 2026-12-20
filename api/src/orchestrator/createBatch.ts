@@ -110,6 +110,10 @@ export function createBatch(
       batch.started_at,
       batch.idempotency_key,
     );
+    if (req.ideogram) {
+      batch.ideogram_json = JSON.stringify(req.ideogram);
+      db.query('UPDATE batches SET ideogram_json = ? WHERE id = ? AND user_id = ?').run(batch.ideogram_json, batch.id, userId);
+    }
     if (req.moss) {
       batch.moss_json = JSON.stringify(req.moss);
       db.query('UPDATE batches SET moss_json = ? WHERE id = ? AND user_id = ?').run(batch.moss_json, batch.id, userId);

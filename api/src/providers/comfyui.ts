@@ -15,7 +15,7 @@ import {
 } from './comfyui.config';
 import { buildWorkflow, promptIsEncoderText } from './comfyui/template';
 import type { LocalModelFamily } from './comfyui/catalog';
-import { normalizeIdeogramCaption } from '../prompts/ideogramCaption';
+import { isStandaloneCaptionObject, standaloneCaption } from '../prompts/ideogramCaption';
 import { mossConditioning } from '../prompts/mossScene';
 import { fitReferencePixels, type ReferencePixelLimits } from '../storage/fitReferencePixels';
 import {
@@ -172,10 +172,38 @@ function familyPrompt(
   size: { readonly width: number; readonly height: number },
   workflowText: string,
   trigger?: string,
+  references = 0,
 ): string {
-  if (family === 'ideogram') return normalizeIdeogramCaption(prompt) ?? prompt;
+  if (family === 'ideogram') {
+    const exact = standaloneCaption(prompt, references);
+    if (exact) return exact.text;
+    if (isStandaloneCaptionObject(prompt)) throw new Error('Ideogram caption does not match the reference pictures');
+    return prompt;
+  }
   if (family !== 'moss') return prompt;
   return mossConditioning(prompt, size, promptIsEncoderText(workflowText), trigger);
+}
+
+// Graph ids vary by manifest. Redirect every Snapback consumer to its
+// decoded input before the private transport replaces graph terminals.
+export function bypassSnapback(workflow: Record<string, unknown>): void {
+  function inputs(node: unknown): Record<string, unknown> | undefined {
+    return node && typeof node === 'object' && 'inputs' in node && node.inputs && typeof node.inputs === 'object'
+      ? node.inputs as Record<string, unknown> : undefined;
+  }
+  for (const [id, node] of Object.entries(workflow)) {
+    if (!node || typeof node !== 'object' || !('class_type' in node) || node.class_type !== 'Ideogram46Snapback') continue;
+    const source = inputs(node)?.image;
+    if (!Array.isArray(source) || source.length !== 2) throw new Error('Invalid Snapback image source');
+    for (const consumer of Object.values(workflow)) {
+      const fields = inputs(consumer);
+      if (!fields) continue;
+      for (const [key, edge] of Object.entries(fields)) {
+        if (Array.isArray(edge) && edge[0] === id && edge[1] === 0) fields[key] = source;
+      }
+    }
+    Reflect.deleteProperty(workflow, id);
+  }
 }
 
 function failedTerminals(req: ProviderRequest, error: unknown): ProviderResult[] {
@@ -570,7 +598,7 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
         let workflow: Record<string, unknown>;
         try {
           workflow = buildWorkflow(activeWorkflowText, {
-            prompt: req.mossConditioning ?? familyPrompt(config.family, req.prompt, dims, activeWorkflowText, config.mossTrigger),
+            prompt: req.mossConditioning ?? familyPrompt(config.family, req.prompt, dims, activeWorkflowText, config.mossTrigger, references.length),
             seed: req.seed,
             width: dims.width,
             height: dims.height,
@@ -605,6 +633,7 @@ export function createComfyuiProvider(config: ComfyuiProviderConfig): Provider {
                 }
               : {}),
           }, activePlaceholders);
+          if (config.family === 'ideogram' && references.length && req.composeReferences) bypassSnapback(workflow);
         } catch (error) {
           yield* failedTerminals(req, toErrorPayload(error));
           return;

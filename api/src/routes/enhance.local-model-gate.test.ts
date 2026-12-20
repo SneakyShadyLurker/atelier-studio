@@ -46,8 +46,13 @@ function serveCapture(requests: CapturedRequest[]): string {
     async fetch(request) {
       if (isHostPortProbe(request)) return hostPortProbeResponse();
       requests.push((await request.json()) as CapturedRequest);
+      const system = systemPromptOf(requests.at(-1) ?? {});
+      const content = system === IDEOGRAM_ENHANCE_SYSTEM_PROMPT
+        ? JSON.stringify({ compositional_deconstruction: { background: 'Sky', elements: [{ type: 'obj', desc: 'A cat' }] } })
+        : system === IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT
+          ? JSON.stringify({ instruction_caption: { high_level_instruction: 'Change the jacket in image 1.' } }) : 'enhanced';
       const frame = JSON.stringify({
-        choices: [{ index: 0, delta: { content: 'enhanced' }, finish_reason: 'stop' }],
+        choices: [{ index: 0, delta: { content }, finish_reason: 'stop' }],
       });
       return new Response(`data: ${frame}\n\ndata: [DONE]\n\n`, {
         status: 200,

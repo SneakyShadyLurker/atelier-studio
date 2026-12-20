@@ -14,6 +14,10 @@ export class WriterRefusedError extends Error {
   constructor() { super('The writer refused this prompt.'); }
 }
 
+export class WriterQuotaError extends Error {
+  constructor(readonly retryAfterSeconds?: number) { super('Codex quota exhausted'); }
+}
+
 /** Dependencies of a queued prompt rewrite (H3 Image or MOSS expand, Ideogram caption). */
 export interface RewriteDeps {
   readonly config: Config;
@@ -22,6 +26,8 @@ export interface RewriteDeps {
   readonly userId: string;
   /** Batch controller signal — user cancel, DELETE /history, SIGTERM drain. */
   readonly signal: AbortSignal;
+  /** Explicit Enhance holds one admission across planning and any repair. */
+  readonly admittedEnhance?: boolean;
 }
 
 export interface RewriteSpec {
@@ -110,6 +116,7 @@ export type TextRewriteOutcome =
   | {
       readonly type: 'skipped';
       readonly skipReason: string;
+      readonly retryAfterSeconds?: number;
       readonly textModelId?: string;
       readonly afterWords?: number;
       /** Set for a provider failure or an unexpected error; those log at warn. */
@@ -140,8 +147,8 @@ export async function runTextRewrite(deps: RewriteDeps, request: TextRewriteRequ
   const textModelId = textModel.id;
   const timeoutSignal = AbortSignal.timeout(request.timeoutMs(textModel.latencyProfile));
   const signal = AbortSignal.any([deps.signal, timeoutSignal]);
-  const slot = enhancePool.acquire(deps.userId);
-  if (!slot.ok) return { type: 'skipped', skipReason: `admission-${slot.reason}`, textModelId };
+  const slot = deps.admittedEnhance ? undefined : enhancePool.acquire(deps.userId);
+  if (slot && !slot.ok) return { type: 'skipped', skipReason: `admission-${slot.reason}`, textModelId };
 
   try {
     const provider = textProviderForResolved(deps.config, deps.text, textModel);
@@ -161,6 +168,7 @@ export async function runTextRewrite(deps: RewriteDeps, request: TextRewriteRequ
         skipReason: isWriterRefusal(result) ? 'refusal' : 'provider-failed',
         textModelId,
         fault: { failureKind: result.kind, status: result.status },
+        ...(result.kind === 'quota' ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
       };
     }
     const checked = validateRewrite(result.text, request.sceneLayout);
@@ -178,7 +186,7 @@ export async function runTextRewrite(deps: RewriteDeps, request: TextRewriteRequ
     if (deps.signal.aborted) return { type: 'skipped', skipReason: 'batch-canceled', textModelId };
     return { type: 'skipped', skipReason: 'error', textModelId, fault: { errorType: errorTypeOf(error) } };
   } finally {
-    slot.release();
+    slot?.release();
   }
 }
 
@@ -212,6 +220,7 @@ export async function rewriteBatchPrompt(
     if (outcome.fault) deps.logger.warn(fields, spec.skippedMessage);
     else deps.logger.info(fields, spec.skippedMessage);
     if (outcome.skipReason === 'refusal') throw new WriterRefusedError();
+    if (deps.admittedEnhance && outcome.fault?.failureKind === 'quota') throw new WriterQuotaError(outcome.retryAfterSeconds);
     return prompt;
   };
   const outcome = await runTextRewrite(deps, {

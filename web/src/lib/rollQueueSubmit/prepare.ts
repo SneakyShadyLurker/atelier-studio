@@ -1,4 +1,4 @@
-import { MAX_PROMPT_CHARS, type AiFillBatchItem, type GptModerationNotice } from '@atelier/shared';
+import { ideogramSettings, MAX_PROMPT_CHARS, type AiFillBatchItem, type GptModerationNotice } from '@atelier/shared';
 import {
   AI_FILL_BATCH_MAX,
   AI_FILL_MAX_INPUT_CHARS,
@@ -7,6 +7,7 @@ import {
   stripCardNotesToken,
 } from '@atelier/shared/ai-fill';
 import { resolveAiFill, resolveAiFillBatch, type AiFillBatchResolved } from '../../api/aiFill';
+import { previewIdeogram } from '../../api/ideogram';
 import { formatPromptForModel } from '../../api/formatPrompt';
 import { QueueFullError } from '../../api/queueFullRetry';
 import { parseTerminalSseErrorFromData, QuotaExhaustedError, TextTerminalError } from '../../api/sse';
@@ -16,6 +17,7 @@ import { isAbortError } from '../abort';
 import { describeError } from '../errorCopy';
 import { buildAiFillRequest, type AiFillRequestBuild } from '../resolveAiFillItem';
 import { nextSeed } from '../seed';
+import { generateBackpressure } from './request';
 import type {
   AiFillGroupEntry,
   BatchReadyItem,
@@ -287,6 +289,20 @@ async function enhanceItem(
   };
   let enhanced: string;
   try {
+    const request = item.submission?.request;
+    if (item.submission && request?.ideogram) {
+      // Enhance starts from the original brief, not the last accepted writer
+      // output. A manually edited layout is itself part of the user's brief.
+      const options = request.ideogram.plan ? request.ideogram : ideogramSettings(request.ideogram);
+      if (options.mode === 'original') options.mode = 'auto';
+      const preview = await previewIdeogram(item.text, request.modelId, request.ratio, options, request.refImageIds ?? [], ctx.signal, true);
+      if (!preview.conditioning || (preview.fallback && preview.conditioning === item.text)) return fail(ENHANCE_FAILED);
+      const settings = ideogramSettings(options);
+      const ideogram = preview.plan ? { ...settings, mode: preview.mode, plan: preview.plan } : { ...settings, caption: preview.conditioning };
+      const rewritten = { ...item, submission: { ...item.submission, wantsEnhance: false, request: { ...request, ideogram } } };
+      ctx.onFilled?.(rewritten);
+      return rewritten;
+    }
     enhanced = await formatPromptForModel(
       { prompt: item.text, modelId: ctx.effectiveModelId, ...ctx.enhanceFields },
       'enhance',
@@ -297,8 +313,9 @@ async function enhanceItem(
     if (isAbortError(err)) throw err;
     // QUEUE_FULL: no slot was taken. Keep the roll and retry the rewrite from
     // the filled text, so the fill is not rolled again.
-    if (err instanceof QueueFullError) {
-      return { backpressure: true, roll: sourceRoll, retryAfterMs: err.retryAfterMs, advancedItem: item };
+    const retryAfterMs = err instanceof QueueFullError ? err.retryAfterMs : generateBackpressure(err);
+    if (retryAfterMs !== null) {
+      return { backpressure: true, roll: sourceRoll, retryAfterMs, advancedItem: item };
     }
     if (err instanceof QuotaExhaustedError) {
       ctx.addToast(quotaToastMessage(err.retryAfterSeconds), 'soft');

@@ -11,6 +11,8 @@ import { videoDurationSeconds } from '@atelier/shared';
 import { motionEnhanceSystemPrompt } from '../prompts/motionEnhanceSystemPrompt';
 import { motionExtendEnhanceSystemPrompt } from '../prompts/motionExtendEnhanceSystemPrompt';
 import { textFailureToSseError, WRITER_REFUSAL_SSE_ERROR } from '../lifecycle/llm-error';
+import { standaloneCaption } from '../prompts/ideogramCaption';
+import { ideogramDirection } from '../prompts/ideogramScene';
 import { validateRewrite } from '../orchestrator/rewriteBatchPrompt';
 import { EnhancePromptRequestSchema } from './enhance.schema';
 import { selectEnhanceTarget } from './_enhanceTarget';
@@ -78,6 +80,9 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
   } else {
     visionRequired = hasRefImages;
     systemPrompt = selection.systemPrompt;
+    if (selection.target === 'ideogram' && systemPrompt && parsed.value.ratio) {
+      systemPrompt += '\n' + ideogramDirection(parsed.value.ratio, { mode: 'auto' });
+    }
     // Both Ideogram writers answer with one JSON caption, as the queued
     // caption conversion asks for it.
     enhanceOpts = {
@@ -198,6 +203,9 @@ export const enhanceRoutes = new Hono<AppEnv>().post('/enhance-prompt', async (c
               if (!checked.ok && checked.reason === 'refusal') {
                 logger.warn({ event: 'enhance_refusal', userId }, 'prompt enhance returned a refusal');
                 send('error', WRITER_REFUSAL_SSE_ERROR);
+              } else if (selection.target === 'ideogram' && (!checked.ok
+                || !standaloneCaption(rewritten, refImageIds?.length ?? 0))) {
+                send('error', { message: 'The caption was incomplete or did not match the reference pictures.' });
               } else {
                 send('done', {});
               }

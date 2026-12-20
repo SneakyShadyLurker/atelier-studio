@@ -1,4 +1,4 @@
--- Atelier database schema, cumulative state after migrations 1-71.
+-- Atelier database schema, cumulative state after migrations 1-72.
 -- Reference only (migrate.ts is the runtime source of truth); the version
 -- in this header must track BINARY_SCHEMA_VERSION when migrations are added.
 --
@@ -33,7 +33,7 @@ CREATE TABLE batches (
   CHECK (pool IN ('shared','xai','byok','local')), template_id TEXT REFERENCES prompt_templates(id) ON DELETE SET NULL, roll_seed INTEGER, roll_pins TEXT, i2v_source_upload_id TEXT, motion_prompt TEXT, card_notes TEXT, duration_frames INTEGER
   CHECK (duration_frames IN (124, 243, 362)), sequence_id TEXT
   REFERENCES video_sequences(id) ON DELETE SET NULL, sequence_index INTEGER, context_frames INTEGER NOT NULL DEFAULT 0
-  CHECK (context_frames >= 0), started_at INTEGER, idempotency_key TEXT, queued_ai_fill TEXT, moss_json TEXT);
+  CHECK (context_frames >= 0), started_at INTEGER, idempotency_key TEXT, queued_ai_fill TEXT, moss_json TEXT, ideogram_json TEXT);
 
 CREATE TABLE collections (
   id          TEXT PRIMARY KEY,

@@ -68,6 +68,7 @@ const MIGRATION_STATEMENT_COUNTS: Readonly<Record<string, number>> = {
   '0069_moss_fast_mode.sql': 1,
   '0070_retire_prompt_condensing.sql': 3,
   '0071_moss_scene.sql': 1,
+  '0072_ideogram_scene.sql': 1,
 };
 
 const CORPUS_BOOTSTRAP_SQL = `

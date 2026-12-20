@@ -7,6 +7,7 @@ import type {
   GenerateRequest,
   MediaExt,
   MediaMime,
+  IdeogramScene,
   MossPreview,
   RenderResolution,
   TileMime,
@@ -19,6 +20,7 @@ import {
   renderedVideoFrames,
 } from '@atelier/shared';
 import type { Config } from './config';
+import { compileIdeogramPlan } from './prompts/ideogramScene';
 import { compileMossPlan } from './prompts/mossScene';
 import { catalogForConfig } from './providers/comfyui/catalog';
 import type { BatchRow, TileRow, UploadRow } from './db/types';
@@ -562,6 +564,12 @@ function providerRequestForTile(
   seed: number,
   count?: number,
 ): ProviderRequest {
+  const saved = ctx.registryEntry.localFamily === 'ideogram' ? ctx.db.query<{ ideogram_json: string | null }, [string, string]>(
+    'SELECT ideogram_json FROM batches WHERE id = ? AND user_id = ?',
+  ).get(batchId, ctx.userId)?.ideogram_json : null;
+  const ideogram = saved ? JSON.parse(saved) as IdeogramScene : undefined;
+  const caption = ideogram?.conditioning ?? ideogram?.caption ?? (ideogram?.plan
+    ? compileIdeogramPlan(ideogram.plan, !!ideogram.boxes, ideogram.mode === 'diptych') : undefined);
   const moss = ctx.registryEntry.localFamily === 'moss' && !ctx.request.refImages?.length
     ? ctx.db.query<{ moss_json: string | null }, [string, string]>(
       'SELECT moss_json FROM batches WHERE id = ? AND user_id = ?',
@@ -576,7 +584,8 @@ function providerRequestForTile(
     conditioning = compileMossPlan(scene.plan, model.ratioDims[ctx.request.ratio], model.mossTrigger);
   }
   return {
-    prompt: ctx.request.prompt,
+    prompt: caption ?? ctx.request.prompt,
+    ...(ideogram?.referenceMode === 'compose' ? { composeReferences: true } : {}),
     ...(conditioning ? { mossConditioning: conditioning } : {}),
     modelId: ctx.request.modelId,
     ratio: ctx.request.ratio,

@@ -334,6 +334,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
                 // the loading tile can veil it immediately — no wait for refetch.
                 ...(request.i2vSourceUploadId ? { i2vSourceUploadId: request.i2vSourceUploadId } : {}),
                 ...(request.motionPrompt !== undefined ? { motionPrompt: request.motionPrompt } : {}),
+                ...(request.ideogram ? { ideogram: JSON.parse(JSON.stringify(request.ideogram)) as NonNullable<Batch['ideogram']> } : {}),
                 ...(request.moss ? { moss: optimisticMoss(request.moss) } : {}),
                 // Mirror the server's clip-length resolution so an immediate
                 // Re-roll/Retry of this batch replays the same duration.

@@ -130,6 +130,50 @@ export function normalizeIdeogramCaption(raw: string): string | null {
   return parseIdeogramCaption(raw)?.text ?? null;
 }
 
-export function looksLikeIdeogramCaption(prompt: string): boolean {
-  return normalizeIdeogramCaption(prompt) !== null;
+// Accept only a complete standalone caption at the user boundary. The lenient
+// model parser can otherwise discard a new instruction after a copied caption.
+export function standaloneCaption(raw: string, references: number): IdeogramCaption | null {
+  const full = raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+  if (!full.startsWith('{')) return null;
+  let value: unknown;
+  try { value = JSON.parse(full); } catch { return null; }
+  if (!isRecord(value)) return null;
+  const parsed = parseIdeogramCaption(full);
+  if (parsed?.kind !== (references ? 'edit' : 'text-to-image')) return null;
+  if (references) {
+    const inner = value.instruction_caption;
+    if (!isRecord(inner) || value.compositional_deconstruction !== undefined) return null;
+    for (const list of EDIT_LISTS) {
+      const entries = inner[list];
+      if (entries !== undefined && (!Array.isArray(entries) || entries.length !== instructionList(entries).length
+        || entries.some((entry) => isRecord(entry) && entry.bbox !== undefined))) return null;
+    }
+    if ([...parsed.text.matchAll(/\bimage\s+(\d+)\b/gi)].some((m) => Number(m[1]) < 1 || Number(m[1]) > references)) return null;
+  } else {
+    const comp = value.compositional_deconstruction;
+    if (!isRecord(comp) || !Array.isArray(comp.elements)) return null;
+    if (value.style_description !== undefined && !styleDescription(value.style_description)) return null;
+    for (const item of comp.elements) {
+      if (!isRecord(item) || !element(item) || (item.type === 'text' && !isText(item.text))) return null;
+      if (item.bbox !== undefined) {
+        if (!isBbox(item.bbox)) return null;
+        const [y, x, bottom, right] = item.bbox as [number, number, number, number];
+        if (x < 0 || y < 0 || right > 1000 || bottom > 1000 || x >= right || y >= bottom) return null;
+      }
+    }
+  }
+  return parsed;
+}
+
+export function isStandaloneCaptionObject(raw: string): boolean {
+  const full = raw.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1');
+  if (!full.startsWith('{')) return false;
+  try {
+    const value: unknown = JSON.parse(full);
+    return isRecord(value) && ('compositional_deconstruction' in value || 'instruction_caption' in value);
+  } catch { return false; }
+}
+
+export function looksLikeIdeogramCaption(prompt: string, references = 0): boolean {
+  return standaloneCaption(prompt, references) !== null;
 }

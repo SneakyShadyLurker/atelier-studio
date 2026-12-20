@@ -1,4 +1,4 @@
-import { MossOptionsSchema, type GenerateRequest } from '@atelier/shared';
+import { IdeogramOptionsSchema, MossOptionsSchema, type GenerateRequest } from '@atelier/shared';
 import type { AssertWire, MatchesWire } from '../validation/wireBinding';
 import { z } from 'zod';
 import { maxUtf16Length } from '../validation/stringLength';
@@ -10,6 +10,7 @@ import { MAX_PROMPT_CHARS, MAX_TILE_COUNT, RATIO_VALUES, VIDEO_DURATION_FRAMES }
 // the route handler against the live Config-derived registry — the schema
 // stays config-free so it isn't tempted to reach for module-scope state.
 export const GenerateRequestSchema = z.object({
+  ideogram: z.optional(IdeogramOptionsSchema),
   moss: z.optional(MossOptionsSchema),
   prompt: z.string().trim().check(maxUtf16Length(MAX_PROMPT_CHARS)),
   aiFill: AiFillItemSchema.optional(),

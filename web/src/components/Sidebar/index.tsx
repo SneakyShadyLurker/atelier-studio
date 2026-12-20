@@ -1,7 +1,7 @@
 import type { Batch, Collection, HistoryPage, Model } from '@atelier/shared';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Ref, UIEvent } from 'react';
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import {
   APP_VIEW_ARCHIVE,
   APP_VIEW_PROMPTS,
@@ -35,7 +35,7 @@ import { Meta } from '../Meta';
 import { StateView } from '../StateView';
 import { I } from '../icons/I';
 import buttons from '../../styles/buttons.module.css';
-import atelierMark from '../../assets/atelier-mark.png';
+import atelierMark from '../../assets/atelier-mark.webp';
 import styles from './index.module.css';
 import { buildLibraryRows, type LibraryRow } from './rows';
 
@@ -132,6 +132,24 @@ function isInlineCancelTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.dataset.cancelInline === 'true';
 }
 
+function markThumbLoaded(image: HTMLImageElement | null): void {
+  if (image?.complete && image.naturalWidth > 0) image.dataset.loaded = 'true';
+}
+
+function railScopeKey(view: AppView, q: string): string {
+  switch (view.kind) {
+    case 'collection':
+      return `collection:${view.id}\0${q}`;
+    case 'archive':
+      return `archive:${view.scope.kind === 'collection' ? `collection:${view.scope.id}` : view.scope.kind}\0${q}`;
+    case 'unsorted':
+    case 'pinned':
+    case 'prompts':
+    case 'text-models':
+      return `${view.kind}\0${q}`;
+  }
+}
+
 interface SidebarFeedRowProps {
   batch: Batch;
   isActive: boolean;
@@ -195,7 +213,7 @@ const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, showThumb
               decoding="async"
               // The thumb fades in once decoded (CSS on data-loaded); a cached
               // image is already complete when it mounts and shows at once.
-              ref={(image) => { if (image?.complete && image.naturalWidth > 0) image.dataset.loaded = 'true'; }}
+              ref={markThumbLoaded}
               onLoad={(event) => { event.currentTarget.dataset.loaded = 'true'; }}
               onError={(event) => {
                 if (event.currentTarget.getAttribute('src') !== firstReady.url) event.currentTarget.src = firstReady.url;
@@ -225,6 +243,208 @@ const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, showThumb
       >
         <I.star />
       </button>
+    </div>
+  );
+});
+
+interface SidebarFeedListProps {
+  batches: readonly Batch[];
+  activeBatchId: string | null;
+  historyReadOnly: boolean;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  error: string | null;
+  historyLabel: string;
+  railState: { kind: 'error' | 'empty'; message: string } | null;
+  railScope: string;
+  showThumbnail: boolean;
+  onSelect: (batchId: string) => void;
+  onTogglePin: (batchId: string, pinned: boolean) => void;
+  onRetry?: (() => void) | undefined;
+  onLoadMore?: (() => void) | undefined;
+}
+
+// Isolates TanStack Virtual's scroll-frame re-renders from the rest of Sidebar
+// (Library nav, search, collections, drag-reorder, footer) and lets React
+// Compiler optimize the outer Sidebar component without a useVirtualizer bail-out.
+const SidebarFeedList = memo(function SidebarFeedList({
+  batches,
+  activeBatchId,
+  historyReadOnly,
+  hasNextPage,
+  isFetchingNextPage,
+  isFetchNextPageError,
+  error,
+  historyLabel,
+  railState,
+  railScope,
+  showThumbnail,
+  onSelect,
+  onTogglePin,
+  onRetry,
+  onLoadMore,
+}: SidebarFeedListProps) {
+  const feedRef = useRef<HTMLDivElement | null>(null);
+  const virtualListRef = useRef<HTMLDivElement | null>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  const marginStateRef = useRef<FeedMarginState>({ margin: null, owed: 0 });
+  // The history status row's footprint, on the render it commits in.
+  const statusFootprint = useStatusFootprint(hasNextPage);
+  const getBatchKey = useCallback((index: number) => batches[index]?.id ?? index, [batches]);
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is the shared virtualization primitive used by Canvas.
+  const feedVirtualizer = useVirtualizer({
+    count: batches.length,
+    getScrollElement: () => feedRef.current,
+    getItemKey: getBatchKey,
+    estimateSize: () => SIDEBAR_ROW_HEIGHT,
+    initialRect: { width: 248, height: 620 },
+    overscan: 4,
+    scrollMargin,
+    // Same anchoring as the Canvas feed — the rail lists the same batches in
+    // the same order, so the two must not disagree about whether the reader
+    // moves. See lib/feedAnchor.
+    ...FEED_VIRTUALIZER_ANCHORING,
+  });
+  const virtualRows = feedVirtualizer.getVirtualItems();
+  const renderRows = virtualRows.length > 0
+    ? virtualRows
+    : fallbackVirtualRows(batches.length, SIDEBAR_FALLBACK_ROWS, () => SIDEBAR_ROW_HEIGHT, (index) => batches[index]?.id ?? index);
+  const virtualHeight = virtualizedHeight(virtualRows.length > 0, feedVirtualizer.getTotalSize(), batches.length * SIDEBAR_ROW_HEIGHT);
+
+  // The rail marks the batches it renders (Canvas marks its own window): a
+  // row that scrolls out of the virtual window and back, or a drawer that
+  // reopens, then remounts seen and replays no entrance.
+  const seenBatchIds = useSeenBatches('rail');
+  const renderedBatchIds = renderRows.flatMap((row) => {
+    const id = batches[row.index]?.id;
+    return id === undefined ? [] : [id];
+  }).join('\0');
+  useEffect(() => {
+    if (renderedBatchIds === '') return;
+    markBatchesSeen(renderedBatchIds.split('\0'), 'rail');
+  }, [renderedBatchIds]);
+  useLayoutEffect(() => {
+    const scroller = feedRef.current;
+    const list = virtualListRef.current;
+    if (!scroller || !list) return;
+    const measure = () => {
+      setScrollMargin(measureFeedScrollMargin(scroller, list, marginStateRef.current, feedVirtualizer));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    const leading = list.previousElementSibling;
+    if (leading) observer.observe(leading);
+    return () => { observer.disconnect(); };
+  }, [feedVirtualizer, batches.length, statusFootprint, hasNextPage, isFetchingNextPage, isFetchNextPageError, historyReadOnly, error]);
+  const feedIsScrolling = feedVirtualizer.isScrolling;
+  useLayoutEffect(() => {
+    const scroller = feedRef.current;
+    if (scroller && !feedIsScrolling) settleFeedScrollMargin(scroller, marginStateRef.current, feedVirtualizer);
+  }, [feedVirtualizer, feedIsScrolling]);
+  // Land the rail on its newest rows, as the Canvas does: both feeds read
+  // oldest to newest, so resting at offset 0 opened on the oldest loaded page.
+  // Once per scroller and scope (a managed view unmounts the scroller; a
+  // scope or search change swaps the list), then re-asserted while the rows
+  // and the status row above them measure.
+  const railRowsLive = railState === null && batches.length > 0;
+  const railLandedRef = useRef<{ scroller: HTMLElement; scope: string } | null>(null);
+  const railLandingRef = useRef(false);
+  useLayoutEffect(() => {
+    const scroller = feedRef.current;
+    if (!railRowsLive || !scroller) return;
+    const landed = railLandedRef.current;
+    if (landed?.scroller === scroller && landed.scope === railScope) return;
+    railLandedRef.current = { scroller, scope: railScope };
+    railLandingRef.current = true;
+    feedVirtualizer.scrollToEnd();
+  }, [railRowsLive, railScope, feedVirtualizer]);
+  const railTotalSize = feedVirtualizer.getTotalSize();
+  useEffect(() => {
+    if (railLandingRef.current && railRowsLive) feedVirtualizer.scrollToEnd();
+  }, [railTotalSize, scrollMargin, railRowsLive, feedVirtualizer]);
+  // The landing ends with the reader's first gesture on the rail, and with
+  // any scroll that leaves the end (a scrollbar drag, a script, a row brought
+  // into view): from there the shared anchoring alone decides what moves.
+  // Writing the current offset back stops the library's own reconciliation.
+  const releaseRailLanding = useCallback(() => {
+    const scroller = feedRef.current;
+    if (!railLandingRef.current || !scroller) return;
+    railLandingRef.current = false;
+    feedVirtualizer.scrollToOffset(scroller.scrollTop);
+  }, [feedVirtualizer]);
+  const onRailScroll = (event: UIEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || !railLandingRef.current) return;
+    const scroller = event.currentTarget;
+    // One row of slack, as on the Canvas: while rows measure, the library
+    // shifts scrollTop before the new total commits.
+    if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > SIDEBAR_ROW_HEIGHT) releaseRailLanding();
+  };
+
+  return (
+    <div
+      ref={feedRef}
+      className={styles.list}
+      data-testid="sidebar-feed"
+      data-zone="body"
+      onScroll={onRailScroll}
+      onWheel={releaseRailLanding}
+      onTouchStart={releaseRailLanding}
+      onPointerDown={releaseRailLanding}
+      onKeyDown={releaseRailLanding}
+    >
+      {railState !== null ? (
+        <ViewTransition key={railState.kind} default="none" enter="part-enter" exit="part-exit">
+          <StateView
+            className={styles.railState}
+            title={railState.kind === 'error' ? `Couldn’t load ${historyLabel}.` : railState.message}
+            {...(railState.kind === 'error' ? { body: railState.message } : {})}
+            {...(railState.kind === 'error' && onRetry ? { action: { label: 'Retry', onClick: onRetry } } : {})}
+          />
+        </ViewTransition>
+      ) : batches.length === 0 ? null : (
+        <>
+          <InfiniteStatus
+            hasNextPage={hasNextPage}
+            isFetchingNextPage={isFetchingNextPage}
+            isFetchNextPageError={isFetchNextPageError}
+            fetchNextPage={() => { onLoadMore?.(); }}
+            scrollRoot={feedRef}
+            itemCount={batches.length}
+            endLabel={`Start, ${String(batches.length)} ${batches.length === 1 ? 'batch' : 'batches'}`}
+            enabled={!historyReadOnly}
+          />
+          <div ref={virtualListRef} className={styles.virtualList} data-testid="sidebar-virtual-list" style={{ height: `${virtualHeight}px` }}>
+            {/* Inline top instead of transform: Firefox places anchored popovers
+                without ancestor transforms (docs/native-anchors.md). */}
+            {renderRows.map((virtualRow) => {
+              const batch = batches[virtualRow.index];
+              if (!batch) return null;
+              return (
+                <div
+                  key={virtualRow.key}
+                  className={styles.virtualRow}
+                  data-index={virtualRow.index}
+                  ref={feedVirtualizer.measureElement}
+                  style={{ top: `${virtualRow.start - (virtualRows.length > 0 ? scrollMargin : 0)}px` }}
+                >
+                  <SidebarFeedRow
+                    batch={batch}
+                    isActive={batch.id === activeBatchId}
+                    showThumbnail={showThumbnail}
+                    seen={seenBatchIds.has(batch.id)}
+                    readOnly={historyReadOnly}
+                    onSelect={onSelect}
+                    onTogglePin={onTogglePin}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 });
@@ -260,36 +480,17 @@ function Sidebar({
   // renders in its own seen view (lib/seenBatches 'rail'), so a batch it
   // commits one urgent pass early never counts as seen for the Canvas.
   const batches = history.items;
-  const feedRef = useRef<HTMLDivElement | null>(null);
-  const virtualListRef = useRef<HTMLDivElement | null>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
-  const marginStateRef = useRef<FeedMarginState>({ margin: null, owed: 0 });
-  // The history status row's footprint, on the render it commits in.
-  const statusFootprint = useStatusFootprint(hasNextPage);
-  const getBatchKey = useCallback((index: number) => batches[index]?.id ?? index, [batches]);
-  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual is the shared virtualization primitive used by Canvas.
-  const feedVirtualizer = useVirtualizer({
-    count: batches.length,
-    getScrollElement: () => feedRef.current,
-    getItemKey: getBatchKey,
-    estimateSize: () => SIDEBAR_ROW_HEIGHT,
-    initialRect: { width: 248, height: 620 },
-    overscan: 4,
-    scrollMargin,
-    // Same anchoring as the Canvas feed — the rail lists the same batches in
-    // the same order, so the two must not disagree about whether the reader
-    // moves. See lib/feedAnchor.
-    ...FEED_VIRTUALIZER_ANCHORING,
-  });
-  const virtualRows = feedVirtualizer.getVirtualItems();
-  const renderRows = virtualRows.length > 0
-    ? virtualRows
-    : fallbackVirtualRows(batches.length, SIDEBAR_FALLBACK_ROWS, () => SIDEBAR_ROW_HEIGHT, (index) => batches[index]?.id ?? index);
-  const virtualHeight = virtualizedHeight(virtualRows.length > 0, feedVirtualizer.getTotalSize(), batches.length * SIDEBAR_ROW_HEIGHT);
-  const backends = new Set(models.map((model) => model.backend)).size;
+  const backends = useMemo(() => new Set(models.map((model) => model.backend)).size, [models]);
   const nextTheme: Theme = theme === 'dark' ? 'light' : 'dark';
   const themeTip = `Switch to ${nextTheme} theme`;
   const isPhone = useIsPhone();
+  // Mirror the desktop sidebar's presence and collapse state onto :root so
+  // global.css derives --content-inset-left via an O(1) attribute selector
+  // instead of a root-wide :has(#atelier-sidebar) check on every DOM mutation.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.sidebarInset = collapsed ? 'collapsed' : 'open';
+    return () => { delete document.documentElement.dataset.sidebarInset; };
+  }, [collapsed]);
   const q = useAtelierStore((state) => state.q);
   const setQ = useAtelierStore((state) => state.setQ);
   const view = useAtelierStore((state) => state.view);
@@ -334,79 +535,7 @@ function Sidebar({
   // byte-identical to the normal view — only the contextually-irrelevant
   // feed list is dropped.
   const hideFeed = isArchive || view.kind === 'prompts' || view.kind === 'text-models';
-  // The rail marks the batches it renders (Canvas marks its own window): a
-  // row that scrolls out of the virtual window and back, or a drawer that
-  // reopens, then remounts seen and replays no entrance.
-  const seenBatchIds = useSeenBatches('rail');
-  const renderedBatchIds = hideFeed
-    ? ''
-    : renderRows.flatMap((row) => {
-      const id = batches[row.index]?.id;
-      return id === undefined ? [] : [id];
-    }).join('\0');
-  useEffect(() => {
-    if (renderedBatchIds === '') return;
-    markBatchesSeen(renderedBatchIds.split('\0'), 'rail');
-  }, [renderedBatchIds]);
-  useLayoutEffect(() => {
-    const scroller = feedRef.current;
-    const list = virtualListRef.current;
-    if (!scroller || !list) return;
-    const measure = () => {
-      setScrollMargin(measureFeedScrollMargin(scroller, list, marginStateRef.current, feedVirtualizer));
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-    const leading = list.previousElementSibling;
-    if (leading) observer.observe(leading);
-    return () => { observer.disconnect(); };
-  }, [feedVirtualizer, batches.length, statusFootprint, hasNextPage, isFetchingNextPage, isFetchNextPageError, historyReadOnly, hideFeed, error]);
-  const feedIsScrolling = feedVirtualizer.isScrolling;
-  useLayoutEffect(() => {
-    const scroller = feedRef.current;
-    if (scroller && !feedIsScrolling) settleFeedScrollMargin(scroller, marginStateRef.current, feedVirtualizer);
-  }, [feedVirtualizer, feedIsScrolling]);
-  // Land the rail on its newest rows, as the Canvas does: both feeds read
-  // oldest to newest, so resting at offset 0 opened on the oldest loaded page.
-  // Once per scroller and scope (a managed view unmounts the scroller; a
-  // scope or search change swaps the list), then re-asserted while the rows
-  // and the status row above them measure.
-  const railScope = `${JSON.stringify(view)}\0${historyQ}`;
-  const railRowsLive = !hideFeed && railState === null && batches.length > 0;
-  const railLandedRef = useRef<{ scroller: HTMLElement; scope: string } | null>(null);
-  const railLandingRef = useRef(false);
-  useLayoutEffect(() => {
-    const scroller = feedRef.current;
-    if (!railRowsLive || !scroller) return;
-    const landed = railLandedRef.current;
-    if (landed?.scroller === scroller && landed.scope === railScope) return;
-    railLandedRef.current = { scroller, scope: railScope };
-    railLandingRef.current = true;
-    feedVirtualizer.scrollToEnd();
-  }, [railRowsLive, railScope, feedVirtualizer]);
-  const railTotalSize = feedVirtualizer.getTotalSize();
-  useEffect(() => {
-    if (railLandingRef.current && railRowsLive) feedVirtualizer.scrollToEnd();
-  }, [railTotalSize, scrollMargin, railRowsLive, feedVirtualizer]);
-  // The landing ends with the reader's first gesture on the rail, and with
-  // any scroll that leaves the end (a scrollbar drag, a script, a row brought
-  // into view): from there the shared anchoring alone decides what moves.
-  // Writing the current offset back stops the library's own reconciliation.
-  const releaseRailLanding = useCallback(() => {
-    const scroller = feedRef.current;
-    if (!railLandingRef.current || !scroller) return;
-    railLandingRef.current = false;
-    feedVirtualizer.scrollToOffset(scroller.scrollTop);
-  }, [feedVirtualizer]);
-  const onRailScroll = (event: UIEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || !railLandingRef.current) return;
-    const scroller = event.currentTarget;
-    // One row of slack, as on the Canvas: while rows measure, the library
-    // shifts scrollTop before the new total commits.
-    if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > SIDEBAR_ROW_HEIGHT) releaseRailLanding();
-  };
+  const railScope = railScopeKey(view, historyQ);
   const [inlineState, setInlineState] = useState<InlineState>(IDLE);
   const [inlineContext, setInlineContext] = useState<InlineContext | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -502,20 +631,22 @@ function Sidebar({
     [announceEntries],
   );
 
+  const getAnnounceEntries = useEffectEvent(() => announceEntries);
   useEffect(() => {
+    const entries = getAnnounceEntries();
     const prior = lastCountMap.current;
-    let changed: typeof announceEntries[number] | undefined;
-    for (const entry of announceEntries) {
+    let changed: typeof entries[number] | undefined;
+    for (const entry of entries) {
       const previous = prior.get(entry.id);
       if (previous !== undefined && previous !== entry.count) { changed = entry; break; }
     }
     if (!changed) {
-      for (const entry of announceEntries) {
+      for (const entry of entries) {
         if (!prior.has(entry.id) && entry.count > 0) { changed = entry; break; }
       }
     }
     const nextMap = new Map<string, number>();
-    for (const entry of announceEntries) nextMap.set(entry.id, entry.count);
+    for (const entry of entries) nextMap.set(entry.id, entry.count);
     lastCountMap.current = nextMap;
     if (!changed) return;
     const announced = changed;
@@ -523,7 +654,6 @@ function Sidebar({
       setLiveAnnouncement(`${announced.label}, ${announced.count} ${announced.count === 1 ? 'batch' : 'batches'}`);
     }, 300);
     return () => { window.clearTimeout(handle); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countSignature]);
 
   function focusRow(index: number) {
@@ -553,7 +683,8 @@ function Sidebar({
 
   const collectionIds = useMemo(() => collections.map((collection) => collection.id), [collections]);
 
-  const onCollectionReorder = (next: string[], movedId: string) => {
+  const reorderCollectionsMutate = reorderCollections.mutate;
+  const onCollectionReorder = useCallback((next: string[], movedId: string) => {
     const moved = collections.find((collection) => collection.id === movedId);
     const position = next.indexOf(movedId) + 1;
     const total = next.length;
@@ -566,8 +697,8 @@ function Sidebar({
           revert: `Move of ${moved.name} reverted`,
         }
       : undefined;
-    reorderCollections.mutate({ orderedIds: next, ...(announce ? { announce } : {}) });
-  };
+    reorderCollectionsMutate({ orderedIds: next, ...(announce ? { announce } : {}) });
+  }, [collections, reorderCollectionsMutate]);
 
   const collectionReorder = useVerticalDragReorder({
     ids: collectionIds,
@@ -871,68 +1002,23 @@ function Sidebar({
       )}
 
       {!hideFeed && (
-      <div
-        ref={feedRef}
-        className={styles.list}
-        data-testid="sidebar-feed"
-        data-zone="body"
-        onScroll={onRailScroll}
-        onWheel={releaseRailLanding}
-        onTouchStart={releaseRailLanding}
-        onPointerDown={releaseRailLanding}
-        onKeyDown={releaseRailLanding}
-      >
-        {railState !== null ? (
-          <ViewTransition key={railState.kind} default="none" enter="part-enter" exit="part-exit">
-            <StateView
-              className={styles.railState}
-              title={railState.kind === 'error' ? `Couldn’t load ${historyLabel}.` : railState.message}
-              {...(railState.kind === 'error' ? { body: railState.message } : {})}
-              {...(railState.kind === 'error' && onRetry ? { action: { label: 'Retry', onClick: onRetry } } : {})}
-            />
-          </ViewTransition>
-        ) : batches.length === 0 ? null : (
-          <>
-          <InfiniteStatus
-            hasNextPage={hasNextPage}
-            isFetchingNextPage={isFetchingNextPage}
-            isFetchNextPageError={isFetchNextPageError}
-            fetchNextPage={() => { onLoadMore?.(); }}
-            scrollRoot={feedRef}
-            itemCount={history.items.length}
-            endLabel={`Start, ${String(history.items.length)} ${history.items.length === 1 ? 'batch' : 'batches'}`}
-            enabled={!historyReadOnly}
-          />
-          <div ref={virtualListRef} className={styles.virtualList} data-testid="sidebar-virtual-list" style={{ height: `${virtualHeight}px` }}>
-            {/* Inline top instead of transform: Firefox places anchored popovers
-                without ancestor transforms (docs/native-anchors.md). */}
-            {renderRows.map((virtualRow) => {
-              const batch = batches[virtualRow.index];
-              if (!batch) return null;
-              return (
-                <div
-                  key={virtualRow.key}
-                  className={styles.virtualRow}
-                  data-index={virtualRow.index}
-                  ref={feedVirtualizer.measureElement}
-                  style={{ top: `${virtualRow.start - (virtualRows.length > 0 ? scrollMargin : 0)}px` }}
-                >
-                  <SidebarFeedRow
-                    batch={batch}
-                    isActive={batch.id === activeBatchId}
-                    showThumbnail={!isPhone || dataOpen}
-                    seen={seenBatchIds.has(batch.id)}
-                    readOnly={historyReadOnly}
-                    onSelect={handleSelectBatch}
-                    onTogglePin={handleTogglePin}
-                  />
-                </div>
-              );
-            })}
-          </div>
-          </>
-        )}
-      </div>
+        <SidebarFeedList
+          batches={batches}
+          activeBatchId={activeBatchId}
+          historyReadOnly={historyReadOnly}
+          hasNextPage={hasNextPage}
+          isFetchingNextPage={isFetchingNextPage}
+          isFetchNextPageError={isFetchNextPageError}
+          error={error}
+          historyLabel={historyLabel}
+          railState={railState}
+          railScope={railScope}
+          showThumbnail={!isPhone || dataOpen}
+          onSelect={handleSelectBatch}
+          onTogglePin={handleTogglePin}
+          onRetry={onRetry}
+          onLoadMore={onLoadMore}
+        />
       )}
 
       {hideFeed && <div className={styles.spacer} data-testid="sidebar-spacer" aria-hidden="true" />}

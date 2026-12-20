@@ -25,9 +25,18 @@ const HOT_FILES = [
   'src/components/Lightbox/index.tsx',
   'src/components/Lightbox/Content.tsx',
   'src/components/Toast/index.tsx',
+  'src/hooks/useAbortableMutation.ts',
+  'src/hooks/useAnimateFromTile.ts',
+  'src/hooks/useAttachRefImages.ts',
+  'src/hooks/useCachedMedia.ts',
+  'src/hooks/useCharacterCardFromTile.ts',
+  'src/hooks/useEditFromTile.ts',
   'src/hooks/useExtendFromTile.ts',
   'src/hooks/useHistory.ts',
   'src/hooks/useHistoryRefresh.ts',
+  'src/hooks/useImageZoom.ts',
+  'src/hooks/useReorderCollections.ts',
+  'src/hooks/useRestore.ts',
 ];
 
 interface CompilerEvent { kind: string; fnName?: string | null; detail?: unknown; reason?: unknown }

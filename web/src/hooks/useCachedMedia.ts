@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   getMediaSnapshot,
   isMediaCacheable,
@@ -27,6 +27,10 @@ function noSubscription(): () => void {
   return () => undefined;
 }
 
+function getServerSnapshot(): undefined {
+  return undefined;
+}
+
 /**
  * Reads `url` through the session media cache (lib/mediaCache.ts) while the
  * component is mounted. A cache hit is `ready` on the first render, so a
@@ -35,11 +39,15 @@ function noSubscription(): () => void {
  */
 export function useCachedMedia(url: string | undefined, { priority }: CachedMediaOptions = {}): CachedMedia {
   const cacheable = url !== undefined && isMediaCacheable(url);
-  const snapshot = useSyncExternalStore(
-    cacheable ? (listener: () => void) => subscribeMedia(url, listener) : noSubscription,
-    () => (cacheable ? getMediaSnapshot(url) : undefined),
-    () => undefined,
+  const subscribe = useCallback(
+    (listener: () => void) => (cacheable ? subscribeMedia(url, listener) : noSubscription()),
+    [cacheable, url],
   );
+  const getSnapshot = useCallback(
+    () => (cacheable ? getMediaSnapshot(url) : undefined),
+    [cacheable, url],
+  );
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const hitNow = snapshot?.status === 'ready';
   const [firstSeen, setFirstSeen] = useState(() => ({ url, cached: hitNow }));
   if (firstSeen.url !== url) setFirstSeen({ url, cached: hitNow });

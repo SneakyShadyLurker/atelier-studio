@@ -51,6 +51,50 @@ export function useUploadTileSource(): (tile: DoneTile) => Promise<string> {
   return uploadTileSource;
 }
 
+interface AnimateDeps {
+  uploadTileSource: (tile: DoneTile) => Promise<string>;
+  setDraft: ReturnType<typeof useAtelierStore.getState>['setDraft'];
+  setComposerExpanded: ReturnType<typeof useAtelierStore.getState>['setComposerExpanded'];
+  addToast: ReturnType<typeof useAtelierStore.getState>['addToast'];
+}
+
+async function runAnimateFromTile(
+  deps: AnimateDeps,
+  tile: DoneTile,
+  videoModel: Model,
+  opts?: AnimateFromTileOptions,
+): Promise<boolean> {
+  const isCurrent = beginSourceHandoff();
+  const motionAtStart = useAtelierStore.getState().draft.motionPrompt;
+  try {
+    const uploadId = await deps.uploadTileSource(tile);
+    // A newer Animate/Edit/Extend or a composer source change won.
+    if (!isCurrent()) return false;
+    const currentDraft = useAtelierStore.getState().draft;
+    commitVideoSourceHandoff(
+      { currentDraft, setDraft: deps.setDraft, setComposerExpanded: deps.setComposerExpanded },
+      {
+        modelId: videoModel.id,
+        count: 1,
+        i2vSourceUploadId: uploadId,
+        // Always set (string | undefined) so a prior Animate's prompt never
+        // leaks onto a subsequent source still with no known prompt.
+        i2vSourcePrompt: opts?.sourcePrompt,
+        ratio: opts?.ratio ?? currentDraft.ratio,
+        // A fresh Animate is never a continuation: drop any prior Extend link.
+        extendsTileId: undefined,
+        extendPrevPrompt: undefined,
+      },
+      motionAtStart,
+      opts?.focusMotion,
+    );
+    return true;
+  } catch (error) {
+    if (isCurrent()) deps.addToast(describeError(error, 'Animate failed.'), 'error');
+    return false;
+  }
+}
+
 /**
  * Hand a still tile off into the composer as an image-to-video source: copy
  * the artifact into a source-still upload, then flip the composer into video
@@ -65,37 +109,12 @@ export function useAnimateFromTile(): (tile: DoneTile, videoModel: Model, opts?:
   const setComposerExpanded = useAtelierStore((state) => state.setComposerExpanded);
   const addToast = useAtelierStore((state) => state.addToast);
   return useCallback(
-    async (tile, videoModel, opts) => {
-      const isCurrent = beginSourceHandoff();
-      const motionAtStart = useAtelierStore.getState().draft.motionPrompt;
-      try {
-        const uploadId = await uploadTileSource(tile);
-        // A newer Animate/Edit/Extend or a composer source change won.
-        if (!isCurrent()) return false;
-        const currentDraft = useAtelierStore.getState().draft;
-        commitVideoSourceHandoff(
-          { currentDraft, setDraft, setComposerExpanded },
-          {
-            modelId: videoModel.id,
-            count: 1,
-            i2vSourceUploadId: uploadId,
-            // Always set (string | undefined) so a prior Animate's prompt never
-            // leaks onto a subsequent source still with no known prompt.
-            i2vSourcePrompt: opts?.sourcePrompt,
-            ratio: opts?.ratio ?? currentDraft.ratio,
-            // A fresh Animate is never a continuation: drop any prior Extend link.
-            extendsTileId: undefined,
-            extendPrevPrompt: undefined,
-          },
-          motionAtStart,
-          opts?.focusMotion,
-        );
-        return true;
-      } catch (error) {
-        if (isCurrent()) addToast(describeError(error, 'Animate failed.'), 'error');
-        return false;
-      }
-    },
+    (tile, videoModel, opts) => runAnimateFromTile(
+      { uploadTileSource, setDraft, setComposerExpanded, addToast },
+      tile,
+      videoModel,
+      opts,
+    ),
     [uploadTileSource, setDraft, setComposerExpanded, addToast],
   );
 }

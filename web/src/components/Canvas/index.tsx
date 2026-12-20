@@ -117,19 +117,36 @@ interface ReaderTile {
   readonly offset: number;
 }
 
-function readReaderTile(scroller: HTMLElement): ReaderTile | null {
-  const top = scroller.getBoundingClientRect().top;
-  for (const row of scroller.querySelectorAll<HTMLElement>('[data-index][data-batch-id]')) {
-    const rowRect = row.getBoundingClientRect();
-    if (rowRect.bottom <= top) continue;
-    for (const tile of row.querySelectorAll<HTMLElement>('[data-feed-tile]')) {
-      const tileRect = tile.getBoundingClientRect();
-      if (tileRect.bottom <= top) continue;
-      const key = row.dataset.batchId;
-      const tileId = tile.dataset.feedTile;
-      return key && tileId ? { key, tileId, offset: tileRect.top - rowRect.top } : null;
-    }
-    return null;
+function readReaderTileFromRow(scrollerTop: number, row: HTMLElement): ReaderTile | null {
+  const rowRect = row.getBoundingClientRect();
+  if (rowRect.bottom <= scrollerTop) return null;
+  const key = row.dataset.batchId;
+  if (!key) return null;
+  for (const tile of row.querySelectorAll<HTMLElement>('[data-feed-tile]')) {
+    const tileRect = tile.getBoundingClientRect();
+    if (tileRect.bottom <= scrollerTop) continue;
+    const tileId = tile.dataset.feedTile;
+    return tileId ? { key, tileId, offset: tileRect.top - rowRect.top } : null;
+  }
+  return null;
+}
+
+function readReaderTile(
+  scroller: HTMLElement,
+  virtualItems: readonly { key: unknown; end: number }[],
+  elementsCache: Map<unknown, Element>,
+): ReaderTile | null {
+  const scrollerTop = scroller.getBoundingClientRect().top;
+  const scrollOffset = scroller.scrollTop;
+  // Walk only the virtual rows starting from the first row that reaches past
+  // the viewport top, reading directly from the virtualizer's element cache
+  // instead of running querySelectorAll across the entire scroller DOM.
+  for (const item of virtualItems) {
+    if (item.end <= scrollOffset) continue;
+    const el = elementsCache.get(item.key);
+    if (!(el instanceof HTMLElement)) continue;
+    const found = readReaderTileFromRow(scrollerTop, el);
+    if (found) return found;
   }
   return null;
 }
@@ -328,9 +345,12 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     layoutRef.current = { containerWidth: scroller ? readFeedContainerWidth(scroller) : null, chrome: readFeedChrome() };
   };
   const estimateRow = useCallback((batch: Batch | undefined, first = false) => {
-    layoutRef.current ??= { containerWidth: null, chrome: readFeedChrome() };
-    const { containerWidth, chrome } = layoutRef.current;
-    return estimateBatchHeight(batch, feedGeometry(containerWidth, isPhone, chrome), first);
+    let layout = layoutRef.current;
+    if (layout === null) {
+      layout = { containerWidth: null, chrome: readFeedChrome() };
+      layoutRef.current = layout;
+    }
+    return estimateBatchHeight(batch, feedGeometry(layout.containerWidth, isPhone, layout.chrome), first);
   }, [isPhone]);
 
   // The scroller exists from the first commit; the virtualizer waits for it
@@ -441,11 +461,19 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
           return;
         }
         const pinned = widthChanged && instance.isAtEnd(FEED_SCROLL_END_THRESHOLD_PX);
+        // Batch all row height reads before calling pinRowSize so adjusting
+        // scrollTop on one row never forces synchronous layout for the next.
+        const rowHeights: [Element, number][] = [];
+        if (widthChanged) {
+          for (const row of instance.elementsCache.values()) {
+            rowHeights.push([row, row instanceof HTMLElement ? row.offsetHeight : row.getBoundingClientRect().height]);
+          }
+        }
         flushSync(() => {
           callback(rect);
           if (!widthChanged) return;
-          for (const row of instance.elementsCache.values()) {
-            pinRowSize(instance, row, row instanceof HTMLElement ? row.offsetHeight : row.getBoundingClientRect().height);
+          for (const [row, height] of rowHeights) {
+            pinRowSize(instance, row, height);
           }
         });
         // A growing list was clamped to the old scroll height; the committed
@@ -620,21 +648,23 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   const endStateRef = useRef<FeedEndState>('end');
   // What the feed held when the reader left the end (the jump marker).
   const [leftEnd, setLeftEnd] = useState<LeftEndSnapshot | null>(null);
-  const updateEndState = (scroller: HTMLElement) => {
-    const distanceFromEnd = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+  const updateEndState = (scrollTop: number, scrollHeight: number, clientHeight: number): number => {
+    const distanceFromEnd = scrollHeight - clientHeight - scrollTop;
     atEndRef.current = distanceFromEnd <= FEED_SCROLL_END_THRESHOLD_PX;
-    const next: FeedEndState = atEndRef.current ? 'end' : distanceFromEnd > scroller.clientHeight ? 'far' : 'near';
+    const next: FeedEndState = atEndRef.current ? 'end' : distanceFromEnd > clientHeight ? 'far' : 'near';
     const previous = endStateRef.current;
-    if (next === previous) return;
-    endStateRef.current = next;
-    if (previous === 'end') setLeftEnd(snapshotFeedEnd(liveBatches));
-    if (next === 'end') setLeftEnd(null);
-    setEndState(next);
+    if (next !== previous) {
+      endStateRef.current = next;
+      if (previous === 'end') setLeftEnd(snapshotFeedEnd(liveBatches));
+      if (next === 'end') setLeftEnd(null);
+      setEndState(next);
+    }
+    return distanceFromEnd;
   };
   const onScrollerResize = useEffectEvent((scroller: HTMLElement) => {
     refreshLayout(scroller);
     if (landingRef.current || atEndRef.current) batchVirtualizer.scrollToEnd();
-    updateEndState(scroller);
+    updateEndState(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight);
   });
   useEffect(() => {
     const scroller = canvasRef.current;
@@ -723,6 +753,10 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   const lastScrollTop = useRef(0);
   const downwardFromTop = useRef(0);
   const readerScrollFrom = useRef(0);
+  const readerTileRafRef = useRef(0);
+  useEffect(() => () => {
+    if (readerTileRafRef.current !== 0) cancelAnimationFrame(readerTileRafRef.current);
+  }, []);
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
     const scroller = event.currentTarget;
@@ -734,9 +768,21 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     if (!byReader || top < lastScrollTop.current) downwardFromTop.current = top;
     if (!byReader) readerScrollFrom.current = top;
     lastScrollTop.current = top;
-    const distanceFromEnd = scroller.scrollHeight - scroller.clientHeight - top;
-    updateEndState(scroller);
-    readerTileRef.current = readReaderTile(scroller);
+    const distanceFromEnd = updateEndState(top, scroller.scrollHeight, scroller.clientHeight);
+    // Coalesce reader-tile geometry sampling to at most once per animation
+    // frame instead of querying DOM + getBoundingClientRect on every scroll event.
+    if (readerTileRafRef.current === 0) {
+      readerTileRafRef.current = requestAnimationFrame(() => {
+        readerTileRafRef.current = 0;
+        const current = canvasRef.current;
+        if (!current) return;
+        readerTileRef.current = readReaderTile(
+          current,
+          batchVirtualizer.getVirtualItems(),
+          batchVirtualizer.elementsCache,
+        );
+      });
+    }
 
     // A reader who scrolls well away from the end (by script or a scrollbar
     // drag too) takes over from the landing. One estimated row of slack: while

@@ -66,14 +66,14 @@
   }
 }
 
-/* Engines without nested groups (WebKit 26) cannot clip the feed, and they
+/* Engines without nested groups (WebKit 26/27) cannot clip the feed, and they
    paint a captured row or tile whole, scrolled-away part included. While a
-   feed boundary carries React's view-transition name (only between React
-   naming it and the browser capturing it, so only in a feed transition),
-   the header is captured too and its group paints above the feed's
+   feed view transition runs (viewTransitionGuard stamps data-feed-vt on :root
+   rather than polling :has([style*='view-transition-name']) on every scroll
+   frame), the header is captured too and its group paints above the feed's
    (motion.css, "Feed clip"). The Composer's dock does the same. */
 @supports not (view-transition-group: contain) {
-  .shell:has(> .canvas [style*='view-transition-name']) > .head {
+  :global(:root[data-feed-vt='true']) .shell > .head {
     view-transition-name: atelier-feed-head;
   }
 }
@@ -110,6 +110,7 @@
    inside the row, so the measured height is the row's whole footprint. */
 .virtualBatch {
   display: flow-root;
+  contain: layout style;
 }
 
 @media (width < 768px) {

@@ -22,7 +22,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
-    "@tanstack/eslint-plugin-query": "5.108.6",
+    "@tanstack/eslint-plugin-query": "5.108.9",
     "@types/bun": "1.4.5",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",
@@ -33,6 +33,6 @@
     "ws": "8.23.1"
   },
   "patchedDependencies": {
-    "vite@8.4.1": "patches/vite@8.4.1.patch"
+    "vite@8.4.4": "patches/vite@8.4.4.patch"
   }
 }

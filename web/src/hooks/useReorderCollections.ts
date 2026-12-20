@@ -1,7 +1,7 @@
 import type { CollectionsResponse } from '@atelier/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { collectionKeys, collectionListOpts, reorderCollections } from '../api/collections';
 import { reorderByIds } from '../lib/reorderByIds';
 
@@ -41,8 +41,7 @@ export function useReorderCollections(options: UseReorderCollectionsOptions = {}
   // call the latest functions — useMutation captures the config at mount and
   // closures would otherwise stale on re-renders.
   const handlersRef = useRef(options);
-  // eslint-disable-next-line react-hooks/refs -- latest-ref write; mutation callbacks read it after commit.
-  handlersRef.current = options;
+  useLayoutEffect(() => { handlersRef.current = options; }, [options]);
 
   interface ReorderContext {
     previous: CollectionsResponse | undefined;

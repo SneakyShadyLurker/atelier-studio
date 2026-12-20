@@ -86,6 +86,12 @@ function midpointOf(a: ZoomPoint, b: ZoomPoint): ZoomPoint {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+function applyElementTransform(element: HTMLImageElement, value: ZoomTransform): void {
+  element.style.transform = isFitTransform(value) && value.x === 0 && value.y === 0
+    ? ''
+    : transformCss(value);
+}
+
 export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseImageZoomOptions): ImageZoom {
   const [fitWidth, setFitWidth] = useState(0);
   const [transform, setTransform] = useState<ZoomTransform>(FIT_TRANSFORM);
@@ -93,6 +99,7 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
   const [pinching, setPinching] = useState(false);
 
   const transformRef = useRef<ZoomTransform>(FIT_TRANSFORM);
+  const renderedPercentRef = useRef(100);
   // Cached because a live gesture must not re-derive the untransformed centre
   // from a rect that already reflects the transform being applied.
   const geometryRef = useRef<ZoomGeometry | null>(null);
@@ -119,8 +126,30 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
 
   const commit = useCallback((next: ZoomTransform) => {
     transformRef.current = next;
+    renderedPercentRef.current = Math.round((next.scale / maxScaleRef.current) * 100);
+    if (element) applyElementTransform(element, next);
     setTransform(next);
-  }, []);
+  }, [element]);
+
+  // Direct-DOM compositor update during continuous pan/pinch/wheel gestures:
+  // writes `element.style.transform` synchronously (same-frame vsync, zero
+  // React re-render) unless fit state or the displayed zoom percentage changes.
+  const commitLive = useCallback((next: ZoomTransform) => {
+    const prev = transformRef.current;
+    transformRef.current = next;
+    const nextPercent = Math.round((next.scale / maxScaleRef.current) * 100);
+    if (
+      !element
+      || isFitTransform(prev) !== isFitTransform(next)
+      || nextPercent !== renderedPercentRef.current
+    ) {
+      renderedPercentRef.current = nextPercent;
+      if (element) applyElementTransform(element, next);
+      setTransform(next);
+      return;
+    }
+    applyElementTransform(element, next);
+  }, [element]);
 
   const measure = useCallback((): ZoomGeometry | null => {
     if (!element) return null;
@@ -151,6 +180,8 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
     pointersRef.current.clear();
     lastTapRef.current = null;
     transformRef.current = FIT_TRANSFORM;
+    renderedPercentRef.current = Math.round((1 / maxScaleRef.current) * 100);
+    if (element) applyElementTransform(element, FIT_TRANSFORM);
     setTransform(FIT_TRANSFORM);
     setPanning(false);
     setPinching(false);
@@ -164,12 +195,19 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
     if (transform !== FIT_TRANSFORM) setTransform(FIT_TRANSFORM);
   }
 
-  // The gesture handlers read the transform synchronously, so the mirror has to
-  // track every path that changes it — including the fit reset above, which
-  // bypasses `commit`. A pointer can only arrive after paint, so an effect is
-  // early enough.
-  useLayoutEffect(() => { transformRef.current = transform; }, [transform]);
-  useLayoutEffect(() => { geometryRef.current = null; }, [guardKey]);
+  // Keep the imperative mirror in sync when `guardKey` resets the image to fit,
+  // and re-apply any live gesture transform if React re-rendered mid-gesture.
+  useLayoutEffect(() => {
+    transformRef.current = FIT_TRANSFORM;
+    renderedPercentRef.current = Math.round((1 / maxScaleRef.current) * 100);
+    geometryRef.current = null;
+  }, [guardKey]);
+  useLayoutEffect(() => {
+    const current = transformRef.current;
+    if (element && (!isFitTransform(current) || current.x !== 0 || current.y !== 0)) {
+      applyElementTransform(element, current);
+    }
+  });
 
   /** Snap out of any overscroll and back inside the legal scale range. */
   const settle = () => {
@@ -253,12 +291,12 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
           commit(FIT_TRANSFORM);
           return;
         }
-        commit(clampPan(zoomAround(current, next, { x: event.clientX, y: event.clientY }, geometry), geometry));
+        commitLive(clampPan(zoomAround(current, next, { x: event.clientX, y: event.clientY }, geometry), geometry));
         return;
       }
       if (isFitTransform(current)) return;
       event.preventDefault();
-      commit(clampPan({
+      commitLive(clampPan({
         scale: current.scale,
         x: current.x - event.deltaX * unit,
         y: current.y - event.deltaY * unit,
@@ -266,7 +304,7 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => { element.removeEventListener('wheel', onWheel); };
-  }, [commit, element, getGeometry]);
+  }, [commit, commitLive, element, getGeometry]);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLImageElement>): boolean => {
     const pointers = pointersRef.current;
@@ -324,7 +362,7 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
       const zoomed = zoomAround(pinch.start, scale, pinch.midpoint, pinch.geometry);
       // Fold in midpoint drift so a two-finger drag pans while it pinches.
       const midpoint = midpointOf(first, second);
-      commit(rubberBandPan({
+      commitLive(rubberBandPan({
         scale: zoomed.scale,
         x: zoomed.x + (midpoint.x - pinch.midpoint.x),
         y: zoomed.y + (midpoint.y - pinch.midpoint.y),
@@ -337,7 +375,7 @@ export function useImageZoom({ element, naturalWidth, enabled, resetKey }: UseIm
     const dx = event.clientX - pan.originX;
     const dy = event.clientY - pan.originY;
     if (Math.abs(dx) > TAP_SLOP_PX || Math.abs(dy) > TAP_SLOP_PX) movedRef.current = true;
-    commit(rubberBandPan({ scale: pan.start.scale, x: pan.start.x + dx, y: pan.start.y + dy }, pan.geometry));
+    commitLive(rubberBandPan({ scale: pan.start.scale, x: pan.start.x + dx, y: pan.start.y + dy }, pan.geometry));
     return true;
   };
 

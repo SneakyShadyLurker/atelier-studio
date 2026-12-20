@@ -92,6 +92,10 @@ const PERSISTED_HISTORY_PAGE_KEYS = new Set<PropertyKey>(['items', 'nextCursor']
 let persistTimer: ReturnType<typeof setTimeout> | undefined;
 let latestClient: { key: string; client: PersistedClient } | undefined;
 let activeIdbKey: string | undefined;
+// Pre-read of the active scope's IDB record started in parallel with
+// `preparePersistenceScope`, so `restoreClient` consumes the already-in-flight
+// read instead of paying a second sequential IndexedDB transaction on boot.
+let prefetchedRestore: { key: string; promise: Promise<unknown> } | undefined;
 // What the last write (or the last snapshot buffered for one) contained. The
 // provider dehydrates on every cache event, including fetch-status flips of
 // queries that never persist (the 3s active-work poll, the 30s models poll),
@@ -121,6 +125,17 @@ function hasIndexedDb(): boolean {
   return typeof indexedDB !== 'undefined';
 }
 
+// Catches both synchronous indexedDB.open throws (e.g. SecurityError in
+// restricted contexts) and asynchronous IDB rejections without deferring the
+// read by an extra microtask.
+function safeIdbGet(key: string): Promise<unknown> {
+  try {
+    return get<unknown>(key).catch(() => undefined);
+  } catch {
+    return Promise.resolve(undefined);
+  }
+}
+
 export async function preparePersistenceScope(cacheScope: string): Promise<void> {
   if (isSessionLocked()) return;
   clearPendingPersist();
@@ -128,13 +143,18 @@ export async function preparePersistenceScope(cacheScope: string): Promise<void>
   const currentRollQueueKey = rollQueueStorageKey(cacheScope);
   activeIdbKey = currentKey;
   if (hasIndexedDb()) {
+    // Overlap reading the active scope's cached client with scanning for stale
+    // scope keys so boot pays one IndexedDB round-trip instead of two. Keep the
+    // prepared read intact even if stale-key enumeration or deletion fails so
+    // `hasPreparedPersistedClient` and `restoreClient` agree on the same read.
+    const restorePromise = safeIdbGet(currentKey);
+    prefetchedRestore = { key: currentKey, promise: restorePromise };
     try {
       const storedKeys = await keys();
       if (isSessionLocked()) return;
-      await Promise.all(storedKeys
-        .filter((key): key is string => typeof key === 'string'
-          && (key === IDB_KEY_PREFIX || (key.startsWith(`${IDB_KEY_PREFIX}:`) && key !== currentKey)))
-        .map((key) => del(key)));
+      const stale = storedKeys.filter((key): key is string => typeof key === 'string'
+        && (key === IDB_KEY_PREFIX || (key.startsWith(`${IDB_KEY_PREFIX}:`) && key !== currentKey)));
+      if (stale.length > 0) await Promise.all(stale.map((key) => del(key)));
     } catch (error) {
       console.warn('Failed to prepare scoped QueryClient cache', error);
     }
@@ -154,6 +174,19 @@ export async function preparePersistenceScope(cacheScope: string): Promise<void>
   } catch (error) {
     console.warn('Failed to prepare scoped roll queue', error);
   }
+}
+
+/**
+ * True when `preparePersistenceScope(cacheScope)` found a valid persisted
+ * client in IndexedDB waiting for `restoreClient()` to hydrate. Keeps the
+ * prefetched promise intact so `restoreClient()` still consumes it once.
+ */
+export async function hasPreparedPersistedClient(cacheScope: string): Promise<boolean> {
+  if (isSessionLocked()) return false;
+  const currentKey = scopedIdbKey(cacheScope);
+  if (prefetchedRestore?.key !== currentKey) return false;
+  const restored = await prefetchedRestore.promise;
+  return isValidPersistedClient(restored);
 }
 
 export async function removePersistedQueryClient(cacheScope?: string): Promise<void> {
@@ -186,6 +219,7 @@ function clearPendingPersist(): void {
   }
   latestClient = undefined;
   lastPersistedSignature = undefined;
+  prefetchedRestore = undefined;
 }
 
 async function flushLatestClient(): Promise<void> {
@@ -341,6 +375,7 @@ export function createIDBPersister(cacheScope: string): Persister {
   return {
     persistClient: (client: PersistedClient) => {
       if (isSessionLocked() || idbKey !== activeIdbKey) return;
+      if (prefetchedRestore?.key === idbKey) prefetchedRestore = undefined;
       const signature = persistedClientSignature(client);
       if (signature === lastPersistedSignature) return;
       lastPersistedSignature = signature;
@@ -366,7 +401,9 @@ export function createIDBPersister(cacheScope: string): Persister {
     },
     restoreClient: async () => {
       if (isSessionLocked() || idbKey !== activeIdbKey || !hasIndexedDb()) return undefined;
-      const restored = await get<unknown>(idbKey);
+      const prefetched = prefetchedRestore?.key === idbKey ? prefetchedRestore.promise : undefined;
+      prefetchedRestore = undefined;
+      const restored = await (prefetched ?? safeIdbGet(idbKey));
       if (isSessionLocked() || idbKey !== activeIdbKey) return undefined;
       if (!isValidPersistedClient(restored)) {
         // Corrupt, truncated, or incompatible-shape payload (e.g. a wire

@@ -1,6 +1,6 @@
 import { isVideoMime } from '@atelier/shared';
-import type { CSSProperties } from 'react';
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { ComponentType, CSSProperties } from 'react';
+import { createElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, preload } from 'react-dom';
 import { refImageUrl } from '../../api/uploads';
 import { getDoneTiles } from '../../hooks/lightboxNav';
@@ -13,12 +13,56 @@ import { useAtelierStore } from '../../store/atelier';
 import { DialogShell, focusReachable } from '../DialogShell';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { I } from '../icons/I';
-import type { LightboxCancelHandle, LightboxProps, ViewerDescriptor } from './types';
+import type { LightboxCancelHandle, LightboxContentProps, LightboxProps, ViewerDescriptor } from './types';
 import styles from './index.module.css';
 
 export type { LightboxDeleteVariant } from './types';
 
-const Content = lazy(() => import('./Content'));
+type LightboxContentComponent = ComponentType<LightboxContentProps>;
+let loadedContent: LightboxContentComponent | null = null;
+let loadingContent: Promise<LightboxContentComponent> | null = null;
+
+function loadLightboxContent(): Promise<LightboxContentComponent> {
+  if (loadedContent) return Promise.resolve(loadedContent);
+  loadingContent ??= import('./Content').then(
+    (mod) => {
+      loadedContent = mod.default;
+      return mod.default;
+    },
+    (error: unknown) => {
+      loadingContent = null;
+      throw error;
+    },
+  );
+  return loadingContent;
+}
+
+// Loads `./Content` on demand only when Lightbox is mounted, committing as
+// soon as the chunk resolves instead of waiting through React 19's 300ms
+// Suspense reveal throttle after an empty fallback. Errors rethrow during
+// render so the surrounding ErrorBoundary handles them identically.
+function LightboxContentSlot(props: LightboxContentProps) {
+  const [contentComponent, setContentComponent] = useState<LightboxContentComponent | null>(() => loadedContent);
+  const [loadError, setLoadError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (contentComponent !== null) return undefined;
+    let active = true;
+    void loadLightboxContent().then(
+      (component) => {
+        if (active) setContentComponent(() => component);
+      },
+      (error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
+    return () => { active = false; };
+  }, [contentComponent]);
+
+  if (loadError !== null) throw loadError;
+  if (contentComponent === null) return null;
+  return createElement(contentComponent, props);
+}
 
 function BodyError({ frameHost, onReady, requestClose, returnLabel }: {
   frameHost: HTMLDivElement | null;
@@ -173,9 +217,7 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
         {frameMounted && <div ref={setFrameHost} className={styles.frame} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
       </div>
       <ErrorBoundary resetKeys={[showingMaster ? master.url : activeTileId]} fallback={<BodyError frameHost={frameHost} onReady={onReady} requestClose={requestClose} returnLabel={returnLabel} />}>
-        <Suspense fallback={null}>
-          <Content batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={onDelete} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
-        </Suspense>
+        <LightboxContentSlot batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={onDelete} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
       </ErrorBoundary>
     </DialogShell>
   );

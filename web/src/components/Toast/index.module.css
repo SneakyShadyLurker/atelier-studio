@@ -21,7 +21,7 @@
   display: grid;
   justify-items: center;
   pointer-events: none;
-  transition: opacity var(--dur-overlay) var(--ease-out);
+  transition: opacity var(--dur-overlay) var(--ease-out), left var(--dur-overlay) var(--ease-out), max-width var(--dur-overlay) var(--ease-out);
 }
 
 /* Each toast sits in a grid-track slot that opens from 0fr as it enters and
@@ -59,9 +59,14 @@
   padding-top: 0;
 }
 
-/* The track growth is geometry no token collapses: under reduced motion the
-   slot opens and closes at once and only the toast's own fade remains. */
+/* The track growth and sidebar-inset slide are geometry no token collapses:
+   under reduced motion the slot opens/closes at once and the stack keeps only
+   its opacity fade. */
 @media (prefers-reduced-motion: reduce) {
+  .stack {
+    transition: opacity var(--dur-overlay) var(--ease-out);
+  }
+
   .slot,
   .slotInner {
     transition: none;

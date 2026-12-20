@@ -1,6 +1,25 @@
 import { defineConfig, type Plugin } from 'vite';
 import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import { dedupeCssText } from './scripts/dedupeCss.ts';
+
+function dedupeCssModules(): Plugin {
+  return {
+    name: 'atelier-dedupe-css-modules',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_options, bundle) {
+      // Deduplicate each CSS asset strictly within itself (keep-last) so every
+      // emitted asset's bytes remain a pure deterministic function of its own
+      // pre-hash input and safe under long-lived immutable caching.
+      for (const [name, asset] of Object.entries(bundle)) {
+        if (!name.endsWith('.css')) continue;
+        if (asset.type !== 'asset' || typeof asset.source !== 'string') continue;
+        asset.source = dedupeCssText(asset.source);
+      }
+    },
+  };
+}
 
 // web/index.html carries the production meta CSP, which allows only external
 // stylesheets (`style-src 'self'`) plus inline style attributes
@@ -36,7 +55,7 @@ export default defineConfig(({ mode }) => ({
   // The Babel pass runs in worker threads because it dominates build time, so
   // every Babel option passed here must stay worker-transferable (module names
   // or the plugin-react preset, no inline functions).
-  plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()] }), devInlineStyles()],
+  plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()] }), devInlineStyles(), dedupeCssModules()],
   server: {
     port: 5173,
     strictPort: true,
@@ -52,7 +71,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: 'dist',
     sourcemap: mode !== 'production',
-    target: 'es2022',
+    target: 'es2024',
     // Every engine the client supports implements <link rel=modulepreload>;
     // one that does not merely skips preloading.
     modulePreload: { polyfill: false },
@@ -62,13 +81,11 @@ export default defineConfig(({ mode }) => ({
         codeSplitting: {
           // Order matters: persist FIRST so react-query-persist-client/idb-keyval
           // win over the broader data group. Then react (react/react-dom) and
-          // data (@tanstack/zustand) split so a React-only change doesn't bust
-          // the data chunk hash and vice versa. Membership is Rolldown-determined
-          // — confirmed via a real `vite build`.
+          // data (@tanstack/zustand/zod) split cleanly for long-term caching.
           groups: [
             { name: 'persist', test: /[\\/]node_modules[\\/](@tanstack[\\/]react-query-persist-client|idb-keyval)[\\/]/ },
             { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom)[\\/]/ },
-            { name: 'data', test: /[\\/]node_modules[\\/](@tanstack|zustand)[\\/]/ },
+            { name: 'data', test: /[\\/]node_modules[\\/](@tanstack|zustand|zod)[\\/]/ },
           ],
         },
       },

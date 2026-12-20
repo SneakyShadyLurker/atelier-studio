@@ -14,7 +14,7 @@ import { useIsPhone } from '../../hooks/useIsPhone';
 import { useAtelierStore, type AppView } from '../../store/atelier';
 import { I } from '../icons/I';
 import { Meta } from '../Meta';
-import BatchOverflowMenu, { buildBatchOverflowGroups, type BatchOverflowAction } from '../BatchOverflowMenu';
+import BatchOverflowMenu, { hasBatchOverflowItems, type BatchOverflowAction } from '../BatchOverflowMenu';
 import BatchPrompt from './BatchPrompt';
 import MovePopover from '../MovePopover';
 import FailedTile from '../tile/FailedTile';
@@ -100,7 +100,7 @@ interface TileRowProps {
   onAnimateTile?: TileHandoff | undefined;
   onTellStoryTile?: TileHandoff | undefined;
   onCreateCardTile?: TileHandoff | undefined;
-  creatingCard: boolean;
+  creatingCard?: boolean | undefined;
 }
 
 // Per-tile wrapper that produces the per-tile click closures internally.
@@ -142,6 +142,14 @@ function TileRowImpl({
   // ImageTile holds it over the mat until the final image has decoded. Only a
   // loading tile subscribes to anything; a done tile's selector is constant.
   const livePreview = useAtelierStore((state) => (tile.status === 'loading' ? state.previews.get(tile.id)?.url : undefined));
+  // Subscribe per tile to character-card pending status when App does not pass
+  // an explicit Set down, so starting/finishing a card re-renders only this tile.
+  const storeCreatingCard = useAtelierStore((state) => (
+    creatingCard === undefined && onCreateCardTile !== undefined && tile.status === 'done'
+      ? state.cardPendingTileIds.has(tile.id)
+      : false
+  ));
+  const resolvedCreatingCard = creatingCard ?? storeCreatingCard;
   const [lastPreview, setLastPreview] = useState<string | undefined>(undefined);
   if (livePreview !== undefined && livePreview !== lastPreview) setLastPreview(livePreview);
   if (tile.status === 'loading') {
@@ -198,7 +206,7 @@ function TileRowImpl({
       canExtend={canExtendVideoTile(batch, tile, i2vAvailable)}
       extending={extendingTileId === tile.id}
       canCreateCard={onCreateCardTile !== undefined && !isVideoMime(tile.mime)}
-      creatingCard={creatingCard}
+      creatingCard={resolvedCreatingCard}
       onOpen={() => { onOpenTile(batch, tile); }}
       onDownload={() => { onTileAction('download', batch, tile); }}
       onDelete={() => { onTileAction('delete', batch, tile); }}
@@ -277,11 +285,11 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   // the header reads, so it costs nothing extra and stays memo-stable.
   const i2vModel = findI2VModel(modelById.values());
   const i2vAvailable = i2vModel !== undefined;
-  const hasMoreItems = buildBatchOverflowGroups({ batch, promptsEnabled, readOnlyActions, i2vAvailable, promptTruncated, isPhone }).length > 0;
+  const hasMoreItems = hasBatchOverflowItems({ batch, promptsEnabled, i2vAvailable, promptTruncated, isPhone });
   // Losing the last canonical item dismisses the existing menu through its
   // ordinary exit lifecycle, and cannot leave a latent open state behind.
   if (moreOpen && !hasMoreItems) setMoreOpen(false);
-  const batchIsVideo = modelById.get(batch.modelId)?.outputsVideo === true;
+  const batchIsVideo = batchModel?.outputsVideo === true;
   const sequenceLabel = sequenceChipLabel(batch);
   const storyLabel = storyChipLabel(batch);
   const masterReadyOnTail = isSequenceTail(batch) && batch.sequence?.masterStatus === 'ready';
@@ -590,7 +598,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
             onAnimateTile={onAnimateTile}
             onTellStoryTile={onTellStoryTile}
             onCreateCardTile={onCreateCardTile}
-            creatingCard={cardPendingTileIds?.has(tile.id) === true}
+            creatingCard={cardPendingTileIds !== undefined ? cardPendingTileIds.has(tile.id) : undefined}
           />
           </ViewTransition>
         ))}
@@ -598,7 +606,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
       {/* The row's progress announcement lives outside the row's view-transition
           boundary: a text change inside it would activate the row's update on
           every tile completion and hold the whole row non-hit-testable. */}
-      {createPortal(<div className="srOnly" role="status" aria-live="polite">{everActive ? liveStatus : ''}</div>, document.body)}
+      {createPortal(<div className="srOnly" role="status" aria-live="polite">{liveStatus}</div>, document.body)}
     </section>
   );
 }
@@ -610,4 +618,4 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
 // re-renders just the owning batch, not the whole infinite-scrolled history
 // grid. Inside the owning batch every `TileRow` re-renders against
 // the new batch; keyed rows keep their DOM.
-export default BatchView;
+export default memo(BatchView);

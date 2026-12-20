@@ -167,6 +167,12 @@ type TerminalTile = Exclude<Tile, { status: 'loading' }>;
 export const CANCEL_TOMBSTONE_TTL_MS = 5 * 60_000;
 export const CANCEL_TOMBSTONE_FINISHED_MS = 60_000;
 const cancelTombstones = new Map<string, number>();
+// Strictly-canonical snapshots and exact verified `(data -> previous)` pairs
+// produced by non-regressing in-place cache writes (or already verified by
+// `reconcileHistoryPages`). Keying on the exact predecessor guarantees a
+// server refetch or out-of-order snapshot never bypasses regression checks.
+const strictlyCanonicalData = new WeakSet<HistoryData>();
+const verifiedPredecessor = new WeakMap<HistoryData, HistoryData | undefined>();
 
 function tombstoneLive(tile: Tile, now: number): boolean {
   const confirmedAt = cancelTombstones.get(tile.id);
@@ -301,13 +307,28 @@ function misplacedRows(rows: readonly Batch[]): Set<Batch> {
  * Returns `data` itself, allocating nothing, when there is nothing to fix.
  */
 export function reconcileHistoryPages(data: HistoryData, previous?: HistoryData): HistoryData {
-  const now = Date.now();
-  const ordered = strictlyCanonical(data);
-  if (ordered && !hasTombstonedTile(data, now)) {
-    if (previous === undefined) return data;
-    if (strictlyCanonical(previous) && !regressesAgainst(data, previous)) return data;
+  if (cancelTombstones.size === 0 && verifiedPredecessor.has(data) && verifiedPredecessor.get(data) === previous) {
+    return data;
   }
-  return normalizeHistoryPages(data, previous, now);
+  const now = Date.now();
+  const ordered = strictlyCanonicalData.has(data) || strictlyCanonical(data);
+  if (ordered && !hasTombstonedTile(data, now)) {
+    strictlyCanonicalData.add(data);
+    if (previous === undefined) {
+      if (cancelTombstones.size === 0) verifiedPredecessor.set(data, undefined);
+      return data;
+    }
+    const prevOrdered = strictlyCanonicalData.has(previous) || strictlyCanonical(previous);
+    if (prevOrdered) strictlyCanonicalData.add(previous);
+    if (prevOrdered && !regressesAgainst(data, previous)) {
+      if (cancelTombstones.size === 0) verifiedPredecessor.set(data, previous);
+      return data;
+    }
+  }
+  const normalized = normalizeHistoryPages(data, previous, now);
+  strictlyCanonicalData.add(normalized);
+  if (cancelTombstones.size === 0) verifiedPredecessor.set(normalized, previous);
+  return normalized;
 }
 
 function normalizeHistoryPages(data: HistoryData, previous: HistoryData | undefined, now: number): HistoryData {
@@ -371,14 +392,27 @@ function normalizeHistoryPages(data: HistoryData, previous: HistoryData | undefi
   return retagHistoryData({ ...data, pages });
 }
 
-function setPage(data: HistoryData, index: number, items: readonly Batch[], loadingDelta = 0): HistoryData {
+function setPage(
+  data: HistoryData,
+  index: number,
+  items: readonly Batch[],
+  loadingDelta = 0,
+  nonRegressing = true,
+): HistoryData {
   const pages = data.pages.map((page, i) => (i === index ? tagPage(page, items) : page));
-  return {
+  const next: HistoryData = {
     ...data,
     loadingTileCount: Math.max(0, loadingCountForData(data) + loadingDelta),
     pages,
     activeByModel: activeByModelFromPages(pages),
   };
+  if (strictlyCanonicalData.has(data)) {
+    strictlyCanonicalData.add(next);
+    if (nonRegressing && cancelTombstones.size === 0) {
+      verifiedPredecessor.set(next, data);
+    }
+  }
+  return next;
 }
 
 // Every optimistic history write goes through here. Two things a plain
@@ -518,6 +552,7 @@ export function updateBatchTile(
     const page = data.pages[idx];
     if (!page) return data;
     let loadingDelta = 0;
+    let regressed = false;
     const items = page.items.map((batch) =>
       batch.id !== batchId
         ? batch
@@ -527,12 +562,13 @@ export function updateBatchTile(
               {
                 if (existing.id !== tile.id) return existing;
                 const nextTile = { ...tile, seed: existing.seed, ...(existing.refImageIds ? { refImageIds: existing.refImageIds } : {}) };
+                if (terminalRegresses(nextTile, existing)) regressed = true;
                 loadingDelta += loadingCountForTile(nextTile) - loadingCountForTile(existing);
                 return nextTile;
               }),
           },
     );
-    return setPage(data, idx, items, loadingDelta);
+    return setPage(data, idx, items, loadingDelta, !regressed);
   });
 }
 

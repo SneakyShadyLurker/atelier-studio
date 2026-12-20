@@ -195,7 +195,31 @@ export function useTooltipDismiss(): void {
     };
 
     let observing = false;
-    const observer = new MutationObserver(() => { sync(); });
+    const mutationAffectsHost = (records: readonly MutationRecord[]): boolean => {
+      const targets = [hovered, focused, shown].filter((node): node is HTMLElement => node !== null);
+      if (targets.some((host) => !host.isConnected)) return true;
+      for (const record of records) {
+        if (record.type === 'attributes') {
+          const el = record.target;
+          if (!(el instanceof Element)) continue;
+          if (el.tagName === 'DIALOG' || record.attributeName === 'open') return true;
+          for (const host of targets) {
+            if (el === host || el.contains(host)) return true;
+          }
+        } else if (record.type === 'childList') {
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && (node.tagName === 'DIALOG' || node.querySelector('dialog') !== null)) return true;
+          }
+          for (const node of record.removedNodes) {
+            if (node instanceof Element && (node.tagName === 'DIALOG' || node.querySelector('dialog') !== null)) return true;
+          }
+        }
+      }
+      return false;
+    };
+    const observer = new MutationObserver((records) => {
+      if (mutationAffectsHost(records)) sync();
+    });
 
     // Interaction liveness, not placement: only whether the intended host
     // intersects at all is read, by one observer for that host alone.

@@ -1,7 +1,7 @@
 import { MAX_TILE_COUNT, VAR_TOKEN_PATTERN } from '@atelier/shared';
 import type { Model, Ratio } from '@atelier/shared';
 import { AI_FILL_MAX_SLOTS, hasAiFillTokens, parseAiFillTokens } from '@atelier/shared/ai-fill';
-import { addTransitionType, memo, startTransition, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, ViewTransition, type RefObject } from 'react';
+import { addTransitionType, memo, startTransition, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, ViewTransition, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { textModelsOpts } from '../../api/textModels';
 import { warmTextModel } from '../../api/warmTextModel';
@@ -58,6 +58,7 @@ const BYOK_SENTINEL = '__BYOK__';
 const HOST_STATUS_WORDS = { online: 'Online', offline: 'Offline' } as const;
 
 function countLiveTokens(value: string): number {
+  if (!value.includes('{{')) return 0;
   const variablePattern = new RegExp(VAR_TOKEN_PATTERN, 'g');
   const variables = value.match(variablePattern)?.length ?? 0;
   let remaining = value.replace(variablePattern, '');
@@ -76,7 +77,7 @@ function countLiveTokens(value: string): number {
 // through the session media cache instead of the full, no-store original.
 function SourceStillThumb({ uploadId }: { uploadId: string }) {
   const { src } = useCachedMedia(refImageThumbUrl(uploadId));
-  return <img src={src} alt="Source still" draggable={false} />;
+  return <img src={src} alt="Source still" decoding="async" draggable={false} />;
 }
 
 function formatCheckedAgo(checkedAt: number): string {
@@ -96,7 +97,7 @@ const counts: readonly ChipSelectOption<Count>[] = Array.from(
   },
 );
 
-interface ComposerProps {
+export interface ComposerProps {
   models: readonly Model[];
   modelById: ReadonlyMap<string, Model>;
   prompt: string;
@@ -508,7 +509,8 @@ function Composer({
     if (composerHasContent && !inFeedRows) return;
     setComposerMinimized(true);
   }, { enabled: !isPhone && !collapsed && !forceExpanded });
-  useEffect(() => registerComposerYield(yieldViewport));
+  const onComposerYield = useEffectEvent(() => { yieldViewport(); });
+  useEffect(() => registerComposerYield(onComposerYield), []);
   // Idle is not leaving: a caret resting in a field the reader has typed in
   // since the last submit, whose text is not what that submit sent, is the
   // reader composing the next prompt, however long the pause. A scroll or a
@@ -525,11 +527,11 @@ function Composer({
     if (!composing()) yieldViewport();
   });
   // Presses inside the dock reach it even while a view transition has it
-  // captured (lib/viewTransitionGuard).
+  // captured (lib/viewTransitionGuard). Re-binds only when the inventory shell swaps.
   useEffect(() => {
     const wrap = wrapRef.current;
     return wrap ? protectPresses(wrap) : undefined;
-  });
+  }, [showingInventory]);
   useKeyboardScopeActive('composer', composerKeyboardActive);
   useKeyboardScoped('composer', 'Escape', (event) => {
     // Escape during IME composition dismisses the candidate window, not us.

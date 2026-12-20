@@ -7,14 +7,21 @@ import { prepareQueueLiveRegion } from './lib/queueLiveAnnouncer';
 import { flushSync } from 'react-dom';
 import App from './App';
 import { bootstrapSession, fetchSession } from './api/session';
-import { collectionKeys } from './api/collections';
-import { historyKeys } from './api/history';
-import { modelKeys } from './api/models';
+import { collectionKeys, collectionListOpts } from './api/collections';
+import { historyKeys, historyOpts } from './api/history';
+import { modelKeys, modelsOpts } from './api/models';
 import { promptKeys } from './api/prompts';
+import { parseUrlState } from './store/urlState';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { createHistoryBroadcastMutationCache } from './hooks/broadcastHistory';
 import { installHistoryRetention } from './hooks/historyRetention';
-import { createIDBPersister, PERSIST_CACHE_VERSION, preparePersistenceScope, shouldDehydrateQuery } from './lib/persister';
+import {
+  createIDBPersister,
+  hasPreparedPersistedClient,
+  PERSIST_CACHE_VERSION,
+  preparePersistenceScope,
+  shouldDehydrateQuery,
+} from './lib/persister';
 import { createPreloadErrorHandler } from './lib/preloadRecovery';
 import { reportRecoverableError } from './lib/recoverableError';
 import { loadComposerPrefs, setComposerPrefsScope } from './lib/composerPrefs';
@@ -25,8 +32,10 @@ import { isSessionLocked, onSessionScopeInvalidated } from './lib/sessionScope';
 import './styles/global.css';
 
 // Lazy so web-vitals (and its reporting code) splits off the entry chunk and
-// loads only once the app is idle.
-const loadWebVitals = () => { void import('./lib/webVitals').then((m) => { m.startWebVitals(); }); };
+// loads independently on idle regardless of session or storage outcome.
+const registerVitals = () => {
+  void import('./lib/webVitals').then((m) => { m.startWebVitals(); });
+};
 
 const root = document.getElementById('root');
 // Mutations must never auto-retry: a retried /generate or /uploads would
@@ -45,6 +54,7 @@ if (!root) {
 interface ReadyRuntime {
   readonly queryClient: QueryClient;
   readonly persister: ReturnType<typeof createIDBPersister>;
+  readonly bootStartedAt: number;
 }
 
 function SessionScopedApp() {
@@ -78,9 +88,35 @@ function SessionScopedApp() {
       if (ready && !isSessionLocked()) void fetchSession(controller.signal).catch(() => undefined);
     };
     window.addEventListener('focus', checkSession);
+    const bootStartedAt = Date.now();
+    const isInactive = () => !active || isSessionLocked();
     void bootstrapSession(controller.signal).then(async ({ cacheScope }) => {
+      if (isInactive()) return;
+      const queryClient = new QueryClient({
+        defaultOptions: { mutations: { retry: false } },
+        mutationCache: createHistoryBroadcastMutationCache(),
+      });
+      // History scopes the reader leaves keep only their newest pages.
+      installHistoryRetention(queryClient);
+      // Models are never persisted (live availability), so starting /models in
+      // parallel with IDB prep cannot conflict with hydration or revert state.
+      void queryClient.query(modelsOpts()).catch(() => undefined);
+
       await preparePersistenceScope(cacheScope);
-      if (!active || isSessionLocked()) return;
+      if (isInactive()) return;
+      const hasCached = await hasPreparedPersistedClient(cacheScope);
+      if (isInactive()) return;
+      // Only start persistable queries ahead of mount on an uncached cold boot.
+      // When IndexedDB holds persisted pages/collections, PersistQueryClientProvider
+      // must hydrate first so cancelQueries revert states and multi-page history
+      // stay intact before onSuccess revalidates them.
+      if (!hasCached) {
+        void queryClient.query(collectionListOpts()).catch(() => undefined);
+        const initialRoute = parseUrlState(new URLSearchParams(window.location.search));
+        if (initialRoute.view.kind === 'unsorted' || initialRoute.view.kind === 'pinned') {
+          void queryClient.infiniteQuery(historyOpts(initialRoute.view, initialRoute.q)).catch(() => undefined);
+        }
+      }
       setRollQueueScope(cacheScope);
       useAtelierStore.getState().hydrateRollQueue(loadRollQueue());
       persistRollQueue(useAtelierStore.getState().draft.rollQueue);
@@ -88,11 +124,10 @@ function SessionScopedApp() {
       useAtelierStore.getState().hydrateComposerPrefs(loadComposerPrefs());
       stopSavingPrompt = installComposerPromptPersistence();
       ready = {
-        queryClient: new QueryClient({ defaultOptions: { mutations: { retry: false } }, mutationCache: createHistoryBroadcastMutationCache() }),
+        queryClient,
         persister: createIDBPersister(cacheScope),
+        bootStartedAt,
       };
-      // History scopes the reader leaves keep only their newest pages.
-      installHistoryRetention(ready.queryClient);
       setRuntime(ready);
     }).catch(() => { if (active) setError(true); });
     return () => {
@@ -114,7 +149,7 @@ function SessionScopedApp() {
     );
   }
 
-  const { queryClient, persister } = runtime;
+  const { queryClient, persister, bootStartedAt } = runtime;
   return (
     <PersistQueryClientProvider
       client={queryClient}
@@ -125,10 +160,14 @@ function SessionScopedApp() {
         dehydrateOptions: { shouldDehydrateQuery },
       }}
       onSuccess={() => {
-        void queryClient.invalidateQueries({ queryKey: historyKeys.all() });
-        void queryClient.invalidateQueries({ queryKey: collectionKeys.all() });
-        void queryClient.invalidateQueries({ queryKey: modelKeys.all() });
-        void queryClient.invalidateQueries({ queryKey: promptKeys.all() });
+        // Revalidate hydrated cache entries that are not already refreshing
+        // from the cold-boot prefetches above.
+        const needsRevalidate = (query: { state: { fetchStatus: string; dataUpdatedAt: number } }) =>
+          query.state.fetchStatus !== 'fetching' && query.state.dataUpdatedAt < bootStartedAt;
+        void queryClient.invalidateQueries({ queryKey: historyKeys.all(), predicate: needsRevalidate });
+        void queryClient.invalidateQueries({ queryKey: collectionKeys.all(), predicate: needsRevalidate });
+        void queryClient.invalidateQueries({ queryKey: modelKeys.all(), predicate: needsRevalidate });
+        void queryClient.invalidateQueries({ queryKey: promptKeys.all(), predicate: needsRevalidate });
       }}
     >
       <App />
@@ -147,7 +186,7 @@ createRoot(root, { onRecoverableError: reportRecoverableError }).render(
 );
 
 if ('requestIdleCallback' in window) {
-  window.requestIdleCallback(() => { loadWebVitals(); });
+  window.requestIdleCallback(registerVitals);
 } else {
-  setTimeout(loadWebVitals, 0);
+  setTimeout(registerVitals, 0);
 }

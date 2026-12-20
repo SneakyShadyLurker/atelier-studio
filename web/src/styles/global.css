@@ -136,25 +136,18 @@ html[data-input='pointer'] :focus-visible:not(input, textarea, select, [contente
    stack): the desktop sidebar's effective width, so they centre over the
    column the Composer lives in rather than the raw viewport. Derived from the
    --sidebar-width token and App's collapsed flag; unset (consumers fall back
-   to 0px) on phones, while collapsed, or when no app sidebar is mounted. */
+   to 0px) on phones, while collapsed, or when no app sidebar is mounted.
+   Consumers animate their own `left`/`width` directly rather than transitioning
+   this inherited property on :root, avoiding a full-document cascade per frame
+   during sidebar collapse/expand. */
 @property --content-inset-left {
   syntax: '<length>';
   inherits: true;
   initial-value: 0px;
 }
 
-:root {
-  transition: --content-inset-left var(--dur-overlay) var(--ease-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    transition: none;
-  }
-}
-
 @media (width >= 768px) {
-  :root:has(#atelier-sidebar):not(:has([data-sidebar-collapsed='true'])) {
+  :root[data-sidebar-inset='open'] {
     --content-inset-left: var(--sidebar-width);
   }
 }

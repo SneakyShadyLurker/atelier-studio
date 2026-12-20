@@ -191,6 +191,15 @@ test('focus, attaching a reference and typing a fill hint at distinct writers wi
 });
 
 describe('Composer BYOK model gating', () => {
+  test('Ideogram composition waits for unsupported references to be removed', () => {
+    const model = { ...localModel, ideogramLayout: true as const };
+    useAtelierStore.getState().setDraft({
+      refImages: [{ clientId: 'ref', serverId: 'upload', status: 'ready', mime: 'image/png', sizeBytes: 1, previewUrl: '/ref.png' }],
+    });
+    renderComposer({ models: [model], modelById: new Map([[model.id, model]]), modelId: model.id });
+    expect(screen.getByRole('button', { name: 'Ideogram / Auto' }).hasAttribute('disabled')).toBe(true);
+  });
+
   test('a model that does not support attached refs keeps the danger status', () => {
     useAtelierStore.getState().setDraft({
       refImages: [{

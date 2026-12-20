@@ -3,6 +3,7 @@ import type { ApiErrorCode } from '@atelier/shared';
 import { BYOK_NOT_CONFIGURED_ERROR } from '@atelier/shared';
 import type { ResolvedGenerateRequest } from '../orchestrator';
 import { createBatch } from '../orchestrator/createBatch';
+import { compatibleIdeogramOptions } from '../prompts/ideogramScene';
 import { supportsMossPlanning } from './moss';
 import { RefImagesNotFoundError, refImageByteTotal } from '../orchestrator/refImages';
 import { reportIfCorruption } from '../db/integrity';
@@ -247,6 +248,11 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
   if (registryEntry.model.requiresReferenceImages && !refImageIds?.length) {
     return invalidFieldResponse(c, 'refImageIds', 'model requires a reference image');
   }
+  const ideogram = parsed.value.ideogram;
+  if (ideogram && (entry.localFamily !== 'ideogram' || !compatibleIdeogramOptions(ideogram, refImageIds?.length ?? 0)
+    || (!parsed.value.prompt && (ideogram.plan || ideogram.caption)))) {
+    return invalidFieldResponse(c, 'ideogram', 'Check the Ideogram layout, prompt length and reference pictures');
+  }
   const moss = parsed.value.moss;
   // A wrapped encoder can replay its automatic prose expansion, but cannot
   // consume a plan or promise placement. Reference-only rows have no prose mode.
@@ -302,6 +308,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
   try {
     const request: ResolvedGenerateRequest = {
       prompt,
+      ...(ideogram ? { ideogram } : {}),
       ...(moss ? { moss } : {}),
       modelId: parsed.value.modelId,
       ratio: parsed.value.ratio,
@@ -408,7 +415,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     const prepared = created.prepared;
     // Sealed artifact storage queues instead of starting: the batch may need
     // to read stored refs/sources, and dequeue resumes it on unseal.
-    const needsPreparation = queuedFill !== null || moss !== undefined || (pool === 'local' && promptNeedsQueuedExpansion(
+    const needsPreparation = queuedFill !== null || ideogram !== undefined || moss !== undefined || (pool === 'local' && promptNeedsQueuedExpansion(
       c.var.config, request.modelId, request.prompt, request.refImageIds?.length ?? 0,
     ));
     // Every pool keeps this user's accepted queue order even if a newer,

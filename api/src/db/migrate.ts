@@ -10,7 +10,7 @@ import { namedArtifactDir, namedArtifactRoot } from '../storage/files';
 import type { AppLogger } from '../observability/logger';
 import { LEGACY_SEED, type TextSeed } from './textSeed';
 
-export const BINARY_SCHEMA_VERSION = 71;
+export const BINARY_SCHEMA_VERSION = 72;
 export const REBUILD_TABLE_PREFIX = '__atelier_rebuild_';
 
 export class MigrationError extends Error {
@@ -631,6 +631,7 @@ const migration67Sql = loadMigration('0067_queued_ai_fill.sql');
 // (2026-12-17). NULL means not set; existing rows keep NULL.
 const migration68Sql = loadMigration('0068_text_models_sampling.sql');
 const migration69Sql = loadMigration('0069_moss_fast_mode.sql');
+const migration72Sql = loadMigration('0072_ideogram_scene.sql');
 const migration71Sql = loadMigration('0071_moss_scene.sql');
 
 // Two plain ADD COLUMNs, each guarded on its own table so a replay or a
@@ -1876,6 +1877,7 @@ const migrations: readonly Migration[] = [
   { version: 69, fn: (db) => { addColumnIfMissing(db, 'user_preferences', 'moss_fast_mode', migration69Sql); } },
   { version: 70, fn: migration70Run },
   { version: 71, fn: (db) => { addColumnIfMissing(db, 'batches', 'moss_json', migration71Sql); } },
+  { version: 72, fn: (db) => { addColumnIfMissing(db, 'batches', 'ideogram_json', migration72Sql); } },
 ];
 
 export function migrate(

@@ -66,7 +66,7 @@ describe('skin-marking ban', () => {
   const writers = WRITERS;
 
   for (const [name, prompt] of Object.entries(writers)) {
-    const moss = name.endsWith('/moss-base');
+    const moss = name.includes('/ideogram') || name.endsWith('/moss-base');
     const h3 = name.endsWith('/minimax-h3-image');
     it(`${name} carries the ${moss ? 'MOSS' : h3 ? 'H3 Image' : 'no-micro-texture'} ban`, () => {
       expect(prompt).toContain(moss ? SKIN_MARKING_BAN_MOSS : h3 ? SKIN_MARKING_BAN_H3 : SKIN_MARKING_BAN);
@@ -76,7 +76,7 @@ describe('skin-marking ban', () => {
   // The texture tail is per family: only MOSS writers name skin texture,
   // MiniMax H3 Image writers leave skin wording to the user, and every other
   // writer keeps the no-micro-texture tail.
-  it('names pores for MOSS writers only, and bans a micro-texture outside MOSS and H3 Image', () => {
+  it('matches detail to framing for MOSS and Ideogram', () => {
     for (const [name, prompt] of Object.entries({
       ...writers,
       'enhance/moss': MOSS_ENHANCE_SYSTEM_PROMPT,
@@ -86,7 +86,7 @@ describe('skin-marking ban', () => {
       'enhance/ideogram-edit': IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
       ...ENHANCE_WRITERS,
     })) {
-      const moss = name.endsWith('/moss-base') || name === 'enhance/moss';
+      const moss = name.includes('/ideogram') || name.endsWith('/moss-base') || name === 'enhance/moss';
       const h3 = name.endsWith('/minimax-h3-image') || name.startsWith('enhance/h3image');
       expect(prompt.includes('fine visible pores')).toBe(moss);
       expect(prompt.includes('never a named micro-texture')).toBe(!moss && !h3);
@@ -142,14 +142,9 @@ describe('skin-marking ban', () => {
     expect(H3_IMAGE_ENHANCE_SYSTEM_PROMPT).not.toContain('exactly as with grain');
   });
 
-  // Ideogram has no grain ban either; its writers take the generic arm.
-  it('enhance/ideogram carries the request-proof ban', () => {
-    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toContain(
-      `${SKIN_MARKING_BAN} This holds even when the user’s raw prompt names one: drop it.`,
-    );
-    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).toContain(
-      `${SKIN_MARKING_BAN} This applies to newly described skin`,
-    );
+  it('Ideogram preserves identifying details according to the framing', () => {
+    expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).toContain(SKIN_MARKING_BAN_MOSS);
+    expect(IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT).toContain(SKIN_MARKING_BAN_MOSS);
     expect(IDEOGRAM_ENHANCE_SYSTEM_PROMPT).not.toContain('exactly as with grain');
   });
 

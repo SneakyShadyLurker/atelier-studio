@@ -6,6 +6,7 @@ import type { BatchRow, TileRow } from './types';
 // adding it here is a compile error (a `query<T>` site is a cast, not a
 // runtime narrowing, so these lists own column coverage for every reader).
 const BATCH_COLUMN_KEYS = {
+  ideogram_json: true,
   moss_json: true,
   id: true, user_id: true, prompt: true, ratio: true, model_id: true,
   model_label: true, created_at: true, archived_at: true,

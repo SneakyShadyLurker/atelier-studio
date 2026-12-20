@@ -540,7 +540,7 @@ describe('MOSS brainstorm target', () => {
     expect(mossFieldWordBands('diptych').single).toBeLessThan(mossFieldWordBands('single').single);
   });
 
-  it('furnishes the place and composes several subjects, on MOSS alone', () => {
+  it('furnishes the place and composes several subjects for MOSS and Ideogram', () => {
     const moss = buildBrainstormSystemPrompt({ count: 3, modelId: 'moss-base' });
     expect(moss).toContain('field 3 describes the place in two or three sentences');
     expect(moss).toContain('That furnishing adds no lettering, sign or number, no further person and nothing a subject wears or holds.');
@@ -548,7 +548,7 @@ describe('MOSS brainstorm target', () => {
     expect(moss).toContain('Anchor each subject to a part of the frame');
     expect(moss).toContain('In field 2 finish one subject completely before starting the next.');
     expect(moss).toContain('MOSS follows a long prompt that places everything in the frame');
-    for (const modelId of ['minimax-h3-image', 'ideogram-4-6', 'gemini-3-pro-image-preview', 'some-other-model']) {
+    for (const modelId of ['minimax-h3-image', 'gemini-3-pro-image-preview', 'some-other-model']) {
       const other = buildBrainstormSystemPrompt({ count: 3, modelId });
       expect(other, modelId).toContain('the venue itself plus the one or two props that identify it');
       expect(other, modelId).not.toContain('furnishing');
@@ -621,21 +621,21 @@ describe('MiniMax H3 Image brainstorm target', () => {
 describe('Ideogram brainstorm target', () => {
   const record = `scene${BRAINSTORM_FIELD_SEPARATOR}subject${BRAINSTORM_FIELD_SEPARATOR}details`;
 
-  it('gets its own phrasing hint and keeps the default tail and length band', () => {
+  it('uses a positive tail, spatial grounding and adaptive length', () => {
     const sys = buildBrainstormSystemPrompt({ count: 3, modelId: 'ideogram-4-6' });
     expect(sys).toContain('Target model: Ideogram 4.6, whose prompts are converted into a structured caption before rendering.');
-    expect(sys).toContain('naming a slim waist outright');
+    expect(sys).toContain('Anchor each subject to a part of the frame');
     expect(sys).toContain('State exclusions positively as the visual state to render');
-    expect(sys).toContain('a simple solo portrait stays tight (~40-90 words across the three fields)');
-    expect(sys).toContain('detailed skin texture');
+    expect(sys).toContain('give every person equal attention');
+    expect(sys).toContain('Match detail to framing');
     expect(sys).not.toContain('Target model: a latest-generation');
     expect(sys).not.toContain('Target model: MiniMax H3 Image');
-    expect(assembleBrainstormCharacterPrompt(record, 'ideogram').text).toEndWith(BRAINSTORM_CONSTRAINTS);
+    expect(assembleBrainstormCharacterPrompt(record, 'ideogram').text).toEndWith(BRAINSTORM_CONSTRAINTS_MOSS);
   });
 
-  it('takes the plain photograph constraint the H3 Image target uses', () => {
+  it('respects the selected photographic lighting', () => {
     const photo = assembleBrainstormCharacterPrompt(record, 'ideogram', 'single', 'photograph');
-    expect(photo.text).toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT);
+    expect(photo.text).toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS);
     expect(photo.text).not.toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT);
   });
 });

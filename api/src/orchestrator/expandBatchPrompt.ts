@@ -1,16 +1,21 @@
+import { z } from 'zod';
+import { ideogramSettings, IdeogramPlanSchema, MAX_PROMPT_CHARS, type IdeogramOptions, type IdeogramScene } from '@atelier/shared';
+import { IDEOGRAM_PLAN_REPAIR, compileIdeogramPlan, ideogramDirection, ideogramPlanner, ideogramRequirements, ideogramTokens, parseIdeogramPlan } from '../prompts/ideogramScene';
 import type { Config } from '../config';
 import type { MossMode, MossOptions, MossPlan, MossPreview, Ratio } from '@atelier/shared';
 import { errorTypeOf } from '../observability/logger';
 import {
   H3_IMAGE_EDIT_ENHANCE_SYSTEM_PROMPT,
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
+  IDEOGRAM_DETAIL_SYSTEM_PROMPT,
   IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 import { catalogForConfig } from '../providers/comfyui/catalog';
 import { classifyImageModelTarget } from '../prompts/gptImagePhrasing';
-import { parseIdeogramCaption, type IdeogramCaptionKind } from '../prompts/ideogramCaption';
+import { parseModelJsonObject } from '../prompts/lenientJson';
+import { standaloneCaption } from '../prompts/ideogramCaption';
 import { MOSS_LAYOUT_SYSTEM_PROMPT, isStructuredPrompt, mossLayoutFromAnswer, mossLayoutWords, mossPromptWantsLayout, parseMossLayout, requestsOppositeViews } from '../prompts/mossLayout';
 import { compileMossPlan, coversMossSource, fallbackScene, isSinglePhraseGroup, mossConditioning, mossPlannerInput, mossTokenEstimate, profilePrompt, sceneFromAnswer } from '../prompts/mossScene';
 import { countPromptWords, promptNeedsExpansionForModel } from '../prompts/promptBudget';
@@ -97,26 +102,24 @@ async function captionIdeogramPrompt(
   modelId: string,
   deps: RewriteDeps,
   references: readonly Uint8Array[],
+  direction = '',
 ): Promise<string> {
   const skippedEvent = 'ideogram_prompt_caption_skipped';
   const skippedMessage = 'Ideogram prompt caption skipped';
   const images = await visionReferences(references, deps, skippedEvent, skippedMessage);
   if (images === null) return prompt;
-  const kind: IdeogramCaptionKind = images.length > 0 ? 'edit' : 'text-to-image';
+  const system = images.length > 0 ? IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT : IDEOGRAM_ENHANCE_SYSTEM_PROMPT;
   return rewriteBatchPrompt(prompt, modelId, deps, {
     // The caption writer: an admin's assignment locks it, and without one the
     // task resolves as Enhance.
     task: 'caption',
-    systemPrompt: images.length > 0 ? IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT : IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
+    systemPrompt: direction ? system + '\n' + direction : system,
     images,
     // The caption is one JSON object. Asking for JSON mode keeps a writer
     // that supports it from emitting an unbalanced object.
     responseFormat: 'json_object',
     timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.IDEOGRAM_CAPTION_TIMEOUT_MS),
-    finalize: (text) => {
-      const caption = parseIdeogramCaption(text);
-      return caption?.kind === kind ? caption.text : null;
-    },
+    finalize: (text) => standaloneCaption(text, images.length)?.text ?? null,
     accepts: () => true,
     rejectReason: 'not-a-caption',
     skippedEvent,
@@ -124,6 +127,102 @@ async function captionIdeogramPrompt(
     doneEvent: 'ideogram_prompt_captioned',
     doneMessage: 'Ideogram prompt captioned',
   });
+}
+
+const renderingDetails = z.object({
+  lighting: z.string().trim().min(1),
+  treatment: z.string().trim().min(1),
+});
+
+export async function prepareIdeogram(
+  prompt: string, modelId: string, ratio: Ratio, deps: RewriteDeps,
+  requested: IdeogramOptions, references: readonly Uint8Array[], enhance = false,
+): Promise<IdeogramScene> {
+  const options = enhance && requested.caption ? ideogramSettings(requested) : requested;
+  const count = references.length;
+  const exact = standaloneCaption(options.caption ?? prompt, count);
+  const finish = (conditioning: string, fallback?: string): IdeogramScene => {
+    const estimatedTokens = ideogramTokens(conditioning);
+    const warning = estimatedTokens > 2048 ? 'This input may exceed 2,048 tokens. Your text was kept in full.' : '';
+    const notice = [fallback, warning].filter(Boolean).join(' ');
+    return { ...options, conditioning, estimatedTokens, ...(notice ? { fallback: notice } : {}) };
+  };
+  if (options.plan) {
+    const original = compileIdeogramPlan(options.plan, !!options.boxes, options.mode === 'diptych');
+    if (!enhance) return finish(original);
+    // Appending only rendering details keeps every manual identity, gesture,
+    // region and style edit intact. A failed Enhance must not submit a replay.
+    const extra = await rewriteBatchPrompt(prompt, modelId, deps, {
+      task: 'caption', writerInput: JSON.stringify({ prompt, plan: options.plan }),
+      systemPrompt: IDEOGRAM_DETAIL_SYSTEM_PROMPT + '\n' + ideogramDirection(ratio, options),
+      responseFormat: 'json_object',
+      timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.IDEOGRAM_CAPTION_TIMEOUT_MS),
+      accepts: () => true, rejectReason: 'invalid-detail',
+      skippedEvent: 'ideogram_detail_skipped', skippedMessage: 'Ideogram detail skipped',
+      doneEvent: 'ideogram_detail_written', doneMessage: 'Ideogram detail written',
+    });
+    const details = extra === prompt ? null : renderingDetails.safeParse(parseModelJsonObject(extra)).data;
+    const plan = details && IdeogramPlanSchema.safeParse({
+        ...options.plan, lighting: options.plan.lighting + ' ' + details.lighting, treatment: options.plan.treatment + ' ' + details.treatment,
+      }).data;
+    if (plan) {
+      const compiled = compileIdeogramPlan(plan, !!options.boxes, options.mode === 'diptych');
+      if (compiled.length <= MAX_PROMPT_CHARS && ideogramTokens(compiled) <= 2048) return { ...finish(compiled), plan };
+    }
+    return finish(prompt, 'Could not enhance the applied layout within the prompt budget.');
+  }
+  if (options.caption && exact) return finish(exact.text);
+  if (options.mode === 'original' || (!enhance && !deps.config.IDEOGRAM_AUTO_CAPTION)) {
+    return finish(exact?.text ?? prompt, options.mode !== 'original' ? 'Automatic captions are disabled.' : undefined);
+  }
+  const directed = (options.profile ?? 'auto') !== 'auto' || options.boxes === true || options.mode !== 'auto'
+    || options.roles?.some((role) => role !== 'auto') === true || options.referenceMode === 'compose';
+  if (exact && !directed && !enhance) return finish(exact.text);
+  const diptych = !count && (options.mode === 'diptych' || requestsOppositeViews(prompt));
+  if (!count) {
+    const system = ideogramPlanner(ratio, options, diptych);
+    const write = (systemPrompt: string) => rewriteBatchPrompt(prompt, modelId, deps, {
+      task: 'caption', sceneLayout: true, systemPrompt,
+      responseFormat: 'json_object',
+      timeoutMs: (profile) => promptRewriteTimeoutMs(profile, deps.config.IDEOGRAM_CAPTION_TIMEOUT_MS),
+      accepts: () => true, rejectReason: 'invalid-plan',
+      skippedEvent: 'ideogram_plan_skipped', skippedMessage: 'Ideogram plan skipped',
+      doneEvent: 'ideogram_plan_written', doneMessage: 'Ideogram plan written',
+    });
+    let answer = await write(system);
+    let plan = answer === prompt ? undefined : parseIdeogramPlan(answer, prompt, diptych);
+    // A provider skip returns the original verbatim. Repair only a writer
+    // answer, never a transport failure, refusal or cancelled request.
+    const required = ideogramRequirements(prompt);
+    const needsPlan = diptych || options.boxes === true || options.mode === 'layout' || !!required.count || required.lettering.length > 0;
+    const complex = needsPlan
+      || mossPromptWantsLayout(prompt) || answer.includes('"items"');
+    if (!plan && complex && answer !== prompt && !deps.signal.aborted) {
+      answer = await write(system + '\n' + IDEOGRAM_PLAN_REPAIR);
+      plan = answer === prompt ? undefined : parseIdeogramPlan(answer, prompt, diptych);
+    }
+    if (plan) {
+      const compiled = compileIdeogramPlan(plan, !!options.boxes, diptych);
+      if (compiled.length <= MAX_PROMPT_CHARS && ideogramTokens(compiled) <= 2048) {
+        return { ...finish(compiled), plan, mode: diptych ? 'diptych' : options.mode };
+      }
+      return finish(prompt, 'The planned caption exceeded the prompt budget. Using the full original prompt.');
+    }
+    // A compatible writer may still answer in the native format. Do not
+    // silently accept a flattened group in place of editable identities.
+    // A skip returns the input verbatim. Normalizing a pasted caption here
+    // could make a failed Enhance look like a successful rewrite.
+    const native = answer === prompt || deps.signal.aborted ? null : standaloneCaption(answer, 0);
+    if (native && !needsPlan && native.text.length <= MAX_PROMPT_CHARS && ideogramTokens(native.text) <= 2048) {
+      return finish(native.text, 'The writer returned a caption without editable regions.');
+    }
+    return finish(prompt, 'Could not verify every scene element. Using the full original prompt.');
+  }
+  const result = await captionIdeogramPrompt(prompt, modelId, deps, references, ideogramDirection(ratio, options));
+  if (result !== prompt && ideogramTokens(result) > 2048) {
+    return finish(prompt, 'The edit caption exceeded the prompt budget. Using the full original prompt.');
+  }
+  return finish(result, result === prompt ? 'The edit writer was unavailable or returned an invalid instruction. Using the original prompt.' : undefined);
 }
 
 async function layoutMossPrompt(prompt: string, modelId: string, deps: RewriteDeps, frontBack: boolean): Promise<{ text: string; plan?: MossPlan }> {

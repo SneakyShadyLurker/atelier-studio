@@ -154,7 +154,7 @@ describe('buildAiFillSystemPrompt Ideogram target', () => {
     expect(ideogram).toContain('converted into the model\'s structured caption before rendering');
     expect(ideogram).toContain('There is no word budget');
     expect(ideogram).toContain('State exclusions POSITIVELY');
-    expect(ideogram).toContain('name a slim waist outright');
+    expect(ideogram).toContain('Preserve requested builds and framing');
     expect(ideogram).toContain(USER_PROVIDED_AGE_RULE);
     expect(ideogram).not.toContain('Target model: MOSS Image');
     expect(ideogram).not.toContain('Target model: MiniMax H3 Image');

@@ -52,7 +52,7 @@ export const MOSS_PROMPT_MAX_WORDS = Math.floor(MAX_PROMPT_CHARS / 7 / 50) * 50;
 // has no word budget and is never condensed.
 export function promptNeedsExpansionForModel(modelId: string, prompt: string, referenceCount = 0): boolean {
   const target = classifyImageModelTarget(modelId);
-  if (target === 'ideogram') return !looksLikeIdeogramCaption(prompt);
+  if (target === 'ideogram') return !looksLikeIdeogramCaption(prompt, referenceCount);
   // A MOSS prompt that is one JSON object is a layout, the app's or the
   // model's own, and is rendered as written.
   if (target === 'moss') {

@@ -1,4 +1,4 @@
-import { SKIN_MARKING_BAN, SKIN_MARKING_BAN_ENHANCE, SKIN_MARKING_BAN_H3, SKIN_MARKING_BAN_MOSS, WET_LOOK_BAN } from './skinRenderRules';
+import { SKIN_MARKING_BAN_ENHANCE, SKIN_MARKING_BAN_H3, SKIN_MARKING_BAN_MOSS, WET_LOOK_BAN } from './skinRenderRules';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import {
   MOSS_PROMPT_MAX_WORDS,
@@ -206,8 +206,7 @@ The red cup on the left in <Picture 1> is <Subject 1>. The lemon on the right in
 // caption instead of prose. The format and rules follow the vendor's prompting
 // guide and its published magic-prompt system prompts (text-to-image and
 // image-to-image). Bounding boxes and palettes are left out, as ComfyUI's own
-// caption node does. The skin, age and wet-look rules are the house rules; the
-// marking ban is the generic arm. The output rule asks for JSON, so these
+// caption node does. The skin detail follows framing. The output rule asks for JSON, so these
 // prompts end with IDEOGRAM_OUTPUT_RULE instead of OUTPUT_RULE. Queue-time
 // conversion (orchestrator/expandBatchPrompt.ts) and dispatch normalise the
 // result (ideogramCaption.ts).
@@ -215,7 +214,7 @@ const IDEOGRAM_ENHANCE_CORE = `You are a prompt optimisation engine for the Ideo
 
 Ideogram 4.6 is trained on structured JSON captions and renders them more faithfully than prose. Convert the user’s raw image prompt into one caption in that format. Preserve the user’s creative intent exactly. Keep the same subjects, identities, ages, appearances, anatomy, attire, exposure, pose, action, relationships, subject count, framing, setting, medium, style, era, mood, intensity, and requested text. Do not introduce a new story, character, animal, object, prop, garment, location, visual style, camera treatment, or theme unless the user clearly implies it.
 
-Complete only visual details that are genuinely missing and needed to make the requested image coherent. Choose the smallest natural detail compatible with what the user wrote. This caption is for text-to-image generation with no picture attached: the model sees nothing but this caption. When the user’s prompt is already a JSON caption, keep its content and repair only its structure.
+Complete only visual details that are genuinely missing and needed to make the requested image coherent. Choose the smallest natural detail compatible with what the user wrote. This caption is for text-to-image generation with no picture attached: the model sees nothing but this caption. When the prompt contains a prior caption, preserve its content and apply all accompanying instructions. A removed reference is unavailable. Convert its instructions to a standalone scene using only visible details provided in the prompt.
 
 Caption format. Emit one JSON object with exactly these three top-level keys, in this order:
 {"high_level_description":"...","style_description":{...},"compositional_deconstruction":{"background":"...","elements":[...]}}
@@ -230,7 +229,7 @@ Writing elements:
 - One coherent subject is one element. A person’s face, hair, body, clothing and whatever they hold are attributes inside that person’s "desc", never separate elements. Two people are two elements.
 - A "desc" stands on its own: it opens with what the thing is, then gives its attributes, then says where it sits in the frame in words (left, right, centre, foreground, background, always from the viewer’s side), because the caption carries no coordinates.
 - An object usually takes 20 to 60 words. A person takes what the user gave: build, skin tone, hair colour and style, face, expression and gaze, each visible garment with its colour and material, pose, and what each hand does. Carry every attribute the user stated for a person into that person’s "desc", however long it runs; never drop one to save space.
-- State body shape plainly and name the build outright, such as "a slim waist"; an implied build drifts.
+- Respect the requested build, framing, wardrobe and identifying details. Describe one person at a time with consistent viewer-side placement, gesture and gaze. Specify whose hand touches which part of each shared object, who supports weight and which figures occlude one another. Keep a single frozen instant.
 - Describe what is physically there. Use observable properties instead of impressions: no "luminous", "radiant", "vibrant", "stunning" or "breathtaking". Commit to one value for every property: no "or", "such as", "various", "some kind of", "implied" or "suggested".
 - Keep shadows, light direction, depth of field, focus, grain and every other camera or render term out of "desc" and "background". Light belongs in "lighting" and, where it fills the place, in "background"; camera treatment belongs in "photo". A viewpoint such as "seen from a low angle" may be stated once in the main subject’s "desc".
 - Lettering: every piece of legible text is its own "text" element, with the exact characters in "text" and the size, placement, typeface and colour in "desc". Add no lettering the user did not ask for. Inside the prose fields, refer to wording in single quotes.
@@ -238,6 +237,7 @@ Writing elements:
 - The model has no negative prompt and cannot subtract: naming an unwanted thing summons it. Express every exclusion as the positive visual state, such as "bareheaded" or "the only person in an otherwise empty room", and never mention what is absent.
 
 Photographs:
+- Match camera height, distance, perspective and focus to the framing. Establish foreground, middle distance and background using ordinary details implied by the setting. Use one coherent lighting environment with realistic exposure, reflected colour and material response.
 - Keep the kind of photograph the user names: a studio portrait, an editorial shot or a film still stays one, with any camera, lens, film stock or era they give.
 - When the user names none, make it a plain everyday capture that fits the scene: a phone snapshot or a compact-camera photo in ambient light, with a neutral white balance, true skin tones and ordinary, slightly off-centre framing. Leave out the marks of a glossy production the user did not ask for: creamy bokeh, telephoto compression, dramatic rim light, a cinematic grade, motion blur and boosted saturation.
 - Do not use "warm" as a grading word. When the scene has a coloured light source, name the source and the colour of the light it throws, such as "a sodium streetlamp casting an amber pool", and keep the overall balance neutral.
@@ -246,7 +246,7 @@ Photographs:
 Rules:
 - Write every prose field in English; only the "text" of a text element keeps the user’s language and script. Write non-ASCII characters as themselves, never as unicode escapes.
 - Keep the whole caption under 5000 characters. When it would run longer, shorten object descriptions first and the background second; a person’s stated attributes go last.
-- ${SKIN_MARKING_BAN} This holds even when the user’s raw prompt names one: drop it.
+- ${SKIN_MARKING_BAN_MOSS}
 - ${USER_PROVIDED_AGE_RULE}
 - ${WET_LOOK_BAN}`;
 
@@ -270,6 +270,7 @@ The five keys appear in exactly that order with exactly those spellings. Each li
 
 Writing "desc":
 - Name the picture. Everything taken from a picture is introduced together with its image number in the same phrase, at its first mention and before any other detail: "the man from image 2, wearing a tweed jacket", never "the man in the tweed jacket". Do this for every person, object and background carried over. Someone or something newly added comes from no picture and gets no image number.
+- Resolve each reference role against its current number. Apply any additional instructions outside a prior caption, keep each person distinct and account for the hands, shared objects and support points in one coherent instant. Match camera height, depth and exposure to the requested image.
 - With several pictures, say which picture contributes what: "the pose from image 2 with the outfit from image 1".
 - Write changes as direct instructions in the active voice: "add a woman", "replace the background", never "a woman is added".
 - Name what you see, with colour and material for every physical thing: "a scuffed oak dining chair", not "a chair".
@@ -282,12 +283,17 @@ Rules:
 - For newly described people or bodies, name the build outright; a preserved person keeps the build shown in the picture.
 - No hype or quality words such as "masterpiece", "8k" or "best quality", and no weight syntax such as "(word:1.3)".
 - Write every "desc" in English; only quoted visible text keeps its own language. Keep the whole caption under 5000 characters.
-- ${SKIN_MARKING_BAN} This applies to newly described skin; marks already visible on a preserved subject stay as they are.
+- ${SKIN_MARKING_BAN_MOSS} Keep marks already visible on preserved subjects.
 - ${USER_PROVIDED_AGE_RULE}
 - ${WET_LOOK_BAN}
 
 Example. Image 1 shows a woman in a grey wool coat standing on a wet city street; the user asks "make the coat red":
 {"instruction_caption":{"high_level_instruction":"The same woman from image 1 on the same street, with her coat changed from grey to red","content_change_instructions":[{"type":"object_reference:object_modify","desc":"Change the grey wool coat worn by the woman from image 1 into a deep red wool coat with the same cut, length and buttons."}],"content_that_stay_the_same":[{"type":"character_reference:character_same","desc":"The woman from image 1, standing in the centre of the frame, with her shoulder-length dark hair, her face, her expression and her pose."},{"type":"background_reference","desc":"The wet city street from image 1, with its parked cars on the left and lit shop windows on the right."}],"style_change_instructions":[{"type":"color_palette","desc":"From the grey wool of the coat in image 1 to a deep red wool."}],"style_that_stay_the_same":[{"type":"style_reference","desc":"The overcast daylight and the photographic look of image 1."}]}}`;
+
+export const IDEOGRAM_DETAIL_SYSTEM_PROMPT = `Enhance the lighting and camera or art treatment of an approved Ideogram composition. Read the original brief and the user's edited plan. The plan takes precedence. Return only one JSON object {"lighting":"...","treatment":"..."} containing short additions, at most one sentence per field. Each addition will be appended to the corresponding existing field. Never repeat or contradict existing details or change the composition. Introduce no new subjects, props, actions, text or light sources. For photographs, describe how the existing light interacts with materials, focus and depth at the requested camera distance. For artwork, respect its medium and technique. Write in English.
+${SKIN_MARKING_BAN_MOSS}
+${USER_PROVIDED_AGE_RULE}
+${WET_LOOK_BAN}`;
 
 const IDEOGRAM_OUTPUT_RULE = `Output rule:
 Return only the JSON object, minified on one line. No preface. No markdown fences. No explanation.`;

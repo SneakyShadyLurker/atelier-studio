@@ -1,4 +1,4 @@
-import { MAX_TILE_COUNT } from '@atelier/shared';
+import { ideogramSettings, MAX_TILE_COUNT } from '@atelier/shared';
 import type { Batch, GenerateRequest, Model, Tile } from '@atelier/shared';
 import { nextSeed } from './seed';
 
@@ -16,6 +16,12 @@ export function buildHistoricalRequest(batch: Batch, replay: HistoricalReplay): 
     ? replay.tile.refImageIds
     : batchRefImageIds;
   return {
+    ...(batch.ideogram ? { ideogram: {
+      ...ideogramSettings(batch.ideogram),
+      ...(batch.ideogram.plan ? { plan: batch.ideogram.plan }
+        : batch.ideogram.mode !== 'original' && batch.ideogram.conditioning && batch.ideogram.conditioning !== batch.prompt
+          ? { caption: batch.ideogram.conditioning } : batch.ideogram.caption ? { caption: batch.ideogram.caption } : {}),
+    } } : {}),
     ...(batch.moss ? { moss: {
       mode: batch.moss.mode,
       ...(batch.moss.plan ? { plan: batch.moss.plan } : {}),

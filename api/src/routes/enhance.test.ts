@@ -266,8 +266,10 @@ describe('POST /api/enhance-prompt', () => {
     const bodies: Record<string, unknown>[] = [];
     const upstream = serve(async (req) => {
       bodies.push(await req.json() as Record<string, unknown>);
+      const content = bodies.at(-1)?.response_format
+        ? JSON.stringify({ compositional_deconstruction: { background: 'Sky', elements: [{ type: 'obj', desc: 'A cat' }] } }) : 'rewritten';
       return chatSse([
-        JSON.stringify({ choices: [{ index: 0, delta: { content: 'rewritten' }, finish_reason: 'stop' }] }),
+        JSON.stringify({ choices: [{ index: 0, delta: { content }, finish_reason: 'stop' }] }),
         '[DONE]',
       ]);
     });

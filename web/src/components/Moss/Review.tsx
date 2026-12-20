@@ -47,11 +47,12 @@ interface Props {
   batch: Batch;
   trigger: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
+  ideogram?: boolean;
   requiresReference: boolean;
   onReroll: (batch: Batch) => void;
 }
 
-export function Review({ batch, trigger, onClose, requiresReference, onReroll }: Props) {
+export function Review({ ideogram, batch, trigger, onClose, requiresReference, onReroll }: Props) {
   const title = useId();
   const { closing, requestClose } = useExitTransition(onClose);
   const request = useAbortableMutation();
@@ -71,13 +72,13 @@ export function Review({ batch, trigger, onClose, requiresReference, onReroll }:
     setBusy(true);
     setError('');
     try {
-      const result = await requestSseResult('/moss/curate', { batchId: batch.id, mode }, {
+      const result = await requestSseResult(ideogram ? '/ideogram/curate' : '/moss/curate', { batchId: batch.id, mode }, {
         signal,
         guard: (value): value is { results: Rating[] } => matchesBatch(value, ids),
-        noBodyMessage: 'Missing MOSS review stream.',
-        invalidPayloadMessage: 'Invalid MOSS review response.',
-        errorFallback: 'MOSS review failed.',
-        streamEndedMessage: 'The MOSS review ended without a result.',
+        noBodyMessage: 'Missing image review stream.',
+        invalidPayloadMessage: 'Invalid image review response.',
+        errorFallback: 'image review failed.',
+        streamEndedMessage: 'The image review ended without a result.',
       });
       if (!signal.aborted) setRatings(result.results.toSorted((a, b) => b.score - a.score));
     } catch (e) {
@@ -95,13 +96,18 @@ export function Review({ batch, trigger, onClose, requiresReference, onReroll }:
     <DialogShell open labelledBy={title} onCancel={cancel} closing={closing} restoreFocus={() => () => trigger.current}>
       <div className={`${dialog.dialog} ${styles.panel}`}>
         <div className={dialog.handle} aria-hidden="true" />
-        <h2 className={dialog.title} id={title}>Review MOSS images</h2>
+        <h2 className={dialog.title} id={title}>Review {ideogram ? 'Ideogram' : 'MOSS'} images</h2>
         <details>
           <summary>Prompt and generation details</summary>
           <p className={styles.copy}>{batch.prompt}</p>
+          {batch.ideogram?.conditioning && <>
+            <strong>Model input {batch.ideogram.estimatedTokens ? '(about ' + String(batch.ideogram.estimatedTokens) + ' tokens)' : ''}</strong>
+            <p className={styles.copy}>{batch.ideogram.conditioning}</p>
+          </>}
           {batch.moss?.prose && batch.moss.prose !== batch.prompt && <><strong>Prepared prompt</strong><p className={styles.copy}>{batch.moss.prose}</p></>}
           {batch.moss?.conditioning && <><strong>Model input</strong><p className={styles.copy}>{batch.moss.conditioning}</p></>}
         </details>
+        {batch.ideogram?.fallback && <p className={dialog.inlineNotice}>{batch.ideogram.fallback}</p>}
         {batch.moss?.fallback && <p className={dialog.inlineNotice}>{batch.moss.fallback}</p>}
         {canRank && (
           <>

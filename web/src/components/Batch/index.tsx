@@ -287,7 +287,8 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   // the header reads, so it costs nothing extra and stays memo-stable.
   const i2vModel = findI2VModel(modelById.values());
   const i2vAvailable = i2vModel !== undefined;
-  const mossReview = (batch.moss !== undefined || batchModel?.mossLayout !== undefined || batchModel?.requiresReferenceImages === true)
+  const ideogramReview = batch.ideogram !== undefined || batchModel?.ideogramLayout === true;
+  const mossReview = (ideogramReview || batch.moss !== undefined || batchModel?.mossLayout !== undefined || batchModel?.requiresReferenceImages === true)
     && batch.status === 'done' && batch.tiles.some((tile) => tile.status === 'done');
   const hasMoreItems = hasBatchOverflowItems({ batch, mossReview, promptsEnabled, i2vAvailable, promptTruncated, isPhone });
   // Losing the last canonical item dismisses the existing menu through its
@@ -548,13 +549,15 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
             i2vAvailable={i2vAvailable}
             promptTruncated={promptTruncated}
             mossReview={mossReview}
+            ideogramReview={ideogramReview}
             onSelect={onOverflowSelect}
             onClose={() => { setMoreOpen(false); }}
           />
         )}
         {reviewOpen && mossReview && !readOnlyActions && (
           <Review key={JSON.stringify(batch.tiles.map((tile) => tile.id))} batch={batch} trigger={moreBtnRef}
-            requiresReference={batchModel?.requiresReferenceImages === true}
+            ideogram={ideogramReview}
+            requiresReference={batchModel?.requiresReferenceImages === true || !!batch.ideogram?.referenceMode}
             onClose={() => { setReviewOpen(false); }} onReroll={(selected) => { onBatchAction('reroll', selected); }} />
         )}
         {moveOpen && !readOnlyActions && (

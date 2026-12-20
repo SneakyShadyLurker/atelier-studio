@@ -36,6 +36,7 @@ import { registerComposerYield } from './composerYield';
 import { protectPresses } from '../../lib/viewTransitionGuard';
 import { useComposerIdleYield } from './useComposerIdleYield';
 import { elementContainsPoint, useRootClickRescue } from './useRootClickRescue';
+import { IdeogramComposition } from '../Moss/IdeogramComposition';
 import { Composition } from '../Moss/Composition';
 import EnhanceControl from './EnhanceControl';
 import InFlightIndicator from './InFlightIndicator';
@@ -426,7 +427,7 @@ function Composer({
         ? `${baseTitle}, host offline (${formatCheckedAgo(model.availability.checkedAt)})`
         : baseTitle;
       return {
-        ...(model.mossLayout && !model.requiresReferenceImages ? { mossLayout: true } : {}),
+        ...((model.mossLayout || model.ideogramLayout) && !model.requiresReferenceImages ? { mossLayout: true } : {}),
         value: model.id,
         label: model.name,
         ...(hint === undefined ? {} : { hint }),
@@ -1291,6 +1292,12 @@ function Composer({
         ) : null}
         <div className={styles.footer}>
           <div className={styles.controls} data-zone="controls">
+            {selectedModel.ideogramLayout && (
+              <IdeogramComposition key={JSON.stringify([modelId, ratio, prompt, refImages.map((ref) => ref.serverId)])}
+                modelId={modelId} ratio={ratio} prompt={prompt}
+                references={refImages.flatMap((ref) => ref.serverId ? [ref.serverId] : [])}
+                chip={styles.chip} disabled={disabled || refsUnsupported || refsOverCap || hasUploadingRefs || hasErrorRefs} />
+            )}
             {selectedModel.mossLayout === true && !selectedModel.requiresReferenceImages && (
               <Composition key={JSON.stringify([modelId, ratio, prompt, selectedModel.mossLayout])}
                 modelId={modelId} ratio={ratio} prompt={prompt}

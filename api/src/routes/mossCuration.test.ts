@@ -86,6 +86,22 @@ describe('POST /api/moss/curate', () => {
     expect(calls).toHaveLength(0);
   });
 
+  test('Ideogram review is scoped to the batch owner and family, excluding model-only captions', async () => {
+    const { runtime, db, post } = await setup();
+    db.run("UPDATE batches SET model_id = 'ideogram-4-6', ideogram_json = moss_json, moss_json = NULL");
+    const calls = reviewWith([first, second]);
+    expect((await post()).status).toBe(404);
+    const { id } = db.query<{ id: string }, []>('SELECT id FROM batches').get() ?? { id: '' };
+    const send = (user: string) => runtime.fetch('/api/ideogram/curate', {
+      method: 'POST', headers: { 'Remote-User': user, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+      body: JSON.stringify({ batchId: id, mode: 'composition' }),
+    });
+    expect((await send('bob')).status).toBe(404);
+    expect((await parseSse(await send('alice')))[0]?.event).toBe('done');
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.prompt).not.toContain('model-only prefix');
+  });
+
   test('scores one downscaled image per call and returns the best first, without private conditioning', async () => {
     const { ids, post } = await setup();
     const calls = reviewWith([first, second]);

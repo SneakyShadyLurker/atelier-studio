@@ -7,7 +7,7 @@ import * as files from '../storage/files';
 import { setTextModelProviderForTests } from '../providers/text/registry';
 import { jsonRequest, openBatchEvents, parseSse, submitGenerate, testRuntime } from '../test/helpers';
 import { createMockProvider } from '../providers/mock';
-import { MossPreviewSchema } from '@atelier/shared';
+import { type IdeogramPlan, IdeogramSceneSchema, MossPreviewSchema } from '@atelier/shared';
 import { findModel } from '../providers/registry';
 import { type TestTextFeatureProvider } from '../providers/text/featureHelpers';
 import { configureQueuedPromptPreparation, prepareQueuedPrompts, stopQueuedPromptPreparation } from './queuedPromptPreparation';
@@ -108,6 +108,175 @@ function mockRendering(runtime: ReturnType<typeof testRuntime>, modelId = fillRe
   const binding = spyOn(model, 'bind').mockReturnValue(provider);
   return { render, restore: () => { binding.mockRestore(); render.mockRestore(); } };
 }
+
+const ideogramPlan: IdeogramPlan = {
+  background: 'Workshop.', aesthetics: 'Documentary.', lighting: 'Daylight.', medium: 'photograph', treatment: 'Eye level.',
+  scene: { version: 1, canvas: 'single', summary: 'Two musicians.',
+    subjects: [{ id: 'a', description: 'Violinist in grey.' }, { id: 'b', description: 'Pianist in blue.' }],
+    items: [
+      { label: 'character', subjectId: 'a', caption: 'Seated.', bbox: [40,110,440,990] },
+      { label: 'character', subjectId: 'b', caption: 'Standing.', bbox: [450,45,970,980] },
+    ],
+  },
+};
+
+test('Ideogram repairs one incomplete plan, validates edits and keeps original text on replay and in history', async () => {
+  const runtime = testRuntime({ seedLegacyText: true, LOCAL_MODELS_USERS: 'alice' });
+  const modelId = 'ideogram-4-6';
+  const mock = mockRendering(runtime);
+  const prompt = 'Two musicians in a workshop.';
+  const body = { prompt, modelId, ratio: '16:9', options: { mode: 'layout', boxes: true, profile: 'documentary' } };
+  reply = JSON.stringify(ideogramPlan).replace('"bbox":[40,110,440,990]', '"bbox":[]');
+  try {
+    expect((await jsonRequest(runtime.app, '/api/ideogram/preview', body, 'bob')).status).toBe(400);
+    const pending = jsonRequest(runtime.app, '/api/ideogram/preview', body, 'alice', 'text/event-stream');
+    await until(() => gates.length === 1);
+    gates[0]?.();
+    await until(() => gates.length === 2);
+    expect(seen[1]?.systemPrompt).toContain('Only character items have subjectId');
+    reply = JSON.stringify(ideogramPlan);
+    gates[1]?.();
+    const events = await parseSse(await pending);
+    const scene = IdeogramSceneSchema.parse(events[0]?.data);
+    if (!scene.plan?.scene.items[0]) throw new Error('Missing plan');
+    expect(scene.conditioning).toContain('[110,40,990,440]');
+    scene.plan.scene.items[0].caption = 'Holding a bow.';
+    const request = { prompt, modelId, ratio: '16:9', count: 1, idempotencyKey: 'repeat', ideogram: { ...body.options, plan: scene.plan } };
+    const { batchId } = await submitGenerate(runtime.app, request, 'alice');
+    await until(() => localTilesInFlight() === 0 && mock.render.mock.calls.length === 1);
+    expect(mock.render.mock.calls[0]?.[0].prompt).toContain('Holding a bow.');
+    expect((await submitGenerate(runtime.app, request, 'alice')).batchId).toBe(batchId);
+    expect(calls).toBe(2);
+    const history = await (await runtime.fetch('/api/history', { headers: { 'Remote-User': 'alice' } })).text();
+    expect(history).toContain(prompt);
+    expect(history).toContain('Holding a bow.');
+    expect(await (await runtime.fetch('/api/history', { headers: { 'Remote-User': 'bob' } })).text()).not.toContain('Holding a bow.');
+  } finally { mock.restore(); }
+});
+
+test('Ideogram preview binds roles to ordered, owned pictures and replays composition without a second writer', async () => {
+  const runtime = testRuntime({ seedLegacyText: true, LOCAL_MODELS_USERS: 'alice,bob' });
+  const mock = mockRendering(runtime);
+  const refImageIds = [];
+  runtime.db.run('INSERT OR IGNORE INTO users (id, created_at) VALUES (?, 1)', ['alice']);
+  for (const width of [53, 47]) {
+    const { data } = await sharp({ create: { width, height: 32, channels: 3, background: '#336699' } }).png().toUint8Array();
+    const upload = await storeUpload({ db: runtime.db, dataDir: runtime.config.DATA_DIR,
+      logger: runtime.logger, userId: 'alice', bytes: data, signal: new AbortController().signal });
+    refImageIds.push(upload.id);
+  }
+  const options = { mode: 'auto', roles: ['identity', 'clothing'], referenceMode: 'compose' };
+  const body = { prompt: 'A new photograph.', modelId: 'ideogram-4-6', ratio: '4:5', refImageIds };
+  try {
+    const preview = (user: string) => jsonRequest(runtime.app, '/api/ideogram/preview', { ...body, options }, user, 'text/event-stream');
+    expect((await preview('bob')).status).toBe(400);
+    expect(calls).toBe(0);
+    const pending = preview('alice');
+    await until(() => gates.length === 1);
+    expect(seen[0]?.imageWidths).toEqual([53, 47]);
+    expect(seen[0]?.systemPrompt).toContain('Use image 2 for clothing.');
+    reply = JSON.stringify({ instruction_caption: { high_level_instruction: 'Dress the woman from image 1 in the jacket from image 2.' } });
+    gates[0]?.();
+    const events = await parseSse(await pending);
+    const scene = IdeogramSceneSchema.parse(events[0]?.data);
+    expect(scene.conditioning).toContain('jacket from image 2');
+    await submitGenerate(runtime.app, { ...body, count: 1, idempotencyKey: 'compose', ideogram: { ...options, caption: scene.conditioning } }, 'alice');
+    await until(() => localTilesInFlight() === 0 && mock.render.mock.calls.length === 1);
+    expect(mock.render.mock.calls[0]?.[0]).toMatchObject({ composeReferences: true, prompt: scene.conditioning });
+    expect(calls).toBe(1);
+  } finally { mock.restore(); }
+});
+
+test('a skipped writer never turns normalization of a pasted caption into a successful Enhance', async () => {
+  const { app } = setup();
+  const prompt = JSON.stringify({ compositional_deconstruction: { background: 'Sky', elements: [{ desc: 'A cat', type: 'obj' }] } }, null, 2);
+  const body = { prompt, modelId: 'ideogram-4-6', ratio: '4:5', options: { mode: 'auto', profile: 'film' } };
+  reply = '';
+  for (const enhance of [false, true]) {
+    const n = gates.length;
+    const pending = jsonRequest(app, '/api/ideogram/preview', { ...body, enhance }, 'alice', 'text/event-stream');
+    await until(() => gates.length === n + 1);
+    gates[n]?.();
+    const events = await parseSse(await pending);
+    if (enhance) expect(events).toEqual([{ event: 'error', data: { message: "Couldn't enhance the prompt. Nothing was generated." } }]);
+    else {
+      const scene = IdeogramSceneSchema.parse(events[0]?.data);
+      expect(scene.conditioning).toBe(prompt);
+      expect(scene.fallback).toContain('original prompt');
+    }
+  }
+});
+
+test('Ideogram Enhance rejects busy admission before the stream, keeps one slot through repair and releases it on quota', async () => {
+  const { app } = setup({ MAX_CONCURRENT_LLM_ENHANCE_PER_USER: '1' });
+  const body = { prompt: 'Two musicians.', modelId: 'ideogram-4-6', ratio: '4:5', enhance: true, options: { mode: 'auto' } };
+  const send = () => jsonRequest(app, '/api/ideogram/preview', body, 'alice', 'text/event-stream');
+  reply = '{}';
+  const pending = send();
+  await until(() => gates.length === 1);
+  gates[0]?.();
+  await until(() => gates.length === 2);
+  const busy = await send();
+  expect(busy.status).toBe(429);
+  expect(await busy.json()).toMatchObject({ code: 'QUEUE_FULL' });
+  expect(calls).toBe(2);
+  reply = JSON.stringify(ideogramPlan);
+  gates[1]?.();
+  expect((await parseSse(await pending))[0]?.event).toBe('done');
+  setTextModelProviderForTests({ ...heldProvider(), async *enhance() {
+    await Promise.resolve();
+    yield { type: 'failed', kind: 'quota', status: 429, detail: 'private upstream detail', retryAfterSeconds: 60 };
+  } });
+  expect(await parseSse(await send())).toEqual([{ event: 'error', data: {
+    code: 'quota-exhausted', message: 'Codex quota exhausted', retryAfterSeconds: 60,
+  } }]);
+  const slot = enhancePool.acquire('alice');
+  expect(slot.ok).toBe(true);
+  if (slot.ok) slot.release();
+});
+
+test('Ideogram Enhance adds rendering detail without replacing approved edits or geometry', async () => {
+  const runtime = setup();
+  const body = {
+    prompt: 'Two musicians.', modelId: 'ideogram-4-6', ratio: '16:9', enhance: true,
+    options: { mode: 'layout', boxes: true, plan: ideogramPlan },
+  };
+  reply = JSON.stringify({ lighting: 'Soft reflected light.', treatment: 'Broad focus.', scene: { items: [] } });
+  const pending = jsonRequest(runtime.app, '/api/ideogram/preview', body, 'alice', 'text/event-stream');
+  await until(() => gates.length === 1);
+  gates[0]?.();
+  const events = await parseSse(await pending);
+  const scene = IdeogramSceneSchema.parse(events[0]?.data);
+  expect(scene.plan?.scene).toEqual(ideogramPlan.scene);
+  expect(scene.plan?.lighting).toBe('Daylight. Soft reflected light.');
+  expect(scene.conditioning).toContain('Eye level. Broad focus.');
+  expect(scene.conditioning).toContain('[110,40,990,440]');
+});
+
+test('Ideogram invalid plans fall back once after bounded repair and cancellation never starts another writer', async () => {
+  const runtime = setup();
+  const model = 'ideogram-4-6';
+  const prompt = 'Two musicians.';
+  reply = '{"scene":{}}';
+  seed(runtime, 'repair', prompt, model);
+  prepareQueuedPrompts(runtime.db);
+  await until(() => gates.length === 1);
+  gates[0]?.();
+  await until(() => gates.length === 2);
+  gates[1]?.();
+  await until(() => runtime.kicks() > 0);
+  expect(calls).toBe(2);
+  expect(runtime.db.query("SELECT prompt, json_extract(ideogram_json,'$.conditioning') AS caption FROM batches WHERE id='repair'").get())
+    .toEqual({ prompt, caption: prompt });
+  seed(runtime, 'cancel', prompt, model);
+  prepareQueuedPrompts(runtime.db);
+  await until(() => gates.length === 3);
+  const stopped = stopQueuedPromptPreparation();
+  gates[2]?.();
+  await stopped;
+  expect(calls).toBe(3);
+  expect(signals[2]?.aborted).toBe(true);
+});
 
 test('two active MOSS previews leave JSON admission available for the same user', async () => {
   const { app } = testRuntime({ ...fillConfig, MAX_CONCURRENT_LLM_ENHANCE_PER_USER: '2' });

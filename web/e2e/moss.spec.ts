@@ -19,12 +19,16 @@ declare global {
 
 // Keep Studio's generation queue, SSE and local images. Only the model,
 // source row and planning/review responses differ from the offline fixture.
-async function studio(page: Page) {
+async function studio(page: Page, ideogram = false) {
   const local = models[1];
   const source = batches[3];
   if (!local || !source) throw new Error('Missing local Studio fixture');
-  const model = { ...local, id: modelId, name: 'MOSS Base', mossLayout: true, defaultRatio: '1:1' as const, maxCountPerBatch: 4 };
-  const original: Batch = { ...source, modelId, modelLabel: model.name, prompt, moss: { mode: 'diptych', plan } };
+  const model = { ...local, ...(ideogram ? { id: 'ideogram-4-6', name: 'Ideogram 4.6', ideogramLayout: true }
+    : { id: modelId, name: 'MOSS Base', mossLayout: true }), defaultRatio: '1:1' as const, maxCountPerBatch: 4 };
+  const ideogramPlan = { scene: plan, background: 'A workshop.', aesthetics: 'candid', lighting: 'Daylight.', medium: 'photograph', treatment: 'Eye level.' };
+  const original: Batch = { ...source, modelId: model.id, modelLabel: model.name, prompt, ...(ideogram
+    ? { ideogram: { mode: 'diptych', boxes: true, plan: ideogramPlan, conditioning: 'Original caption' } }
+    : { moss: { mode: 'diptych', plan } }) };
   await page.addInitScript(({ model, original, plan }) => {
     window.__mossPosts = {};
     let offline = window.fetch.bind(window);
@@ -41,7 +45,11 @@ async function studio(page: Page) {
       const done = (data: unknown) => new Response(':keepalive\n\nevent: done\ndata: ' + JSON.stringify(data) + '\n\n',
         { headers: { 'Content-Type': 'text/event-stream' } });
       if (pathname === '/api/moss/preview') return done({ prose: original.prompt, conditioning: plan.summary, plan });
-      if (pathname === '/api/moss/curate') return done({ results: [
+      if (pathname === '/api/ideogram/preview') {
+        const input = JSON.parse(typeof init?.body === 'string' ? init.body : '') as { options: NonNullable<Batch['ideogram']> };
+        return done({ ...original.ideogram, ...input.options });
+      }
+      if (pathname === '/api/moss/curate' || pathname === '/api/ideogram/curate') return done({ results: [
         { tileId: original.tiles[1]?.id, score: 97, reason: 'Matching coat', issues: [] },
         { tileId: original.tiles[0]?.id, score: 42, reason: 'Different coats', issues: ['Continuity'] },
       ] });
@@ -82,6 +90,53 @@ async function drag(page: Page, target: Locator, dx: number) {
 }
 
 for (const phone of [false, true]) {
+  test.describe(phone ? 'Ideogram phone' : 'Ideogram desktop', () => {
+    test.use({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 960 }, isMobile: phone, hasTouch: phone });
+    test.beforeEach(async ({ page }) => { await studio(page, true); });
+    test('edit a shared identity, switch boxes and submit a preview', async ({ page }, info) => {
+      const panel = await composer(page);
+      await panel.getByRole('textbox', { name: 'Prompt', exact: true }).fill(prompt);
+      await panel.getByRole('button', { name: 'Ideogram / Auto' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Ideogram composition' });
+      await dialog.getByLabel('Photographic treatment').selectOption('studio');
+      await dialog.getByRole('button', { name: 'Layout', exact: true }).click();
+      await expect(dialog.getByLabel('Send box coordinates')).toBeChecked();
+      await dialog.getByRole('button', { name: 'Front and back' }).click();
+      await expect(dialog.getByLabel('Send box coordinates')).not.toBeChecked();
+      await dialog.getByLabel('Send box coordinates').check();
+      await dialog.getByRole('button', { name: 'Preview prompt' }).click();
+      await expect(dialog.getByRole('button', { name: 'Box 2, A' })).toBeVisible();
+      await dialog.getByLabel('Subject A in every view').fill('Violinist in a blue coat');
+      await dialog.getByRole('spinbutton', { name: 'Top' }).fill('65');
+      await dialog.getByLabel('Send box coordinates').uncheck();
+      await capture(page, info, 'ideogram-layout');
+      await dialog.getByRole('button', { name: 'Apply layout' }).click();
+      await expect(dialog).toBeHidden();
+      await panel.getByRole('button', { name: 'Generate', exact: true }).click();
+      await expect.poll(() => posts(page, '/api/generate')).toMatchObject([{ prompt, modelId: 'ideogram-4-6', ideogram: {
+        mode: 'diptych', profile: 'studio', boxes: false, plan: { scene: {
+          subjects: [{ id: 'A', description: 'Violinist in a blue coat' }],
+          items: [{ bbox: [25, 65, 425, 970] }, plan.items[1]],
+        } },
+      } }]);
+    });
+    test('review a completed Ideogram scene and regenerate one candidate', async ({ page }, info) => {
+      const original = page.locator('section[data-batch-id="studio-batch-4"]');
+      await original.getByRole('button', { name: 'More actions' }).click();
+      await page.getByRole('menuitem', { name: 'Review Ideogram images' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Review Ideogram images' });
+      await dialog.getByText('Prompt and generation details').click();
+      await expect(dialog.getByText('Original caption')).toBeVisible();
+      await dialog.getByLabel('Review criteria').selectOption('identity');
+      await dialog.getByRole('button', { name: 'Send for review' }).click();
+      await dialog.getByRole('button', { name: 'Select flagged images (1)' }).click();
+      await capture(page, info, 'ideogram-review');
+      await dialog.getByRole('button', { name: 'Generate 1 again' }).click();
+      await expect.poll(() => posts(page, '/api/generate')).toMatchObject([{ prompt, count: 1, ideogram: {
+        mode: 'diptych', boxes: true, plan: { scene: plan },
+      } }]);
+    });
+  });
   test.describe(phone ? 'MOSS phone' : 'MOSS desktop', () => {
     test.use({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 960 }, isMobile: phone, hasTouch: phone });
     test.beforeEach(async ({ page }) => { await studio(page); });

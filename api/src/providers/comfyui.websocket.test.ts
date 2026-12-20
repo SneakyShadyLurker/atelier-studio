@@ -284,13 +284,13 @@ function imageProvider(baseUrl: string, maxResponseBytes = 50 * 1024 * 1024, sam
     saveImageNodeId: '9',
     requiredPlaceholders: [],
     ratioDims: { '1:1': { width: 1024, height: 1024 } },
-    modelId: 'krea-2-gonzalomo',
+    modelId: 'moss-base',
     requiredModelFiles: [],
     outputKind: 'image',
   });
 }
 
-const REQ: ProviderRequest = { prompt: 'x', modelId: 'krea-2-gonzalomo', ratio: '1:1', tileIndex: 0, seed: 1, count: 3 };
+const REQ: ProviderRequest = { prompt: 'x', modelId: 'moss-base', ratio: '1:1', tileIndex: 0, seed: 1, count: 3 };
 
 test('progress_state validates prompt/node identities and deduplicates progress frames', async () => {
   const provider = imageProvider(startMock({ saveNode: '9', count: 3, previewCount: 3, progressState: true }));

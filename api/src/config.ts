@@ -341,15 +341,7 @@ const ConfigSchema = z.object({
     .pipe(z.number().int().positive().optional()),
   // Historical thinking-on fills reached 62.7s; 120s is retained as tail headroom.
   AI_FILL_PER_ATTEMPT_TIMEOUT_MS: numericString(120_000).pipe(z.number().int().min(30_000).max(180_000)),
-  // Krea prompt condensation runs in the batch worker, so this bounds a
-  // background call and no client connection — the batch id is already back
-  // with the caller. Historical thinking-on calls measured 57-120s. The wait
-  // overlaps GPU queue time, and a skip costs
-  // real output quality (an over-budget prompt reaches the sampler). Kept a
-  // separate knob from AI_FILL_PER_ATTEMPT_TIMEOUT_MS because the two bound
-  // different workloads.
-  KREA_CONDENSE_TIMEOUT_MS: numericString(150_000).pipe(z.number().int().min(1_000).max(300_000)),
-  // MiniMax H3 Image prompt expansion also runs in the batch worker, so it
+  // MiniMax H3 Image prompt expansion runs in the batch worker, so it
   // bounds a background call. Expansion fails open: on timeout the short
   // prompt renders as submitted.
   H3_IMAGE_EXPAND_TIMEOUT_MS: numericString(120_000).pipe(z.number().int().min(1_000).max(300_000)),

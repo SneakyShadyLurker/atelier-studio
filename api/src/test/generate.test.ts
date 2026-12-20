@@ -65,12 +65,12 @@ function seedQueuedVideoBatch(runtime: ReturnType<typeof testRuntime>, userId: s
 }
 
 describe('generate', () => {
-  test('a Krea face-reference submit passes preflight on a healthy model', async () => {
-    const availability = new Map([['krea-2-gonzalomo', { ok: true, checkedAt: 1 }]]);
+  test('an H3 Image reference submit passes preflight on a healthy model', async () => {
+    const availability = new Map([['minimax-h3-image', { ok: true, checkedAt: 1 }]]);
     const runtime = testRuntime({ availability, LOCAL_MODELS_USERS: 'alice' });
     const uploadId = await seedUpload(runtime, 'alice');
     const response = await jsonRequest(runtime.app, '/api/generate', {
-      prompt: 'portrait', modelId: 'krea-2-gonzalomo', ratio: '1:1', count: 1, refImageIds: [uploadId],
+      prompt: 'portrait', modelId: 'minimax-h3-image', ratio: '1:1', count: 1, refImageIds: [uploadId],
     }, 'alice');
     expect(response.status).toBe(201);
     expect(runtime.db.query('SELECT id FROM batches').all()).toHaveLength(1);
@@ -169,13 +169,13 @@ describe('generate', () => {
 
   test('rejects offline pool=local model with 503 MODEL_OFFLINE', async () => {
     const availability = new Map([
-      ['krea-2-gonzalomo', { ok: false as const, checkedAt: 1_700_000_000_000, reason: 'host down' }],
+      ['minimax-h3-image', { ok: false as const, checkedAt: 1_700_000_000_000, reason: 'host down' }],
     ]);
     const runtime = testRuntime({ availability, LOCAL_MODELS_USERS: 'alice' });
 
     const res = await jsonRequest(runtime.app, '/api/generate', {
       prompt: 'hello',
-      modelId: 'krea-2-gonzalomo',
+      modelId: 'minimax-h3-image',
       ratio: '1:1',
       count: 1,
     }, 'alice');
@@ -192,13 +192,13 @@ describe('generate', () => {
 
   test('allows pool=local model when snapshot says ok (offline guard does not fire)', async () => {
     const availability = new Map([
-      ['krea-2-gonzalomo', { ok: true as const, checkedAt: 1_700_000_000_000 }],
+      ['minimax-h3-image', { ok: true as const, checkedAt: 1_700_000_000_000 }],
     ]);
     const runtime = testRuntime({ availability, LOCAL_MODELS_USERS: 'alice' });
 
     const res = await jsonRequest(runtime.app, '/api/generate', {
       prompt: 'hello',
-      modelId: 'krea-2-gonzalomo',
+      modelId: 'minimax-h3-image',
       ratio: '1:1',
       count: 1,
     }, 'alice');
@@ -225,16 +225,16 @@ describe('generate', () => {
     // (batch never enqueued) still tells the queue which model now holds the GPU.
     // Affinity applies across users; each user's own accepted work stays FIFO.
     const availability = new Map([
-      ['krea-2-gonzalomo', { ok: true as const, checkedAt: 1_700_000_000_000 }],
+      ['minimax-h3-image', { ok: true as const, checkedAt: 1_700_000_000_000 }],
       ['moss-base', { ok: true as const, checkedAt: 1_700_000_000_000 }],
     ]);
-    const runtime = testRuntime({ availability, LOCAL_MODELS_USERS: 'alice,bob' });
+    const runtime = testRuntime({ availability, LOCAL_MODELS_USERS: 'alice,bob', H3_IMAGE_AUTO_EXPAND: 'false' });
     resetConcurrencyForTests();
     queue.resetQueueForTests();
 
     const res = await jsonRequest(runtime.app, '/api/generate', {
       prompt: 'hello',
-      modelId: 'krea-2-gonzalomo',
+      modelId: 'minimax-h3-image',
       ratio: '1:1',
       count: 1,
     }, 'alice');
@@ -243,8 +243,8 @@ describe('generate', () => {
 
     const queuedAt = Date.now();
     queue.enqueue('local', { batchId: 'moss-1', userId: 'alice', modelId: 'moss-base', count: 1, queuedAt });
-    queue.enqueue('local', { batchId: 'gonzalomo-2', userId: 'bob', modelId: 'krea-2-gonzalomo', count: 1, queuedAt });
-    expect(queue.peekNext('local')?.batchId).toBe('gonzalomo-2');
+    queue.enqueue('local', { batchId: 'h3-2', userId: 'bob', modelId: 'minimax-h3-image', count: 1, queuedAt });
+    expect(queue.peekNext('local')?.batchId).toBe('h3-2');
     expect(queue.positionOf('local', 'moss-1')).toBe(1);
   });
 

@@ -64,8 +64,8 @@ const cloudModel = models[0];
 if (!cloudModel) throw new Error('Composer fixture requires a cloud model');
 
 const localModel: Model = {
-  id: 'krea-2-test-alpha',
-  name: 'Krea 2 Test Alpha',
+  id: 'local-test-alpha',
+  name: 'Local Test Alpha',
   backend: 'local',
   tag: 'comfyui',
   latency: 'medium',
@@ -304,7 +304,7 @@ describe('Composer offline model re-probe', () => {
     const inventory = [cloudModel, offlineReprobeModel, { ...keyed, availability: { ok: false, checkedAt: 1 } }, { ...unknown, id: 'unknown', name: 'Unknown model' }];
     renderComposer({ models: inventory, modelById: new Map(inventory.map((model) => [model.id, model])), modelId: offlineReprobeModel.id });
     openModelMenu();
-    const offline = screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline.*Check again/ });
+    const offline = screen.getByRole('option', { name: /Local Test Alpha.*Offline.*Check again/ });
     expect(offline.getAttribute('aria-selected')).toBe('true');
     expect(offline.querySelector('button, [tabindex]')).toBeNull();
     const keyRequired = screen.getByRole('option', { name: /Nano Banana Pro/ });
@@ -324,7 +324,7 @@ describe('Composer offline model re-probe', () => {
     ];
     const fetchMock = mock((input: RequestInfo | URL, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : input.toString();
-      expect(url).toBe('/api/models/krea-2-test-alpha/probe');
+      expect(url).toBe('/api/models/local-test-alpha/probe');
       expect(init?.method).toBe('POST');
       return Promise.resolve(Response.json(refreshedModels));
     });
@@ -336,7 +336,7 @@ describe('Composer offline model re-probe', () => {
     });
     openModelMenu();
 
-    fireEvent.click(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Local Test Alpha.*Offline/ }));
 
     await waitFor(() => { expect(onModelChange).toHaveBeenCalledWith(offlineReprobeModel.id); });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -362,10 +362,10 @@ describe('Composer offline model re-probe', () => {
     });
 
     openModelMenu();
-    fireEvent.click(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Local Test Alpha.*Offline/ }));
     await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1); });
 
-    const checking = await screen.findByRole('option', { name: /Krea 2 Test Alpha.*Checking/ });
+    const checking = await screen.findByRole('option', { name: /Local Test Alpha.*Checking/ });
     expect(checking.getAttribute('aria-disabled')).toBeNull();
     expect(checking.textContent).not.toContain('Check again');
     // No recovery glyph while the existing probe is pending.
@@ -396,16 +396,16 @@ describe('Composer offline model re-probe', () => {
     });
     openModelMenu();
 
-    fireEvent.click(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Local Test Alpha.*Offline/ }));
 
     await waitFor(() => {
       expect(useAtelierStore.getState().toasts.some((toast) =>
         toast.tone === 'error'
-        && toast.text === 'Krea 2 Test Alpha is offline')).toBe(true);
+        && toast.text === 'Local Test Alpha is offline')).toBe(true);
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(onModelChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline.*Check again/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Local Test Alpha.*Offline.*Check again/ })).toBeTruthy();
   });
 
   test('a failed re-check reports a request failure rather than claiming the model is offline', async () => {
@@ -420,19 +420,19 @@ describe('Composer offline model re-probe', () => {
     });
     openModelMenu();
 
-    const option = screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline.*Check again/i });
+    const option = screen.getByRole('option', { name: /Local Test Alpha.*Offline.*Check again/i });
     expect(option.getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(option);
 
     await waitFor(() => {
       expect(useAtelierStore.getState().toasts.some((toast) =>
         toast.tone === 'error'
-        && toast.text === "Couldn't re-check Krea 2 Test Alpha — request failed")).toBe(true);
+        && toast.text === "Couldn't re-check Local Test Alpha — request failed")).toBe(true);
     });
-    expect(useAtelierStore.getState().toasts.some((toast) => toast.text === 'Krea 2 Test Alpha is offline')).toBe(false);
+    expect(useAtelierStore.getState().toasts.some((toast) => toast.text === 'Local Test Alpha is offline')).toBe(false);
     expect(screen.queryByRole('listbox', { name: 'Model' })).not.toBeNull();
     expect(onModelChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline.*Check again/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Local Test Alpha.*Offline.*Check again/ })).toBeTruthy();
   });
 
   test('a newer model selection wins over an older probe and preserves the I2V draft', async () => {
@@ -462,7 +462,7 @@ describe('Composer offline model re-probe', () => {
       onModelChange,
     });
     openModelMenu();
-    fireEvent.click(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Local Test Alpha.*Offline/ }));
     await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1); });
 
     fireEvent.click(screen.getByRole('option', { name: /MiniMax H3 I2V/ }));
@@ -501,7 +501,7 @@ describe('Composer offline model re-probe', () => {
     };
     const rendered = renderComposer(common);
     openModelMenu();
-    fireEvent.click(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Local Test Alpha.*Offline/ }));
     await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1); });
 
     act(() => {
@@ -558,7 +558,7 @@ describe('Composer offline model re-probe', () => {
       onModelChange,
     });
     openModelMenu();
-    fireEvent.click(screen.getByRole('option', { name: /Krea 2 Test Alpha.*Offline/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Local Test Alpha.*Offline/ }));
     await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1); });
     rendered.unmount();
 
@@ -631,18 +631,18 @@ describe('Composer local-pool count lock', () => {
 });
 
 describe('Composer local model chip', () => {
-  test('chip carries the variant token and a health dot; the menu row names the host', () => {
+  test('chip carries the first word of the label and a health dot; the menu row names the host', () => {
     renderComposer({
       models: [localModel],
       modelById: new Map([[localModel.id, localModel]]),
       modelId: localModel.id,
     });
     const modelChip = screen.getByRole('button', { name: 'Model' });
-    expect(modelChip.textContent).toContain('Test Alpha');
+    expect(modelChip.textContent).toContain('Local');
     expect(modelChip.textContent).not.toContain('ComfyUI');
     expect(modelChip.querySelector('[data-state="online"]')).not.toBeNull();
     openModelMenu();
-    expect(screen.getByRole('option', { name: /Krea 2 Test Alpha.*ComfyUI/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /Local Test Alpha.*ComfyUI/ })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Auto/ })).toBeNull();
   });
 

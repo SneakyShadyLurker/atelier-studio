@@ -559,6 +559,32 @@ describe('migration 65 - caption writer task', () => {
   });
 });
 
+test('migration 70 removes retired text routing and preserves remaining assignments, efforts and personal picks', () => {
+  const { db, dataDir } = openV57WithPins();
+  try {
+    migrate(db, dataDir, { textSeed: SEED, targetVersion: 69 });
+    const modelId = db.query<{ id: string }, []>('SELECT id FROM text_models ORDER BY id').get()?.id ?? '';
+    db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at, effort) VALUES ('caption', ?, 7, 'high')", [modelId]);
+    const routing = () => ({
+      defaults: db.query('SELECT * FROM text_defaults ORDER BY scope').all(),
+      picks: db.query('SELECT * FROM user_text_models ORDER BY user_id, task').all(),
+      writers: db.query('SELECT * FROM image_model_writers ORDER BY image_model_id').all(),
+    });
+    const retained = routing();
+    const addDefault = () => db.run("INSERT INTO text_defaults (scope, text_model_id, updated_at) VALUES ('condense', ?, 2)", [modelId]);
+    const addPick = () => db.run("INSERT INTO user_text_models (user_id, task, text_model_id, updated_at) VALUES ('u1', 'condense', ?, 2)", [modelId]);
+    addDefault();
+    addPick();
+    db.run("INSERT INTO image_model_writers (image_model_id, text_model_id, mode, updated_at) VALUES ('custom-krea-v4', ?, 'prefer', 2)", [modelId]);
+    migrate(db, dataDir, { targetVersion: 70 });
+    expect(routing()).toEqual(retained);
+    expect(addDefault).toThrow(/CHECK constraint failed/i);
+    expect(addPick).toThrow(/CHECK constraint failed/i);
+  } finally {
+    db.close();
+  }
+});
+
 describe('migration 66 - text provider concurrency and idle unload', () => {
   test('adds nullable max_concurrency and idle_unload_seconds to a version-65 database with range CHECKs', () => {
     const { db, dataDir } = openV57WithPins();
@@ -628,7 +654,7 @@ describe('legacy text seed', () => {
 
   test('legacyTextSeed reads the configured ids and splits the registry into Sunburst and other GPT image models', () => {
     const config = testConfig({ CLIPROXY_BASE_URL: 'http://cliproxy.lan:8317', CLIPROXY_TEXT_MODEL_GPT: 'gpt-custom' });
-    const seed = legacyTextSeed(config, ['gpt-image-2.6-sunburst', 'gpt-image-2', 'gemini-3-pro-image', 'krea-2-x', 'mock-fast']);
+    const seed = legacyTextSeed(config, ['gpt-image-2.6-sunburst', 'gpt-image-2', 'gemini-3-pro-image', 'moss-base', 'mock-fast']);
     expect(seed).toEqual({
       baseUrl: 'http://cliproxy.lan:8317',
       modelIds: {

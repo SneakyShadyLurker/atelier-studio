@@ -108,7 +108,7 @@ describe('PromptManager settings tab', () => {
 });
 
 const STEPS_MODELS = [
-  { modelId: 'krea-2-gonzalomo', name: 'Krea 2 GonzaLomo', defaultSteps: 8, steps: null },
+  { modelId: 'test-alpha', name: 'Test Alpha', defaultSteps: 8, steps: null },
   { modelId: 'moss-base', name: 'MOSS Base', defaultSteps: 50, steps: 30 },
 ];
 
@@ -217,38 +217,38 @@ describe('SettingsPanel model steps', () => {
     expect(await screen.findByText('Model steps')).toBeTruthy();
     expect(screen.getByText('Default 8 steps')).toBeTruthy();
     expect(screen.getByText('Default 50 steps')).toBeTruthy();
-    const krea = screen.getByRole('spinbutton', { name: /^Sampling steps for Krea 2 GonzaLomo/ });
+    const alpha = screen.getByRole('spinbutton', { name: /^Sampling steps for Test Alpha/ });
     const moss = screen.getByRole('spinbutton', { name: /^Sampling steps for MOSS Base/ });
-    expect(inputValue(krea)).toBe('8');
+    expect(inputValue(alpha)).toBe('8');
     expect(inputValue(moss)).toBe('30');
-    expect(screen.getByRole('button', { name: 'Reset Krea 2 GonzaLomo to 8 steps' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Reset Test Alpha to 8 steps' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'Reset MOSS Base to 50 steps' }).hasAttribute('disabled')).toBe(false);
   });
 
   test('commits an edit on Enter and on blur', async () => {
     const fetchMock = renderSteps();
-    const krea = await screen.findByRole('spinbutton', { name: /^Sampling steps for Krea 2 GonzaLomo/ });
-    fireEvent.change(krea, { target: { value: '12' } });
-    fireEvent.keyDown(krea, { key: 'Enter' });
-    fireEvent.blur(krea);
+    const alpha = await screen.findByRole('spinbutton', { name: /^Sampling steps for Test Alpha/ });
+    fireEvent.change(alpha, { target: { value: '12' } });
+    fireEvent.keyDown(alpha, { key: 'Enter' });
+    fireEvent.blur(alpha);
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/settings/model-steps/krea-2-gonzalomo',
+        '/api/settings/model-steps/test-alpha',
         expect.objectContaining({ method: 'PUT', body: JSON.stringify({ steps: 12 }) }),
       );
     });
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Reset Krea 2 GonzaLomo to 8 steps' }).hasAttribute('disabled')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Reset Test Alpha to 8 steps' }).hasAttribute('disabled')).toBe(false);
     });
   });
 
   test('invalid or out-of-range input reverts without a request', async () => {
     const fetchMock = renderSteps();
-    const krea = await screen.findByRole('spinbutton', { name: /^Sampling steps for Krea 2 GonzaLomo/ });
+    const alpha = await screen.findByRole('spinbutton', { name: /^Sampling steps for Test Alpha/ });
     for (const value of ['0', '101', '', '7.5']) {
-      fireEvent.change(krea, { target: { value } });
-      fireEvent.blur(krea);
-      expect(inputValue(krea)).toBe('8');
+      fireEvent.change(alpha, { target: { value } });
+      fireEvent.blur(alpha);
+      expect(inputValue(alpha)).toBe('8');
     }
     expect(putCalls(fetchMock)).toHaveLength(0);
   });
@@ -284,26 +284,26 @@ describe('SettingsPanel model steps', () => {
 
   test('a failure still toasts when another row saved meanwhile', async () => {
     renderSteps();
-    let failKrea: (() => void) | undefined;
+    let failAlpha: (() => void) | undefined;
     const steps = { models: STEPS_MODELS, min: 1, max: 100 };
     globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes('/text-models')) return Response.json(settings());
-      if (init?.method === 'PUT' && url.endsWith('/krea-2-gonzalomo')) {
+      if (init?.method === 'PUT' && url.endsWith('/test-alpha')) {
         return new Promise<Response>((resolve) => {
-          failKrea = () => { resolve(Response.json({ error: 'boom' }, { status: 500 })); };
+          failAlpha = () => { resolve(Response.json({ error: 'boom' }, { status: 500 })); };
         });
       }
       return Response.json(steps);
     }) as unknown as typeof fetch;
-    const krea = await screen.findByRole('spinbutton', { name: /^Sampling steps for Krea 2 GonzaLomo/ });
-    fireEvent.change(krea, { target: { value: '20' } });
-    fireEvent.blur(krea);
-    await waitFor(() => { expect(failKrea).toBeDefined(); });
+    const alpha = await screen.findByRole('spinbutton', { name: /^Sampling steps for Test Alpha/ });
+    fireEvent.change(alpha, { target: { value: '20' } });
+    fireEvent.blur(alpha);
+    await waitFor(() => { expect(failAlpha).toBeDefined(); });
     const moss = screen.getByRole('spinbutton', { name: /^Sampling steps for MOSS Base/ });
     fireEvent.change(moss, { target: { value: '35' } });
     fireEvent.blur(moss);
-    failKrea?.();
+    failAlpha?.();
     await waitFor(() => {
       expect(useAtelierStore.getState().toasts.some((toast) => toast.tone === 'error')).toBe(true);
     });
@@ -311,14 +311,14 @@ describe('SettingsPanel model steps', () => {
 
   test('a failed save rolls back and shows an error toast', async () => {
     renderSteps(STEPS_MODELS, 500);
-    const krea = await screen.findByRole('spinbutton', { name: /^Sampling steps for Krea 2 GonzaLomo/ });
-    fireEvent.change(krea, { target: { value: '20' } });
-    fireEvent.blur(krea);
+    const alpha = await screen.findByRole('spinbutton', { name: /^Sampling steps for Test Alpha/ });
+    fireEvent.change(alpha, { target: { value: '20' } });
+    fireEvent.blur(alpha);
     await waitFor(() => {
       expect(useAtelierStore.getState().toasts.some((toast) => toast.tone === 'error')).toBe(true);
     });
     await waitFor(() => {
-      expect(inputValue(screen.getByRole('spinbutton', { name: /^Sampling steps for Krea 2 GonzaLomo/ }))).toBe('8');
+      expect(inputValue(screen.getByRole('spinbutton', { name: /^Sampling steps for Test Alpha/ }))).toBe('8');
     });
   });
 
@@ -508,75 +508,13 @@ describe('SettingsPanel render resolution', () => {
   });
 });
 
-function renderCondense(initial: { available: boolean; enabled: boolean }, putStatus = 200) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  let current = initial;
-  globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = urlOf(input);
-    if (url.includes('/settings/prompt-condense')) {
-      if (init?.method === 'PUT') {
-        if (putStatus !== 200) return Response.json({ error: 'boom' }, { status: putStatus });
-        current = { ...current, ...(JSON.parse(init.body as string) as { enabled: boolean }) };
-      }
-      return Response.json(current);
-    }
-    if (url.includes('/settings/')) return Response.json({ models: [], options: [], min: 1, max: 100 });
-    return Response.json({});
-  }) as unknown as typeof fetch;
-  renderedClient = client;
-  render(<SettingsPanel />, { wrapper: wrapper(client) });
-  return globalThis.fetch as unknown as ReturnType<typeof mock>;
-}
-
-describe('SettingsPanel prompt condensing', () => {
-  test('the switch is on by default and turning it off saves enabled false', async () => {
-    const fetchMock = renderCondense({ available: true, enabled: true });
-    const heading = await screen.findByRole('heading', { name: 'Prompt condensing' });
-    expect(heading.nextElementSibling).toBeNull();
-    const toggle = screen.getByRole('switch', { name: 'Condense long prompts' });
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(toggle);
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/settings/prompt-condense',
-        expect.objectContaining({ method: 'PUT', body: JSON.stringify({ enabled: false }) }),
-      );
-    });
-    await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'Condense long prompts' }).getAttribute('aria-checked')).toBe('false');
-    });
-  });
-
-  test('a failed save rolls back and shows an error toast', async () => {
-    renderCondense({ available: true, enabled: true }, 500);
-    fireEvent.click(await screen.findByRole('switch', { name: 'Condense long prompts' }));
-    await waitFor(() => {
-      expect(useAtelierStore.getState().toasts.some((toast) => toast.tone === 'error')).toBe(true);
-    });
-    await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'Condense long prompts' }).getAttribute('aria-checked')).toBe('true');
-    });
-  });
-
-  test('is hidden for a user without a Krea row', async () => {
-    renderCondense({ available: false, enabled: true });
-    await waitFor(() => {
-      expect((globalThis.fetch as unknown as ReturnType<typeof mock>).mock.calls.some(([url]) => String(url).includes('/settings/prompt-condense'))).toBe(true);
-    });
-    await settled();
-    expect(screen.queryByText('Prompt condensing')).toBeNull();
-    expect(screen.queryByRole('switch')).toBeNull();
-  });
-});
-
 describe('SettingsPanel with no section to show', () => {
   test('says so once every setting has settled empty, never a blank tab', async () => {
-    renderCondense({ available: false, enabled: true });
+    renderSteps([], 200, false);
     expect(await screen.findByRole('heading', { name: 'No settings for this setup' })).toBeTruthy();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.queryByText('Model steps')).toBeNull();
     expect(screen.queryByText('Render resolution')).toBeNull();
-    expect(screen.queryByText('Prompt condensing')).toBeNull();
   });
 
   test('shows a loading state while the settings are still loading', () => {
@@ -589,11 +527,11 @@ describe('SettingsPanel with no section to show', () => {
 
   test('a section with content replaces the loading state before the others settle', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    globalThis.fetch = mock((input: RequestInfo | URL) => (urlOf(input).includes('/settings/prompt-condense')
-      ? Promise.resolve(Response.json({ available: true, enabled: true }))
+    globalThis.fetch = mock((input: RequestInfo | URL) => (urlOf(input).includes('/settings/model-steps')
+      ? Promise.resolve(Response.json({ models: STEPS_MODELS, min: 1, max: 100 }))
       : new Promise<Response>(() => undefined))) as unknown as typeof fetch;
     render(<SettingsPanel />, { wrapper: wrapper(client) });
-    expect(await screen.findByRole('switch', { name: 'Condense long prompts' })).toBeTruthy();
+    expect(await screen.findByText('Model steps')).toBeTruthy();
     expect(screen.queryByRole('status')).toBeNull();
   });
 });

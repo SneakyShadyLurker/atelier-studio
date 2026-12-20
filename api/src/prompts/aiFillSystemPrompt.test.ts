@@ -2,7 +2,6 @@
 // Sunburst isolation and output protocols are covered in gptSystemPrompt.test.ts.
 import { describe, expect, test } from 'bun:test';
 import { AI_FILL_FIELD_SEPARATOR, AI_FILL_RECORD_SEPARATOR } from '@atelier/shared/ai-fill';
-import { KREA_PROMPT_WORD_BUDGET } from './promptBudget';
 import { USER_PROVIDED_AGE_RULE } from './subjectControl';
 import {
   buildAiFillBatchSystemPrompt,
@@ -103,34 +102,10 @@ describe('buildAiFillSystemPrompt', () => {
     expect(gemini).toContain('clear, concrete, unambiguous descriptive prose');
   });
 
-  test('Krea target is steered on scene-element count and positive exclusions', () => {
-    const krea = buildAiFillSystemPrompt({ modelId: 'krea-2-gonzalomo', slotCount: 2, perSlotWordBudget: 30 });
-    // The budget must read as a COST bound, never as an encoder capacity — the
-    // same paragraph goes on to deny that word count is the mechanism, and the
-    // two claims contradicted each other while it said "resolves roughly N words".
-    expect(krea).toContain(`roughly ${KREA_PROMPT_WORD_BUDGET} words in total`);
-    expect(krea).toContain('cost budget, not an encoder limit');
-    expect(krea).not.toContain('resolves roughly');
-    // The A/B behind promptBudget.ts showed scene-element count, not word count,
-    // is what costs the described lighting — so the writer must be steered on
-    // element count and on phrasing exclusions positively, not on a word onset.
-    expect(krea).toContain('number of DISTINCT THINGS the frame must show');
-    expect(krea).toContain('State exclusions POSITIVELY');
-    // Same verbatim-leak class the condense prompt hit in production: a quoted
-    // exclusion written in image-prompt grammar gets pasted into a scene that
-    // has no such object. Keep the rule, drop the paste-able sentence.
-    expect(krea).not.toContain('bare and empty behind her');
-    // "Restate" means something different in RENDER, DON'T RESTATE (echoing an
-    // instruction back) than in the scene-complexity tradeoff (re-describing the
-    // same visual thing). The tradeoff must not read as relaxing that rule.
-    expect(krea).toContain("see RENDER, DON'T RESTATE, which still governs");
-    expect(krea).toContain('flat, evenly-lit default');
-    expect(krea).toMatchSnapshot();
-  });
 });
 
 describe('buildAiFillSystemPrompt MOSS target', () => {
-  test('MOSS gets its own long-caption hint with no Krea word budget', () => {
+  test('MOSS gets its own long-caption hint ', () => {
     const moss = buildAiFillSystemPrompt({ modelId: 'moss-base', slotCount: 2, perSlotWordBudget: 30 });
     expect(moss).toContain('Target model: MOSS Image');
     expect(moss).toContain('There is no word budget');
@@ -149,13 +124,11 @@ describe('buildAiFillSystemPrompt MOSS target', () => {
     expect(moss).toContain('adding nothing a person wears or holds');
     expect(moss).toContain('say where it sits in the frame in plain words from the viewer\'s side');
     expect(moss).toContain('finish one before starting the next');
-    expect(moss).not.toContain('Target model: Krea 2');
-    expect(moss).not.toContain(`roughly ${KREA_PROMPT_WORD_BUDGET} words in total`);
   });
 });
 
 describe('buildAiFillSystemPrompt MiniMax H3 Image target', () => {
-  test('H3 Image gets its own prose hint without the Krea budget or MOSS rules', () => {
+  test('H3 Image gets its own prose hint without a word budget or MOSS rules', () => {
     const h3 = buildAiFillSystemPrompt({ modelId: 'minimax-h3-image', slotCount: 2, perSlotWordBudget: 30 });
     expect(h3).toContain('Target model: MiniMax H3 Image');
     expect(h3).toContain('There is no word budget');
@@ -168,16 +141,14 @@ describe('buildAiFillSystemPrompt MiniMax H3 Image target', () => {
     expect(h3).not.toContain('smooth, clear, even-toned skin');
     expect(h3).not.toContain('State exclusions POSITIVELY');
     expect(h3).toContain('verbatim in double quotes');
-    expect(h3).not.toContain('Target model: Krea 2');
     expect(h3).not.toContain('Target model: MOSS Image');
-    expect(h3).not.toContain(`roughly ${KREA_PROMPT_WORD_BUDGET} words in total`);
     expect(h3).not.toContain('can render a printed photo');
     expect(h3).not.toContain('never add blur');
   });
 });
 
 describe('buildAiFillSystemPrompt Ideogram target', () => {
-  test('Ideogram gets its own prose hint without the Krea budget or the other families\' rules', () => {
+  test('Ideogram gets its own prose hint without a word budget or the other families\' rules', () => {
     const ideogram = buildAiFillSystemPrompt({ modelId: 'ideogram-4-6', slotCount: 2, perSlotWordBudget: 30 });
     expect(ideogram).toContain('Target model: Ideogram 4.6');
     expect(ideogram).toContain('converted into the model\'s structured caption before rendering');
@@ -185,11 +156,9 @@ describe('buildAiFillSystemPrompt Ideogram target', () => {
     expect(ideogram).toContain('State exclusions POSITIVELY');
     expect(ideogram).toContain('name a slim waist outright');
     expect(ideogram).toContain(USER_PROVIDED_AGE_RULE);
-    expect(ideogram).not.toContain('Target model: Krea 2');
     expect(ideogram).not.toContain('Target model: MOSS Image');
     expect(ideogram).not.toContain('Target model: MiniMax H3 Image');
     expect(ideogram).not.toContain('Target model: a latest-generation');
-    expect(ideogram).not.toContain(`roughly ${KREA_PROMPT_WORD_BUDGET} words in total`);
   });
 });
 
@@ -255,9 +224,9 @@ describe('ai-fill batch prompts', () => {
 
   test('single and batch builders omit moderation framing', () => {
     const prompts = [
-      buildAiFillSystemPrompt({ modelId: 'krea-2-gonzalomo', slotCount: 1, perSlotWordBudget: 40 }),
+      buildAiFillSystemPrompt({ modelId: 'moss-base', slotCount: 1, perSlotWordBudget: 40 }),
       buildAiFillBatchSystemPrompt(args),
-      buildKimiAiFillSystemPrompt({ modelId: 'krea-2-gonzalomo', slotCount: 1, perSlotWordBudget: 40 }),
+      buildKimiAiFillSystemPrompt({ modelId: 'moss-base', slotCount: 1, perSlotWordBudget: 40 }),
       buildKimiAiFillBatchSystemPrompt(args),
     ];
     for (const prompt of prompts) {

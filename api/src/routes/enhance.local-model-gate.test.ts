@@ -15,7 +15,6 @@ import {
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 
@@ -120,9 +119,9 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
       CLIPROXY_TOKEN: 'sk-x',
       LOCAL_MODELS_USERS: 'alice',
     });
-    text.store.setWriter('krea-2-gonzalomo', { modelId: legacyTextModelId(db, 'mimo'), mode: 'lock' });
+    text.store.setWriter('moss-base', { modelId: legacyTextModelId(db, 'mimo'), mode: 'lock' });
 
-    for (const [userId, modelId] of [['alice', 'krea-2-gonzalomo'], ['bob', 'krea-2-gonzalomo'], ['bob', 'unregistered-model']] as const) {
+    for (const [userId, modelId] of [['alice', 'moss-base'], ['bob', 'moss-base'], ['bob', 'unregistered-model']] as const) {
       const response = await postEnhance(app, userId, modelId);
       expect(response.status).toBe(200);
       expect((await parseSse(response)).at(-1)?.event).toBe('done');
@@ -145,7 +144,7 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
     });
   });
 
-  test('a non-listed user sends registered and unregistered Krea-like ids through the same generic provider', async () => {
+  test('a non-listed user sends registered and unregistered MOSS-like ids through the same generic provider', async () => {
     restoreFetch();
     const requests: CapturedRequest[] = [];
     const upstream = serveCapture(requests);
@@ -155,11 +154,11 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
       CLIPROXY_TOKEN: 'sk-x',
     });
 
-    const registered = await postEnhance(app, 'bob', 'krea-2-gonzalomo');
+    const registered = await postEnhance(app, 'bob', 'moss-base');
     expect(registered.status).toBe(200);
     expect((await parseSse(registered)).at(-1)?.event).toBe('done');
 
-    const unregistered = await postEnhance(app, 'bob', 'krea-not-a-real-model');
+    const unregistered = await postEnhance(app, 'bob', 'moss-not-a-real-model');
     expect(unregistered.status).toBe(200);
     expect((await parseSse(unregistered)).at(-1)?.event).toBe('done');
 
@@ -180,29 +179,6 @@ describe('POST /api/enhance-prompt local-model allowlist', () => {
       ENHANCE_SYSTEM_PROMPT,
       ENHANCE_SYSTEM_PROMPT,
     ]);
-    expect(requests.map(systemPromptOf)).not.toContain(KREA_ENHANCE_SYSTEM_PROMPT);
-  });
-
-  test('a listed user sends registered Krea ids through Kimi with the Krea prompt', async () => {
-    restoreFetch();
-    const requests: CapturedRequest[] = [];
-    const upstream = serveCapture(requests);
-    const { app } = testRuntime({
-      ...VIDEO_ON,
-      CLIPROXY_BASE_URL: upstream,
-      CLIPROXY_TOKEN: 'sk-x',
-      LOCAL_MODELS_USERS: 'alice',
-    });
-
-    const response = await postEnhance(app, 'alice', 'krea-2-gonzalomo');
-
-    expect(response.status).toBe(200);
-    expect((await parseSse(response)).at(-1)?.event).toBe('done');
-    expect(requests).toHaveLength(1);
-    expect(requests[0]?.model).toBe(TEXT_MODELS.kimi);
-    expect(systemPromptOf(requests[0] ?? {})).toBe(
-      KREA_ENHANCE_SYSTEM_PROMPT,
-    );
   });
 
   test('a listed user sends MOSS through Kimi with the MOSS prompt', async () => {

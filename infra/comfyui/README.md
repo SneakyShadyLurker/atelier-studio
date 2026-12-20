@@ -30,7 +30,7 @@ same review before the worker restarts on it.
 | Directory | Reviewed version | Submittable classes |
 |---|---|---|
 | `atelier_private` | this repository | the worker's own load and save nodes |
-| `ComfyUI-Krea2-Ostris-Edit` | commit `7756566` | `Krea2OstrisEditModelPatch`, `TextEncodeKrea2OstrisEdit` |
+| `ComfyUI-Krea2-Ostris-Edit` (optional for other clients) | commit `7756566` | `Krea2OstrisEditModelPatch`, `TextEncodeKrea2OstrisEdit` |
 | `RES4LYF` | 1.2.2, commit `cb2c312` | none: it registers its schedulers (`bong_tangent`, `beta57`, …) and samplers (`res_2s`, `res_3s`, …) into core `KSampler`'s lists; `BasicScheduler` does not list them (checked on the worker 2026-11-22) |
 | `ComfyUI-KJNodes` | commit `2a64f59` | `MiniMaxH3PromptWeight`, `ImageSharpenKJ` |
 | `seedvarianceenhancer` | 2.2.0 (registry) | `SeedVarianceEnhancer` |
@@ -511,7 +511,7 @@ reload and verify authenticated upload/SSE behavior afterward.
 
 Before routing production traffic, verify active worker controls, TLS certificate
 checks, unauthenticated rejection and fail-closed behavior with the old launcher.
-Exercise Krea plain/reference, MiniMax H3 Image stills, and H3 video
+Exercise MOSS stills, MiniMax H3 Image plain/reference, and H3 video
 text-to-video, image-to-video and continuation, including audio,
 encrypted storage acknowledgment, cancellation, disconnect and process restart.
 Use synthetic canaries, inspect only aggregate content-match counts, and observe

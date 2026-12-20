@@ -25,8 +25,8 @@ import {
   releaseForPool,
   waitsOnGlobalCapAlone,
 } from '../orchestrator/concurrency';
-import { needsQueuedPromptPreparation, prepareQueuedPrompts, promptNeedsCondensation } from '../orchestrator/queuedPromptPreparation';
-import { readCondensePrompts } from '../routing/promptCondensePreference';
+import { promptNeedsQueuedExpansion } from '../orchestrator/expandBatchPrompt';
+import { prepareQueuedPrompts } from '../orchestrator/queuedPromptPreparation';
 import {
   capsForPool,
   findModelForUser,
@@ -261,7 +261,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
   const pool = registryEntry.model.pool;
   const caps = capsForPool(c.var.config, pool);
   const tileCount = parsed.value.count;
-  // Batched Krea models run all N images in a single GPU job,
+  // Batched models run all N images in a single GPU job,
   // so only 1 pool slot is acquired regardless of image count. Non-batched
   // models reserve one slot per tile.
   const isBatchedModel = registryEntry.model.batched === true;
@@ -287,9 +287,6 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     ? undefined
     : parsed.value.durationFrames ?? entry.model.defaultDuration;
 
-  // The batch is created with the prompt AS SUBMITTED. Krea condensation is an
-  // LLM call that used to run right here, ahead of the 201 — see
-  // orchestrator/condenseBatchPrompt for why it now runs in the worker instead.
   try {
     const request: ResolvedGenerateRequest = {
       prompt,
@@ -319,12 +316,6 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     if (refImageIds && !(await refArtifactsExist(c.var.db, c.var.config.DATA_DIR, userId, refImageIds))) {
       return c.json({ error: 'upload not found' }, 404);
     }
-
-    // Read before the create transaction, so a failed read cannot leave a
-    // committed batch without a queue entry. Only a condensation candidate
-    // reads it; the preparer reads it again before the call.
-    const condensePrompts = !promptNeedsCondensation(request.modelId, request.prompt)
-      || readCondensePrompts(c.var.db, userId);
 
     type CreateOutcome =
       | { kind: 'queue-full' }
@@ -404,9 +395,8 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
     const prepared = created.prepared;
     // Sealed artifact storage queues instead of starting: the batch may need
     // to read stored refs/sources, and dequeue resumes it on unseal.
-    const needsPreparation = queuedFill !== null || (pool === 'local' && needsQueuedPromptPreparation(
+    const needsPreparation = queuedFill !== null || (pool === 'local' && promptNeedsQueuedExpansion(
       c.var.config, request.modelId, request.prompt, request.refImageIds?.length ?? 0,
-      () => condensePrompts,
     ));
     // Every pool keeps this user's accepted queue order even if a newer,
     // smaller request could acquire capacity before its queued predecessor.

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { buildWorkflow, promptIsEncoderText } from './template';
 import { loadBuiltinCatalog } from './catalog';
 
-const { kreaModels: KREA_MODELS, models: LOCAL_MODELS } = loadBuiltinCatalog();
+const { models: LOCAL_MODELS } = loadBuiltinCatalog();
 
 const _moss = LOCAL_MODELS.find((m) => m.id === 'moss-base');
 if (!_moss) throw new Error('moss-base row missing from LOCAL_MODELS');
@@ -67,9 +67,8 @@ describe('a graph that can render a structured prompt', () => {
 });
 
 describe('MOSS Base workflow', () => {
-  test('row is a batched local image model outside the Krea family', () => {
+  test('row is a batched local image model', () => {
     expect(LOCAL_MODELS.map((m) => m.id)).toContain('moss-base');
-    expect(KREA_MODELS.map((m) => m.id)).not.toContain('moss-base');
     expect(moss.name).toBe('MOSS Base');
     expect(moss.saveImageNodeId).toBe('9');
     expect(moss.requiredPlaceholders).toEqual(['{{prompt}}', '{{seed}}', '{{width}}', '{{height}}', '{{count}}', '{{steps}}']);

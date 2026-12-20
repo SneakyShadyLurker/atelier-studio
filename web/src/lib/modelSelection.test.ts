@@ -30,14 +30,14 @@ describe('modelSelectionPatch', () => {
   });
 
   test('preserves count snapping and I2V reset behavior', () => {
-    expect(modelSelectionPatch('krea-2-gonzalomo', model({ defaultCount: 4 }))).toEqual({
-      modelId: 'krea-2-gonzalomo',
+    expect(modelSelectionPatch('moss-base', model({ defaultCount: 4 }))).toEqual({
+      modelId: 'moss-base',
       count: 4,
       i2vSourceUploadId: undefined,
       motionPrompt: undefined,
       extendsTileId: undefined,
       extendPrevPrompt: undefined,
-      lastImageModelId: 'krea-2-gonzalomo',
+      lastImageModelId: 'moss-base',
     });
     expect(modelSelectionPatch('minimax-h3-i2v', model({ supportsI2V: true }))).toEqual({
       modelId: 'minimax-h3-i2v',

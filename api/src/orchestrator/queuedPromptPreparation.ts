@@ -10,9 +10,6 @@ import { recoverableDatabaseError } from './dequeue';
 import { resolveAiFillModel, runSingleFill, singleFillTimeout } from './singleAiFill';
 import { WriterRefusedError } from './rewriteBatchPrompt';
 import { findModel } from '../providers/registry';
-import { readCondensePrompts } from '../routing/promptCondensePreference';
-import { promptNeedsCondensationForModel } from '../prompts/promptBudget';
-import { condenseBatchPrompt } from './condenseBatchPrompt';
 import { expandBatchPrompt, promptExpansionEnabled, promptNeedsQueuedExpansion } from './expandBatchPrompt';
 import * as queue from './queue';
 import { loadRefImages, refImageIdsForBatch } from './refImages';
@@ -63,29 +60,6 @@ function defer(configured: PreparationRuntime, batchId: string): void {
   }, 500);
 }
 
-/** Whether this prompt is over a Krea row's condense trigger. */
-export function promptNeedsCondensation(modelId: string, prompt: string): boolean {
-  return promptNeedsCondensationForModel(modelId, prompt);
-}
-
-// Krea condensation, H3 Image expansion, MOSS expansion and layout
-// conversion, and Ideogram caption conversion are exclusive by target. With
-// a step's switch off (H3_IMAGE_AUTO_EXPAND, MOSS_AUTO_EXPAND,
-// MOSS_AUTO_LAYOUT, IDEOGRAM_AUTO_CAPTION) its prompts are not prepared at
-// all, so they gain no queue delay. The
-// same holds for over-budget Krea prompts of a user who turned "Condense
-// long prompts" off (`condensePrompts` returns false): they render as
-// submitted. The switch is read only for a condensation candidate.
-export function needsQueuedPromptPreparation(
-  config: Config,
-  modelId: string,
-  prompt: string,
-  referenceCount: number,
-  condensePrompts: () => boolean,
-): boolean {
-  if (promptNeedsCondensation(modelId, prompt)) return condensePrompts();
-  return promptNeedsQueuedExpansion(config, modelId, prompt, referenceCount);
-}
 
 // The batch's reference pictures in order. Missing or unreadable pictures
 // throw, so preparation fails open and dispatch reports them as it always has.
@@ -157,9 +131,8 @@ export function prepareQueuedPrompts(db: Database): boolean {
       const registered = findModel(entry.modelId, configured.config);
       const eligible = registered?.model.pool === 'local'
         && configured.config.LOCAL_MODELS_USERS.has(entry.userId);
-      const needsPreparation = prompt === '' || (eligible && needsQueuedPromptPreparation(
+      const needsPreparation = prompt === '' || (eligible && promptNeedsQueuedExpansion(
         configured.config, entry.modelId, prompt, refImageIdsForBatch(configured.db, entry.batchId).length,
-        () => readCondensePrompts(configured.db, entry.userId),
       ));
       queue.setPromptPreparation(entry.batchId, entry.epoch, needsPreparation ? 'pending' : 'ready');
     }
@@ -280,12 +253,8 @@ async function runPreparation(job: PreparationJob, releaseFill: () => void): Pro
       original = filled;
     }
     const deps = { ...configured, userId: entry.userId, signal: registered.batchController.signal };
-    // The switch is read again here: a user may turn condensing off while
-    // the batch waits for a preparer.
     let prompt = original;
-    if (promptNeedsCondensation(entry.modelId, original)) {
-      if (readCondensePrompts(configured.db, entry.userId)) prompt = await condenseBatchPrompt(original, entry.modelId, deps);
-    } else if (promptExpansionEnabled(configured.config, entry.modelId)) {
+    if (promptExpansionEnabled(configured.config, entry.modelId)) {
       const ids = refImageIdsForBatch(configured.db, entry.batchId);
       if (promptNeedsQueuedExpansion(configured.config, entry.modelId, original, ids.length)) {
         if (isStorageSealed()) { retry = true; return; }

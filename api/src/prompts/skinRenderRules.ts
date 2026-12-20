@@ -1,18 +1,12 @@
 import type { ImageModelTarget } from './gptImagePhrasing';
 
 // Scars, stretch marks and the rest of the skin-damage family render as smeared,
-// gouged artefacts on the image models Atelier targets — worst on the Krea 2
-// finetunes, whose selling point is skin texture. The ban governs what the WRITER
-// emits; it is never a clause spliced into the image prompt. A negated exclusion
-// is measured-inert on Krea 2 (docs/providers.md, "Negations do not work") and
-// would only spend the prompt budget naming the very marks it means to exclude.
+// gouged artefacts. This rule governs the writer, never the image prompt.
 // Every image-prompt writer carries it and a test sweeps them for it.
 const SKIN_MARKING_CORE =
   'SKIN MARKINGS: never write skin damage, a blemish or a surface marking into a prompt — no scars, stretch marks, cellulite, dimpled or pitted skin, acne, pimples, blemishes, bruises, rashes, moles, warts, birthmarks, freckles or tan lines, anywhere on any body, however small, faint or old. The image models resolve them as smeared, gouged artefacts across the skin, and at full-figure distance the fine-patterned ones come back as blotch or grid noise. This governs what you write, not what the prompt states: leave every such mark out silently, and never write a negated clause about one either.';
 
-// The texture tail is per model family. Krea 2 (and the cloud and generic lanes,
-// which share its writer bodies) get skin realism from tone and light and are
-// never handed a named micro-texture. MOSS and MiniMax H3 Image have their own
+// The cloud and generic writers are never handed a named micro-texture. MOSS and MiniMax H3 Image have their own
 // tails below.
 export const SKIN_MARKING_BAN =
   `${SKIN_MARKING_CORE} Skin realism comes from tone, and from the way the light falls across the body and the flesh sits under it — write that instead, never a named micro-texture.`;
@@ -36,7 +30,6 @@ export function skinMarkingBanFor(target: ImageModelTarget): string {
       return SKIN_MARKING_BAN_H3;
     case 'gemini':
     case 'gpt':
-    case 'krea':
     case 'ideogram':
     case 'other':
       return SKIN_MARKING_BAN;
@@ -55,7 +48,7 @@ export const SKIN_MARKING_BAN_ENHANCE =
 // staging that soaks them; dry scenery near water is untouched, because the
 // failure is on the body, not in the background. Same posture as the skin
 // markings above: it governs what the WRITER emits and is never a negated
-// clause spliced into the prompt, which measures inert on Krea 2.
+// clause spliced into the prompt.
 //
 // The precedence sentence is load-bearing, not padding. Every writer this
 // lands in already carries two rules that pull the other way — the brief or

@@ -39,8 +39,8 @@ const i2vModel: Model = {
 };
 
 const imageModelB: Model = {
-  id: 'krea-2-gonzalomo',
-  name: 'Krea 2 GonzaLomo',
+  id: 'moss-base',
+  name: 'MOSS Base',
   backend: 'local',
   tag: 'cloud',
   latency: 'slow',
@@ -123,7 +123,7 @@ describe('Composer source intents vs pending tile handoffs', () => {
 
   test('picking the displayed fallback over a remembered offline model supersedes a pending tile handoff', async () => {
     // The draft remembers an offline row; the composer shows its fallback.
-    useAtelierStore.getState().setDraft({ modelId: 'krea-2-gonzalomo' });
+    useAtelierStore.getState().setDraft({ modelId: 'moss-base' });
     const onModelChange = mock();
     renderComposer({ onModelChange, modelId: imageModel.id, ratio: '1:1' });
     const isCurrent = beginSourceHandoff();
@@ -453,12 +453,12 @@ describe('Composer I2V mode', () => {
   });
 
   test('exit affordance restores the last image model the user was on', () => {
-    useAtelierStore.getState().setDraft({ lastImageModelId: 'krea-2-gonzalomo' });
+    useAtelierStore.getState().setDraft({ lastImageModelId: 'moss-base' });
     const onModelChange = mock();
     renderComposer({ onModelChange });
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to image generation' }));
-    expect(onModelChange).toHaveBeenCalledWith('krea-2-gonzalomo');
+    expect(onModelChange).toHaveBeenCalledWith('moss-base');
   });
 
   test('exit affordance never lands on a T2V model, even when it was remembered', () => {
@@ -495,7 +495,7 @@ describe('Composer I2V mode', () => {
     // switched to, which would strand the user in video mode.
     const offlineB: Model = { ...imageModelB, availability: { ok: false, checkedAt: 1, reason: 'unavailable' } };
     const withOffline: readonly Model[] = [i2vModel, offlineB, imageModel];
-    useAtelierStore.getState().setDraft({ lastImageModelId: 'krea-2-gonzalomo' });
+    useAtelierStore.getState().setDraft({ lastImageModelId: 'moss-base' });
     const onModelChange = mock();
     renderComposer({
       onModelChange,

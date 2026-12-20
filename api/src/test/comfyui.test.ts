@@ -231,12 +231,12 @@ function simpleWorkflow(saveNodeId: string): string {
 }
 
 const SIMPLE_WORKFLOW = simpleWorkflow('15');
-const KREA_WORKFLOW = simpleWorkflow('9');
+const BATCH_WORKFLOW = simpleWorkflow('9');
 
 function providerReq(overrides: Partial<ProviderRequest> = {}): ProviderRequest {
   return {
     prompt: 'a quiet workstation at dusk',
-    modelId: 'krea-2-gonzalomo',
+    modelId: 'moss-base',
     ratio: '1:1',
     tileIndex: 0,
     seed: 1234,
@@ -264,7 +264,7 @@ async function runProvider(
       '16:9': { width: 2048, height: 1152 },
       '9:16': { width: 1152, height: 2048 },
     },
-    modelId: 'krea-2-gonzalomo',
+    modelId: 'moss-base',
     requiredModelFiles: [],
   });
   const collected: ProviderResult[] = [];
@@ -445,7 +445,7 @@ describe('ComfyUI provider', () => {
     expect(results[0]?.status).toBe('failed');
   });
 
-  test('Krea accepts a valid low-variance PNG', async () => {
+  test('MOSS accepts a valid low-variance PNG', async () => {
     const gray = await grayCardPng();
     const mock = startMock({
       framesFor: (promptId) => executedFrames(promptId),
@@ -465,7 +465,7 @@ describe('ComfyUI provider', () => {
         '16:9': { width: 2048, height: 1152 },
         '9:16': { width: 1152, height: 2048 },
       },
-      modelId: 'krea-2-gonzalomo',
+      modelId: 'moss-base',
       requiredModelFiles: [],
     });
     const out: ProviderResult[] = [];
@@ -504,7 +504,7 @@ describe('ComfyUI provider', () => {
         '16:9': { width: 2048, height: 1152 },
         '9:16': { width: 1152, height: 2048 },
       },
-      modelId: 'krea-2-gonzalomo',
+      modelId: 'moss-base',
       requiredModelFiles: [],
     });
     const iterator = provider.generate(providerReq(), controller.signal, { executionTimeoutMs: TEST_EXECUTION_TIMEOUT_MS });
@@ -668,14 +668,14 @@ describe('ComfyUI provider', () => {
 });
 
 // ---------------------------------------------------------------------------
-// KREA save-node tests: non-'15' saveImageNodeId is honored for binary frames.
+// BATCH save-node tests: non-'15' saveImageNodeId is honored for binary frames.
 // ---------------------------------------------------------------------------
 
-function kreaProvider(baseUrl: string, modelId = 'krea-2-gonzalomo') {
+function batchProvider(baseUrl: string, modelId = 'moss-base') {
   return createComfyuiProvider({
     baseUrl,
     privacy: privateWorkerTestPrivacy,
-    workflowText: KREA_WORKFLOW,
+    workflowText: BATCH_WORKFLOW,
     maxResponseBytes: 50 * 1024 * 1024,
     saveImageNodeId: '9',
     requiredPlaceholders: ['{{prompt}}', '{{seed}}', '{{width}}', '{{height}}', '{{count}}', '{{upscaleShort}}'],
@@ -685,11 +685,11 @@ function kreaProvider(baseUrl: string, modelId = 'krea-2-gonzalomo') {
   });
 }
 
-describe('KREA save-node (saveImageNodeId: "9")', () => {
+describe('BATCH save-node (saveImageNodeId: "9")', () => {
   test('honors a non-15 save node id in WS executed frame', async () => {
     const mock = startMock({ framesFor: (id) => privateImageFrames(id, '9', png) });
     const out: ProviderResult[] = [];
-    for await (const r of kreaProvider(mock.baseUrl).generate(providerReq({ ratio: '1:1' }), new AbortController().signal, { executionTimeoutMs: TEST_EXECUTION_TIMEOUT_MS })) {
+    for await (const r of batchProvider(mock.baseUrl).generate(providerReq({ ratio: '1:1' }), new AbortController().signal, { executionTimeoutMs: TEST_EXECUTION_TIMEOUT_MS })) {
       out.push(r);
     }
     expect(out[0]?.status).toBe('ready');
@@ -707,7 +707,7 @@ describe('VRAM eviction (model-switch guard, all local jobs)', () => {
 
   test('an image job evicts resident VRAM (POST /free) before its first /prompt', async () => {
     const mock = startMock({ framesFor: (id) => executedFrames(id) });
-    await runProvider(mock.baseUrl); // GonzaLomo on a fresh host → model switch
+    await runProvider(mock.baseUrl); // MOSS Base on a fresh host → model switch
     expect(mock.freeCallCount).toBe(1);
     expect(mock.lastPromptBody).toBeDefined();
   });
@@ -732,7 +732,7 @@ describe('VRAM eviction (model-switch guard, all local jobs)', () => {
   test('A success then B failure requires eviction when returning to A', async () => {
     const mock = startMock({ framesFor: bothNodeFrames, failPrompts: [2] });
     expect((await runProvider(mock.baseUrl))[0]?.status).toBe('ready');
-    await drain(kreaProvider(mock.baseUrl, 'minimax-h3-i2v').generate(
+    await drain(batchProvider(mock.baseUrl, 'minimax-h3-i2v').generate(
       providerReq({ ratio: '1:1', modelId: 'minimax-h3-i2v' }), new AbortController().signal, { executionTimeoutMs: TEST_EXECUTION_TIMEOUT_MS },
     ));
     expect((await runProvider(mock.baseUrl))[0]?.status).toBe('ready');
@@ -741,8 +741,8 @@ describe('VRAM eviction (model-switch guard, all local jobs)', () => {
 
   test('switching models on the same host evicts again', async () => {
     const mock = startMock({ framesFor: bothNodeFrames });
-    await runProvider(mock.baseUrl); // GonzaLomo
-    await drain(kreaProvider(mock.baseUrl, 'minimax-h3-i2v').generate(
+    await runProvider(mock.baseUrl); // MOSS Base
+    await drain(batchProvider(mock.baseUrl, 'minimax-h3-i2v').generate(
       providerReq({ ratio: '1:1', modelId: 'minimax-h3-i2v' }),
       new AbortController().signal, { executionTimeoutMs: TEST_EXECUTION_TIMEOUT_MS },
     ));
@@ -754,7 +754,7 @@ describe('VRAM eviction (model-switch guard, all local jobs)', () => {
     const h3Provider = (modelId: string) => createComfyuiProvider({
       baseUrl: mock.baseUrl,
       privacy: privateWorkerTestPrivacy,
-      workflowText: KREA_WORKFLOW,
+      workflowText: BATCH_WORKFLOW,
       maxResponseBytes: 50 * 1024 * 1024,
       saveImageNodeId: '9',
       requiredPlaceholders: ['{{prompt}}', '{{seed}}', '{{width}}', '{{height}}', '{{count}}', '{{upscaleShort}}'],

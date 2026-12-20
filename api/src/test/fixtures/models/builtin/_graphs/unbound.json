@@ -10,7 +10,7 @@
     "class_type": "CLIPLoader",
     "inputs": {
       "clip_name": "test-encoder.safetensors",
-      "type": "krea2",
+      "type": "moss_image",
       "device": "default"
     }
   },

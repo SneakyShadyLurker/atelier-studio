@@ -273,7 +273,7 @@ its existing Atelier history.
 
 ## Models directory
 
-The built-in local model manifests ship in the api image under `api/src/providers/comfyui/models/`: `krea-2-gonzalomo`, `moss-base`, the image row `minimax-h3-image` (text-to-image and up to three reference pictures; needs ComfyUI 0.45.0 or later), the image row `ideogram-4-6` (Ideogram 4.6, text-to-image and up to three reference pictures, derived from ComfyUI's official Ideogram 4.6 templates; needs ComfyUI 0.48.0 or later), and as **disabled templates** unverified on a live host the MiniMax H3 video pair `minimax-h3-i2v` and `minimax-h3-t2v`, derived from ComfyUI's official H3 workflow. To add or replace rows, mount a directory with the same layout read-only and point `COMFYUI_MODELS_DIR` at it; the override example binds `${COMFYUI_MODELS_HOST_DIR}` at `/run/comfyui-models`. `COMFYUI_ENABLE_MODELS` registers disabled built-ins, including the optional [Ideogram 4.6 CK](providers.md#ideogram-46-ck) model for 8 MP text-to-image. Render through each graph against your ComfyUI before enabling a row.
+The built-in local model manifests ship in the api image under `api/src/providers/comfyui/models/`: `moss-base`, the image row `minimax-h3-image` (text-to-image and up to three reference pictures; needs ComfyUI 0.45.0 or later), the image row `ideogram-4-6` (Ideogram 4.6, text-to-image and up to three reference pictures, derived from ComfyUI's official Ideogram 4.6 templates; needs ComfyUI 0.48.0 or later), and as **disabled templates** unverified on a live host the MiniMax H3 video pair `minimax-h3-i2v` and `minimax-h3-t2v`, derived from ComfyUI's official H3 workflow. To add or replace rows, mount a directory with the same layout read-only and point `COMFYUI_MODELS_DIR` at it; the override example binds `${COMFYUI_MODELS_HOST_DIR}` at `/run/comfyui-models`. `COMFYUI_ENABLE_MODELS` registers disabled built-ins, including the optional [Ideogram 4.6 CK](providers.md#ideogram-46-ck) model for 8 MP text-to-image. Render through each graph against your ComfyUI before enabling a row.
 
 For optional model authoring, validate the directory on a workstation with Bun
 and project dependencies installed. Run this command from the **repository
@@ -471,7 +471,7 @@ Schema v62 adds `screen_policy` (`full` or `minors`, default `full`) to `text_mo
 
 Schema v63 adds the nullable `effort` column to `text_defaults` and `image_model_writers`, the shared reasoning effort of the default model, feature assignments and prompt writers. Existing rows get no effort, so every call keeps its model's default effort until an admin sets one under **Text models → Shared setup**. Once v63 is recorded, a v62 image refuses the database.
 
-Schema v64 adds `user_preferences`, which holds the per-user "Condense long prompts" switch (`condense_prompts`, only 0 = off is stored). It creates an empty table, so every user keeps condensing on. Once v64 is recorded, a v63 image refuses the database.
+Schema v64 adds `user_preferences`. Once v64 is recorded, a v63 image refuses the database.
 
 Schema v65 rebuilds `text_defaults` so its scope CHECK admits `caption`, the admin-only caption writer task. Every column and row is carried over, so existing assignments and efforts are unchanged, and with no caption assignment Ideogram captions keep using the Enhance route. `user_text_models` is unchanged. Once v65 is recorded, a v64 image refuses the database.
 
@@ -482,6 +482,8 @@ Schema v67 adds the nullable `queued_ai_fill` column to `batches`; existing rows
 Schema v68 adds the nullable `presence_penalty`, `thinking_temperature`, `thinking_top_p` and `thinking_presence_penalty` columns to `text_models`; existing rows keep `NULL`, so their calls are unchanged. Once v68 is recorded, a v67 image refuses the database.
 
 Schema v69 adds the nullable `moss_fast_mode` column to `user_preferences`. Existing users keep fast mode off. Once v69 is recorded, a v68 image refuses the database.
+
+Schema v70 removes the retired prompt-condensing task, its user preference, and the retired image family's step, resolution and writer overrides. It preserves MOSS fast mode and batch history. A v69 image refuses a v70 database. Restore the matching pre-upgrade snapshot before rolling back.
 
 Follow these steps for a release:
 
@@ -800,7 +802,6 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 | `BRAINSTORM_OPEN_TIMEOUT_MS` | 45000 | 5000-120000 | Per-attempt open-phase cap for character brainstorming. A transient failure before any prompt was emitted fails over once to the next model in routing order (`brainstorm_backend_fallback`). |
 | `BRAINSTORM_MAX_RESPONSE_BYTES` | 4194304 | positive | Raw stream cap for character brainstorming, larger than the enhance cap and sized for the largest count. A MOSS image model, whose concepts run longer, gets 11/6 of it. A pinned reasoning effort above `low` raises it to at least 16 MiB. |
 | `AI_FILL_PER_ATTEMPT_TIMEOUT_MS` | 120000 | 30000-180000 | Per-attempt timeout for ai-fill. Models marked Slow model use at least 360000. |
-| `KREA_CONDENSE_TIMEOUT_MS` | 150000 | 1000-300000 | Per-call Krea condensation cap. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `H3_IMAGE_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MiniMax H3 Image prompt under 60 words. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `H3_IMAGE_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MiniMax H3 Image prompts are not prepared at all and render as submitted. |
 | `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MOSS Image prompt under 60 words, and on converting one into a layout. On timeout the prompt is used as it stood. Models marked Slow model use at least 420000. |

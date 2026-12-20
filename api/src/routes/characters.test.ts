@@ -107,7 +107,7 @@ describe('POST /api/prompts/characters/brainstorm', () => {
     expect(inputs[0]?.variationSeed).toBe(42);
   });
 
-  test('routes Krea and MOSS brainstorm to Kimi and gpt-image brainstorm to GPT without classification', async () => {
+  test('routes H3 Image and MOSS brainstorm to Kimi and gpt-image brainstorm to GPT without classification', async () => {
     setTextModelProviderForTests(null);
     const requests: Record<string, unknown>[] = [];
     const upstream = serveCapture(requests);
@@ -119,7 +119,7 @@ describe('POST /api/prompts/characters/brainstorm', () => {
       CLIPROXY_TOKEN: 'sk-test',
     });
     const body = { brief: 'A solitary adult cartographer.', count: 2 };
-    await parseSse(await post(app, 'alice', { ...body, modelId: 'krea-2-gonzalomo' }));
+    await parseSse(await post(app, 'alice', { ...body, modelId: 'minimax-h3-image' }));
     await parseSse(await post(app, 'alice', { ...body, modelId: 'moss-base' }));
     await parseSse(await post(app, 'alice', { ...body, modelId: 'gpt-image-2.6-sunburst' }));
 
@@ -142,7 +142,7 @@ describe('POST /api/prompts/characters/brainstorm', () => {
       CLIPROXY_TOKEN: 'sk-test',
     });
     const body = { brief: 'A solitary adult cartographer.', count: 2 };
-    await parseSse(await post(app, 'alice', { ...body, modelId: 'krea-2-gonzalomo', textModelId: legacyTextModelId(db, 'kimi') }));
+    await parseSse(await post(app, 'alice', { ...body, modelId: 'minimax-h3-image', textModelId: legacyTextModelId(db, 'kimi') }));
     await parseSse(await post(app, 'alice', { ...body, modelId: 'gemini-3-pro-image-preview', textModelId: legacyTextModelId(db, 'mimo') }));
     await parseSse(await post(app, 'alice', { ...body, modelId: 'gemini-3-pro-image-preview', textModelId: legacyTextModelId(db, 'grok') }));
 
@@ -207,7 +207,7 @@ describe('POST /api/prompts/characters/brainstorm', () => {
       CLIPROXY_TOKEN: 'sk-test',
       RESILIENT_MAX_ATTEMPTS: '1',
     });
-    const events = await parseSse(await post(app, 'alice', { count: 1, modelId: 'krea-2-gonzalomo', textModelId: legacyTextModelId(db, 'mimo') }));
+    const events = await parseSse(await post(app, 'alice', { count: 1, modelId: 'minimax-h3-image', textModelId: legacyTextModelId(db, 'mimo') }));
     expect(requests.map((request) => request.model)).toEqual([TEXT_MODELS.mimo, TEXT_MODELS.kimi]);
     expect(events.map((e) => e.event)).toEqual(['prompt', 'done']);
   });
@@ -225,14 +225,14 @@ describe('POST /api/prompts/characters/brainstorm', () => {
       RESILIENT_MAX_ATTEMPTS: '1',
     });
     pickLegacyTextModel(db, 'alice', 'brainstorm', 'kimi', 'max');
-    await parseSse(await post(app, 'alice', { count: 1, modelId: 'krea-2-gonzalomo', textModelId: legacyTextModelId(db, 'mimo') }));
+    await parseSse(await post(app, 'alice', { count: 1, modelId: 'minimax-h3-image', textModelId: legacyTextModelId(db, 'mimo') }));
     expect(requests.map((request) => [request.model, request.reasoning_effort])).toEqual([
       [TEXT_MODELS.mimo, 'none'],
       [TEXT_MODELS.kimi, 'max'],
     ]);
 
     requests.length = 0;
-    await parseSse(await post(app, 'alice', { count: 1, modelId: 'krea-2-gonzalomo', textModelId: legacyTextModelId(db, 'kimi') }));
+    await parseSse(await post(app, 'alice', { count: 1, modelId: 'minimax-h3-image', textModelId: legacyTextModelId(db, 'kimi') }));
     expect(requests.map((request) => [request.model, request.reasoning_effort])).toEqual([[TEXT_MODELS.kimi, 'max']]);
   });
 
@@ -249,7 +249,7 @@ describe('POST /api/prompts/characters/brainstorm', () => {
       RESILIENT_MAX_ATTEMPTS: '1',
       RESILIENT_BREAKER_THRESHOLD: '3',
     });
-    const body = (runtimeDb: Database) => ({ count: 1, modelId: 'krea-2-gonzalomo', textModelId: legacyTextModelId(runtimeDb, 'mimo') });
+    const body = (runtimeDb: Database) => ({ count: 1, modelId: 'minimax-h3-image', textModelId: legacyTextModelId(runtimeDb, 'mimo') });
     for (let call = 0; call < 3; call += 1) {
       const events = await parseSse(await post(app, 'alice', body(db)));
       expect(events.map((e) => e.event)).toEqual(['prompt', 'done']);
@@ -433,7 +433,7 @@ describe('POST /api/prompts/characters/brainstorm', () => {
       },
     });
     const { app } = testRuntime({ seedLegacyText: true, PROMPT_LIBRARY_USERS: 'alice' });
-    const res = await post(app, 'alice', { count: 1, modelId: 'krea-2-gonzalomo' });
+    const res = await post(app, 'alice', { count: 1, modelId: 'minimax-h3-image' });
     const events = await parseSse(res);
     expect(events.map((event) => event.event)).toEqual(['error']);
     expect(events[0]?.data).toEqual({

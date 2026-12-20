@@ -3,10 +3,10 @@ import { comfyuiInventory } from './comfyui-inventory';
 
 test('inventory covers configured graph modes, private worker classes and source hashes', () => {
   const inventory = comfyuiInventory();
-  expect(inventory.models).toHaveLength(7);
+  expect(inventory.models).toHaveLength(6);
   const graphs = inventory.models.flatMap((model) => model.graphs);
-  // Seven base graphs, three reference graphs and one extend graph.
-  expect(graphs).toHaveLength(11);
+  // Six base graphs, two reference graphs and one extend graph.
+  expect(graphs).toHaveLength(9);
   const ck = inventory.models.find((model) => model.id === 'ideogram-4-6-ck');
   expect(ck?.graphs.map((graph) => graph.kind)).toEqual(['base']);
   expect(ck?.graphs[0]?.requiredClasses).toContain('ModelAttentionBackend');

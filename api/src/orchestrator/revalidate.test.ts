@@ -212,7 +212,7 @@ test('checks actual remaining tiles against the model cap independently of one r
     db.run("INSERT INTO tiles (id,batch_id,user_id,tile_index,seed,status) VALUES (?,'b1','u1',?,0,'loading')", [`t${index + 1}`, index]);
   }
   const configured = ctx({ registry: {
-    findModel: () => ({ model: { id: 'krea', pool: 'local', maxCountPerBatch: 1 } }),
+    findModel: () => ({ model: { id: 'moss', pool: 'local', maxCountPerBatch: 1 } }),
     healthSnapshot: () => new Map(),
   } });
   expect(entry.count).toBe(1);
@@ -225,7 +225,7 @@ test('checks actual remaining tiles against the model cap independently of one r
 test('a recovered local batch within its current cap is admitted', () => {
   seed();
   expect(revalidateAtDequeue(ctx({ registry: {
-    findModel: () => ({ model: { id: 'krea', pool: 'local', maxCountPerBatch: 4 } }),
+    findModel: () => ({ model: { id: 'moss', pool: 'local', maxCountPerBatch: 4 } }),
     healthSnapshot: () => new Map(),
   } }), entry)).toEqual({ ok: true });
 });

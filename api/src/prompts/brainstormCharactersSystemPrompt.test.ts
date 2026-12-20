@@ -7,15 +7,11 @@ import {
   BRAINSTORM_CONSTRAINTS,
   BRAINSTORM_CONSTRAINTS_GPT,
   BRAINSTORM_CONSTRAINTS_H3,
-  BRAINSTORM_CONSTRAINTS_KREA,
   BRAINSTORM_CONSTRAINTS_MOSS,
   BRAINSTORM_DIPTYCH_CONSTRAINT,
   BRAINSTORM_PHOTOGRAPH_CONSTRAINT,
   BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT,
   BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS,
-  KREA_DIPTYCH_FIELD_WORD_CAP,
-  KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP,
-  KREA_MULTI_SUBJECT_FIELD_WORD_CAP,
   assembleBrainstormCharacterPrompt,
   brainstormWritesLongConcepts,
   buildBrainstormSystemPrompt,
@@ -24,9 +20,6 @@ import {
 } from './brainstormCharactersSystemPrompt';
 import {
   countPromptWords,
-  KREA_PROMPT_CONDENSE_TRIGGER_WORDS,
-  KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS,
-  KREA_PROMPT_WORD_BUDGET,
   MOSS_PROMPT_MAX_WORDS,
   MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS,
   MOSS_PROMPT_SINGLE_SUBJECT_WORDS,
@@ -41,18 +34,6 @@ const PLACE_RULE =
 
 const withoutPlaceRule = (prompt: string): string => prompt.replace(`\n\n${PLACE_RULE}`, '');
 
-// A three-field record of exactly `totalWords` words, for measuring what the
-// writer's FIELD-word band assembles to once labels and constraints are added.
-const threeFieldRecord = (totalWords: number): string => {
-  const wordRun = (count: number, prefix: string): string =>
-    Array.from({ length: count }, (_, i) => `${prefix}${i}`).join(' ');
-  const perField = Math.floor(totalWords / 3);
-  return [
-    wordRun(perField, 'a-'),
-    wordRun(perField, 'b-'),
-    wordRun(totalWords - perField * 2, 'c-'),
-  ].join(BRAINSTORM_FIELD_SEPARATOR);
-};
 
 describe('brainstorm system prompt', () => {
   it('uses a variation seed as a reroll-only creative fork without exposing numeric age tokens', () => {
@@ -92,7 +73,6 @@ describe('brainstorm system prompt', () => {
     for (const modelId of [
       'gpt-image-test',
       'gemini-3-pro-image-preview',
-      'krea-2-gonzalomo',
       'custom-image-model',
     ]) {
       for (const layout of ['single', 'diptych'] as const) {
@@ -115,7 +95,6 @@ describe('brainstorm system prompt', () => {
       'gpt-image-test',
       'gpt-image-2.6-sunburst',
       'gemini-3-pro-image-preview',
-      'krea-2-gonzalomo',
       'moss-base',
       'minimax-h3-image',
       'ideogram-4-6',
@@ -160,7 +139,6 @@ describe('brainstorm system prompt', () => {
   it('keeps the detailed exposure contract off the concise GPT arm', () => {
     for (const modelId of [
       'gemini-3-pro-image-preview',
-      'krea-2-gonzalomo',
       'custom-image-model',
     ]) {
       const sys = buildBrainstormSystemPrompt({ count: 5, modelId });
@@ -182,7 +160,6 @@ describe('brainstorm system prompt', () => {
     for (const modelId of [
       'gpt-image-test',
       'gemini-3-pro-image-preview',
-      'krea-2-gonzalomo',
       'custom-image-model',
     ]) {
       for (const layout of ['single', 'diptych'] as const) {
@@ -199,7 +176,6 @@ describe('brainstorm system prompt', () => {
 
     for (const modelId of [
       'gemini-3-pro-image-preview',
-      'krea-2-gonzalomo',
       'custom-image-model',
     ]) {
       const diptych = buildBrainstormSystemPrompt({ count: 5, layout: 'diptych', modelId });
@@ -221,7 +197,7 @@ describe('brainstorm system prompt', () => {
   // the writer applied it to the lead and left the rest undescribed. Observed
   // in a live run as a clothed daughter at ~25 words against the mother's ~120.
   it('treats every named subject as a focal point rather than an extra', () => {
-    for (const modelId of ['krea-2-gonzalomo', 'gpt-image-test', 'gemini-3-pro-image-preview']) {
+    for (const modelId of ['gpt-image-test', 'gemini-3-pro-image-preview']) {
       const sys = buildBrainstormSystemPrompt({ count: 3, modelId });
       expect(sys, modelId).toContain('every subject the brief names is a focal point');
       expect(sys, modelId).toContain('unnamed bystanders support them and never crowd them out');
@@ -233,7 +209,7 @@ describe('brainstorm system prompt', () => {
   });
 
   it('applies the exposure contract only to explicitly female subjects, including every applicable subject', () => {
-    for (const modelId of ['krea-2-gonzalomo', 'gemini-3-pro-image-preview']) {
+    for (const modelId of ['gemini-3-pro-image-preview']) {
       const sys = buildBrainstormSystemPrompt({ count: 3, modelId });
       expect(sys, modelId).toContain('Apply this contract and the WARDROBE, OPEN WARDROBE and GARMENT CEILING rules below only to subjects the brief explicitly designates as female');
       expect(sys, modelId).toContain('WARDROBE — for each applicable subject');
@@ -246,29 +222,8 @@ describe('brainstorm system prompt', () => {
     expect(gpt).toContain('dress every subject in the most daring wardrobe');
   });
 
-  it('Krea target keeps the solo band and adds a per-subject allowance', () => {
-    const sys = buildBrainstormSystemPrompt({ count: 5, modelId: 'krea-2-gonzalomo' });
-    expect(sys).toContain('a single-subject concept stays within ~60-180 words across the three fields');
-    expect(sys).toContain(`up to ~${KREA_MULTI_SUBJECT_FIELD_WORD_CAP} words for two subjects`);
-    expect(sys).toContain(`plus ~${KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject`);
-    expect(sys).not.toContain('up to ~220 words');
-    expect(sys).toContain('Target model: Krea 2');
-    // Measured: a negated exclusion behaves like no clause at all
-    // (bystanders returned in 6/6 seeds), and each extra named prop trades away
-    // the described lighting. Both rules must reach the writer.
-    expect(sys).toContain('Keep the setting sparse');
-    expect(sys).toContain('State exclusions positively');
-    // A quoted exclusion in image-prompt grammar gets copied verbatim into an
-    // unrelated scene: the condense prompt's "the platform bare and empty
-    // behind her" shipped intact inside a Galway B&B corridor. Teach the rule
-    // without handing the writer a sentence it can paste.
-    expect(sys).not.toContain('bare and empty behind her');
-    expect(withoutPlaceRule(sys)).toMatchSnapshot();
-  });
-
   for (const [family, modelId] of [
     ['GPT', 'gpt-image-test'],
-    ['Krea', 'krea-2-gonzalomo'],
     ['Gemini', 'gemini-3-pro-image-preview'],
   ] as const) {
     it(`${family} target adds the front/back contract only for diptych layout`, () => {
@@ -284,14 +239,6 @@ describe('brainstorm system prompt', () => {
       expect(single).not.toContain('DIPTYCH — FRONT AND BACK:');
       expect(single).not.toContain('the MIRROR is what supplies the opposite view and appears in BOTH panels');
       expect(single).not.toContain('- Full body in frame, head to feet — in BOTH panels.');
-      expect(single).not.toContain(`~60-${KREA_DIPTYCH_FIELD_WORD_CAP} words across the three fields`);
-
-      if (family === 'Krea') {
-        expect(diptych).toContain(
-          `~60-${KREA_DIPTYCH_FIELD_WORD_CAP} words across the three fields`,
-        );
-        expect(diptych).not.toContain('~60-180 words across the three fields');
-      }
     });
   }
 
@@ -304,7 +251,7 @@ describe('brainstorm system prompt', () => {
   });
 
   it("medium: 'photograph' pins a photo in the prompt and the constraints; omitted leaves the medium to the brief", () => {
-    for (const modelId of ['gemini-3-pro-image-preview', 'gpt-image-test', 'krea-2-gonzalomo']) {
+    for (const modelId of ['gemini-3-pro-image-preview', 'gpt-image-test']) {
       const open = buildBrainstormSystemPrompt({ count: 5, modelId });
       const photo = buildBrainstormSystemPrompt({ count: 5, medium: 'photograph', modelId });
       expect(open).toContain('a painterly digital illustration');
@@ -316,13 +263,13 @@ describe('brainstorm system prompt', () => {
       expect(photo).not.toContain('painterly');
     }
     const record = `scene${BRAINSTORM_FIELD_SEPARATOR}subject${BRAINSTORM_FIELD_SEPARATOR}details`;
-    expect(assembleBrainstormCharacterPrompt(record, 'krea', 'single', 'photograph').text)
+    expect(assembleBrainstormCharacterPrompt(record, 'h3image', 'single', 'photograph').text)
       .toContain(`Constraints: ${BRAINSTORM_PHOTOGRAPH_CONSTRAINT}slim waist`);
     for (const target of ['other', 'gpt'] as const) {
       expect(assembleBrainstormCharacterPrompt(record, target, 'single', 'photograph').text)
         .toContain(`Constraints: ${BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT}slim waist`);
     }
-    for (const target of ['other', 'gpt', 'krea'] as const) {
+    for (const target of ['other', 'gpt', 'h3image'] as const) {
       expect(assembleBrainstormCharacterPrompt(record, target, 'single').text).toContain('Constraints: slim waist');
     }
     expect(countPromptWords(BRAINSTORM_PHOTOGRAPH_CONSTRAINT)).toBe(6);
@@ -330,7 +277,7 @@ describe('brainstorm system prompt', () => {
   });
 
   it('image type and composition follow the era, and photographs are available light only', () => {
-    for (const modelId of ['gemini-3-pro-image-preview', 'gpt-image-test', 'krea-2-gonzalomo']) {
+    for (const modelId of ['gemini-3-pro-image-preview', 'gpt-image-test']) {
       for (const medium of [undefined, 'photograph'] as const) {
         const sys = buildBrainstormSystemPrompt({ count: 5, modelId, ...(medium ? { medium } : {}) });
         expect(sys).toContain('image type and composition');
@@ -346,11 +293,6 @@ describe('brainstorm system prompt', () => {
       expect(open).toContain('Illustrations are exempt');
     }
     const record = `scene${BRAINSTORM_FIELD_SEPARATOR}subject${BRAINSTORM_FIELD_SEPARATOR}details`;
-    const kreaPhoto = assembleBrainstormCharacterPrompt(record, 'krea', 'single', 'photograph');
-    expect(kreaPhoto.text).toContain('available light only');
-    expect(kreaPhoto.text).not.toContain('no flash');
-    const kreaTail = kreaPhoto.text.slice(kreaPhoto.text.indexOf('Constraints:'));
-    expect(kreaTail).not.toMatch(/\bno\b|\bnot\b|\bwithout\b|\bnever\b/i);
     for (const target of ['gpt', 'other'] as const) {
       const assembled = assembleBrainstormCharacterPrompt(record, target, 'single', 'photograph');
       expect(assembled.text).toContain('available light only, no flash, no professional or studio lighting');
@@ -370,7 +312,7 @@ describe('assembleBrainstormCharacterPrompt', () => {
     const labelled = `scene${FS}subject${FS}details`;
     const surplus = `scene${FS}subject${FS}details${FS}merged detail`;
     const fallback = 'unstructured prompt';
-    for (const target of ['other', 'gpt', 'krea'] as const) {
+    for (const target of ['other', 'gpt', 'h3image'] as const) {
       for (const layout of ['single', 'diptych'] as const) {
         const labelledPrompt = assembleBrainstormCharacterPrompt(labelled, target, layout).text;
         expect(splitBrainstormPrompt(labelledPrompt).map((section) => section.key)).toEqual([
@@ -434,7 +376,7 @@ describe('assembleBrainstormCharacterPrompt', () => {
   it('salvages four fields under the final label without dropping or reordering content', () => {
     const assembled = assembleBrainstormCharacterPrompt(
       `first scene${FS}first subject${FS}first detail${FS}second woman detail`,
-      'krea',
+      'h3image',
       'single',
     );
 
@@ -445,7 +387,7 @@ describe('assembleBrainstormCharacterPrompt', () => {
         'Subject: first subject\n' +
         'Details: first detail\n' +
         'second woman detail\n' +
-        BRAINSTORM_CONSTRAINTS_KREA,
+        BRAINSTORM_CONSTRAINTS_H3,
     );
   });
 
@@ -494,36 +436,11 @@ describe('assembleBrainstormCharacterPrompt', () => {
     expect(defaulted.text).toContain('hyper-detailed anatomy');
   });
 
-  // Measured: on Krea 2 a negated clause behaves like no clause at
-  // all, and each named object trades away the described lighting. The shared
-  // tail's "no border, mat, polaroid frame … status bars, overlays, watermarks"
-  // enumeration is therefore inert AND actively harmful there, and the LLM cannot
-  // override it because code splices it in afterwards.
-  it('krea targets get constraints free of the negated object enumeration', () => {
-    const record = `scene${FS}subject${FS}details`;
-    const krea = assembleBrainstormCharacterPrompt(record, 'krea');
-
-    for (const banned of ['no border', 'polaroid', 'status bars', 'watermarks', 'screenshot chrome']) {
-      expect(krea.text.toLowerCase()).not.toContain(banned);
-    }
-    // The positive clause that carried the intent must survive.
-    expect(krea.text).toContain('fills the entire frame edge to edge');
-    expect(krea.text).toContain('hyper-detailed anatomy');
-    expect(krea.text).toContain('slim waist');
-    // Whole-tail negation sweep: the point of this arm is that NO exclusion
-    // survives in negated form, not merely the five sampled above.
-    const tail = krea.text.slice(krea.text.indexOf('Constraints:'));
-    expect(tail).not.toMatch(/\bno\b|\bnot\b|\bwithout\b|\bnever\b/i);
-
-    // Every other target is unchanged.
-    expect(assembleBrainstormCharacterPrompt(record, 'gemini').text).toContain('no border');
-  });
-
   it('appends the diptych clause after each target-specific constraints base', () => {
     const record = `scene${FS}subject${FS}details`;
     const targets = [
       ['gpt', BRAINSTORM_CONSTRAINTS_GPT],
-      ['krea', BRAINSTORM_CONSTRAINTS_KREA],
+      ['h3image', BRAINSTORM_CONSTRAINTS_H3],
       ['gemini', BRAINSTORM_CONSTRAINTS],
     ] as const;
 
@@ -531,156 +448,17 @@ describe('assembleBrainstormCharacterPrompt', () => {
       const assembled = assembleBrainstormCharacterPrompt(record, target, 'diptych');
       expect(assembled.text).toEndWith(base + BRAINSTORM_DIPTYCH_CONSTRAINT);
     }
-
-    const krea = assembleBrainstormCharacterPrompt(record, 'krea', 'diptych');
-    const kreaTail = krea.text.slice(krea.text.indexOf('Constraints:'));
-    expect(kreaTail).not.toMatch(/\bno\b|\bnot\b|\bwithout\b|\bnever\b/i);
   });
 
   it('single layout is byte-identical to omitting the layout argument', () => {
     const record = `scene${FS}subject${FS}details`;
-    for (const target of ['gpt', 'krea', 'gemini'] as const) {
+    for (const target of ['gpt', 'h3image', 'gemini'] as const) {
       expect(assembleBrainstormCharacterPrompt(record, target, 'single')).toEqual(
         assembleBrainstormCharacterPrompt(record, target),
       );
     }
   });
 
-  it('derives the Krea diptych field cap from the complete assembly overhead', () => {
-    const wordRun = (count: number, prefix: string): string =>
-      Array.from({ length: count }, (_, index) => `${prefix}${index}`).join(' ');
-    const recordWithWords = (totalWords: number, fieldCount: number): string => {
-      const wordsPerField = Math.floor(totalWords / fieldCount);
-      let remaining = totalWords;
-      return Array.from({ length: fieldCount }, (_, index) => {
-        const count = index === fieldCount - 1 ? remaining : wordsPerField;
-        remaining -= count;
-        return wordRun(count, `field${index}-`);
-      }).join(FS);
-    };
-    const overshootMarginWords = 25;
-    const assertWithinCondenseTrigger = (record: string, message: string): number => {
-      // 'photograph' is the longer constraints tail, so the caps are measured against it.
-      const assembled = assembleBrainstormCharacterPrompt(record, 'krea', 'diptych', 'photograph');
-      const words = countPromptWords(assembled.text);
-      expect(words, message).toBeLessThanOrEqual(KREA_PROMPT_CONDENSE_TRIGGER_WORDS);
-      return words;
-    };
-
-    expect(
-      countPromptWords(BRAINSTORM_CONSTRAINTS_KREA),
-      'Editing the Krea constraints changes the derived diptych budget; re-measure the full assembly.',
-    ).toBe(35);
-    expect(
-      countPromptWords(BRAINSTORM_DIPTYCH_CONSTRAINT),
-      'Editing the diptych constraint changes the derived budget; re-measure the full assembly.',
-    ).toBe(66);
-    expect(KREA_DIPTYCH_FIELD_WORD_CAP).toBe(132);
-
-    const threeFieldAtCap = assertWithinCondenseTrigger(
-      recordWithWords(KREA_DIPTYCH_FIELD_WORD_CAP, 3),
-      'Three-field Krea diptych at the derived cap must stay below the condense trigger.',
-    );
-    const threeFieldAtMargin = assertWithinCondenseTrigger(
-      recordWithWords(KREA_DIPTYCH_FIELD_WORD_CAP + overshootMarginWords, 3),
-      'Three-field Krea diptych must retain the full soft-target overshoot margin.',
-    );
-    const fallbackAtCap = assertWithinCondenseTrigger(
-      recordWithWords(KREA_DIPTYCH_FIELD_WORD_CAP, 2),
-      'Wrong-field-count fallback at the derived cap must stay below the condense trigger.',
-    );
-    const fallbackAtMargin = assertWithinCondenseTrigger(
-      recordWithWords(KREA_DIPTYCH_FIELD_WORD_CAP + overshootMarginWords, 2),
-      'Wrong-field-count fallback must retain the full soft-target overshoot margin.',
-    );
-
-    expect(threeFieldAtCap).toBe(245);
-    expect(threeFieldAtMargin).toBe(KREA_PROMPT_CONDENSE_TRIGGER_WORDS);
-    expect(fallbackAtCap).toBe(239);
-    expect(fallbackAtMargin).toBe(264);
-
-    const systemPrompt = buildBrainstormSystemPrompt({
-      count: 1,
-      layout: 'diptych',
-      modelId: 'krea-2-gonzalomo',
-    });
-    expect(systemPrompt).toContain(
-      `~60-${KREA_DIPTYCH_FIELD_WORD_CAP} words across the three fields`,
-    );
-    expect(systemPrompt).not.toContain('~60-160 words across the three fields');
-    expect(systemPrompt).toContain(
-      `up to ~${KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP} words for two subjects`,
-    );
-  });
-
-  // The writer's band counts FIELD words; the condense target counts the WHOLE
-  // assembled prompt. Written as a bare literal the two drifted apart by the
-  // assembly overhead, so a fully compliant two-woman concept arrived over the
-  // target and was rewritten by the very pass the band exists to avoid.
-  // A diptych shows each woman twice, so capping it below the flat band starved
-  // the layout that needs the room most. Both layouts now answer to the
-  // same whole-prompt target; only the overhead subtracted differs.
-  it('gives a diptych the same assembled ceiling as a flat multi-subject concept', () => {
-    const flat = assembleBrainstormCharacterPrompt(
-      threeFieldRecord(KREA_MULTI_SUBJECT_FIELD_WORD_CAP),
-      'krea',
-      'single',
-    );
-    const diptych = assembleBrainstormCharacterPrompt(
-      threeFieldRecord(KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP),
-      'krea',
-      'diptych',
-    );
-    expect(countPromptWords(diptych.text)).toBe(countPromptWords(flat.text));
-
-    // The diptych constraint is pure overhead, so its writer band is necessarily
-    // the tighter of the two — but never tighter than the solo diptych cap.
-    expect(KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP).toBeLessThan(KREA_MULTI_SUBJECT_FIELD_WORD_CAP);
-    expect(KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP).toBeGreaterThan(KREA_DIPTYCH_FIELD_WORD_CAP);
-    expect(KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP).toBe(182);
-  });
-
-  it('a two-woman diptych at the derived cap survives condense untouched', () => {
-    const twoSubjectTarget = KREA_PROMPT_WORD_BUDGET + KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS;
-    const atCap = assembleBrainstormCharacterPrompt(
-      threeFieldRecord(KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP),
-      'krea',
-      'diptych',
-    );
-    // Over the trigger, so condense runs — but under its target, so there is
-    // nothing to cut and the `afterWords >= beforeWords` guard keeps the original.
-    expect(countPromptWords(atCap.text)).toBeGreaterThan(KREA_PROMPT_CONDENSE_TRIGGER_WORDS);
-    expect(countPromptWords(atCap.text)).toBeLessThanOrEqual(twoSubjectTarget);
-
-    const atMargin = assembleBrainstormCharacterPrompt(
-      threeFieldRecord(KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP + 25),
-      'krea',
-      'diptych',
-    );
-    expect(countPromptWords(atMargin.text)).toBeLessThanOrEqual(twoSubjectTarget);
-  });
-
-  it('a two-woman concept at the derived cap assembles under the two-subject condense target', () => {
-    const twoSubjectTarget = KREA_PROMPT_WORD_BUDGET + KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS;
-
-    const atCap = assembleBrainstormCharacterPrompt(
-      threeFieldRecord(KREA_MULTI_SUBJECT_FIELD_WORD_CAP),
-      'krea',
-      'single',
-    );
-    expect(countPromptWords(atCap.text)).toBeLessThanOrEqual(twoSubjectTarget);
-
-    // The band is a soft target handed to an LLM, so it must survive a full
-    // overshoot without tipping over the condense target.
-    const atMargin = assembleBrainstormCharacterPrompt(
-      threeFieldRecord(KREA_MULTI_SUBJECT_FIELD_WORD_CAP + 25),
-      'krea',
-      'single',
-    );
-    expect(countPromptWords(atMargin.text)).toBeLessThanOrEqual(twoSubjectTarget);
-
-    expect(KREA_MULTI_SUBJECT_FIELD_WORD_CAP).toBe(248);
-  });
 });
 
 describe('MOSS brainstorm target', () => {
@@ -705,7 +483,7 @@ describe('MOSS brainstorm target', () => {
     }
   });
 
-  it('gets its own phrasing hint and long-caption length band, never the Krea budget', () => {
+  it('gets its own phrasing hint and long-caption length band', () => {
     const sys = buildBrainstormSystemPrompt({ count: 3, modelId: 'moss-base' });
     expect(sys).toContain('Target model: MOSS Image');
     expect(sys).not.toContain('rather than the bare word "photograph"');
@@ -716,7 +494,6 @@ describe('MOSS brainstorm target', () => {
     expect(sys).toContain('never add blur, motion blur, grain, noise or softness the brief does not ask for');
     expect(sys).not.toContain('RAW photo');
     expect(sys).not.toContain('~110-250 words');
-    expect(sys).not.toContain('Target model: Krea 2');
     expect(sys).not.toContain('~60-180 words');
   });
 
@@ -755,7 +532,7 @@ describe('MOSS brainstorm target', () => {
     expect(moss).toContain('Anchor each subject to a part of the frame');
     expect(moss).toContain('In field 2 finish one subject completely before starting the next.');
     expect(moss).toContain('MOSS follows a long prompt that places everything in the frame');
-    for (const modelId of ['krea-2-gonzalomo', 'minimax-h3-image', 'ideogram-4-6', 'gemini-3-pro-image-preview', 'some-other-model']) {
+    for (const modelId of ['minimax-h3-image', 'ideogram-4-6', 'gemini-3-pro-image-preview', 'some-other-model']) {
       const other = buildBrainstormSystemPrompt({ count: 3, modelId });
       expect(other, modelId).toContain('the venue itself plus the one or two props that identify it');
       expect(other, modelId).not.toContain('furnishing');
@@ -766,7 +543,7 @@ describe('MOSS brainstorm target', () => {
   it('marks its concepts long for the output budget, and no other target', () => {
     expect(brainstormWritesLongConcepts('moss-base')).toBe(true);
     expect(brainstormWritesLongConcepts('moss-test-beta')).toBe(true);
-    for (const modelId of ['krea-2-gonzalomo', 'minimax-h3-image', 'ideogram-4-6', 'gpt-image-2.6-sunburst', 'some-other-model']) {
+    for (const modelId of ['minimax-h3-image', 'ideogram-4-6', 'gpt-image-2.6-sunburst', 'some-other-model']) {
       expect(brainstormWritesLongConcepts(modelId), modelId).toBe(false);
     }
   });
@@ -776,7 +553,7 @@ describe('brainstorm grain rule', () => {
   const absoluteBan = 'Never write grain, noise or speckle into a prompt';
 
   it('stays absolute for every target but MOSS, whose hint carries the conditional rule', () => {
-    for (const modelId of ['krea-2-gonzalomo', 'minimax-h3-image', 'gemini-3-pro-image-preview', 'some-other-model']) {
+    for (const modelId of ['minimax-h3-image', 'gemini-3-pro-image-preview', 'some-other-model']) {
       expect(buildBrainstormSystemPrompt({ count: 2, modelId })).toContain(absoluteBan);
     }
     const moss = buildBrainstormSystemPrompt({ count: 2, modelId: 'moss-base' });
@@ -790,10 +567,6 @@ describe('MiniMax H3 Image brainstorm target', () => {
 
   it('appends its own compact tail, which says nothing about skin', () => {
     expect(assembleBrainstormCharacterPrompt(record, 'h3image').text).toEndWith(BRAINSTORM_CONSTRAINTS_H3);
-    expect(assembleBrainstormCharacterPrompt(record, 'krea').text).toEndWith(BRAINSTORM_CONSTRAINTS_KREA);
-    expect(BRAINSTORM_CONSTRAINTS_H3).toBe(
-      BRAINSTORM_CONSTRAINTS_KREA.replace(' and realistic skin texture', ''),
-    );
     const photo = assembleBrainstormCharacterPrompt(record, 'h3image', 'single', 'photograph');
     expect(photo.text).toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT);
     expect(photo.text).not.toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT);
@@ -806,7 +579,7 @@ describe('MiniMax H3 Image brainstorm target', () => {
     }
   });
 
-  it('gets its own phrasing hint and length band, never the Krea budget or MOSS rules', () => {
+  it('gets its own phrasing hint and length band, without MOSS rules', () => {
     const sys = buildBrainstormSystemPrompt({ count: 3, modelId: 'minimax-h3-image' });
     expect(sys).toContain('Target model: MiniMax H3 Image');
     expect(sys).toContain('~90-220 words across the three fields');
@@ -821,10 +594,8 @@ describe('MiniMax H3 Image brainstorm target', () => {
     expect(sys).toContain('extreme anatomical detail and realistic proportions.');
     expect(sys).not.toContain('detailed skin texture');
     expect(sys).not.toContain('in plain anatomical words, once');
-    expect(buildBrainstormSystemPrompt({ count: 3, modelId: 'krea-2-gonzalomo' })).toContain('detailed skin texture');
     expect(sys).toContain('an exclusion is a plain statement of what does not appear');
     expect(sys).not.toContain('State exclusions positively');
-    expect(sys).not.toContain('Target model: Krea 2');
     expect(sys).not.toContain('Target model: MOSS Image');
     expect(sys).not.toContain('~60-180 words');
     expect(sys).not.toContain('never add blur');
@@ -846,7 +617,7 @@ describe('Ideogram brainstorm target', () => {
     expect(assembleBrainstormCharacterPrompt(record, 'ideogram').text).toEndWith(BRAINSTORM_CONSTRAINTS);
   });
 
-  it('takes the plain photograph constraint the Krea and H3 Image targets use', () => {
+  it('takes the plain photograph constraint the H3 Image target uses', () => {
     const photo = assembleBrainstormCharacterPrompt(record, 'ideogram', 'single', 'photograph');
     expect(photo.text).toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT);
     expect(photo.text).not.toContain(BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT);

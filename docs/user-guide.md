@@ -112,7 +112,7 @@ cancel operation; use the batch's cancel control when you want to stop work.
 Choose **Attach reference images** in the composer, then describe what you
 want to do with the picture. Look for the paperclip when space is tight or
 you’ve already added a picture. GPT accepts up to four references and Gemini
-up to ten. The bundled Krea reference graph uses one face reference. MiniMax
+up to ten. MiniMax
 H3 Image and Ideogram 4.6 take up to three pictures. MOSS does not accept references.
 
 On **MiniMax H3 Image** the pictures are numbered in the order you attached
@@ -175,7 +175,7 @@ New installations do not include the operator's personal Prompt Library.
 - **Templates** hold reusable prompt text.
 - **Variable lists** provide alternatives for parts of a template.
 - **Dimensions** group tags that keep related choices coherent.
-- **Settings** holds the Model steps, Render resolution and Prompt condensing
+- **Settings** holds the Model steps and Render resolution
   options. Which text model writes for you is under **Text models** in the
   sidebar (see below).
 
@@ -328,12 +328,6 @@ caption. With reference pictures the caption
 describes the edit, naming the pictures image 1 to image 3 in the order you
 attached them. A caption you write or paste yourself is used as it is. An
 operator can switch the conversion off.
-
-On **Krea** models, a prompt over 270 words is shortened automatically before
-it renders, toward about 200 words (more when it describes several people), because long prompts that list
-many objects flatten Krea's lighting. The batch then shows the shortened
-prompt. To always send your prompt as written, turn off **Condense long
-prompts** in Prompt Library → Settings → Prompt condensing.
 
 Read [Prompt Library authoring](prompt-library-authoring.md) for syntax,
 weights, dimensions and worked examples.

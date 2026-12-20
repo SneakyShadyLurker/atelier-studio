@@ -122,7 +122,7 @@ describe('TilePlaceholder step progress', () => {
     }
     const startedAt = Date.now() - 20_000;
     const view = render(
-      <TilePlaceholder tileId="t-step" batchId="b" batchStatus="running" aspectRatio="1 / 1" modelName="Krea" startedAt={startedAt} isVideo={isVideo} />,
+      <TilePlaceholder tileId="t-step" batchId="b" batchStatus="running" aspectRatio="1 / 1" modelName="MOSS" startedAt={startedAt} isVideo={isVideo} />,
       { wrapper: wrapper() },
     );
     const text = view.container.querySelector('ul')?.textContent ?? '';
@@ -134,7 +134,7 @@ describe('TilePlaceholder step progress', () => {
 
   test('sampling shows model, step readout and elapsed before the rate is reliable', () => {
     const { text, bar } = renderWith({ ...STEPS, observations: 2 });
-    expect(text).toBe('Krea12/2520s');
+    expect(text).toBe('MOSS12/2520s');
     expect(bar?.getAttribute('aria-valuenow')).toBe('48');
     expect(bar?.getAttribute('aria-valuetext')).toBe('Step 12 of 25');
   });
@@ -142,19 +142,19 @@ describe('TilePlaceholder step progress', () => {
   test('the ETA replaces elapsed after three observations', () => {
     // (1 − 0.48) × 20 000 ms = 10.4 s
     const { text, bar } = renderWith({ ...STEPS, observations: 3 });
-    expect(text).toBe('Krea12/25~10s');
+    expect(text).toBe('MOSS12/25~10s');
     expect(bar?.getAttribute('aria-valuetext')).toBe('Step 12 of 25, about 10 seconds left');
   });
 
   test('a later pass reads as Refine', () => {
     const { text, bar } = renderWith({ progress: 0.85, step: 3, totalSteps: 8, pass: 2, passCount: 2, observations: 2 });
-    expect(text).toBe('KreaRefine 3/820s');
+    expect(text).toBe('MOSSRefine 3/820s');
     expect(bar?.getAttribute('aria-valuetext')).toBe('Refine step 3 of 8');
   });
 
   test('the final step of the last pass reads Finishing over a full bar', () => {
     const { text, bar } = renderWith({ progress: 1, step: 8, totalSteps: 8, pass: 2, passCount: 2, observations: 5 });
-    expect(text).toBe('KreaFinishing');
+    expect(text).toBe('MOSSFinishing');
     expect(bar?.getAttribute('data-finishing')).toBe('true');
     expect(bar?.getAttribute('aria-valuenow')).toBe('100');
     expect(bar?.getAttribute('aria-valuetext')).toBe('Finishing');
@@ -162,16 +162,16 @@ describe('TilePlaceholder step progress', () => {
 
   test('video rows show the step readout with the video clock until the ETA is reliable', () => {
     const { text } = renderWith({ ...STEPS, observations: 1 }, true);
-    expect(text).toBe('Krea12/250:20 / 12:00');
+    expect(text).toBe('MOSS12/250:20 / 12:00');
   });
 
   test('without step data the tile renders as before', () => {
     const indeterminate = renderWith(null);
-    expect(indeterminate.text).toBe('Krea20s');
+    expect(indeterminate.text).toBe('MOSS20s');
     expect(indeterminate.bar).toBeNull();
     cleanup();
     const fraction = renderWith({ progress: 0.4 });
-    expect(fraction.text).toBe('Krea20s');
+    expect(fraction.text).toBe('MOSS20s');
     expect(fraction.bar?.getAttribute('aria-valuetext')).toBe('40%');
     expect(fraction.bar?.hasAttribute('data-steps')).toBe(false);
   });

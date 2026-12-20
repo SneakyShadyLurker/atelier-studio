@@ -13,7 +13,3 @@ export function hasModelSteps(data: { models: unknown }): boolean {
 export function hasModelResolution(data: { models: unknown; options: unknown }): boolean {
   return isNonEmptyList(data.models) && isNonEmptyList(data.options);
 }
-
-export function hasPromptCondense(data: { available: boolean }): boolean {
-  return data.available;
-}

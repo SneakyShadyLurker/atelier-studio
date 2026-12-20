@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { BUILTIN_MODELS_DIR, loadLocalModelCatalog, type LocalModelDef } from './catalog';
 
 // Every bundled row, including the disabled H3 templates and Ideogram CK.
@@ -28,9 +27,10 @@ interface Node {
 const WEIGHT_ARTIFACT = /\.(safetensors|gguf|ckpt|pt|pth|bin)$/i;
 
 function weightNodes(workflowPath: string): Record<string, Node> {
-  const graph = JSON.parse(
-    readFileSync(workflowPath, 'utf8'),
-  ) as Record<string, Node>;
+  return weightNodesIn(JSON.parse(readFileSync(workflowPath, 'utf8')) as Record<string, Node>);
+}
+
+function weightNodesIn(graph: Record<string, Node>): Record<string, Node> {
   return Object.fromEntries(
     Object.entries(graph)
       .filter(([, node]) => Object.values(node.inputs).some(
@@ -48,12 +48,10 @@ for (const model of LOCAL_MODELS) {
 const sharedGroups = [...byKey.values()].filter((models) => models.length > 1);
 
 describe('residency keys', () => {
-  test('reference graphs preserve base weight nodes apart from the ReID LoRA', () => {
+  test('reference graphs preserve base weight nodes', () => {
     for (const model of LOCAL_MODELS) {
       if (!model.referenceWorkflowPath) continue;
-      const referenceNodes = Object.fromEntries(Object.entries(weightNodes(model.referenceWorkflowPath))
-        .filter(([, node]) => node.class_type !== 'LoraLoaderModelOnly'));
-      expect(referenceNodes).toEqual(weightNodes(model.workflowPath));
+      expect(weightNodes(model.referenceWorkflowPath)).toEqual(weightNodes(model.workflowPath));
     }
   });
 
@@ -88,7 +86,7 @@ describe('residency keys', () => {
   });
 
   test('the artifact predicate sees LoRA loaders, not only *Loader classes', () => {
-    const nodes = weightNodes(join(BUILTIN_MODELS_DIR, 'krea-2-gonzalomo', 'reference.json'));
+    const nodes = weightNodesIn({ '1': { class_type: 'LoraLoaderModelOnly', inputs: { lora_name: 'test.safetensors' } } });
     expect(Object.values(nodes).map((node) => node.class_type)).toContain('LoraLoaderModelOnly');
   });
 });

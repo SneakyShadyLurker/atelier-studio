@@ -522,7 +522,7 @@ describe('text provider store: models', () => {
     store.setDefault('default', present(model).id);
     store.setDefault('rescue', present(model).id);
     store.setDefault('enhance', present(model).id);
-    store.setDefault('condense', present(other).id);
+    store.setDefault('motion', present(other).id);
     store.setWriter('gpt-image-2', { modelId: present(model).id, mode: 'prefer' });
     store.setWriter('gpt-image-2.6-sunburst', { modelId: present(model).id, mode: 'lock' });
     store.writeUserPick('alice', 'enhance', { modelId: present(model).id, effort: null });
@@ -535,11 +535,11 @@ describe('text provider store: models', () => {
       writers: ['gpt-image-2', 'gpt-image-2.6-sunburst'],
       userPicks: 2,
     });
-    expect(store.usage(present(other).id)).toEqual({ isDefault: false, tasks: ['condense'], writers: [], userPicks: 0 });
+    expect(store.usage(present(other).id)).toEqual({ isDefault: false, tasks: ['motion'], writers: [], userPicks: 0 });
 
     expect(store.deleteModel(present(model).id)).toBe(true);
     expect(store.deleteModel(present(model).id)).toBe(false);
-    expect(db.query('SELECT scope FROM text_defaults').all()).toEqual([{ scope: 'condense' }]);
+    expect(db.query('SELECT scope FROM text_defaults').all()).toEqual([{ scope: 'motion' }]);
     expect(db.query('SELECT 1 FROM image_model_writers').all()).toEqual([]);
     expect(db.query('SELECT 1 FROM user_text_models').all()).toEqual([]);
   });

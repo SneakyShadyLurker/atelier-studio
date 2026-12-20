@@ -25,19 +25,19 @@ function withDb(run: (db: Database) => void): void {
 describe('model steps preference', () => {
   test('writes, reads and resets an override per user and model', () => {
     withDb((db) => {
-      expect(readModelStepsOverride(db, 'alice', 'krea-2-gonzalomo')).toBeUndefined();
-      writeModelStepsOverride(db, 'alice', 'krea-2-gonzalomo', 12, 8, 1);
+      expect(readModelStepsOverride(db, 'alice', 'minimax-h3-image')).toBeUndefined();
+      writeModelStepsOverride(db, 'alice', 'minimax-h3-image', 12, 8, 1);
       writeModelStepsOverride(db, 'alice', 'moss-base', 30, 50, 2);
-      writeModelStepsOverride(db, 'bob', 'krea-2-gonzalomo', 4, 8, 3);
-      expect(readModelStepsOverride(db, 'alice', 'krea-2-gonzalomo')).toBe(12);
-      expect([...readModelStepsOverrides(db, 'alice')].sort()).toEqual([['krea-2-gonzalomo', 12], ['moss-base', 30]]);
+      writeModelStepsOverride(db, 'bob', 'minimax-h3-image', 4, 8, 3);
+      expect(readModelStepsOverride(db, 'alice', 'minimax-h3-image')).toBe(12);
+      expect([...readModelStepsOverrides(db, 'alice')].sort()).toEqual([['minimax-h3-image', 12], ['moss-base', 30]]);
 
-      writeModelStepsOverride(db, 'alice', 'krea-2-gonzalomo', 16, 8, 4);
-      expect(readModelStepsOverride(db, 'alice', 'krea-2-gonzalomo')).toBe(16);
+      writeModelStepsOverride(db, 'alice', 'minimax-h3-image', 16, 8, 4);
+      expect(readModelStepsOverride(db, 'alice', 'minimax-h3-image')).toBe(16);
 
-      writeModelStepsOverride(db, 'alice', 'krea-2-gonzalomo', null, 8);
-      expect(readModelStepsOverride(db, 'alice', 'krea-2-gonzalomo')).toBeUndefined();
-      expect(readModelStepsOverride(db, 'bob', 'krea-2-gonzalomo')).toBe(4);
+      writeModelStepsOverride(db, 'alice', 'minimax-h3-image', null, 8);
+      expect(readModelStepsOverride(db, 'alice', 'minimax-h3-image')).toBeUndefined();
+      expect(readModelStepsOverride(db, 'bob', 'minimax-h3-image')).toBe(4);
     });
   });
 
@@ -51,10 +51,10 @@ describe('model steps preference', () => {
 
   test('the CHECK rejects values outside 1-100', () => {
     withDb((db) => {
-      expect(() => { writeModelStepsOverride(db, 'alice', 'krea-2-test-alpha', 0, 8); }).toThrow(/CHECK constraint failed/i);
-      expect(() => { writeModelStepsOverride(db, 'alice', 'krea-2-test-alpha', 101, 8); }).toThrow(/CHECK constraint failed/i);
-      writeModelStepsOverride(db, 'alice', 'krea-2-test-alpha', 1, 8);
-      writeModelStepsOverride(db, 'alice', 'krea-2-test-beta', 100, 11);
+      expect(() => { writeModelStepsOverride(db, 'alice', 'local-test-alpha', 0, 8); }).toThrow(/CHECK constraint failed/i);
+      expect(() => { writeModelStepsOverride(db, 'alice', 'local-test-alpha', 101, 8); }).toThrow(/CHECK constraint failed/i);
+      writeModelStepsOverride(db, 'alice', 'local-test-alpha', 1, 8);
+      writeModelStepsOverride(db, 'alice', 'local-test-beta', 100, 11);
       expect(readModelStepsOverrides(db, 'alice').size).toBe(2);
     });
   });

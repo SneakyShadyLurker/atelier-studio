@@ -8,26 +8,16 @@ import {
   type EnhanceChunk,
   type TestTextFeatureProvider,
 } from '../providers/text/featureHelpers';
-import { KREA_PROMPT_CONDENSE_TRIGGER_WORDS } from '../prompts/promptBudget';
+import { MOSS_PROMPT_EXPAND_BELOW_WORDS } from '../prompts/promptBudget';
 import { localTilesInFlight } from '../orchestrator/concurrency';
 import { stopQueuedPromptPreparation } from '../orchestrator/queuedPromptPreparation';
 import { snapshotBatchDonePromises } from '../orchestrator/registry';
-import { writeCondensePrompts } from '../routing/promptCondensePreference';
-
-// The condense pass runs in the batch worker, not in POST /api/generate. Its fail-open matrix is unit-tested in
-// orchestrator/condenseBatchPrompt.test.ts; what THIS file pins is the
-// architectural property that made the move worth doing — the 201 carrying the
-// batch id no longer waits on a 57-120s LLM call — plus the wiring that the
-// unit tests cannot see: the worker actually runs the pass and writes the
-// result back onto the batch row.
-
-const OVER_TRIGGER_WORDS = KREA_PROMPT_CONDENSE_TRIGGER_WORDS + 5;
 
 function wordPrompt(count: number, prefix = 'word'): string {
   return Array.from({ length: count }, (_, index) => `${prefix}${index + 1}`).join(' ');
 }
 
-function fakeCondenseProvider(
+function fakeExpandProvider(
   enhance: TestTextFeatureProvider['enhance'],
 ): TestTextFeatureProvider {
   return {
@@ -40,11 +30,11 @@ function fakeCondenseProvider(
   };
 }
 
-function kreaRuntime() {
+function mossRuntime() {
   return testRuntime({
     seedLegacyText: true,
     availability: new Map([
-      ['krea-2-gonzalomo', { ok: true as const, checkedAt: 1_700_000_000_000 }],
+      ['moss-base', { ok: true as const, checkedAt: 1_700_000_000_000 }],
     ]),
     LOCAL_MODELS_USERS: 'alice',
     LOG_LEVEL: 'info',
@@ -81,32 +71,32 @@ afterEach(async () => {
   resetUpstreamGateForTests();
 });
 
-test('the batch id comes back before condensation has even started', async () => {
-  const original = `An adult woman ${wordPrompt(OVER_TRIGGER_WORDS)}`;
-  const condensed = `An adult woman ${wordPrompt(120, 'short')}`;
-  let condenseEntered!: () => void;
-  const enteredCondense = new Promise<void>((resolve) => { condenseEntered = resolve; });
-  let releaseCondense!: () => void;
-  const condenseGate = new Promise<void>((resolve) => { releaseCondense = resolve; });
+test('the batch id comes back before expansion has even started', async () => {
+  const original = `An adult woman ${wordPrompt(10)}`;
+  const expanded = `An adult woman ${wordPrompt(120, 'detail')}`;
+  let expandEntered!: () => void;
+  const enteredExpand = new Promise<void>((resolve) => { expandEntered = resolve; });
+  let releaseExpand!: () => void;
+  const expandGate = new Promise<void>((resolve) => { releaseExpand = resolve; });
 
-  setTextModelProviderForTests(fakeCondenseProvider(async function* () {
-    condenseEntered();
+  setTextModelProviderForTests(fakeExpandProvider(async function* () {
+    expandEntered();
     // Stands in for the 57-120s V4 Pro call. Nothing may depend on it
     // finishing before /api/generate answers.
-    await condenseGate;
-    yield { type: 'delta', text: condensed } satisfies EnhanceChunk;
+    await expandGate;
+    yield { type: 'delta', text: expanded } satisfies EnhanceChunk;
     yield { type: 'done' } satisfies EnhanceChunk;
   }));
-  const runtime = kreaRuntime();
+  const runtime = mossRuntime();
 
   const res = await jsonRequest(runtime.app, '/api/generate', {
     prompt: original,
-    modelId: 'krea-2-gonzalomo',
+    modelId: 'moss-base',
     ratio: '1:1',
     count: 1,
   }, 'alice');
 
-  // The whole point: this resolved while the condense call is still parked on
+  // The whole point: this resolved while the expand call is still parked on
   // its gate. Before the move this await could not complete until the LLM did.
   expect(res.status).toBe(201);
   const payload = await res.json() as { batchId: string; status: string };
@@ -114,32 +104,32 @@ test('the batch id comes back before condensation has even started', async () =>
   expect(payload.status).toBe('queued');
   expect(localTilesInFlight()).toBe(0);
 
-  await enteredCondense;
+  await enteredExpand;
   // The row still carries the prompt as submitted — the batch is persisted
-  // from the client's text, and the condensed form lands later.
+  // from the client's text, and the expanded form lands later.
   const beforeRow = runtime.db.query<{ prompt: string }, [string]>(
     'SELECT prompt FROM batches WHERE id = ?',
   ).get(payload.batchId);
   expect(beforeRow?.prompt).toBe(original);
 
-  releaseCondense();
-  expect(await waitForPrompt(runtime, payload.batchId, condensed)).toBe(condensed);
+  releaseExpand();
+  expect(await waitForPrompt(runtime, payload.batchId, expanded)).toBe(expanded);
 });
 
 for (const failOpen of [false, true]) {
-  test(`${failOpen ? 'fail-open' : 'still-long multisubject'} queued preparation is attempted exactly once`, async () => {
-    const original = wordPrompt(400);
-    const candidate = wordPrompt(300, 'short');
+  test(`${failOpen ? 'fail-open' : 'successful'} queued preparation is attempted exactly once`, async () => {
+    const original = wordPrompt(10);
+    const candidate = wordPrompt(300, 'detail');
     let calls = 0;
-    setTextModelProviderForTests(fakeCondenseProvider(async function* () {
+    setTextModelProviderForTests(fakeExpandProvider(async function* () {
       await Promise.resolve();
       calls += 1;
       if (!failOpen) yield { type: 'delta', text: candidate };
       yield { type: 'done' };
     }));
-    const runtime = kreaRuntime();
+    const runtime = mossRuntime();
     const response = await jsonRequest(runtime.app, '/api/generate', {
-      prompt: original, modelId: 'krea-2-gonzalomo', ratio: '1:1', count: 1,
+      prompt: original, modelId: 'moss-base', ratio: '1:1', count: 1,
     }, 'alice');
     expect(response.status).toBe(201);
     const { batchId } = await response.json() as { batchId: string };
@@ -152,22 +142,22 @@ for (const failOpen of [false, true]) {
 }
 
 for (const lastTile of [false, true]) {
-  test(`deleting the ${lastTile ? 'last tile' : 'batch'} aborts queued condensation before it can persist or reserve the GPU`, async () => {
+  test(`deleting the ${lastTile ? 'last tile' : 'batch'} aborts queued expansion before it can persist or reserve the GPU`, async () => {
     let entered: () => void = () => undefined;
     const started = new Promise<void>((resolve) => { entered = resolve; });
     let finish: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => { finish = resolve; });
     let signal: AbortSignal | undefined;
-    setTextModelProviderForTests(fakeCondenseProvider(async function* (_prompt, _images, activeSignal) {
+    setTextModelProviderForTests(fakeExpandProvider(async function* (_prompt, _images, activeSignal) {
       signal = activeSignal;
       entered();
       await gate;
       yield { type: 'delta', text: 'a shorter adult portrait' };
       yield { type: 'done' };
     }));
-    const runtime = kreaRuntime();
+    const runtime = mossRuntime();
     const response = await jsonRequest(runtime.app, '/api/generate', {
-      prompt: wordPrompt(350), modelId: 'krea-2-gonzalomo', ratio: '1:1', count: 1,
+      prompt: wordPrompt(10), modelId: 'moss-base', ratio: '1:1', count: 1,
     }, 'alice');
     const payload = await response.json() as { batchId: string; tiles: { tileId: string }[] };
     await started;
@@ -187,19 +177,19 @@ for (const lastTile of [false, true]) {
   });
 }
 
-test('a prompt under the trigger is never rewritten by the worker', async () => {
-  const original = wordPrompt(KREA_PROMPT_CONDENSE_TRIGGER_WORDS);
+test('a prompt at the expansion threshold is never rewritten by the worker', async () => {
+  const original = wordPrompt(MOSS_PROMPT_EXPAND_BELOW_WORDS);
   let calls = 0;
-  setTextModelProviderForTests(fakeCondenseProvider(async function* () {
+  setTextModelProviderForTests(fakeExpandProvider(async function* () {
     await Promise.resolve();
     calls += 1;
     yield { type: 'done' } satisfies EnhanceChunk;
   }));
-  const runtime = kreaRuntime();
+  const runtime = mossRuntime();
 
   const res = await jsonRequest(runtime.app, '/api/generate', {
     prompt: original,
-    modelId: 'krea-2-gonzalomo',
+    modelId: 'moss-base',
     ratio: '1:1',
     count: 1,
   }, 'alice');
@@ -212,75 +202,4 @@ test('a prompt under the trigger is never rewritten by the worker', async () => 
   ).get(payload.batchId);
   expect(row?.prompt).toBe(original);
   expect(calls).toBe(0);
-});
-
-test('a user who turned condensing off renders an over-budget prompt as submitted', async () => {
-  const original = wordPrompt(400);
-  let calls = 0;
-  setTextModelProviderForTests(fakeCondenseProvider(async function* () {
-    await Promise.resolve();
-    calls += 1;
-    yield { type: 'delta', text: wordPrompt(120, 'short') } satisfies EnhanceChunk;
-    yield { type: 'done' } satisfies EnhanceChunk;
-  }));
-  const runtime = kreaRuntime();
-  writeCondensePrompts(runtime.db, 'alice', false);
-
-  const res = await jsonRequest(runtime.app, '/api/generate', {
-    prompt: original, modelId: 'krea-2-gonzalomo', ratio: '1:1', count: 1,
-  }, 'alice');
-  expect(res.status).toBe(201);
-  // /generate itself skips preparation: with capacity free the batch starts
-  // instead of queuing for a preparer.
-  const { batchId, status } = await res.json() as { batchId: string; status: string };
-  expect(status).toBe('running');
-  const events = await runtime.fetch(`/api/batches/${batchId}/events`, { headers: { 'Remote-User': 'alice' } });
-  expect(await events.text()).toContain('event: done');
-  expect(calls).toBe(0);
-  expect(runtime.db.query('SELECT prompt FROM batches WHERE id = ?').get(batchId)).toEqual({ prompt: original });
-});
-
-test('turning condensing off while a batch waits for its preparer skips the pass', async () => {
-  // Two batches park in both preparer slots, so the third waits as pending.
-  let entered = 0;
-  let bothEntered: () => void = () => undefined;
-  const slotsFull = new Promise<void>((resolve) => { bothEntered = resolve; });
-  let release: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  setTextModelProviderForTests(fakeCondenseProvider(async function* () {
-    entered += 1;
-    if (entered === 2) bothEntered();
-    await gate;
-    yield { type: 'delta', text: wordPrompt(120, 'short') } satisfies EnhanceChunk;
-    yield { type: 'done' } satisfies EnhanceChunk;
-  }));
-  const runtime = kreaRuntime();
-  const submit = async (prefix: string) => {
-    const res = await jsonRequest(runtime.app, '/api/generate', {
-      prompt: wordPrompt(400, prefix), modelId: 'krea-2-gonzalomo', ratio: '1:1', count: 1,
-    }, 'alice');
-    expect(res.status).toBe(201);
-    return (await res.json() as { batchId: string }).batchId;
-  };
-  let waiting: string;
-  let first: string;
-  let second: string;
-  try {
-    first = await submit('first');
-    second = await submit('second');
-    await slotsFull;
-    waiting = await submit('waiting');
-    writeCondensePrompts(runtime.db, 'alice', false);
-  } finally {
-    // Teardown drains the parked calls, so they must always be released.
-    release();
-  }
-
-  for (const batchId of [first, second, waiting]) {
-    const events = await runtime.fetch(`/api/batches/${batchId}/events`, { headers: { 'Remote-User': 'alice' } });
-    expect(await events.text()).toContain('event: done');
-  }
-  expect(entered).toBe(2);
-  expect(runtime.db.query('SELECT prompt FROM batches WHERE id = ?').get(waiting))
-    .toEqual({ prompt: wordPrompt(400, 'waiting') });
 });

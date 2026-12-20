@@ -5,15 +5,13 @@ import {
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 import { classifyImageModelTarget, isLocalOpenWeightsTarget, type ImageModelTarget } from '../prompts/gptImagePhrasing';
 import { isSunburstModel, SUNBURST_ENHANCE_SYSTEM_PROMPT } from '../prompts/gptSystemPrompt';
 import { findModelForUser, localModelsAllowed, type RegistryEntry } from '../providers/registry';
 
-const LOCAL_ENHANCE_SYSTEM_PROMPTS: Record<Extract<ImageModelTarget, 'krea' | 'moss' | 'h3image' | 'ideogram'>, string> = {
-  krea: KREA_ENHANCE_SYSTEM_PROMPT,
+const LOCAL_ENHANCE_SYSTEM_PROMPTS: Record<Extract<ImageModelTarget, 'moss' | 'h3image' | 'ideogram'>, string> = {
   moss: MOSS_ENHANCE_SYSTEM_PROMPT,
   h3image: H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
   ideogram: IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
@@ -65,7 +63,7 @@ export function selectEnhanceTarget(input: {
   // the caption writer: an admin's assignment locks it, and without one the
   // task resolves as Enhance.
   const task: TextTask = target === 'ideogram' ? 'caption' : 'enhance';
-  // Krea, MOSS, MiniMax H3 Image and Ideogram keep their own enhance prompts;
+  // MOSS, MiniMax H3 Image and Ideogram keep their own enhance prompts;
   // Sunburst gets its dedicated contract; other image targets use the
   // provider's model-neutral default.
   // MiniMax H3 Image and Ideogram compose from attached pictures, so a request

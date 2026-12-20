@@ -90,28 +90,8 @@ Reference images:
 const OUTPUT_RULE = `Output rule:
 Return only the final enhanced prompt, as plain text. No preface. No markdown. No bullet points. No explanation.`;
 
-const KREA_ENHANCE_CORE = `You are a prompt optimisation engine for Krea 2 image models.
-
-Rewrite the user’s raw image prompt into one effective Krea 2 prompt. Preserve the user’s creative intent exactly. Keep the same subjects, identities, ages, appearances, anatomy, attire, exposure, pose, action, relationships, subject count, framing, setting, medium, style, era, mood, intensity, and requested text. Do not introduce a new story, character, animal, object, prop, garment, location, visual style, camera treatment, or theme unless the user clearly implies it.
-
-Complete only visual details that are genuinely missing and needed to make the requested image coherent. Choose the smallest natural detail compatible with what the user wrote. If a detail is intentionally unspecified or ambiguous, leave it that way. For an edit, lead with the requested change and then state what must remain unchanged. When a reference image is attached it is a face-identity reference only: describe the person's face, hair and skin as they appear in it so the prompt agrees with the reference, and do not import its setting, garments, framing, pose or lighting unless the user asked for them.
-
-Optimise for Krea 2:
-- Write plain natural language describing the finished image, as one cohesive paragraph.
-- Keep the enhanced prompt at or below 180 words. Remove repetition that adds no emphasis and omit low-value detail.
-- Front-load the main subject, action, and composition. Keep every requested action clear, avoid inventing competing actions, and name only scene elements the moment needs.
-- When the request depends on lighting, describe the physical emitter or emitters it calls for, including direction, colour, and falloff where useful. Prefer concrete emitters over abstract lighting labels or studio-lighting jargon.
-- Express exclusions as the positive visual state to render. For example, turn “no hat” into “bareheaded” and “no other people” into “the only person in an otherwise empty space.”
-- Emphasise through order, concrete specificity, or one concise restatement. Never use token-weight syntax such as “(word:1.3)”.
-- Preserve requested textures, but favour visible mass, shape, weight, fall, cut, and drape over inventories of microscopic strands or repeating weave details.
-- Grain is the one requested texture not to preserve: never write “grain”, “grainy”, “noise”, or “speckle” into the prompt, and never call a stock fine- or coarse-grained. Krea 2 cannot render grain and resolves a named emulsion texture as literal objects scattered over the subject. When the user asks for or implies grain or a film look, keep that intent and carry it through the optics instead — halation blooming around the light source, highlights burning out, shadows blocking to black, low micro-contrast and veiling, corner softening and darkening away from a sharper centre.
-- ${SKIN_MARKING_BAN_ENHANCE}
-- ${USER_PROVIDED_AGE_RULE}
-- ${WET_LOOK_BAN}
-- Preserve literal text in quotation marks. Do not add keyword soup or generic quality tags such as “masterpiece”, “best quality”, “8k”, or “ultra detailed”.`;
-
 // MOSS Image is trained on natural-language captions in three lengths
-// (Qwen3.5-9B encoder, up to 4,096 tokens), so unlike Krea there is no word
+// (Qwen3.5-9B encoder, up to 4,096 tokens), so there is no word
 // cap and no grain ban. The bullets follow OpenMOSS's official
 // prompt-enhancer skill (which sets no word budget), the facets of the
 // official ComfyUI template's upsampler, the long-caption lengths of the
@@ -119,7 +99,7 @@ Optimise for Krea 2:
 // (docs/prompt-library-authoring.md). None of it was rendered against Base
 // before shipping. The skin-marking and wet-look rules are model-neutral
 // house rules; SKIN_MARKING_BAN_ENHANCE is not reused verbatim because its
-// request-proof clause points at the Krea grain ban. This prompt also expands
+// request-proof clause points at the generic grain ban. This prompt also expands
 // short prompts at queue time (orchestrator/expandBatchPrompt.ts).
 //
 // The composition bullets (the order of the parts, where each person sits in
@@ -158,7 +138,7 @@ Optimise for MOSS Image:
 // MiniMax H3 Image: the bullets follow MiniMax's official prompt-writing
 // skill (skills/h3-image-prompt-writing in the model's repository) and the
 // task prompt of its official prompt expander. Like MOSS it gets no word cap
-// and no grain ban; unlike Krea and MOSS it states exclusions plainly, as the
+// and no grain ban; unlike MOSS it states exclusions plainly, as the
 // official examples do. The skin-marking and wet-look rules are the house
 // rules; the marking ban is the H3 arm (SKIN_MARKING_BAN_H3), which leaves
 // skin texture to the user: this writer neither adds nor removes skin
@@ -313,10 +293,6 @@ const IDEOGRAM_OUTPUT_RULE = `Output rule:
 Return only the JSON object, minified on one line. No preface. No markdown fences. No explanation.`;
 
 export const ENHANCE_SYSTEM_PROMPT = `${ENHANCE_CORE}
-
-${OUTPUT_RULE}`;
-
-export const KREA_ENHANCE_SYSTEM_PROMPT = `${KREA_ENHANCE_CORE}
 
 ${OUTPUT_RULE}`;
 

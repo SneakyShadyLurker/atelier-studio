@@ -609,8 +609,8 @@ test('global cap miss stops without popping and without release', () => {
 });
 
 test('recovered local batch over the current cap is failed and does not block later work', () => {
-  seedQueued('too-big', 'alice', 'krea-2-gonzalomo', 'local', 2);
-  seedQueued('next', 'bob', 'krea-2-gonzalomo', 'local', 1);
+  seedQueued('too-big', 'alice', 'moss-base', 'local', 2);
+  seedQueued('next', 'bob', 'moss-base', 'local', 1);
   const started: string[] = [];
 
   tryDequeueNext(
@@ -636,8 +636,8 @@ test('recovered local batch over the current cap is failed and does not block la
 
 test('local dequeue dispatches the affinity match before the FIFO head', () => {
   seedQueued('h3', 'alice', 'minimax-h3-i2v', 'local');
-  seedQueued('gonzalomo', 'bob', 'krea-2-gonzalomo', 'local');
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  seedQueued('still', 'bob', 'minimax-h3-image', 'local');
+  queue.noteDispatched('local', 'minimax-h3-image');
   const started: string[] = [];
   let acquired = false;
   const runtime = ctx({
@@ -654,17 +654,17 @@ test('local dequeue dispatches the affinity match before the FIFO head', () => {
 
   tryDequeueNext('local', runtime);
 
-  expect(started).toEqual(['gonzalomo']);
+  expect(started).toEqual(['still']);
   expect(queue.__queueTest.peekHead('local')?.batchId).toBe('h3');
   acquired = false;
   tryDequeueNext('local', runtime);
-  expect(started).toEqual(['gonzalomo', 'h3']);
+  expect(started).toEqual(['still', 'h3']);
 });
 
 test('local dequeue re-arms affinity after every dispatched entry', () => {
-  seedQueued('a1', 'alice', 'krea-2-gonzalomo', 'local');
+  seedQueued('a1', 'alice', 'minimax-h3-image', 'local');
   seedQueued('b', 'bob', 'minimax-h3-i2v', 'local');
-  seedQueued('a2', 'carol', 'krea-2-gonzalomo', 'local');
+  seedQueued('a2', 'carol', 'minimax-h3-image', 'local');
   const started: string[] = [];
   let acquired = false;
   const runtime = ctx({
@@ -689,9 +689,9 @@ test('local dequeue re-arms affinity after every dispatched entry', () => {
 
 test('local dequeue preserves same-user model-switch FIFO across capacity releases', () => {
   seedQueued('older', 'alice', 'minimax-h3-t2v', 'local');
-  seedQueued('newer', 'alice', 'krea-2-gonzalomo', 'local');
-  seedQueued('other', 'bob', 'krea-2-gonzalomo', 'local');
-  queue.noteDispatched('local', 'krea-2-gonzalomo');
+  seedQueued('newer', 'alice', 'minimax-h3-image', 'local');
+  seedQueued('other', 'bob', 'minimax-h3-image', 'local');
+  queue.noteDispatched('local', 'minimax-h3-image');
   const started: string[] = [];
   let occupied = false;
   const runtime = ctx({
@@ -728,10 +728,10 @@ test('a passed-over local head is dispatched next once the affinity bound elapse
   // very next pick must be `b` even though another same-key entry is queued.
   queue.configureQueueScheduling({ affinityKeyOf: (modelId) => modelId, maxHeadWaitMs: 0 });
   try {
-    queue.noteDispatched('local', 'krea-2-gonzalomo');
+    queue.noteDispatched('local', 'minimax-h3-image');
     seedQueued('b', 'bob', 'minimax-h3-i2v', 'local');
-    seedQueued('a1', 'alice', 'krea-2-gonzalomo', 'local');
-    seedQueued('a2', 'carol', 'krea-2-gonzalomo', 'local');
+    seedQueued('a1', 'alice', 'minimax-h3-image', 'local');
+    seedQueued('a2', 'carol', 'minimax-h3-image', 'local');
     const started: string[] = [];
     let acquired = false;
     const runtime = ctx({

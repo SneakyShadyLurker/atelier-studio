@@ -92,7 +92,7 @@ export interface GenerationContext {
   db: Database;
   config: Config;
   logger: AppLogger;
-  /** Text-model routing for the fallback prompt condensation. */
+  /** Text-model routing for the queued prompt rewrites. */
   text: TextServices;
   userId: string;
   request: ResolvedGenerateRequest;
@@ -184,7 +184,7 @@ export async function runBatchPipeline(prepared: PreparedBatch, ctx: GenerationC
     request = await resolveI2vContextAfterReservation(ctx, prepared, request, activeBatchController.signal);
     request = resolveModelSteps(ctx, request);
     request = resolveModelResolution(ctx, request);
-    // Krea condensation and the MOSS and MiniMax H3 Image expansions run before GPU
+    // The MOSS and MiniMax H3 Image expansions run before GPU
     // admission in the queue preparer (queuedPromptPreparation.ts), which owns
     // the guarded prompt write. /generate queues every batch that needs one,
     // so the pipeline never rewrites a prompt.

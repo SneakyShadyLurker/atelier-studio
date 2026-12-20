@@ -5,17 +5,7 @@ export type RatioDims = Readonly<Record<Ratio, { width: number; height: number }
 // Named render-size maps. A model manifest selects one by name (`ratioMap`);
 // the dimensions stay code so every row on a map shares one definition.
 export const RATIO_MAPS = {
-  // Krea 2: 2048px long-edge ceiling, every edge a multiple of 16 (Qwen-Image
-  // latent grid), W/H matching the requested ratio.
-  'krea-2048': {
-    '1:1': { width: 2048, height: 2048 },  // 4.19 MP
-    '4:5': { width: 1600, height: 2000 },  // exact 4:5, both /16, ≤2048
-    '3:4': { width: 1536, height: 2048 },  // long edge 2048
-    '16:9': { width: 2048, height: 1152 }, // long edge 2048
-    '9:16': { width: 1152, height: 2048 }, // long edge 2048
-  },
   // MOSS Image: ~2 MP, the top of the recommended 1 / 1.5 / 2 MP band. The
-  // model is not trained at 4 MP, so it does not share the Krea map. The
   // built-in graph renders this size in a single pass. Every side is a multiple
   // of 32, which keeps a custom graph's 1.5x upscale on the model's 16-pixel
   // grid; the trailing comments give that 1.5x size.

@@ -24,7 +24,6 @@ The built-in rows live in `api/src/providers/comfyui/models/` and ship with the 
 
 | Id | Family | State | Weights |
 |---|---|---|---|
-| `krea-2-gonzalomo` | `krea` | enabled | GonzaLomo INT8 ConvRot UNet, `qwen3vl_4b_bf16` encoder, `qwen_image_vae`; the reference graph adds `krea2_reid_rank32` |
 | `moss-base` | `moss` | enabled | MOSS Image Base INT8 ConvRot DiT, `qwen3.5_9b_int8_convrot` encoder, `flux2-vae` |
 | `minimax-h3-image` | `h3image` | enabled | `minimax_h3_image_pruned_int8_convrot` DiT, `qwen3vl_32b_minimax_h3_nvfp4_awq` encoder, `minimax_h3_image_vae_fp16`; the reference graph loads the same three files |
 | `ideogram-4-6` | `ideogram` | enabled | `ideogram_4.6_int8_convrot` DiT, `qwen3vl_8b_int8_convrot` encoder, `flux2-vae` (shared with `moss-base`); the reference graph loads the same three files |
@@ -54,7 +53,7 @@ The Zod schema is `api/src/providers/comfyui/manifest.ts`. Unknown keys are reje
 |---|---|---|
 | `id` | yes | Wire model id, `^[a-z0-9-]+$`. |
 | `name` | yes | Display name. |
-| `family` | yes | `krea`, `moss`, `h3image`, `ideogram` or `video`. An image family must match the prompt family the id classifies to (`classifyImageModelTarget`: an id containing `krea` is `krea`, one containing `moss` is `moss`, one containing `h3-image` is `h3image`, one containing `ideogram` is `ideogram`). |
+| `family` | yes | `moss`, `h3image`, `ideogram` or `video`. An image family must match the prompt family the id classifies to (`classifyImageModelTarget`: an id containing `moss` is `moss`, one containing `h3-image` is `h3image`, one containing `ideogram` is `ideogram`). |
 | `order` | yes, except on an override | Integer sort key. Rows sort by `order`, then `id`. Orders are unique across the merged catalog. |
 | `enabled` | no | Defaults to `true`. See below. |
 | `overrides` | no | `true` on an external manifest that replaces a built-in. |
@@ -62,7 +61,7 @@ The Zod schema is `api/src/providers/comfyui/manifest.ts`. Unknown keys are reje
 | `saveImageNodeId` | yes | Terminal output node id; it must exist in every graph. `SaveImageWebsocket` for images, `SaveVideo` for video. |
 | `requiredPlaceholders` | yes | Placeholders the base graph must contain, such as `{{prompt}}`, `{{seed}}`, `{{width}}`, `{{height}}`, `{{count}}` and `{{steps}}`. A reference graph must also contain `{{referenceImage}}`, plus `{{referenceImage2}}` and `{{referenceImage3}}` when `maxReferenceImages` declares those slots; no other graph may contain a reference slot. |
 | `defaultSteps` | yes | Base-sampler steps substituted into `{{steps}}`. Users may override them per model. |
-| `ratioMap` | yes | Name of a render-size map in `api/src/providers/comfyui/ratioMaps.ts`: `krea-2048`, `moss-2mp`, `moss-turbo-1.5mp`, `moss-hires-1.66mp`, `h3image-16mp`, `h3image-8mp`, `h3image-4mp`, `ideogram-4mp`, `ideogram-8mp`, `ideogram-16mp` or `h3-768p`. No built-in row uses `moss-turbo-1.5mp` or `moss-hires-1.66mp`; they exist for custom graphs. |
+| `ratioMap` | yes | Name of a render-size map in `api/src/providers/comfyui/ratioMaps.ts`: `moss-2mp`, `moss-turbo-1.5mp`, `moss-hires-1.66mp`, `h3image-16mp`, `h3image-8mp`, `h3image-4mp`, `ideogram-4mp`, `ideogram-8mp`, `ideogram-16mp` or `h3-768p`. No built-in row uses `moss-turbo-1.5mp` or `moss-hires-1.66mp`; they exist for custom graphs. |
 | `supportedRatios` | yes | Ratios offered on the wire. |
 | `defaultRatio` | no | Must be a supported ratio. |
 | `supportedDurations`, `defaultDuration` | video only | Clip lengths in frames. Each must be a member of `VIDEO_DURATION_FRAMES` in `shared`; the default must be supported. |
@@ -104,7 +103,6 @@ Startup checks every manifest against the schema, resolves and parses every grap
 
 - every graph class is in the worker allowlist (`infra/comfyui/atelier_private/allowed_nodes.json`), the save node has the right class, every required weight file appears in the graph, and every `CLIPLoader` uses `requiredClipType`;
 - a graph with `{{outputScale}}` has exactly one `ImageScaleBy` carrying it, with `upscale_method` `lanczos`, reading the final `VAEDecode` and feeding the save node. Lanczos runs through Pillow and is anti-aliased; `bilinear` and `bicubic` call `torch.nn.functional.interpolate` without anti-aliasing and alias when reducing by more than 2x, and `area` is alias-free but softer;
-- Krea: `euler` or `er_sde`, `requiredClipType` `krea2`, a `ConditioningZeroOut` negative at CFG 1.0 or a real empty `CLIPTextEncode` above it, and an empty-prompt `TextEncodeKrea2OstrisEdit` negative in reference graphs;
 - MOSS layouts need no manifest key: a row whose base graph hands `{{prompt}}` to a `CLIPTextEncode` as its whole text gets queue-time layout conversion and pixel boxes at dispatch, and a graph that wraps the prompt first (a `StringConcatenate` joining a trigger word, say) keeps prose (`promptIsEncoderText`);
 - MOSS: `requiredClipType` `moss_image`, every `KSampler` in a graph on the same sampler (a hires pass keeps a literal step count), and exactly one base sampler, either a `KSampler` at `{{steps}}` or a `SamplerCustom` with `add_noise` on and `noise_seed` `{{seed}}` whose sampler is a `SamplerER_SDE` on `ER-SDE` at `s_noise` 1.0 to 1.1 and whose sigmas come from a `BasicScheduler` on `simple` at `{{steps}}` and denoise 1.0 for the same model (any `KSampler` beside it uses `er_sde`); a `ConditioningZeroOut` negative and no skip-layer guidance at CFG 1.0 on the base sampler, a real `CLIPTextEncode` negative above it, and skip-layer guidance only on single blocks `22` or `22, 24`, with `er_sde` in either form;
 - H3 Image: `requiredClipType` `minimax`, exactly one `SamplerCustomAdvanced` and no `KSampler`; its sampler is `SamplerLCM` at `s_noise` 1.1, `s_noise_end` 0.9 and `noise_clip_std` 0, its sigmas the one `BasicScheduler` on `simple` at `{{steps}}` and denoise 1.0, its noise the one `RandomNoise` seeded by `{{seed}}`, its guider the one `BasicGuider` (no `CFGGuider`) on output 0 of the single `MiniMaxH3ImageConditioning`, and its latent that node's output 1; no `CLIPTextEncode`, and no `{{count}}` or `RepeatLatentBatch` (the model supports batch size 1 only); in the reference graph each slot's `LoadImage` feeds `images.image_N` of the conditioning node directly and in order with the VAE connected and no `EmptyImage`; the base graph loads no image and instead feeds one black 512x512 `EmptyImage` (batch 1, color 0) to `images.image_1` with no VAE on the conditioning node (edit mode);

@@ -91,7 +91,7 @@ For a manual walkthrough, open [Getting started](docs/getting-started.md).
 
 ### ✦ One prompt box, every backend
 GPT Image through a CLIProxyAPI-compatible upstream, Google Gemini with each
-user's own key, and local Krea 2, MOSS and MiniMax H3 Image models on ComfyUI
+user's own key, and local MOSS, MiniMax H3 Image and Ideogram models on ComfyUI
 share one composer, one model menu and one history. Partial previews
 stream over SSE, batches queue when a pool is busy, and in-flight tiles can be
 canceled.
@@ -133,7 +133,7 @@ volume they live on.
 ## Also included
 
 - **Reference images**: attach up to 4 (GPT) or 10 (Gemini); HEIC, AVIF, GIF
-  and TIFF are converted on the server, and Krea rows take a face reference
+  and TIFF are converted on the server. MiniMax H3 Image and Ideogram take up to three pictures
 - **Collections and archive**: move batches into collections, pin favourites,
   search prompts, and restore archived work for 30 days
 - **Gemini BYOK**: each user brings their own Google key, encrypted on the server

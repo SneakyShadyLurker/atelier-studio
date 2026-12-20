@@ -129,8 +129,7 @@ on a real prompt to confirm the result reads well.
 | No routed model can read images | "None of the available text models accepts images" when references are attached |
 | `BYOK_ENCRYPTION_KEY` unset | Image generation still works. Saving a provider with an API key fails, and the key field is disabled with an explanation |
 
-Three features keep working without a text model: Krea prompt condensing,
-MiniMax H3 Image and MOSS short-prompt expansion and automatic video motion
+Without a text model, MiniMax H3 Image and MOSS short-prompt expansion and automatic video motion
 rewriting fall back to the original text. Short MiniMax H3 Image and MOSS
 prompts then render unexpanded, which those models handle poorly.
 

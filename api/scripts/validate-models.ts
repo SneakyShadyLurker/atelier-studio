@@ -29,41 +29,6 @@ function nodesOf(graph: Graph, classType: string): Node[] {
   return Object.values(graph).filter((node) => node.class_type === classType);
 }
 
-// The base sampler is the KSampler whose steps come from `{{steps}}`; hires
-// passes keep a literal step count.
-function baseSampler(graph: Graph): Node | undefined {
-  return nodesOf(graph, 'KSampler').find((node) => node.inputs.steps === '{{steps}}');
-}
-
-// Krea rows follow their creator's sampler: the official template's Euler, or
-// er_sde where a finetune's card asks for it.
-const KREA_SAMPLERS: ReadonlySet<string> = new Set(['euler', 'er_sde']);
-
-function checkKrea(graph: Graph, kind: string, model: LocalModelDef, fail: (reason: string) => void): void {
-  if (model.requiredClipType !== 'krea2') fail('krea rows require requiredClipType krea2');
-  const samplers = nodesOf(graph, 'KSampler');
-  if (samplers.some((node) => !KREA_SAMPLERS.has(node.inputs.sampler_name as string))) fail('krea graphs sample with euler or er_sde');
-  const sampler = baseSampler(graph);
-  if (sampler === undefined) { fail('graph has no {{steps}} KSampler'); return; }
-  const cfg = sampler.inputs.cfg;
-  if (typeof cfg !== 'number') { fail('base sampler has no numeric cfg'); return; }
-  const negative = linkedNode(graph, sampler.inputs.negative);
-  if (kind === 'reference') {
-    const encoder = negative?.class_type === 'FluxKontextMultiReferenceLatentMethod'
-      ? linkedNode(graph, negative.inputs.conditioning)
-      : negative;
-    if (encoder?.class_type !== 'TextEncodeKrea2OstrisEdit' || encoder.inputs.prompt !== '') {
-      fail('reference graph negative must be an empty-prompt TextEncodeKrea2OstrisEdit');
-    }
-    return;
-  }
-  if (cfg === 1) {
-    if (negative?.class_type !== 'ConditioningZeroOut') fail('cfg 1.0 requires a ConditioningZeroOut negative');
-  } else if (negative?.class_type !== 'CLIPTextEncode' || negative.inputs.text !== '') {
-    fail('cfg above 1.0 requires a real empty CLIPTextEncode negative');
-  }
-}
-
 function sameLink(a: unknown, b: unknown): boolean {
   return Array.isArray(a) && Array.isArray(b) && a.length === 2 && a[0] === b[0] && a[1] === b[1];
 }
@@ -378,7 +343,6 @@ export function validateModels(options: { dir: string; builtinDir?: string }): s
       }
       if (text.includes('{{outputScale}}')) checkOutputScale(graph, model, fail);
       switch (model.family) {
-        case 'krea': checkKrea(graph, kind, model, fail); break;
         case 'moss': checkMoss(graph, model, fail); break;
         case 'h3image': checkH3Image(graph, text, kind, model, fail); break;
         case 'ideogram': checkIdeogram(graph, kind, model, fail); break;

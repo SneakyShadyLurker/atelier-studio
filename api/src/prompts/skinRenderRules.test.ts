@@ -4,7 +4,6 @@ import {
   BRAINSTORM_CONSTRAINTS,
   BRAINSTORM_CONSTRAINTS_GPT,
   BRAINSTORM_CONSTRAINTS_H3,
-  BRAINSTORM_CONSTRAINTS_KREA,
   BRAINSTORM_CONSTRAINTS_MOSS,
   BRAINSTORM_DIPTYCH_CONSTRAINT,
   BRAINSTORM_PHOTOGRAPH_CONSTRAINT,
@@ -24,14 +23,11 @@ import {
   H3_IMAGE_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_EDIT_ENHANCE_SYSTEM_PROMPT,
   IDEOGRAM_ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
   MOSS_ENHANCE_SYSTEM_PROMPT,
 } from './enhanceSystemPrompt';
-import { buildCondensePromptSystemPrompt } from './condensePromptSystemPrompt';
 
 const MODEL_IDS = [
   'gemini-3-pro-image-preview',
-  'krea-2-gonzalomo',
   'moss-base',
   'minimax-h3-image',
   'ideogram-4-6',
@@ -47,19 +43,16 @@ const WRITERS: Record<string, string> = {
     [`ai-fill-batch/${modelId}`, buildAiFillBatchSystemPrompt({ modelId, items: [{ slotCount: 2, perSlotWordBudget: 40 }] })],
     [`ai-fill-batch-kimi/${modelId}`, buildKimiAiFillBatchSystemPrompt({ modelId, items: [{ slotCount: 2, perSlotWordBudget: 40 }] })],
   ])),
-  condense: buildCondensePromptSystemPrompt(200),
 };
 
 const ENHANCE_WRITERS: Record<string, string> = {
   'enhance/default': ENHANCE_SYSTEM_PROMPT,
-  'enhance/krea': KREA_ENHANCE_SYSTEM_PROMPT,
 };
 
 const SPLICED_TAILS = [
   BRAINSTORM_CONSTRAINTS,
   BRAINSTORM_CONSTRAINTS_GPT,
   BRAINSTORM_CONSTRAINTS_H3,
-  BRAINSTORM_CONSTRAINTS_KREA,
   BRAINSTORM_CONSTRAINTS_MOSS,
   BRAINSTORM_DIPTYCH_CONSTRAINT,
   BRAINSTORM_PHOTOGRAPH_CONSTRAINT,
@@ -124,7 +117,7 @@ describe('skin-marking ban', () => {
     });
   }
 
-  // MOSS carries no Krea grain ban, so its request-proof arm drops the grain
+  // MOSS carries no grain ban, so its request-proof arm drops the grain
   // cross-reference SKIN_MARKING_BAN_ENHANCE ends with. (Its own sharpness rule
   // may still name grain as a look not to add unasked.)
   it('enhance/moss carries the request-proof ban', () => {
@@ -159,7 +152,7 @@ describe('skin-marking ban', () => {
   });
 
   // The tails are spliced into the image prompt itself, so a banned token here
-  // would reach the model verbatim — and on Krea a negation about one is inert
+  // would reach the model verbatim — and a negation about one is inert
   // (docs/providers.md, "Negations do not work"), so it must simply be absent.
   it('nothing spliced into the image prompt names a skin marking', () => {
     const marks = /scar|stretch mark|cellulite|dimpl|pitted|acne|pimple|blemish|bruise|rash|\bmole\b|\bwart\b|birthmark|freckl|tan line/i;

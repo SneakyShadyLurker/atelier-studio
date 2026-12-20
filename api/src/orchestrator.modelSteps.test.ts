@@ -13,8 +13,8 @@ const DEFAULT_STEPS = 8;
 function localEntry(provider: Provider): RegistryEntry {
   return {
     model: {
-      id: 'krea-2-gonzalomo',
-      name: 'Krea 2 GonzaLomo',
+      id: 'minimax-h3-image',
+      name: 'MiniMax H3 Image',
       backend: 'local',
       tag: 'comfyui',
       latency: 'medium',
@@ -83,7 +83,7 @@ describe('per-model steps at dispatch', () => {
     await runOne(runtime, provider, () => { writeMossFastMode(runtime.db, 'alice', true); }, moss);
     await runOne(runtime, provider, () => { writeModelStepsOverride(runtime.db, 'alice', moss.model.id, 10, 25); }, moss);
     await runOne(runtime, provider, () => { writeModelStepsOverride(runtime.db, 'alice', moss.model.id, 32, 25); }, moss);
-    await runOne(runtime, provider, () => undefined, { ...moss, localFamily: 'krea' });
+    await runOne(runtime, provider, () => undefined, { ...moss, localFamily: 'h3image' });
     await runOne(runtime, provider, () => { writeMossFastMode(runtime.db, 'alice', false); }, moss);
     expect(requests.map((req) => req.steps)).toEqual([16, 10, 16, 32, 32]);
   });
@@ -101,7 +101,7 @@ describe('per-model steps at dispatch', () => {
     const budgets: (number | undefined)[] = [];
     // Written after submit: the value is read at dispatch, not at submit.
     const status = await runOne(runtime, capturingProvider(requests, 0, budgets), () => {
-      writeModelStepsOverride(runtime.db, 'alice', 'krea-2-gonzalomo', 14, DEFAULT_STEPS);
+      writeModelStepsOverride(runtime.db, 'alice', 'minimax-h3-image', 14, DEFAULT_STEPS);
     });
     expect(status).toBe('done');
     expect(requests[0]?.steps).toBe(14);
@@ -110,7 +110,7 @@ describe('per-model steps at dispatch', () => {
 
   test("another user's override does not apply", async () => {
     const runtime = testRuntime();
-    writeModelStepsOverride(runtime.db, 'bob', 'krea-2-gonzalomo', 14, DEFAULT_STEPS);
+    writeModelStepsOverride(runtime.db, 'bob', 'minimax-h3-image', 14, DEFAULT_STEPS);
     const requests: ProviderRequest[] = [];
     await runOne(runtime, capturingProvider(requests));
     expect(requests[0]?.steps).toBeUndefined();
@@ -122,12 +122,12 @@ describe('per-model steps at dispatch', () => {
     expect(await runOne(withDefault, capturingProvider([], 500))).toBe('failed');
 
     const lower = testRuntime(slow);
-    writeModelStepsOverride(lower.db, 'alice', 'krea-2-gonzalomo', 4, DEFAULT_STEPS);
+    writeModelStepsOverride(lower.db, 'alice', 'minimax-h3-image', 4, DEFAULT_STEPS);
     expect(await runOne(lower, capturingProvider([], 500))).toBe('failed');
 
     const higher = testRuntime(slow);
     // 32 / 8 = 4x the 200 ms budget, comfortably above the 500 ms render.
-    writeModelStepsOverride(higher.db, 'alice', 'krea-2-gonzalomo', 32, DEFAULT_STEPS);
+    writeModelStepsOverride(higher.db, 'alice', 'minimax-h3-image', 32, DEFAULT_STEPS);
     expect(await runOne(higher, capturingProvider([], 500))).toBe('done');
   });
 });

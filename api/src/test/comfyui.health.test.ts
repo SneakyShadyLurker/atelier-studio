@@ -39,16 +39,16 @@ const BASE_CONFIG = {
   saveImageNodeId: '1',
   requiredPlaceholders: [] as readonly string[],
   ratioDims: {} as Record<string, { width: number; height: number } | undefined>,
-  modelId: 'krea-2-gonzalomo',
+  modelId: 'moss-base',
 } as const;
 
 describe('per-model health readiness', () => {
   test('reports available when host up and required files present', async () => {
-    const mock = startInventoryMock({ files: ['krea2_turbo_bf16.safetensors', 'qwen_image_vae.safetensors'] });
+    const mock = startInventoryMock({ files: ['moss_image_base_int8_convrot.safetensors', 'flux2-vae.safetensors'] });
     const p = createComfyuiProvider({
       ...BASE_CONFIG,
       baseUrl: mock.baseUrl,
-      requiredModelFiles: ['krea2_turbo_bf16.safetensors', 'qwen_image_vae.safetensors'],
+      requiredModelFiles: ['moss_image_base_int8_convrot.safetensors', 'flux2-vae.safetensors'],
     });
     const r = await checkHealth(p,new AbortController().signal);
     expect(r.ok).toBe(true);
@@ -60,7 +60,7 @@ describe('per-model health readiness', () => {
     const p = createComfyuiProvider({
       ...BASE_CONFIG,
       baseUrl: mock.baseUrl,
-      requiredModelFiles: ['krea2_turbo_bf16.safetensors'],
+      requiredModelFiles: ['moss_image_base_int8_convrot.safetensors'],
     });
     const r = await checkHealth(p,new AbortController().signal);
     expect(r.ok).toBe(false);
@@ -73,7 +73,7 @@ describe('per-model health readiness', () => {
     const p = createComfyuiProvider({
       ...BASE_CONFIG,
       baseUrl: mock.baseUrl,
-      requiredModelFiles: ['krea2_turbo_bf16.safetensors'],
+      requiredModelFiles: ['moss_image_base_int8_convrot.safetensors'],
     });
     const r = await checkHealth(p,new AbortController().signal);
     expect(r.ok).toBe(false);
@@ -135,7 +135,7 @@ describe('private worker health readiness', () => {
           if (opts.inventoryStatus) return new Response(null, { status: opts.inventoryStatus });
           return Response.json({
             UNETLoader: { input: { required: { unet_name: [[...(opts.file === false ? [] : ['model.safetensors'])]] } } },
-            CLIPLoader: { input: { required: { type: [[...(opts.clip === false ? [] : ['krea2'])]] } } },
+            CLIPLoader: { input: { required: { type: [[...(opts.clip === false ? [] : ['moss_image'])]] } } },
             ...(opts.node === false ? {} : { AtelierSaveImages: { input: { required: {} } } }),
           });
         }
@@ -147,7 +147,7 @@ describe('private worker health readiness', () => {
       ...BASE_CONFIG, baseUrl,
       privacy: { ca: privateWorkerTestCa, token: token ?? undefined },
       workflowText: JSON.stringify({ '1': { class_type: 'SaveImageWebsocket', inputs: {} } }),
-      requiredModelFiles: ['model.safetensors'], requiredClipType: 'krea2',
+      requiredModelFiles: ['model.safetensors'], requiredClipType: 'moss_image',
     });
     return { calls, provider, stop: () => void server.stop(true) };
   }
@@ -225,11 +225,11 @@ describe('terminal node class readiness', () => {
   }
 
   test('unavailable when the terminal node class is missing from /object_info', async () => {
-    const mock = objectInfoMock({ files: ['krea2_turbo_bf16.safetensors'], includeWsNode: false });
+    const mock = objectInfoMock({ files: ['moss_image_base_int8_convrot.safetensors'], includeWsNode: false });
     const p = createComfyuiProvider({
       ...WS_CONFIG,
       baseUrl: mock.baseUrl,
-      requiredModelFiles: ['krea2_turbo_bf16.safetensors'],
+      requiredModelFiles: ['moss_image_base_int8_convrot.safetensors'],
     });
     const r = await checkHealth(p, new AbortController().signal);
     expect(r.ok).toBe(false);
@@ -238,11 +238,11 @@ describe('terminal node class readiness', () => {
   });
 
   test('available when the terminal node class is registered', async () => {
-    const mock = objectInfoMock({ files: ['krea2_turbo_bf16.safetensors'], includeWsNode: true });
+    const mock = objectInfoMock({ files: ['moss_image_base_int8_convrot.safetensors'], includeWsNode: true });
     const p = createComfyuiProvider({
       ...WS_CONFIG,
       baseUrl: mock.baseUrl,
-      requiredModelFiles: ['krea2_turbo_bf16.safetensors'],
+      requiredModelFiles: ['moss_image_base_int8_convrot.safetensors'],
     });
     const r = await checkHealth(p, new AbortController().signal);
     expect(r.ok).toBe(true);
@@ -251,43 +251,43 @@ describe('terminal node class readiness', () => {
 });
 
 describe('CLIPLoader type readiness', () => {
-  const KREA_FILES = [
-    'krea2_turbo_bf16.safetensors',
-    'qwen3vl_4b_bf16.safetensors',
-    'qwen_image_vae.safetensors',
+  const MOSS_FILES = [
+    'moss_image_base_int8_convrot.safetensors',
+    'qwen3.5_9b_int8_convrot.safetensors',
+    'flux2-vae.safetensors',
   ] as const;
 
-  test('krea-2 unavailable when host lacks krea2 CLIPLoader type', async () => {
-    // Host has all weight files but CLIPLoader type enum lacks 'krea2'
+  test('moss-base unavailable when host lacks moss_image CLIPLoader type', async () => {
+    // Host has all weight files but CLIPLoader type enum lacks 'moss_image'
     // (e.g., old ComfyUI build without the custom CLIP type registered).
     const mock = startInventoryMock({
-      files: [...KREA_FILES],
+      files: [...MOSS_FILES],
       clipTypes: ['stable_diffusion', 'sdxl'],
     });
     const p = createComfyuiProvider({
       ...BASE_CONFIG,
       baseUrl: mock.baseUrl,
-      modelId: 'krea-2-gonzalomo',
-      requiredModelFiles: KREA_FILES,
-      requiredClipType: 'krea2',
+      modelId: 'moss-base',
+      requiredModelFiles: MOSS_FILES,
+      requiredClipType: 'moss_image',
     });
     const r = await checkHealth(p, new AbortController().signal);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toContain("clip type 'krea2' not supported");
+    if (!r.ok) expect(r.reason).toContain("clip type 'moss_image' not supported");
     mock.stop();
   });
 
-  test('krea-2 available when host has files and krea2 CLIPLoader type', async () => {
+  test('moss-base available when host has files and moss_image CLIPLoader type', async () => {
     const mock = startInventoryMock({
-      files: [...KREA_FILES],
-      clipTypes: ['stable_diffusion', 'krea2'],
+      files: [...MOSS_FILES],
+      clipTypes: ['stable_diffusion', 'moss_image'],
     });
     const p = createComfyuiProvider({
       ...BASE_CONFIG,
       baseUrl: mock.baseUrl,
-      modelId: 'krea-2-gonzalomo',
-      requiredModelFiles: KREA_FILES,
-      requiredClipType: 'krea2',
+      modelId: 'moss-base',
+      requiredModelFiles: MOSS_FILES,
+      requiredClipType: 'moss_image',
     });
     const r = await checkHealth(p, new AbortController().signal);
     expect(r.ok).toBe(true);
@@ -341,13 +341,13 @@ describe('extend graph readiness', () => {
 // would break every local row on that host despite green readiness. Every graph
 // now uses core nodes only, so the class most at risk is a core node moving or
 // being renamed across ComfyUI versions, so the check is worth keeping.
-// GonzaLomo's graph is the probe.
+// MOSS Base's graph is the probe.
 describe('mid-graph node class readiness', () => {
-  const KREA_WORKFLOW = readFileSync(
-    join(import.meta.dir, '..', 'providers', 'comfyui', 'models', 'krea-2-gonzalomo', 'workflow.json'),
+  const MOSS_WORKFLOW = readFileSync(
+    join(import.meta.dir, '..', 'providers', 'comfyui', 'models', 'moss-base', 'workflow.json'),
     'utf8',
   );
-  const MODEL_FILE = 'gonzalomo_krea2_v4_int8_convrot.safetensors';
+  const MODEL_FILE = 'moss_image_base_int8_convrot.safetensors';
 
   function hostMock(registered: readonly string[]): { baseUrl: string; stop: () => void } {
     const worker = privateWorkerFixture();
@@ -360,7 +360,7 @@ describe('mid-graph node class readiness', () => {
         if (url.pathname === '/object_info') {
           const info: Record<string, unknown> = {
             UNETLoader: { input: { required: { unet_name: [[MODEL_FILE]] } } },
-            CLIPLoader: { input: { required: { type: [['krea2']] } } },
+            CLIPLoader: { input: { required: { type: [['moss_image']] } } },
           };
           // Only fill in classes the loader stubs above don't already define —
           // overwriting UNETLoader/CLIPLoader would blank the model-file and
@@ -375,21 +375,21 @@ describe('mid-graph node class readiness', () => {
   }
 
   const ALL_CLASSES = [...new Set(
-    Object.values(JSON.parse(KREA_WORKFLOW) as Record<string, { class_type: string }>)
+    Object.values(JSON.parse(MOSS_WORKFLOW) as Record<string, { class_type: string }>)
       .map((node) => node.class_type === 'SaveImageWebsocket' ? 'AtelierSaveImages' : node.class_type),
   )];
 
   const provider = (baseUrl: string) => createComfyuiProvider({
     ...BASE_CONFIG,
     baseUrl,
-    workflowText: KREA_WORKFLOW,
+    workflowText: MOSS_WORKFLOW,
     saveImageNodeId: '9',
     requiredModelFiles: [MODEL_FILE],
-    requiredClipType: 'krea2',
+    requiredClipType: 'moss_image',
     maxResponseBytes: 1_000_000,
   });
 
-  test('the shipped GonzaLomo graph really does depend on the core attention node', () => {
+  test('the shipped MOSS Base graph really does depend on the core attention node', () => {
     expect(ALL_CLASSES).toContain('ModelAttentionBackend');
     // Guards the migration off KJNodes: no graph may reintroduce a
     // third-party attention patch without this test being changed deliberately.

@@ -28,7 +28,7 @@ import {
 
 const SUNBURST = 'gpt-image-2.6-sunburst';
 const GPT_IMAGE = 'gpt-image-2';
-const LOCAL_IMAGE = 'krea-2-turbo';
+const LOCAL_IMAGE = 'moss-base';
 const BYOK_IMAGE = 'gemini-3.1-flash-image-preview';
 
 const SEED: TextSeed = {
@@ -153,7 +153,7 @@ function served(result: ResolvedTextModel): { modelId: string; source: string } 
 describe('resolveTextModel - seeded legacy configuration (ports of textBackendPreference.test.ts)', () => {
   test('with no pick every task resolves to the seeded default, Kimi', () => {
     const { resolve, ids } = openSeeded();
-    for (const task of ['ai-fill', 'enhance', 'brainstorm', 'condense', 'storytelling'] as const) {
+    for (const task of ['ai-fill', 'enhance', 'brainstorm', 'motion', 'storytelling'] as const) {
       expect(served(resolve({ task }))).toEqual({ modelId: ids.kimi, source: 'default' });
     }
   });
@@ -217,7 +217,7 @@ describe('resolveTextModel - seeded legacy configuration (ports of textBackendPr
       'ai-fill': ids.mimo,
       brainstorm: ids.grok,
       enhance: ids.kimi,
-      condense: ids['deepseek-abliterated'],
+      motion: ids['deepseek-abliterated'],
       storytelling: ids['glm-abliterated'],
     } as const;
     for (const [task, modelId] of Object.entries(picks)) {
@@ -266,7 +266,7 @@ describe('resolveTextModel - seeded legacy configuration (ports of textBackendPr
 
   test('image calls keep vision-capable picks and move text-only picks to the default', () => {
     const { resolve, ids, store } = openSeeded();
-    for (const [task, key] of [['enhance', 'mimo'], ['condense', 'grok'], ['ai-fill', 'kimi']] as const) {
+    for (const [task, key] of [['enhance', 'mimo'], ['motion', 'grok'], ['ai-fill', 'kimi']] as const) {
       store.writeUserPick('alice', task, { modelId: ids[key], effort: null });
       expect(served(resolve({ task, visionRequired: true }))).toEqual({ modelId: ids[key], source: 'user' });
       expect(served(resolve({ task }))).toEqual({ modelId: ids[key], source: 'user' });
@@ -300,10 +300,10 @@ describe('resolveTextModel - seeded legacy configuration (ports of textBackendPr
 
   test("a skipped pick's effort never reaches the model that serves instead", () => {
     const { resolve, ids, store, availability } = openSeeded();
-    store.writeUserPick('alice', 'condense', { modelId: ids.kimi, effort: 'max' });
-    store.setDefault('condense', ids.mimo);
+    store.writeUserPick('alice', 'motion', { modelId: ids.kimi, effort: 'max' });
+    store.setDefault('motion', ids.mimo);
     availability.set(SEED.modelIds.kimi, 'offline');
-    const result = resolve({ task: 'condense', imageModelId: LOCAL_IMAGE });
+    const result = resolve({ task: 'motion', imageModelId: LOCAL_IMAGE });
     expect(served(result)).toEqual({ modelId: ids.mimo, source: 'task' });
     expect(result.ok && result.effort).toBeUndefined();
   });

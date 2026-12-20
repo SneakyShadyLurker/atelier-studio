@@ -10,7 +10,7 @@ import { writeAtomic } from '../storage/files';
 import { type TestTextFeatureProvider, type EnhanceChunk } from '../providers/text/featureHelpers';
 import {
   ENHANCE_SYSTEM_PROMPT,
-  KREA_ENHANCE_SYSTEM_PROMPT,
+  MOSS_ENHANCE_SYSTEM_PROMPT,
 } from '../prompts/enhanceSystemPrompt';
 import { SUNBURST_ENHANCE_SYSTEM_PROMPT } from '../prompts/gptSystemPrompt';
 import { hostPortProbeResponse, isHostPortProbe } from '../test/hostProbe';
@@ -490,7 +490,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
     expect(err.message).toBe('Codex quota exhausted');
   });
 
-  test('modelId routes the system prompt: gpt-image and Krea get variants, gemini / missing keep provider default', async () => {
+  test('modelId routes the system prompt: gpt-image and MOSS get variants, gemini / missing keep provider default', async () => {
     const seen: (string | undefined)[] = [];
     setTextModelProviderForTests({
       async *enhance(_prompt, _images, _signal, systemPrompt) {
@@ -517,16 +517,16 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
     await call({ prompt: 'cat', modelId: 'gpt-image-2.6-sunburst' });
     await call({ prompt: 'cat', modelId: 'gemini-3-pro-image-preview' });
     await call({ prompt: 'cat' });
-    await call({ prompt: 'cat', modelId: 'krea-2-gonzalomo' });
-    await call({ prompt: 'portrait of an 18-year-old woman', modelId: 'krea-2-gonzalomo' });
+    await call({ prompt: 'cat', modelId: 'moss-base' });
+    await call({ prompt: 'portrait of an 18-year-old woman', modelId: 'moss-base' });
     expect(seen[0]).toBe(SUNBURST_ENHANCE_SYSTEM_PROMPT);
     expect(seen[1]).toBeUndefined();
     expect(seen[2]).toBeUndefined();
-    expect(seen[3]).toBe(KREA_ENHANCE_SYSTEM_PROMPT);
-    expect(seen[4]).toBe(KREA_ENHANCE_SYSTEM_PROMPT);
+    expect(seen[3]).toBe(MOSS_ENHANCE_SYSTEM_PROMPT);
+    expect(seen[4]).toBe(MOSS_ENHANCE_SYSTEM_PROMPT);
   });
 
-  // A Grok override reaches the non-Krea branch and behaves exactly like
+  // A Grok override reaches the non-MOSS branch and behaves exactly like
   // every other backend: the gpt-image target names its variant, and a non-gpt
   // target sends NO system prompt so the provider substitutes its own default.
   test('an enhance override to Grok sends the same prompts as every other backend', async () => {
@@ -585,7 +585,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
         }));
         await parseSse(res);
       };
-      await call({ prompt: 'cat', modelId: 'krea-2-gonzalomo' });
+      await call({ prompt: 'cat', modelId: 'moss-base' });
       await call({ prompt: 'cat' });
       expect(bodies.length).toBe(2);
       const [first, second] = bodies as [{ model: string }, Record<string, unknown>];
@@ -593,7 +593,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
         ((body.messages as { role: string; content: string }[])[0] as { content: string }).content;
       expect(first).toMatchObject({ model: 'mimo-v2.6-pro', reasoning_effort: 'none' });
       expect(systemOf(first)).toBe(
-        KREA_ENHANCE_SYSTEM_PROMPT,
+        MOSS_ENHANCE_SYSTEM_PROMPT,
       );
       expect(systemOf(second)).toBe(
         ENHANCE_SYSTEM_PROMPT,
@@ -656,12 +656,12 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
       })));
     };
     await call('gemini-3-pro-image-preview');
-    await call('krea-2-gonzalomo');
+    await call('moss-base');
     await call('gpt-image-2.6-sunburst');
     expect(efforts).toEqual(['max', 'max', undefined]);
   });
 
-  test('enhance uses GPT for gpt-image and Kimi for Krea with or without images, preserving vision', async () => {
+  test('enhance uses GPT for gpt-image and Kimi for MOSS with or without images, preserving vision', async () => {
     const requests: Record<string, unknown>[] = [];
     const upstream = serve(async (req) => {
       requests.push((await req.json()) as Record<string, unknown>);
@@ -680,7 +680,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
       const res = await runtime.app.fetch(new Request('http://local/api/enhance-prompt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Remote-User': 'test' },
-        body: JSON.stringify({ modelId: 'krea-2-gonzalomo', ...body }),
+        body: JSON.stringify({ modelId: 'moss-base', ...body }),
       }));
       expect((await parseSse(res)).at(-1)?.event).toBe('done');
     };
@@ -705,8 +705,8 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
       body.messages as { role: string; content: unknown }[]
     ).find((message) => message.role === 'system')?.content);
     expect(systemPrompts).toEqual([
-      KREA_ENHANCE_SYSTEM_PROMPT,
-      KREA_ENHANCE_SYSTEM_PROMPT,
+      MOSS_ENHANCE_SYSTEM_PROMPT,
+      MOSS_ENHANCE_SYSTEM_PROMPT,
       SUNBURST_ENHANCE_SYSTEM_PROMPT,
       SUNBURST_ENHANCE_SYSTEM_PROMPT,
     ]);
@@ -745,7 +745,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
       const res = await runtime.app.fetch(new Request('http://local/api/enhance-prompt', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Remote-User': 'test' },
-        body: JSON.stringify({ prompt, modelId: 'krea-2-gonzalomo', ...(refImageIds ? { refImageIds } : {}) }),
+        body: JSON.stringify({ prompt, modelId: 'moss-base', ...(refImageIds ? { refImageIds } : {}) }),
       }));
       expect((await parseSse(res)).at(-1)?.event).toBe('done');
     };
@@ -770,7 +770,7 @@ describe('POST /api/enhance-prompt — quota error surfacing', () => {
     expect(typeof userContentOf(requests[2])).toBe('string');
     const systemOf = (body: Record<string, unknown> | undefined): unknown =>
       (body?.messages as { role: string; content: unknown }[]).find((message) => message.role === 'system')?.content;
-    for (const body of requests) expect(systemOf(body)).toBe(KREA_ENHANCE_SYSTEM_PROMPT);
+    for (const body of requests) expect(systemOf(body)).toBe(MOSS_ENHANCE_SYSTEM_PROMPT);
   });
 
   test('non-quota provider failure on enhance → provider-error code', async () => {

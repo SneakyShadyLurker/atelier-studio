@@ -6,9 +6,6 @@ import { USER_PROVIDED_AGE_RULE } from './subjectControl';
 import { skinMarkingBanFor, WET_LOOK_BAN } from './skinRenderRules';
 import {
   countPromptWords,
-  KREA_PROMPT_CONDENSE_TRIGGER_WORDS,
-  KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS,
-  KREA_PROMPT_WORD_BUDGET,
   MOSS_PROMPT_MAX_WORDS,
   MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS,
   MOSS_PROMPT_SCENE_FROM_WORDS,
@@ -28,25 +25,13 @@ export const BRAINSTORM_CONSTRAINTS =
 export const BRAINSTORM_CONSTRAINTS_GPT =
   'Constraints: slim waist, shown full body from head to feet; lifelike proportions and realistic skin texture; the depicted scene fills the entire frame edge to edge — no border, mat, printed-photo margin, polaroid or instant-film frame, and no device or app interface of any kind: no phone status bars, on-screen buttons, social-media or messaging overlays, screenshot chrome, captions, timestamps, or watermarks.';
 
-// Krea variant: the shared tail's negated enumeration is measured-inert on Krea 2
-// (a negated clause behaves like no clause at all) AND names ~14 distinct objects
-// — border, mat, polaroid frame, status bars, overlays, watermarks — which is the
-// one thing that reliably argues this model out of its described lighting. Appending
-// it code-side spends ~25% of the word budget to make the frame WORSE, and the LLM
-// cannot override text spliced in after it. The positive "fills the entire frame
-// edge to edge" clause already carries the whole intent, so it does the work alone.
-// Same reasoning as BRAINSTORM_CONSTRAINTS_GPT above: a code-side append that
-// contradicts a target's phrasing rules needs its own arm.
-export const BRAINSTORM_CONSTRAINTS_KREA =
-  'Constraints: slim waist, shown full body from head to feet; hyper-detailed anatomy with realistic proportions and realistic skin texture; the depicted scene fills the entire frame edge to edge, running uninterrupted to all four edges.';
-
-// MiniMax H3 Image variant: the compact Krea tail without its skin-texture
+// MiniMax H3 Image variant: the compact tail without its skin-texture
 // clause. Skin wording on this model is the user's call, and the writer cannot
 // override text spliced in after it, so the tail says nothing about skin.
 export const BRAINSTORM_CONSTRAINTS_H3 =
   'Constraints: slim waist, shown full body from head to feet; hyper-detailed anatomy with realistic proportions; the depicted scene fills the entire frame edge to edge, running uninterrupted to all four edges.';
 
-// MOSS variant: positive like the Krea arm (no MOSS row lets the prompt reach
+// MOSS variant: positive (no MOSS row lets the prompt reach
 // the negative channel, so a negated clause has nothing to act through),
 // and the build is named outright — in validation one seed of four drifted
 // heavier than an implied slim waist. It names visible facts only: quality
@@ -56,19 +41,12 @@ export const BRAINSTORM_CONSTRAINTS_H3 =
 export const BRAINSTORM_CONSTRAINTS_MOSS =
   'Constraints: a slim build with a slim waist, shown full body from head to feet; natural anatomical proportions and natural skin texture with fine visible pores; the depicted scene fills the entire frame edge to edge, running uninterrupted to all four edges.';
 
-// Appended to the constraints tail for layout: 'diptych'. Shared by every
-// target, so it is worded entirely positively — the Krea arm of the tail must
-// carry no negation at all (a negated clause measures inert on Krea 2, so what
-// it excludes comes back), and a test sweeps the whole Krea tail for one.
+// Appended to the constraints tail for layout: 'diptych'. Shared by every target.
 export const BRAINSTORM_DIPTYCH_CONSTRAINT =
   ' Two tall panels side by side, edge to edge, sharing one centre seam, the subject\'s full body head to feet in each: the left panel shows the subject from the front, facing the camera; the right panel shows the same subject in the same pose, the same place and the same light seen from directly behind, their back to the camera and their face turned away.';
 
 // Inserted after 'Constraints: ' when the caller pins medium: 'photograph'
-// (the web UI leaves medium open). Positive
-// wording only — it is spliced into the Krea arm too. "available light only"
-// is the lighting contract; Krea never receives the flash/studio exclusion
-// because a negated clause there is inert and names the look it is meant
-// to suppress.
+// (the web UI leaves medium open).
 export const BRAINSTORM_PHOTOGRAPH_CONSTRAINT = 'a real-life photograph, available light only; ';
 export const BRAINSTORM_PHOTOGRAPH_CONSTRAINT_EXPLICIT =
   'a real-life photograph, available light only, no flash, no professional or studio lighting; ';
@@ -80,7 +58,6 @@ export const BRAINSTORM_PHOTOGRAPH_CONSTRAINT_MOSS = 'a candid amateur photograp
 
 function photographConstraintForTarget(target: ImageModelTarget): string {
   switch (target) {
-    case 'krea':
     case 'h3image':
     case 'ideogram':
       return BRAINSTORM_PHOTOGRAPH_CONSTRAINT;
@@ -100,11 +77,9 @@ function constraintsForTarget(target: ImageModelTarget, layout: BrainstormLayout
   // brevity, not polarity.
   const base = target === 'gpt'
     ? BRAINSTORM_CONSTRAINTS_GPT
-    : target === 'krea'
-      ? BRAINSTORM_CONSTRAINTS_KREA
-      : target === 'h3image'
-        ? BRAINSTORM_CONSTRAINTS_H3
-        : target === 'moss' ? BRAINSTORM_CONSTRAINTS_MOSS : BRAINSTORM_CONSTRAINTS;
+    : target === 'h3image'
+      ? BRAINSTORM_CONSTRAINTS_H3
+      : target === 'moss' ? BRAINSTORM_CONSTRAINTS_MOSS : BRAINSTORM_CONSTRAINTS;
   const withMedium = medium === 'photograph'
     ? base.replace('Constraints: ', `Constraints: ${photographConstraintForTarget(target)}`)
     : base;
@@ -117,59 +92,12 @@ const BRAINSTORM_FIELD_LABELS = [
   BRAINSTORM_PROMPT_SECTION_LABELS.details,
 ] as const;
 
-// The band below is a soft target handed to an LLM, so the cap is derived from
-// the real constants with an overshoot margin rather than written as a prose
-// number. The cap keeps SOLO Krea diptych prompts under
-// KREA_PROMPT_CONDENSE_TRIGGER_WORDS entirely, because the condense pass is a
-// lossy rewrite even with panel structure and the venue on its preserve list.
-// A multi-subject diptych cannot both fit under the trigger and describe every
-// subject, so it is capped against the scaled target instead (see below).
 const BRAINSTORM_LABEL_WORDS = BRAINSTORM_FIELD_LABELS.reduce(
   (total, label) => total + countPromptWords(`${label}:`),
   0,
 );
-const KREA_DIPTYCH_OVERSHOOT_MARGIN_WORDS = 25;
-export const KREA_DIPTYCH_FIELD_WORD_CAP =
-  KREA_PROMPT_CONDENSE_TRIGGER_WORDS
-  - countPromptWords(BRAINSTORM_CONSTRAINTS_KREA)
-  - countPromptWords(BRAINSTORM_PHOTOGRAPH_CONSTRAINT)
-  - countPromptWords(BRAINSTORM_DIPTYCH_CONSTRAINT)
-  - BRAINSTORM_LABEL_WORDS
-  - KREA_DIPTYCH_OVERSHOOT_MARGIN_WORDS;
 
-// Same derivation for the two-subject bands. The writer counts FIELD words while
-// the condense target counts the WHOLE assembled prompt, so a band written as a
-// bare literal would send a fully compliant concept over the target by exactly
-// the assembly overhead and guarantee the lossy rewrite it exists to avoid.
-// The extra-subject allowance is marginal, so the overhead is paid once: a
-// third subject adds KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS on top of these caps.
-//
-// Both layouts answer to the SAME whole-prompt condense target; only the
-// overhead subtracted differs, so a two-subject concept assembles to the same
-// length either way. A diptych shows each subject twice and is the more demanding
-// layout, so capping it below the flat band starved exactly the case that needs
-// the room most. Above the trigger both caps land under their target, which the
-// `afterWords >= beforeWords` guard turns into a preserved original rather than
-// a rewrite — the protection the solo caps get by staying under the trigger.
-const twoSubjectCondenseTarget = KREA_PROMPT_WORD_BUDGET + KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS;
-
-export const KREA_MULTI_SUBJECT_FIELD_WORD_CAP =
-  twoSubjectCondenseTarget
-  - countPromptWords(BRAINSTORM_CONSTRAINTS_KREA)
-  - countPromptWords(BRAINSTORM_PHOTOGRAPH_CONSTRAINT)
-  - BRAINSTORM_LABEL_WORDS
-  - KREA_DIPTYCH_OVERSHOOT_MARGIN_WORDS;
-
-export const KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP =
-  twoSubjectCondenseTarget
-  - countPromptWords(BRAINSTORM_CONSTRAINTS_KREA)
-  - countPromptWords(BRAINSTORM_PHOTOGRAPH_CONSTRAINT)
-  - countPromptWords(BRAINSTORM_DIPTYCH_CONSTRAINT)
-  - BRAINSTORM_LABEL_WORDS
-  - KREA_DIPTYCH_OVERSHOOT_MARGIN_WORDS;
-
-// MOSS has no condense pass, so its bands are lengths to aim for, not caps
-// that keep a prompt under a trigger. They are still derived, because the
+// MOSS bands describe target lengths. They are derived because the
 // writer counts FIELD words while promptBudget.ts states whole prompts: each
 // band is the whole-prompt length less what assembly adds, rounded down to a
 // ten. A diptych's panel contract is appended for the writer, so its bands are
@@ -265,8 +193,6 @@ function modelPhrasingHint(target: ImageModelTarget): string {
       return 'Target model: Gemini. Favour clear, descriptive prose; keep wording concrete and unambiguous.';
     case 'gpt':
       return 'Target model: GPT Image. Describe exactly what you want to see and be concrete about shapes, textures and the visual medium rather than relying on minimal cues; it genericises named franchises, so spell out framing, wardrobe and setting explicitly.';
-    case 'krea':
-      return 'Target model: Krea 2. Describe exactly what you want to see in plain natural language, with the subject and concrete lighting ahead of supporting detail. Keep the setting sparse: every additional named object has to be lit to be visible, so an inventoried background is what talks this model out of the lighting you described and into a flat, evenly-lit frame — name only the props the moment actually needs. State exclusions positively: describe the visible emptiness of a place the concept already names, rather than writing a negation about what is absent — a negated clause reads to this model as if it were absent, so what it excludes comes back.';
     case 'moss':
       return 'Target model: MOSS Image, trained on natural-language captions. Write flowing prose, never tag lists or weight syntax, and make every sentence add new visible information. Leave out quality and style-realism words such as "masterpiece", "8k", "HDR", "photorealistic" and "hyperrealistic": MOSS reads them as a rendered art style. For a photographic concept, name the capture in field 1 as the plain everyday photograph the era implies, such as an amateur smartphone snapshot or a 35mm film snapshot; it is the medium of the whole image, never a print shown inside it. Keep a photographic image sharp: never add blur, motion blur, grain, noise or softness the brief does not ask for, because MOSS renders them literally, and keep the setting in focus along with the subject unless the brief asks for a blurred background; carry a candid or handheld feel through framing, the caught moment and the light instead, and name the fine detail the scene should resolve, such as natural skin texture with fine pores, individual hair strands, fabric weave and crisp edges in the setting. State the subject\'s build plainly, naming a slim waist outright rather than implying it, and give each garment its material. Describe the light by its source, direction and colour temperature and how it falls on their skin, and with several subjects which side of each it reaches. MOSS follows a long prompt that places everything in the frame, so give the camera\'s height and distance with the framing, say where each subject and each principal thing sits in the frame in plain words from the viewer\'s side, such as on the left, in the centre, on the right, in the foreground or behind, and keep left and right, the way each body faces and what each hand touches the same wherever the concept returns to them. Where the brief asks for lettering, write the exact words in double quotes with what carries them, where they sit, one typeface category, the weight, the size and the colour. State exclusions positively as the visual state to render: the user cannot write to the image model\'s negative channel, so a negated clause has nothing to act through.';
     case 'h3image':
@@ -290,22 +216,14 @@ export function buildBrainstormSystemPrompt({ count, layout, medium, modelId, va
   const goalRegister = 'deliberately sexy concepts';
   const subjectFeel = 'real, sexy, and unlike the others';
   const mossBands = mossFieldWordBands(layout ?? 'single');
-  // The Krea diptych cap is derived above from the real assembly overhead.
-  const lengthGuidance = target === 'krea'
-    ? diptych
-      ? `a single-subject concept stays within ~60-${KREA_DIPTYCH_FIELD_WORD_CAP} words across the three fields, while a scene with more than one subject may run longer (up to ~${KREA_DIPTYCH_MULTI_SUBJECT_FIELD_WORD_CAP} words for two subjects, plus ~${KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject)`
-      : `a single-subject concept stays within ~60-180 words across the three fields, while a scene with more than one subject may run longer (up to ~${KREA_MULTI_SUBJECT_FIELD_WORD_CAP} words for two subjects, plus ~${KREA_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject)`
-    : target === 'moss'
-      ? `MOSS Image takes long captions and renders them faithfully, so a single-subject concept runs ~${mossBands.from}-${mossBands.single} words across the three fields, while a scene with more than one subject runs longer (up to ~${mossBands.twoSubjects} words for two subjects, plus ~${MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject, and never past ~${mossBands.max} words, the longest prompt the app accepts)`
-      : target === 'h3image'
-        ? 'MiniMax H3 Image reads detailed descriptions, so a single-subject concept runs ~90-220 words across the three fields, while a scene with more than one subject may run longer (up to ~300 words)'
-        : 'a simple solo portrait stays tight (~40-90 words across the three fields), a busy multi-subject scene with setting and props may run longer (up to ~220 words)';
+  const lengthGuidance = target === 'moss'
+    ? `MOSS Image takes long captions and renders them faithfully, so a single-subject concept runs ~${mossBands.from}-${mossBands.single} words across the three fields, while a scene with more than one subject runs longer (up to ~${mossBands.twoSubjects} words for two subjects, plus ~${MOSS_PROMPT_PER_EXTRA_SUBJECT_WORDS} words for each further subject, and never past ~${mossBands.max} words, the longest prompt the app accepts)`
+    : target === 'h3image'
+      ? 'MiniMax H3 Image reads detailed descriptions, so a single-subject concept runs ~90-220 words across the three fields, while a scene with more than one subject may run longer (up to ~300 words)'
+      : 'a simple solo portrait stays tight (~40-90 words across the three fields), a busy multi-subject scene with setting and props may run longer (up to ~220 words)';
   // Skin wording on MiniMax H3 Image is the user's call, so its goal names no
   // skin finish; every other target keeps the texture push.
   const skinRealismGoal = target === 'h3image' ? '' : ', detailed skin texture';
-  // The grain ban is a Krea 2 measurement that the other targets inherit. It
-  // was never measured on MOSS, whose own hint carries the narrower rule: add
-  // none the brief does not ask for.
   const grainRule = target === 'moss'
     ? ''
     : ' Never write grain, noise or speckle into a prompt, and never call a stock fine- or coarse-grained — the image models resolve a named emulsion texture as literal objects scattered over the subject. Let a period capture read through its light and optics instead.';
@@ -349,8 +267,7 @@ GARMENT CEILING — for each applicable subject, no fabric on the three zones, w
   // OpenMOSS's reference caption prompt has a long caption describe the
   // setting and its colours in detail (docs/prompt-library-authoring.md), so
   // the MOSS place is furnished where the other targets hold it to the venue and
-  // a prop or two (Krea 2 loses its described light to every prop it must
-  // show). The furnishing never reaches the subject: wardrobe and what a
+  // a prop or two. The furnishing never reaches the subject: wardrobe and what a
   // subject holds stay with the brief and the wardrobe rules.
   const placeRule = target === 'moss'
     ? 'PLACE — every concept names where the subject is. When the brief states or implies a place, that place is pinned like any other brief attribute: stage the scene there, never swapped for a generic backdrop. When the brief gives no place, invent one that fits the subject\'s role and era. Either way field 3 describes the place in two or three sentences, with what such a place holds on an ordinary day: its walls and its floor or ground with their materials and colours, the furniture and the ordinary things that stand in it and where they stand, and what shows behind the subject, near and far, lit as the moment demands. That furnishing adds no lettering, sign or number, no further person and nothing a subject wears or holds.'

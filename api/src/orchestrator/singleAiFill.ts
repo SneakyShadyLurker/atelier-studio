@@ -21,7 +21,6 @@ import { isLikelyModelRefusal } from '../prompts/modelOutput';
 import { isLocalWriter, TextAttempts } from '../providers/text/retry';
 import type { AiFillResult } from '../providers/text/featureHelpers';
 import { textFailureToSseError, WRITER_REFUSAL_SSE_ERROR } from '../lifecycle/llm-error';
-import { promptCharBudgetForModel, promptMinPerSlotWordsForModel } from '../prompts/promptBudget';
 
 export const SAFE_ERROR_MESSAGE = "Couldn't fill the prompt. Please try again.";
 
@@ -78,13 +77,12 @@ function logRefusal(
   );
 }
 
-// Words each slot may use: the model's prompt budget left after the static
-// text, split across the slots (~6 chars per word), floored at the model's
-// per-slot minimum.
-function perSlotWordBudgetFor(modelId: string, staticSegments: readonly string[], slotCount: number): number {
+// Words each slot may use: the prompt budget left after the static
+// text, split across the slots (~6 chars per word), floored at eight words.
+function perSlotWordBudgetFor(staticSegments: readonly string[], slotCount: number): number {
   return Math.max(
-    promptMinPerSlotWordsForModel(modelId),
-    Math.floor((promptCharBudgetForModel(modelId) - staticSegmentsLength(staticSegments)) / Math.max(1, slotCount) / 6),
+    8,
+    Math.floor((MAX_PROMPT_CHARS - staticSegmentsLength(staticSegments)) / Math.max(1, slotCount) / 6),
   );
 }
 
@@ -138,13 +136,13 @@ interface FillState {
   result?: FillResult;
 }
 
-function prepare(state: FillState, modelId: string) {
+function prepare(state: FillState) {
   const { staticSegments, instructions, slots } = pendingFillRequest(state.item, state.fills);
   const slotCount = instructions.length;
   return {
     state, slots, instructions, slotCount,
     skeleton: buildAiFillSkeleton(staticSegments),
-    perSlotWordBudget: perSlotWordBudgetFor(modelId, staticSegments, slotCount),
+    perSlotWordBudget: perSlotWordBudgetFor(staticSegments, slotCount),
     inputLength: staticSegmentsLength(staticSegments) + instructions.reduce((n, instruction) => n + instruction.length, 0),
   };
 }
@@ -224,7 +222,7 @@ async function resolveFillStates(
   } };
   while (attempts.remaining > 0) {
     signal.throwIfAborted();
-    const pending = states.filter((state) => !state.result).map((state) => prepare(state, modelId));
+    const pending = states.filter((state) => !state.result).map(prepare);
     if (pending.length === 0) break;
     // A long fill can increase the context beyond the original request.
     if (pending.reduce((n, row) => n + row.inputLength, 0) >= AI_FILL_MAX_INPUT_CHARS) break;

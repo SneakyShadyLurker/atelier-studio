@@ -23,8 +23,8 @@ describe('imageModelRouting', () => {
 
   test('a local image model selects no writer for a user outside LOCAL_MODELS_USERS', () => {
     const { config } = testRuntime({ COMFYUI_BASE_URL: 'http://127.0.0.1:1', LOCAL_MODELS_USERS: 'alice' });
-    expect(imageModelRouting(config, 'krea-2-gonzalomo', 'alice')).toEqual({ imageModelId: 'krea-2-gonzalomo' });
-    expect(imageModelRouting(config, 'krea-2-gonzalomo', 'bob')).toEqual({});
+    expect(imageModelRouting(config, 'moss-base', 'alice')).toEqual({ imageModelId: 'moss-base' });
+    expect(imageModelRouting(config, 'moss-base', 'bob')).toEqual({});
     expect(imageModelRouting(config, 'gpt-image-2.6-sunburst', 'bob')).toEqual({ imageModelId: 'gpt-image-2.6-sunburst' });
   });
 });

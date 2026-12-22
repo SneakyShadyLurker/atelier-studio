@@ -86,7 +86,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 
 ## M1 Frame
 
-- [ ] **T1.1 Split `App.tsx`**
+- [x] **T1.1 Split `App.tsx`**
   - Files: `web/src/App.tsx`; new `web/src/app/useStudio.ts`, `web/src/app/AppDialogs.tsx`, `web/src/app/ClassicShell.tsx`
   - `useStudio()` owns the queries, derived model, ratio and duration, `useRollQueueSubmit`, and every handler now in `AppContent`. `AppDialogs` owns Story, Character card, confirms, key manager, Save template, Toast and Moderation notice. `ClassicShell` renders today's tree from them.
   - Tests edited here, and only for where code lives: `web/test/react18Patterns.test.ts` (model map and `useGenerate(modelById)`), `web/test/designSystemDrift.test.ts` (the two view-transition declarations and the owner inventory), `web/test/reactCompiler.test.ts` (add `useStudio.ts` and `ClassicShell.tsx` to the hot files). Each keeps the rule it checks.
@@ -403,6 +403,17 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - T0.3 keeps number and time punctuation inside the phrase, including `2,000` and `10:45`. Retained breaks in scripts without spaces. All three new regression tests failed on the previous code. The revised focused suite passed 25 tests with 29,935 assertions.
 - T0.2 passed three consecutive drags per engine at 1440 × 900. CPU idle at the starts was 84% and 85%. Each run recorded 246 intervals, 60 mounted, 60 loaded and an estimated 540 MiB. Chromium at 4× recorded p95 16.67 ms throughout, maxima 16.67, 33.335 and 16.67 ms and no long tasks. WebKit p95 was 26 ms throughout with maxima 58, 54 and 53 ms at the second interval and no subsequent interval over 33 ms. The observer remains unavailable there. Inspected all three traces with no visible stall during the drag.
 - **Checkpoint decision remains go.** Typecheck and lint passed. Web tests passed 3,514/3,514 with 55,677 assertions. Build and CSP passed with the same application JS and CSS as the saved base. Chromium and WebKit passed 11/11 apiece. All 120 desk regions matched the previously inspected captures pixel for pixel. No Classic application code changed.
+
+- M0 independent confirmation approved the complete proof after three rounds. The final report required a summary length correction. Findings, observation and verdict were identical after validation. The reviewed source tree and the squash merge in `700dd3a` match exactly. Betterleaks and static analysis completed without findings. The one optional typography observation concerns a full stop after exactly 32 Japanese characters. Reproduced it with no text loss and scheduled the fix with the first live sentence in T2.3.
+
+### M1 frame
+
+#### T1.1 shared studio and Classic
+
+- Kept the shared hook above the shell and dialogs so they see the same history, model map, queue, handlers and modal state. Moved the existing JSX into the two consumers. Updated the three source inventories and added all three extracted files to compiler coverage. The transition guard caught an old comment quoting the JSX tag inside the new hook. Corrected its description of the owner and kept the guard. All 34 design drift tests then passed.
+- The production build and CSP passed. Compared the saved base and split build using the same offline session fixture at 1440 × 900, 1024 × 768, 768 × 1024 and 390 × 844. All four viewport screenshots matched exactly, as did the sidebar, scroller, tile and composer rectangles. The capture waits for document animations to finish. An initial capture also waited for scroll-driven edge fades that cannot finish on a stationary page, so it timed out.
+- Measured the intermediate entry at 160,663 bytes gzip, up 2,642. The T1.2 limit applies to the completed switch. Keep the 158,021 byte baseline.
+- Typecheck and lint passed. The full web rerun passed 3,517 tests and 55,694 assertions across 310 files. Verified against the list and Git object IDs from before the move that all 12 App test files ran unchanged, including render stability.
 
 ## Discovered (not approved)
 

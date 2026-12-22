@@ -397,7 +397,7 @@ describe('design system drift guards', () => {
     const motion = read('web/src/styles/motion.css');
     expect(motion).toMatch(/:root \{\s*view-transition-name: none;\s*\}/);
     expect(motion).toMatch(/::view-transition \{\s*pointer-events: none;\s*\}/);
-    const app = read('web/src/App.tsx');
+    const app = read('web/src/app/ClassicShell.tsx');
     expect(app).toContain('<ViewTransition key={stageKey} default="none"');
     expect(app).toContain('<ViewTransition default="none" enter="composer-enter" exit="composer-exit" update={COMPOSER_FRAME_UPDATE}>');
     // The Composer frame and mode body animate only for the Composer's own
@@ -449,7 +449,7 @@ describe('design system drift guards', () => {
     }
     // The listed owners are the only captures; React alone starts transitions
     // and names boundaries.
-    const owners = ['web/src/App.tsx', 'web/src/components/Batch/index.tsx', 'web/src/components/Canvas/index.tsx', 'web/src/components/Archive/index.tsx', ...partOwners];
+    const owners = ['web/src/app/ClassicShell.tsx', 'web/src/components/Batch/index.tsx', 'web/src/components/Canvas/index.tsx', 'web/src/components/Archive/index.tsx', ...partOwners];
     // The input guard observes `document.startViewTransition` to know when a
     // commit is pending; it starts no transition itself.
     const observers = ['web/src/lib/viewTransitionGuard.ts'];

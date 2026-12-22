@@ -23,8 +23,8 @@ const LazyByokDialog = lazy(() =>
 
 export function AppDialogs({ studio }: { studio: Studio }) {
   const {
-    lightbox, view, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearConfirmOpen,
-    setClearConfirmOpen, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
+    lightbox, view, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearTarget,
+    setClearTarget, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
     storySource, setStorySource, cardTile, setCardTile, modelById, collectionsQuery,
     createCardFromTile, deleteBatch, deleteTile, discardTailMutate, permanentDelete, purgeArchive,
     download, emptyArchiveCount, clearAllMutate, visibleLightboxBatch, lightboxMaster,
@@ -129,21 +129,20 @@ export function AppDialogs({ studio }: { studio: Studio }) {
           onCancel={() => { setConfirmOpen(false); }}
         />
       )}
-      {clearConfirmOpen && (
+      {clearTarget && (
         <ConfirmDialog
           open
-          title="Archive all?"
-          // No scope snapshot: `view` can only change via the sidebar nav,
-          // which is `inert` while this dialog is open (sidebarInert covers
-          // clearConfirmOpen), so body + mutation target stay consistent.
-          body={clearAllConfirmCopy(view)}
+          title={clearTarget.name ? `Archive all in “${clearTarget.name}”?` : 'Archive all?'}
+          body={clearTarget.name
+            ? 'Finished batches move to the Archive for 30 days. Batches still being made are cancelled and their pictures deleted.'
+            : clearAllConfirmCopy(clearTarget.scope)}
           confirmLabel="Archive all"
           cancelLabel="Cancel"
           onConfirm={() => {
-            setClearConfirmOpen(false);
-            clearAllMutate();
+            setClearTarget(null);
+            clearAllMutate(clearTarget);
           }}
-          onCancel={() => { setClearConfirmOpen(false); }}
+          onCancel={() => { setClearTarget(null); }}
         />
       )}
       {discardTailBatch?.sequence && (

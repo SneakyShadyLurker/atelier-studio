@@ -507,6 +507,19 @@ describe('thread deletes send large hold sets as a JSON body', () => {
     useAtelierStore.setState({ draft: initialAtelierState.draft });
   });
 
+  test('archive all rejects managed views and invalid collection ids before any request', () => {
+    const send = mock(() => new Response(null, { status: 204 }));
+    globalThis.fetch = send as unknown as typeof fetch;
+    // Simulate malformed values crossing a dynamic caller boundary.
+    const call = clearHistory as (input: unknown) => Promise<void>;
+    for (const bad of [null, undefined, {}, { kind: 'archive', scope: { kind: 'all' } },
+      { kind: 'collections' }, { kind: 'text-models' }, { kind: 'prompts' },
+      ...[undefined, null, '', 'null', ' ', ' null ', ' x', 1].map(id => ({ kind: 'collection', id }))]) {
+      expect(() => call(bad)).toThrow(TypeError);
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
   interface SentDelete { url: string; method: string | undefined; contentType: string | null; body: unknown }
 
   async function sentDelete(run: () => Promise<void>): Promise<SentDelete> {

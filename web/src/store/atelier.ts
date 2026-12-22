@@ -40,9 +40,11 @@ export type AppView =
   | { kind: 'pinned' }
   | { kind: 'unsorted' }
   | { kind: 'collection'; id: string }
+  | { kind: 'collections' }
   | { kind: 'prompts' }
   | { kind: 'text-models' };
 
+export const APP_VIEW_COLLECTIONS: AppView = { kind: 'collections' };
 export const APP_VIEW_ARCHIVE: AppView = { kind: 'archive', scope: { kind: 'all' } };
 export const APP_VIEW_PINNED: AppView = { kind: 'pinned' };
 export const APP_VIEW_UNSORTED: AppView = { kind: 'unsorted' };

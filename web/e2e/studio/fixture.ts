@@ -1,3 +1,4 @@
+import { collectionFixture } from './collectionFixture';
 import type { AdminProvider, AiFillBatchRequest, AiFillRequest, Batch, Collection, CollectionsResponse, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextDefaultPutRequest, TextModelTaskPutRequest, TextModelsResponse, TextReasoningEffort, TextRoutingResponse } from '@atelier/shared';
 import { TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 
@@ -286,9 +287,14 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   studioWindow.__studioGenerated = 0;
   const textWrites: { path: string; body: unknown }[] = [];
   studioWindow.__studioTextWrites = textWrites;
+  const collectionApi = motionParams.get('editCollections') === '1'
+    ? collectionFixture(scopes, feed, Number(motionParams.get('moreCollections') ?? 0), writeDelay)
+    : undefined;
   const offlineFetch = Object.assign((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const collectionResponse = collectionApi?.(url, method, init);
+    if (collectionResponse) return collectionResponse;
     if (aiFillDelay > 0 && method === 'POST' && (url.pathname === '/api/prompts/ai-fill' || url.pathname === '/api/prompts/ai-fill/batch')) {
       const request = JSON.parse(typeof init?.body === 'string' ? init.body : '') as AiFillRequest | AiFillBatchRequest;
       const fill = (item: Pick<AiFillRequest, 'staticSegments' | 'instructions'>) => ({

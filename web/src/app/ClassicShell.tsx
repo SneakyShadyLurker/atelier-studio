@@ -1,4 +1,4 @@
-import { lazy, Suspense, ViewTransition } from 'react';
+import { lazy, Suspense, ViewTransition, type ReactNode } from 'react';
 import { COMPOSER_FRAME_UPDATE } from '../lib/composerMotion';
 import { shouldShowComposer } from '../lib/viewChrome';
 import type { ViewNavDirection } from '../lib/viewNav';
@@ -107,7 +107,7 @@ export function ClassicShell({ studio }: { studio: Studio }) {
 }
 
 // Both shells host the same view boundaries and Composer subscriptions.
-export function StudioViews({ studio }: { studio: Studio }) {
+export function StudioViews({ studio, collectionsPage }: { studio: Studio; collectionsPage?: ReactNode }) {
   const {
     promptLibrary, promptsEnabled, draftSettings, view, isViewPending, stageKey, stageNav,
     setComposerExpanded, composerResetKey, setComposerResetKey, canvasResetKey, modelsQuery,
@@ -187,6 +187,10 @@ export function StudioViews({ studio }: { studio: Studio }) {
             onBack={onManagedViewBack}
             onOpenTile={onArchiveOpenTile}
           />
+          </ErrorBoundary>
+        ) : view.kind === 'collections' ? (
+          <ErrorBoundary fallback={viewErrorFallback}>
+            {collectionsPage}
           </ErrorBoundary>
         ) : view.kind === 'prompts' && !promptLibrary.gated ? (
           <ErrorBoundary fallback={viewErrorFallback}>

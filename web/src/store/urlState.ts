@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect } from 'react';
 import {
   APP_VIEW_ARCHIVE,
+  APP_VIEW_COLLECTIONS,
   APP_VIEW_PINNED,
   APP_VIEW_PROMPTS,
   APP_VIEW_TEXT_MODELS,
@@ -36,6 +37,7 @@ export function parseUrlState(params: URLSearchParams): { view: AppView; q: stri
   }
   if (collectionId) return { view: collectionView(collectionId), q };
   if (view === 'pinned') return { view: APP_VIEW_PINNED, q };
+  if (view === 'collections') return { view: APP_VIEW_COLLECTIONS, q: '' };
   if (view === 'prompts') return { view: APP_VIEW_PROMPTS, q };
   if (view === 'text-models') return { view: APP_VIEW_TEXT_MODELS, q };
   // ?view=history is a removed vestigial global feed — fall through to the
@@ -52,6 +54,7 @@ export function serializeUrlState(view: AppView, q: string): string {
     else if (view.scope.kind === 'pinned') params.set('archive', 'pinned');
   }
   if (view.kind === 'pinned') params.set('view', 'pinned');
+  if (view.kind === 'collections') params.set('view', 'collections');
   if (view.kind === 'prompts') params.set('view', 'prompts');
   if (view.kind === 'text-models') params.set('view', 'text-models');
   if (view.kind === 'collection') params.set('c', view.id);
@@ -75,16 +78,17 @@ export function replaceUrlState(view: AppView, q: string): void {
   useAtelierStore.getState().navigate(view, normalizeQ(q));
 }
 
-function applyUrlToStore(): void {
+function applyUrlToStore(collectionsEnabled: boolean): void {
   const next = parseUrlState(new URLSearchParams(window.location.search));
-  replaceUrlState(next.view, next.q);
+  const fallback = next.view.kind === 'collections' && !collectionsEnabled;
+  replaceUrlState(fallback ? APP_VIEW_UNSORTED : next.view, next.q);
 }
 
 /**
  * `promptsGated`: the server answered 404 for the Prompt Library, so its URL
  * falls back to Unsorted. Text models opens for every signed-in person.
  */
-export function useUrlState(promptsGated = false): void {
+export function useUrlState(promptsGated = false, collectionsEnabled = false): void {
   const view = useAtelierStore((state) => state.view);
   const referencedCollectionId = viewCollectionId(view);
   const collectionsQuery = useCollections({ enabled: referencedCollectionId !== null });
@@ -95,8 +99,9 @@ export function useUrlState(promptsGated = false): void {
     refetch: refetchCollections,
   } = collectionsQuery;
 
+  const restore = useEffectEvent(() => { applyUrlToStore(collectionsEnabled); });
   useLayoutEffect(() => {
-    applyUrlToStore();
+    restore();
 
     const unsubscribe = useAtelierStore.subscribe((state, prevState) => {
       const viewChanged = !appViewEquals(state.view, prevState.view);
@@ -112,7 +117,7 @@ export function useUrlState(promptsGated = false): void {
     });
 
     const onPopState = () => {
-      applyUrlToStore();
+      restore();
     };
     window.addEventListener('popstate', onPopState);
     return () => {

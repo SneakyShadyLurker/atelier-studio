@@ -9,7 +9,7 @@ import styles from './TopBar.module.css';
 
 const emptyCounts = { unsortedCount: 0, pinnedCount: 0, archivedUnsortedCount: 0, archivedPinnedCount: 0 };
 
-export function ScopeMenu({ studio, view }: { studio: Studio; view: AppView }) {
+export function ScopeMenu({ studio, view, onCreate }: { studio: Studio; view: AppView; onCreate: () => void }) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const [last, setLast] = useState<AppView>(APP_VIEW_UNSORTED);
@@ -31,7 +31,8 @@ export function ScopeMenu({ studio, view }: { studio: Studio; view: AppView }) {
     };
     if (archive) add(APP_VIEW_ARCHIVE, 'Everything archived', studio.archivedCount);
     for (const row of buildLibraryRows(collections, data?.summary ?? emptyCounts, archive)) {
-      if (row.kind !== 'new') add(row.view, row.kind === 'collection' ? row.collection.name : row.label, row.count);
+      if (row.kind === 'new') choices.push({ id: 'new', label: row.label, select: onCreate });
+      else add(row.view, row.kind === 'collection' ? row.collection.name : row.label, row.count);
     }
   }
   return <>

@@ -62,7 +62,13 @@ export default function OverflowMenu<TAction extends string>({
 
   // Toasts render inside the trapped panel; the phone/desktop branches below
   // replace that node, so both follow the key.
-  const bindToastHost = useModalChrome({ open, onCancel: requestClose, portalRef: portalRootRef, toastHostRef: panelRef, containerKey: isPhone });
+  // The new frame's main is a skip-link target. WebKit focuses it on a
+  // pointer press, so its deferred restoration could blur a newly opened
+  // name field. Restore it before the trap hands focus back to the trigger.
+  const bindToastHost = useModalChrome({
+    open, onCancel: requestClose, portalRef: portalRootRef, toastHostRef: panelRef,
+    containerKey: isPhone, deferRestore: !navigation,
+  });
   useFocusTrap(panelRef, { active: open, returnFocusTo: anchorRef, containerKey: isPhone });
   // Phone renders a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.

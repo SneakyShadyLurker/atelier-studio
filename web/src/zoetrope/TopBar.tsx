@@ -53,7 +53,7 @@ function Search({ phone }: { phone: boolean }) {
   </div>;
 }
 
-export function TopBar({ studio }: { studio: Studio }) {
+export function TopBar({ studio, openCollections }: { studio: Studio; openCollections: (create: boolean) => void }) {
   // The phone sheet and desktop popover are portalled outside the CSS
   // container. Move choices between the bar and Menu without duplicate stops.
   const bar = useRef<HTMLElement>(null);
@@ -77,7 +77,9 @@ export function TopBar({ studio }: { studio: Studio }) {
   // If Room moves into the Menu while open, keep its choices reachable
   // and let the menu trap restore focus to the remaining trigger.
   if (!wide && panel === 'room') setPanel('menu');
-  const views: Choice[] = [];
+  const views: Choice[] = [{
+    id: 'collections', label: 'Collections', checked: view.kind === 'collections', select: () => { openCollections(false); },
+  }];
   if (promptsEnabled) views.push({
     id: 'prompts', label: 'Prompt Library', checked: view.kind === 'prompts', select: () => { selectView(APP_VIEW_PROMPTS); },
   });
@@ -104,7 +106,7 @@ export function TopBar({ studio }: { studio: Studio }) {
       <h1 className={styles.brand}>
         <button type="button" onClick={() => { selectView(APP_VIEW_UNSORTED); }}>Atelier</button>
       </h1>
-      <ScopeMenu studio={studio} view={view} />
+      <ScopeMenu studio={studio} view={view} onCreate={() => { openCollections(true); }} />
       <div className={styles.space} />
       {isFeedView(view) && <Search phone={isPhone} />}
       {direct && views.map(item =>

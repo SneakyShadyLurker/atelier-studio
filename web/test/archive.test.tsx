@@ -617,7 +617,7 @@ describe('archive-related mutation toasts', () => {
     const { result } = renderHook(() => useClearAll(), { wrapper: wrapper(client) });
 
     await act(async () => {
-      await result.current.mutateAsync();
+      await result.current.mutateAsync({ scope: { kind: 'unsorted' } });
     });
 
     // The confirm prompt moved out of the hook into a ConfirmDialog owned by
@@ -675,4 +675,56 @@ describe('archive-related mutation toasts', () => {
     expect(useAtelierStore.getState().toasts[0]?.text).toBe('Archive emptied');
     expect(client.getQueryState(archiveKeys.list())).toBeUndefined();
   });
+});
+
+test('archiving one collection preserves the reader, stream, previews and subsequent submissions elsewhere', async () => {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  const a = { kind: 'collection', id: 'a' } as const;
+  const b = { kind: 'collection', id: 'b' } as const;
+  const pinned = { kind: 'pinned' } as const;
+  const source = history.items[0];
+  if (!source) throw new Error('Missing batch fixture');
+  const batch = (id: string, collectionId: string): Batch => ({
+    ...source, id, collectionId, pinned: true,
+    tiles: [{ id: 'tile-' + id, seed: 1, status: 'loading' }],
+  });
+  const first = batch('one', 'a');
+  const second = batch('two', 'b');
+  const cache = (...items: Batch[]) => ({ pages: [{ items, nextCursor: null }], pageParams: [null] });
+  const key = historyKeys.scoped(a, '');
+  const other = historyKeys.scoped(b, '');
+  const overlap = historyKeys.scoped(pinned, 'lamp');
+  client.setQueryData(key, cache(first));
+  client.setQueryData(other, cache(second));
+  client.setQueryData(overlap, cache(first, second));
+  const store = useAtelierStore.getState();
+  useAtelierStore.setState({ activeBatchId: 'two', followAnchorId: 'two', view: b });
+  for (const id of ['one', 'two']) {
+    store.setTilePreview('tile-' + id, { index: 1, url: 'data:image/png;base64,AA==' });
+    store.setTileProgress('tile-' + id, { progress: 0.6 });
+  }
+  let url = '';
+  globalThis.fetch = mock((input: RequestInfo | URL) => {
+    url = input instanceof Request ? input.url : String(input);
+    client.setQueryData(key, cache(batch('later', 'a'), first));
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch;
+  const { result } = renderHook(() => useClearAll(), { wrapper: wrapper(client) });
+  await act(async () => { await result.current.mutateAsync({ scope: a, name: 'Night studies' }); });
+  expect(url).toContain('/history?collectionId=a');
+  const ids = (k: readonly unknown[]) => client.getQueryData<ReturnType<typeof cache>>(k)?.pages.flatMap(page => page.items.map(item => item.id));
+  expect(ids(key)).toEqual(['later']);
+  expect(ids(other)).toEqual(['two']);
+  expect(ids(overlap)).toEqual(['two']);
+  const state = useAtelierStore.getState();
+  expect(state.followAnchorId).toBe('two');
+  expect(state.activeBatchId).toBe('two');
+  expect(state.previews.has('tile-one')).toBe(false);
+  expect(state.previews.has('tile-two')).toBe(true);
+  expect(state.tileProgress['tile-one']).toBeUndefined();
+  expect(state.tileProgress['tile-two']?.progress).toBe(0.6);
+  expect(state.toasts[0]?.text).toBe('Archived everything in Night studies');
+  state.clearTilePreview('tile-two');
+  state.clearTileProgress('tile-two');
+  state.clearFollowAnchor();
 });

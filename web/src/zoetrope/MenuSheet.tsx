@@ -6,6 +6,8 @@ export interface Choice {
   id: string;
   label: string;
   count?: number;
+  danger?: boolean;
+  disabled?: boolean;
   checked?: boolean;
   select: () => void;
 }

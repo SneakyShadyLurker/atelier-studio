@@ -21,7 +21,7 @@ import type { StoryDialogSource } from '../components/StoryDialog';
 import { usePromptLibrary } from '../hooks/usePromptLibrary';
 import { useTextModelsEntry } from '../hooks/useTextModelsAccess';
 import { useArchiveQuery } from '../hooks/useArchiveQuery';
-import { useClearAll } from '../hooks/useClearAll';
+import { useClearAll, type ClearTarget } from '../hooks/useClearAll';
 import { useCollections } from '../hooks/useCollections';
 import { useDeleteBatch } from '../hooks/useDeleteBatch';
 import { useDeleteTile } from '../hooks/useDeleteTile';
@@ -50,7 +50,7 @@ import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { ReaderHandoff } from '../lib/readerPosition';
 import { readUi, saveUi } from '../lib/uiChoice';
 import { useTheme } from '../hooks/useTheme';
-import { useUrlState } from '../store/urlState';
+import { replaceUrlState, useUrlState } from '../store/urlState';
 import { historyKeys } from '../api/history';
 import { collectionKeys } from '../api/collections';
 import { createHandoffFrame, sequenceMasterUrl } from '../api/sequences';
@@ -150,7 +150,8 @@ export function useStudio() {
   const promptLibrary = usePromptLibrary();
   const promptsEnabled = promptLibrary.enabled;
   const textModelsEnabled = useTextModelsEntry();
-  useUrlState(promptLibrary.gated);
+  const [ui, setUi] = useState(() => readUi());
+  useUrlState(promptLibrary.gated, ui === 'zoetrope');
   // Only subscribe to the low-churn Composer settings AppContent actually
   // derives from. Typing prompt / motionPrompt / storyOutline / brainstormBrief
   // or editing refImages / rollQueue never re-renders AppContent.
@@ -200,7 +201,8 @@ export function useStudio() {
   const followAnchorId = useAtelierStore((state) => state.followAnchorId);
   const clearFollowAnchor = useAtelierStore((state) => state.clearFollowAnchor);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [clearTarget, setClearTarget] = useState<ClearTarget | null>(null);
+  const clearConfirmOpen = clearTarget !== null;
   const [lightboxPermanentDeleteTileId, setLightboxPermanentDeleteTileId] = useState<string | null>(null);
   const [discardTailBatch, setDiscardTailBatch] = useState<Batch | null>(null);
   const [storySource, setStorySource] = useState<StoryDialogSource | null>(null);
@@ -295,7 +297,7 @@ export function useStudio() {
     setStorySource(source.value);
     return true;
   }, [addToast, uploadTileSource]);
-  const clearAll = useClearAll({ activeView: view });
+  const clearAll = useClearAll();
   const { cancelBatch: cancelBatchForStory } = useCancel({ activeView: view, q: debouncedQ });
   const cancelStoryMutate = useMutation({
     mutationKey: HISTORY_WRITE_MUTATION_KEY,
@@ -315,7 +317,6 @@ export function useStudio() {
   const permanentDelete = usePermanentDelete();
   const purgeArchive = usePurgeArchive();
   const download = useDownload();
-  const [ui, setUi] = useState(() => readUi());
   const { theme, toggle: toggleTheme, room, setRoom } = useTheme(ui);
   const { collapsed: sidebarCollapsed, toggle: toggleSidebarCollapsed } = useSidebarCollapsed();
   const isPhone = useIsPhone();
@@ -389,6 +390,9 @@ export function useStudio() {
       if (ui === 'classic') return;
     }
     reader.save(canvasHandleRef.current?.readPosition() ?? null);
+    if (next === 'classic' && useAtelierStore.getState().view.kind === 'collections') {
+      replaceUrlState(APP_VIEW_UNSORTED, '');
+    }
     switching.current = true;
     setSidebarOpen(false);
     setUi(next);
@@ -454,7 +458,10 @@ export function useStudio() {
   const refetchHistory = historyQuery.refetch;
   const refetchModels = modelsQuery.refetch;
   const refetchArchive = archiveQuery.refetch;
-  const onSidebarClear = useCallback(() => { setClearConfirmOpen(true); }, []);
+  const onSidebarClear = useCallback(() => {
+    const { view: scope, q } = useAtelierStore.getState();
+    if (!q.trim() && (scope.kind === 'unsorted' || scope.kind === 'collection')) setClearTarget({ scope });
+  }, []);
   const onSidebarRetry = useCallback(() => { void refetchHistory(); }, [refetchHistory]);
   const onHistoryRetry = useCallback(() => { void refetchHistory(); }, [refetchHistory]);
   const onArchiveRetry = useCallback(() => { void refetchArchive(); }, [refetchArchive]);
@@ -703,8 +710,8 @@ export function useStudio() {
     ui, room, setRoom, switchUi, focusSwitch, reader,
     sidebarRef, hamburgerRef, promptLibrary, promptsEnabled, textModelsEnabled, draftSettings,
     lightbox, view, isViewPending, stageKey, stageNav, setSidebarOpen, setComposerExpanded,
-    toggleSidebar, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearConfirmOpen,
-    setClearConfirmOpen, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
+    toggleSidebar, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearTarget,
+    setClearTarget, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
     storySource, setStorySource, cardTile, setCardTile, composerResetKey, setComposerResetKey,
     canvasResetKey, modelsQuery, models, modelById, debouncedQ, historyQuery, archiveQuery,
     collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, ephemera,

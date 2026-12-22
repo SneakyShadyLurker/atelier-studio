@@ -375,10 +375,24 @@ export function patchBatch(batchId: string, patch: PatchBatchInput): Promise<Bat
   }).then(normalizeBatch);
 }
 
-export function clearHistory(view: AppView = { kind: 'unsorted' }): Promise<void> {
-  const params = new URLSearchParams();
-  applyHistoryScopeParams(params, view);
-  return deleteKeepingUploads('/history', params);
+export type ClearScope = Extract<AppView, { kind: 'unsorted' | 'pinned' | 'collection' }>;
+
+// An empty filter on DELETE /history means every scope. Keep this boundary
+// independent of the permissive GET encoder, including its 'null' sentinel.
+function archiveParams(view: unknown): URLSearchParams {
+  if (view && typeof view === 'object' && 'kind' in view) {
+    if (view.kind === 'unsorted') return new URLSearchParams({ collectionId: 'null' });
+    if (view.kind === 'pinned') return new URLSearchParams({ pinned: 'true' });
+    if (view.kind === 'collection' && 'id' in view && typeof view.id === 'string'
+      && view.id !== 'null' && view.id.length > 0 && view.id.trim() === view.id) {
+      return new URLSearchParams({ collectionId: view.id });
+    }
+  }
+  throw new TypeError('Archive all requires a picture scope.');
+}
+
+export function clearHistory(view: ClearScope): Promise<void> {
+  return deleteKeepingUploads('/history', archiveParams(view));
 }
 
 export function deleteBatch(batchId: string): Promise<void> {

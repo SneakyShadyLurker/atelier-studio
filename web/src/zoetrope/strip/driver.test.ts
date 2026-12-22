@@ -195,3 +195,31 @@ test('one 100 px wheel notch in either direction moves a picture', () => {
   advance(60);
   expect(d.position).toEqual({ tileId: '60', fraction: 0 });
 });
+
+test('an older page or new arrivals fill the strip around the held reader', () => {
+  const pictures = Array.from({ length: 2100 }, (_, i) => ({ ...make(i), ratio: '3:4' as const }));
+  for (const width of [1440, 1920, 2560, 3840]) {
+    for (const amount of [-100, 8, 24, 100]) {
+      const start = amount < 0 ? -amount : 0;
+      const focus = String(amount < 0 ? start : 1999);
+      const d = new StripDriver(pictures.slice(start, start + 2000), { ...view, width, height: 640 }, focus);
+      d.jump(focus);
+      const before = d.frontBox();
+      d.replace(pictures.slice(0, 2000 + Math.abs(amount)));
+      expect(d.frontBox()?.x).toBeCloseTo(before?.x ?? -1, 8);
+      expect(d.frontBox()?.width).toBe(before?.width);
+      const first = d.visibleItems[0];
+      const last = d.visibleItems.at(-1);
+      if (!first || !last) throw new Error('Missing strip');
+      const left = document.createElement('div');
+      const right = document.createElement('div');
+      d.register(first.tileId, left);
+      d.register(last.tileId, right);
+      d.paint();
+      const x = (node: HTMLElement) => parseFloat(node.style.transform.slice('translate('.length));
+      expect(x(left)).toBeLessThanOrEqual(0.001);
+      expect(x(right) + parseFloat(right.style.width)).toBeGreaterThanOrEqual(width - 0.001);
+      expect(d.atRest).toBe(true);
+    }
+  }
+});

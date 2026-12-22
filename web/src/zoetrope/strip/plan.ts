@@ -34,7 +34,7 @@ export function windowStart(index: number, count: number): number {
 
 /** Compute both ends of a tween over the same bounded slice. Only an actual
  * end of history can push the open batch away from the centre. */
-export function planAt(items: readonly StripItem[], index: number, view: Viewport, start: number): SlitBox[] {
+export function planAt(items: readonly StripItem[], index: number, view: Viewport, start: number, offset = 0): SlitBox[] {
   const focus = items[index];
   if (!focus) return [];
   const { width, height, touch } = view;
@@ -62,8 +62,7 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
   // Size the taper from the viewport, never the number of mounted nodes.
   // At a real end the window is pinned so more slits are available opposite
   // it. Budget for the smallest possible gaps between closed neighbours.
-  function taper(space: number, opposite: number) {
-    const count = CLOSED_BUFFER + Math.max(0, CLOSED_BUFFER - opposite);
+  function taper(space: number, count: number) {
     const target = space - batchGap - 3 * (count - 1);
     let low = 0.79;
     let high = 1;
@@ -85,11 +84,14 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
     return items[i - 1]?.batchId === items[i]?.batchId ? 3 : 7;
   }
   const closed = (rate: number, distance: number) => Math.max(floor, base * rate ** (distance - 1));
-  const normal = taper(half, CLOSED_BUFFER);
+  // One common projection for all positions in a scope. A full buffer
+  // covers half the stage, two buffers cover the far side at a real end.
+  // Compute short rows at their real length, including the last slit.
+  const normal = Math.max(taper(half, CLOSED_BUFFER), taper(2 * half - gutter, 2 * CLOSED_BUFFER));
   function extent(side: -1 | 1, count: number) {
-    if (count >= CLOSED_BUFFER) return Infinity;
     let total = 0;
-    for (let i = 1; i <= count; i++) {
+    const limit = Math.min(count, 2 * CLOSED_BUFFER);
+    for (let i = 1; i <= limit; i++) {
       total += closed(normal, i) + gap(side < 0 ? first - i + 1 : last + i);
     }
     return total;
@@ -99,11 +101,15 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
   let openLeft = Math.max(half, width - gutter - extent(1, rightCount) - openWidth);
   openLeft = Math.min(openLeft, gutter + extent(-1, leftCount));
   openLeft = clamp(openLeft, gutter - localFront, width - gutter - front - localFront);
-  const left = openLeft > half && leftCount >= CLOSED_BUFFER ? taper(openLeft, rightCount) : normal;
-  const rightSpace = width - openLeft - openWidth;
-  const right = openLeft < half && rightCount >= CLOSED_BUFFER ? taper(rightSpace, leftCount) : normal;
-
+  // An arrival recentres the mounted window around the held reader.
+  // Until the next step releases that anchor, the window stays fixed.
+  // Widen slits only on the exposed virtual side, keeping true ends intact.
+  openLeft += offset;
   const end = Math.min(items.length, start + WINDOW_SIZE);
+  const left = offset > 0 && start > 0 ? Math.max(normal, taper(openLeft, first - start)) : normal;
+  const rightSpace = width - openLeft - openWidth;
+  const right = offset < 0 && end < items.length ? Math.max(normal, taper(rightSpace, end - last - 1)) : normal;
+
   const result: SlitBox[] = [];
   let x = openLeft;
   for (let i = first - 1; i >= start; i--) {

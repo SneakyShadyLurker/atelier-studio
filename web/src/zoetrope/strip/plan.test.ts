@@ -90,3 +90,30 @@ test('hover on a short row keeps the outer edges of the batch still', () => {
     expect(last.x + last.width).toBeCloseTo(43.2 + 0.66 * view.width);
   }
 });
+
+test('short and medium scopes reach a real margin without a jump at the buffer length', () => {
+  const singles = items(60).map(item => ({ ...item, batchId: item.tileId }));
+  for (const width of [1440, 1920, 2560, 3840]) {
+    const viewport = { ...view, width, height: Math.min(width * 9 / 16 * 0.545, 640) };
+    const margin = Math.min(width * 0.03, 44);
+    for (let count = 5; count <= 60; count++) {
+      const row = singles.slice(0, count);
+      let priorX = margin;
+      for (const [i, item] of row.entries()) {
+        const boxes = plan(row, item.tileId, viewport);
+        const first = boxes[0];
+        const front = boxes[i];
+        const last = boxes.at(-1);
+        if (!first || !front || !last) throw new Error('Missing slit');
+        expect(first.x).toBeLessThanOrEqual(margin + 0.001);
+        if (i === 0) expect(first.x).toBeCloseTo(margin);
+        if (first.x < margin - 0.001) expect(last.x + last.width).toBeGreaterThanOrEqual(width - margin - 0.001);
+        if (i === count - 1) expect(last.x + last.width).toBeLessThanOrEqual(width - margin + 0.001);
+        // The largest possible step adds the nearest closed picture and its batch gap.
+        expect(front.x - priorX).toBeGreaterThanOrEqual(-0.001);
+        expect(front.x - priorX).toBeLessThanOrEqual(width * 0.05 + 22.001);
+        priorX = front.x;
+      }
+    }
+  }
+});

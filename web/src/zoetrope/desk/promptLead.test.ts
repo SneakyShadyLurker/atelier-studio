@@ -59,3 +59,13 @@ test('inch marks and unmatched punctuation leave later boundaries available', ()
     expect(lead + rest).toBe(prompt);
   }
 });
+
+test('ASCII punctuation inside numbers and times stays in the opening phrase', () => {
+  for (const token of ['2,000', '10:45']) {
+    const prompt = 'An aerial photograph of ' + token + ' paper lanterns drifting over a dark lake while people watch from the shore';
+    const { lead, rest } = promptLead(prompt);
+    expect(lead).toContain(token);
+    expect(lead + rest).toBe(prompt);
+  }
+  expect(promptLead('海辺の小さな天文台から見る満月、' + '星空'.repeat(60)).lead).toBe('海辺の小さな天文台から見る満月、');
+});

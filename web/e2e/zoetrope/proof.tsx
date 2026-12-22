@@ -10,7 +10,9 @@ interface Picture extends StripItem {
   clip?: string;
 }
 
-const startIndex = 960;
+const params = new URLSearchParams(location.search);
+const historyChange = params.get('arrival');
+const startIndex = historyChange === 'older' ? 100 : historyChange === 'newer' ? 1975 : 960;
 const thumbWidth = 1536;
 
 async function assets() {
@@ -72,6 +74,7 @@ function viewport() {
 
 function Proof({ items }: { items: Picture[] }) {
   const press = useRef<{ x: number; hit: string | null } | null>(null);
+  const [row, setRow] = useState(items);
   const [start, setStart] = useState(windowStart(startIndex, items.length));
   const [driver] = useState(() => new StripDriver(items, viewport(), String(startIndex), {
     window: setStart,
@@ -126,7 +129,7 @@ function Proof({ items }: { items: Picture[] }) {
         driver.wheel(delta * (deltaMode === 1 ? 40 : deltaMode === 2 ? innerWidth : 1), event.timeStamp);
       }}
     >
-      {items.slice(start, start + WINDOW_SIZE).map(item =>
+      {row.slice(start, start + WINDOW_SIZE).map(item =>
         <div className="slit" key={item.tileId} data-tile={item.tileId}
           ref={node => { driver.register(item.tileId, node); }}>
           <img alt="" draggable={false} src={item.src} />
@@ -134,11 +137,19 @@ function Proof({ items }: { items: Picture[] }) {
         </div>,
       )}
     </div>
-    {new URLSearchParams(location.search).has('desk') && <ProofDesk />}
+    {historyChange && <button type="button" onClick={() => {
+      driver.replace(allItems);
+      setRow(allItems);
+    }}>Load pictures</button>}
+    {params.has('desk') && <ProofDesk />}
   </main>;
 }
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No proof root');
-const items = await assets();
+const assetsForProof = await assets();
+const allItems = historyChange
+  ? assetsForProof.map(item => ({ ...item, ratio: '3:4' as const, batchId: item.tileId }))
+  : assetsForProof;
+const items = historyChange === 'older' ? allItems.slice(100) : historyChange === 'newer' ? allItems.slice(0, -24) : allItems;
 createRoot(root).render(<Proof items={items} />);

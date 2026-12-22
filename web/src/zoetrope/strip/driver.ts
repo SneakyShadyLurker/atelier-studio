@@ -129,7 +129,8 @@ export class StripDriver {
     if (!this.resting) this.schedule();
   }
 
-  private geometry(index: number) {
+  private geometry(index: number, offset: number) {
+    if (offset) return planAt(this.items, index, this.view, this.start, offset);
     let boxes = this.plans.get(index);
     if (!boxes) {
       boxes = planAt(this.items, index, this.view, this.start);
@@ -148,8 +149,6 @@ export class StripDriver {
       this.plans.clear();
     }
     const fraction = this.current?.fraction ?? 0;
-    const from = this.geometry(center);
-    const to = this.geometry(center + Math.sign(fraction));
     const t = snap(Math.abs(fraction));
     let offset = 0;
     if (this.anchor) {
@@ -158,16 +157,18 @@ export class StripDriver {
       if (distance >= 1) this.anchor = null;
       else offset = this.anchor.dx * (1 - snap(distance));
     }
-    return { from, to, t, offset, center };
+    const from = this.geometry(center, offset);
+    const to = fraction ? this.geometry(center + Math.sign(fraction), offset) : from;
+    return { from, to, t, center };
   }
 
   frontBox(): SlitBox | null {
     if (!this.current) return null;
-    const { from, to, t, offset, center } = this.tween();
+    const { from, to, t, center } = this.tween();
     const a = from[center - this.start];
     const b = to[center - this.start];
     return a && b ? {
-      tileId: a.tileId, x: a.x + (b.x - a.x) * t + offset,
+      tileId: a.tileId, x: a.x + (b.x - a.x) * t,
       width: a.width + (b.width - a.width) * t, height: a.height + (b.height - a.height) * t,
     } : null;
   }
@@ -177,7 +178,7 @@ export class StripDriver {
   paint() {
     if (!this.dirty) return;
     this.dirty = false;
-    const { from, to, t, offset, center } = this.tween();
+    const { from, to, t, center } = this.tween();
     if (this.announcedStart !== this.start || this.announcedCount !== from.length) {
       this.announcedCount = from.length;
       this.announcedStart = this.start;
@@ -190,7 +191,7 @@ export class StripDriver {
       if (!a || !b) continue;
       const node = this.nodes.get(a.tileId);
       if (!node) continue;
-      const x = a.x + (b.x - a.x) * t + offset;
+      const x = a.x + (b.x - a.x) * t;
       const width = a.width + (b.width - a.width) * t;
       const height = a.height + (b.height - a.height) * t;
       node.style.transform = `translate(${x}px,${(this.view.height - height) / 2}px)`;

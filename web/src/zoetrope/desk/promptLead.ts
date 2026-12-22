@@ -60,8 +60,9 @@ function boundary(text: string): number {
     const end = index + char.length;
     until = Math.max(until, paired.get(index) ?? -1);
     if (index > until) {
-      const stop = /[。！？]/u.test(char) || (/[.!?]/.test(char) && /\s/.test(text[end] ?? ''));
-      const pause = /[,;:、，；：\n]/u.test(char);
+      const atBreak = end === text.length || /\s/.test(text[end] ?? '');
+      const stop = /[。！？]/u.test(char) || (/[.!?]/.test(char) && atBreak);
+      const pause = /[、，；：\n]/u.test(char) || (/[,;:]/.test(char) && atBreak);
       const space = /\s/u.test(char);
       if (stop || pause || space || isWide) {
         word = space ? index : end;

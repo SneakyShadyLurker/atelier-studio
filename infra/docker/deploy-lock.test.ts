@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -83,10 +83,8 @@ async function bootEpoch(): Promise<string> {
 }
 
 async function touchAt(path: string, epoch: number): Promise<void> {
-  const date = new Date(epoch * 1000);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}${pad(date.getHours())}${pad(date.getMinutes())}.${pad(date.getSeconds())}`;
-  await command(['touch', '-t', stamp, path]);
+  // Not `touch -t`: `bun test` runs in UTC, but a child reads the stamp in the host's timezone.
+  await utimes(path, epoch, epoch);
 }
 
 async function fixture() {

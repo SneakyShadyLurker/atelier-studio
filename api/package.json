@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.115",
+    "@ai-sdk/anthropic": "4.0.127",
     "@ai-sdk/openai-compatible": "3.0.100",
     "@ai-sdk/provider": "4.0.40",
     "@atelier/shared": "workspace:*",

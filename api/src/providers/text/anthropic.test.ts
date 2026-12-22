@@ -279,6 +279,23 @@ describe('anthropic structured output', () => {
     expect(JSON.parse(streamedText(parts))).toEqual({ answer: 'ok' });
   });
 
+  test.each(['claude-opus-5-6', 'claude-sonnet-5-6'])('%s rejects forced tool use, so json_object falls back to the native format', async (modelId) => {
+    reply = { json: textMessage(JSON_ANSWER) };
+    const result = await languageModel('k', model('json_object', modelId)).doGenerate(jsonOptions());
+    const body = lastRequest().body;
+    expect(body.output_config).toEqual({ format: { type: 'json_schema', schema: SCHEMA } });
+    expect(body).not.toHaveProperty('tools');
+    expect(body).not.toHaveProperty('tool_choice');
+    expect(classifyFinish(result)).toBeNull();
+    expect(JSON.parse(generatedText(result.content))).toEqual({ answer: 'ok' });
+  });
+
+  test('an answer that failed schema enforcement is a failure, not a completed call', async () => {
+    reply = { json: message([{ type: 'text', text: '{"answer":' }], 'schema_enforcement_failed') };
+    const result = await languageModel('k', model('json_schema', 'claude-sonnet-5-6')).doGenerate(jsonOptions());
+    expect(classifyFinish(result)).toMatchObject({ reason: 'error', raw: 'schema_enforcement_failed' });
+  });
+
   test('a caller option still overrides the row default', async () => {
     reply = { json: textMessage(JSON_ANSWER) };
     await languageModel('k', model('json_object')).doGenerate({

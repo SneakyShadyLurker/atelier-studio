@@ -39,8 +39,11 @@ export { ANTHROPIC_VERSION };
 //   SDK turns that tool's input into text parts (streamed `input_json_delta`
 //   become `text-delta`) and maps the `tool_use` stop to finish
 //   `{ unified: 'stop', raw: 'tool_use' }`, so the finish rule needs no
-//   special case. Models the SDK knows reject forced tool use (Opus 5.5,
-//   Fable 5.1) are switched to 'outputFormat' with a warning.
+//   special case. Models the SDK knows reject forced tool use (Opus 5.5 and
+//   5.6, Sonnet 5.5 and 5.6, Fable 5.1 and 5.2) are switched to 'outputFormat'
+//   with a warning. The SDK matches unknown ids by family prefix, so an older
+//   release treats a new model as its predecessor and gets a 400: 5.6 needs
+//   4.0.127 or later.
 // - Both modes need a schema: a JSON response format without one is ignored
 //   with an 'unsupported' warning and the call is plain text.
 // - Effort is `providerOptions.anthropic.effort` ('low'|'medium'|'high'|
@@ -48,7 +51,8 @@ export { ANTHROPIC_VERSION };
 //   canonical 'anthropic' key whatever the provider name.
 // - Stop reasons: end_turn/stop_sequence/pause_turn → 'stop', refusal →
 //   'content-filter', max_tokens → 'length', tool_use → 'tool-calls' (or
-//   'stop' from the json tool), others → 'other'.
+//   'stop' from the json tool), schema_enforcement_failed → 'error' (the
+//   answer never matched the schema), others → 'other'.
 
 /** providerOptions key the Anthropic model reads `effort`/`structuredOutputMode` from. */
 export const ANTHROPIC_OPTIONS_KEY = 'anthropic';

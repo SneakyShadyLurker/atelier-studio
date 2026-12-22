@@ -40,7 +40,9 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: '**/zoetrope/**', use: { ...devices['Desktop Chrome'] } },
+    { name: 'zoetrope', testDir: './e2e/zoetrope', use: { ...devices['Desktop Chrome'] } },
+    { name: 'webkit-zoetrope', testDir: './e2e/zoetrope', use: { ...devices['Desktop Safari'], trace: 'on' } },
     { name: 'webkit-ui', use: { ...devices['Desktop Safari'] }, testMatch: '**/ui-polish.spec.ts' },
     // Motion (reduced-motion collapse, overlay exits, the view stage's
     // <ViewTransition>) is resolved by each engine's animation and view

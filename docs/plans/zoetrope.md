@@ -64,25 +64,25 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 
 ## M0 Proof
 
-- [ ] **T0.1 Strip geometry and driver**
+- [x] **T0.1 Strip geometry and driver**
   - Files: new `web/src/zoetrope/strip/plan.ts`, `plan.test.ts`, `driver.ts`, `driver.test.ts`
   - `plan(items, focusId, viewport)` returns x, width and height for the slits in the window: the front picture keeps its shape, its batch shares the open space, everything else narrows by distance to a minimum of 4 px (2.5 px on phones). The row aligns to the page margin at either end.
   - On touch input the strip is one swipe surface with three targets: the front picture, everything left of it, everything right of it. The front picture is at most 70% of the width, which leaves each side at least 44 px at 360 px. Decided by the event's `pointerType`, so a laptop with a touchscreen gets both behaviours.
   - `driver` interpolates between neighbouring plans from a position held as `{ tileId, fraction }`, handles drag, wheel, momentum and settle, and writes styles to registered elements.
   - Accept: unit tests cover 1 to 4 pictures of every ratio, one item, an insert and a removal on either side of the reader, and a prepended page, each leaving the reader's picture where it was, and the three touch targets at 360, 390 and 768 px.
   - Covers: R1, R2, R3, R27. Depends on: none. → verify: unit (files) `src/zoetrope/strip`
-- [ ] **T0.2 Performance proof**
+- [x] **T0.2 Performance proof**
   - Files: new `web/e2e/zoetrope/proof.html`, `proof.tsx`, `strip-perf.spec.ts`; `playwright.config` (new projects `zoetrope` and `webkit-zoetrope` with `testDir: './e2e/zoetrope'`; `testIgnore` for that folder in `chromium`; `trace: 'on'` for the WebKit proof run, because the current policy keeps traces of failures only)
   - 500 batches, 2,000 pictures at the real thumbnail width of 1,536 px, clips mixed in. Scripted drag across 60 pictures at 4x CPU throttle; record frame intervals, long tasks, mounted slits and decoded image memory.
   - Accept: R6 met in Chromium; WebKit shows no visible stall in the recorded trace.
   - If it fails, in this order: animate `clip-path` and `transform` in place of `width`; replace the live greyscale filter with a small monochrome copy cached per thumbnail, so closed slits stay grey; reduce the window. If all three fail, stop and bring the numbers to the operator.
   - Covers: R6. Depends on: T0.1. → verify: `strip-perf.spec.ts` passes three times in a row on an idle machine, numbers noted here
-- [ ] **T0.3 The sentence with real-length prompts**
+- [x] **T0.3 The sentence with real-length prompts**
   - Files: new `web/src/zoetrope/desk/promptLead.ts`, `promptLead.test.ts`; proof page section
   - `promptLead(prompt)` returns the opening phrase and the rest; for an Ideogram caption it reads `high_level_description`; for anything else that is JSON it falls back to plain text.
   - Show 60, 600, 2,000 and 6,000 characters, a JSON caption, a prompt in another script, and a template with 30 words, at 1440, 1024 and 390 px, in both rooms.
   - Covers: R12, R33. Depends on: T0.2. → verify: unit (files); screenshots
-- [ ] **Checkpoint 0.** Show the operator the measured strip, the touch behaviour at phone width and the sentence screenshots. Go, adjust or stop. D4 is confirmed here.
+- [x] **Checkpoint 0.** Show the operator the measured strip, the touch behaviour at phone width and the sentence screenshots. Go, adjust or stop. D4 is confirmed here.
 
 ## M1 Frame
 
@@ -359,7 +359,50 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 ## Measurements
 
-(none yet)
+### M0, 2026-12-22
+
+- Base `eaf909a` differs from `a9a98a5` only by this plan and the spec. Saved the unmodified production build for T7.5. Bun 1.4.5, CSP verified, entry JS 448,966 bytes (158.02 kB gzip).
+- T0.1 passed 12 tests with 2,003 assertions. Checked all five ratios at counts 1 to 4, side taps at 360, 390 and 768 px, and reader stability during rest, drag and momentum. A failing equality check exposed fractional drift when an absolute index changed. Keeping the signed fraction and interpolating directly from it fixed both position and width without relaxing the assertions.
+- Operating decision for this run: the operator authorised milestone merges after checks and independent review, with no production deployment. Use the supplied isolated checkout throughout. Decide the checkpoints locally, documenting the limits of local evidence. No live renders.
+
+#### T0.2 proof
+
+- Adopted the design consultation's variable taper for wide stages, stable short rows and deferral of arrivals between two interpolating neighbours. Kept the whole front picture tappable, with at least 44 px of space on **both** sides even at an end. Touch-capable laptops keep desktop dimensions. The event pointer type selects tap or individual slit behaviour. Added regressions for these decisions (15 strip tests, 2,564 assertions total).
+- An initial 16.8 ms p95 and identical maximum came from timestamps quantised in 100 µs steps. Cross-origin isolation on the Chromium proof document alone gave 5 µs steps. No frames removed and the 16.7 ms bound is unchanged. The touch test compares widths by integer cross multiplication because 70% of 360 is exactly 252.
+- Three consecutive serial runs per engine, 1440 × 900. Before the series the CPU was 91% idle for Chromium and 83% for WebKit. Each run crossed all 60 picture boundaries from tile 960 to 1020, over 500 batches of four, including 167 silent clips. Synthetic studio artwork encoded at 1536 × 1536 with individual object URLs. All runs had 60 mounted slits and 60 loaded thumbnails throughout. The intrinsic RGBA estimate was 540 MiB including posters, excluding decoder caches and video buffers. This is a working set estimate, not measured process memory.
+
+| Engine | p95 ms | Maximum ms | Intervals per run | Tasks over 50 ms |
+|---|---|---|---|---|
+| Chromium at 4× | 16.67 / 16.67 / 16.67 | 16.67 / 16.67 / 16.67 | 247 / 247 / 247 | 0 / 0 / 0 |
+| WebKit | 26 / 27 / 26 | 50 / 53 / 51 | 246 / 246 / 246 | Observer unavailable |
+
+- Inspected all three WebKit screencasts. The strip advanced through the drag without a visible stall. Each maximum was the second interval, with no later interval above 37 ms. The recorded frames are coarser than the interval log. Keep the width driver and repeat on the integrated component at T2.1.
+- Touch emulation passed in both engines for each of 360, 390 and 768 px. Tested one step from each side and the front activation target, including letterboxed space, with screenshots. The proof records activation, the viewer comes at T2.5.
+
+#### T0.3 and checkpoint 0
+
+- **Go. Confirm D4 and proceed alongside Classic (D1).** The bounded strip and prompt proof meet the checkpoint criteria. The real strip must repeat R6 at T2.1. The proof uses synthetic media and layout stand-ins for the surrounding controls. No live generation, physical phone test or production deployment.
+- Used the planned self-hosted fonts for the proof, bringing the two T1.3 assets and licence record forward. Verified family names, Latin subsets and axis limits. Classic loads neither. Keep display type for short prompts. For long prompts prefer a sentence or clause outside tokens, with reading-size text below. Balance the opening across lines, keep Show full prompt in a reserved row, and give long templates a separate word list. Keep the stored JSON intact behind the caption.
+- Four prompt tests passed with 63 assertions. Inspected 84 sentence screenshots across Chromium and WebKit, seven samples per room at 1440 × 900, 1024 × 768 and 390 × 844. Settings stayed fixed, text cleared batch actions and every clipped sample opened its full text. Both rooms now assert computed colours after a selector collision kept the first light pass dark. Check line boxes again when fonts finish loading. Ink overflow alone incorrectly offered Show full prompt, including on phone WebKit.
+- Static checks, 3,508 web tests (28,366 assertions), build and CSP passed. Both new browser lanes passed 8/8. One earlier Chromium screenshot case timed out under CPU saturation. Reran the lane idle with the original timeout. The final change was confined to the proof's clipping measurement. Rechecked static and both full browser lanes. The Classic entry JS remained byte-identical. No shared application files changed.
+
+#### Checkpoint 0, review corrections
+
+- The first independent review rejected two parts of the proof. Moving the 60-node window could move a picture on a wide stage, and prompts just under 190 characters could show less than longer text. Corrected both before proceeding. The initial incomplete review dispatch was cancelled and excluded.
+- T0.1 now sizes each side from the viewport and true distances to history ends. With 2,000 single-picture batches at 2560 × 1440, moving the slice start from 1938 to 1940 with tile 1978 in front previously changed its 3:4 left edge from 1040 to 1258.23 px. It stays at 1040 px. Driver sweeps in both directions at 1920 and 2560 px bound movement of every overlapping slit to under 0.1 px across half-step boundaries for 9:16, 3:4 and square pictures. Wheel input uses the dominant axis and one 100 px notch steps a picture. 17 strip tests passed with 2,590 assertions.
+- T0.2 now requires all 60 posters or pictures to be loaded at every sample. Repeated the 60-picture drag three consecutive times per engine with 89% and 90% CPU idle at the respective starts. All six held 60 nodes, 60 loaded, 540 MiB estimated. Chromium at 4× recorded 247 intervals per run, p95 and maximum 16.67 ms each time, zero long tasks. WebKit recorded 247, 247 and 246 intervals, p95 27, 27 and 25 ms and maxima 52, 52 and 51 ms. No interval after the second exceeded 33 ms. The three recorded traces showed no visible stall. WebKit lacks the long-task observer.
+- T0.3 now splits after at most 80 weighted characters where a boundary is available. Single inch marks and unpaired brackets leave later boundaries usable. Five unit tests passed with 78 assertions. Added 120 and 190 character cases and a 50-word caption. The 190-character example uses two type sizes and fits in full at both desktop widths. At 390 px the overflow action reveals the complete prompt.
+- Inspected all 120 sentence captures in the extended matrix. All six room and viewport cases passed in each engine. WebKit's mobile emulation refused a mouse-wheel input. Kept all touch checks on mobile and moved the wheel test to a touch-capable desktop context in both engines. The standalone WebKit wheel check passed.
+- **Checkpoint confirmed.** Static checks, 3,511 web tests (28,410 assertions), production build and CSP passed. After isolating the desktop wheel fixture, rechecked static and both full proof projects. Chromium and WebKit each passed 9/9. The base and proof builds share byte-identical JS and CSS. The entry is 158,021 bytes gzip and all initially linked JS totals 308,260 bytes gzip.
+
+#### Checkpoint 0, history changes and medium-sized scopes
+
+- Round two confirmed the six earlier corrections and rejected two further geometry cases. Reproduced both in tests before fixing them. Continued to independent confirmation under the instruction to decide each checkpoint and require a passing review before merge.
+- T0.1 uses the available pictures to compute the row extent. In a 22-picture collection at 2560 × 640 the last step moved a 3:4 front by 887.52 px and left the first slit 364.28 px from the edge. Now the step is 41.60 px and the slit is at the 44 px margin. Checked every front of every length from 5 through 60 at 1440, 1920, 2560 and 3840 px. No step exceeded one closed picture plus the batch gap.
+- With 2,000 single-picture batches at the same width, adding 100 older pictures previously exposed 818 px on the right. Adding 24 newer pictures exposed 752 px on the left. The driver now sizes the exposed side around the held reader. Tested both edges after 100 older and 8, 24 and 100 newer pictures at all four widths. The browser proof now checks actual replacements in both directions at 2560 × 1440. In both engines the front rectangle was unchanged and both outer slits reached the stage edges. Inspected all four screenshots.
+- T0.3 keeps number and time punctuation inside the phrase, including `2,000` and `10:45`. Retained breaks in scripts without spaces. All three new regression tests failed on the previous code. The revised focused suite passed 25 tests with 29,935 assertions.
+- T0.2 passed three consecutive drags per engine at 1440 × 900. CPU idle at the starts was 84% and 85%. Each run recorded 246 intervals, 60 mounted, 60 loaded and an estimated 540 MiB. Chromium at 4× recorded p95 16.67 ms throughout, maxima 16.67, 33.335 and 16.67 ms and no long tasks. WebKit p95 was 26 ms throughout with maxima 58, 54 and 53 ms at the second interval and no subsequent interval over 33 ms. The observer remains unavailable there. Inspected all three traces with no visible stall during the drag.
+- **Checkpoint decision remains go.** Typecheck and lint passed. Web tests passed 3,514/3,514 with 55,677 assertions. Build and CSP passed with the same application JS and CSS as the saved base. Chromium and WebKit passed 11/11 apiece. All 120 desk regions matched the previously inspected captures pixel for pixel. No Classic application code changed.
 
 ## Discovered (not approved)
 

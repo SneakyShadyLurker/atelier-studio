@@ -119,7 +119,12 @@ function Proof({ items }: { items: Picture[] }) {
         }
       }}
       onPointerCancel={event => { driver.release(event.timeStamp, true); }}
-      onWheel={event => { driver.wheel(event.deltaX || event.deltaY, event.timeStamp); }}
+      onWheel={event => {
+        if (event.ctrlKey) return;
+        const { deltaMode, deltaX, deltaY } = event;
+        const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+        driver.wheel(delta * (deltaMode === 1 ? 40 : deltaMode === 2 ? innerWidth : 1), event.timeStamp);
+      }}
     >
       {items.slice(start, start + WINDOW_SIZE).map(item =>
         <div className="slit" key={item.tileId} data-tile={item.tileId}

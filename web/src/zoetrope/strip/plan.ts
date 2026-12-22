@@ -22,6 +22,10 @@ export interface SlitBox {
 }
 
 export const WINDOW_SIZE = 60;
+export const WINDOW_BUFFER = 25;
+// Allow for one interpolated step and up to three open siblings. Every
+// virtual edge has at least this many closed pictures before it.
+const CLOSED_BUFFER = WINDOW_BUFFER - 4;
 export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(n, max));
 
 export function windowStart(index: number, count: number): number {
@@ -46,72 +50,79 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
   const siblings = last - first;
   const budget = width * (phone ? 0.88 : 0.66);
   const sibling = Math.min(front, Math.max(phone ? 14 : 46, (budget - front) / Math.max(1, siblings) - 8));
-  const result: SlitBox[] = [];
-  let x = 0;
-  let openX = 0;
-  let frontX = 0;
-  const end = Math.min(items.length, start + WINDOW_SIZE);
-  for (let i = start; i < end; i++) {
-    const item = items[i];
-    if (!item) break;
-    const distance = Math.max(first - i, i - last);
-    const open = distance <= 0;
-    if (i !== start) {
-      const sameBatch = items[i - 1]?.batchId === item.batchId;
-      if (sameBatch) x += open ? 8 : 3;
-      else x += i === first || i === last + 1 ? (phone ? 10 : 22) : 7;
-    }
-    if (i === first) openX = x;
-    if (i === index) frontX = x;
-    const w = open
-      ? i === index ? front : sibling
-      : Math.max(phone ? 2.5 : 4, width * (phone ? 0.075 : 0.05) * 0.79 ** (distance - 1));
-    result.push({ tileId: item.tileId, x, width: w, height: open ? front / aspect : height });
-    x += w;
-  }
   const openWidth = front + siblings * (sibling + 8);
-  let openLeft = (width - openWidth) / 2;
-  const right = x - openX - openWidth;
-  if (end === items.length) openLeft = Math.max(openLeft, width - gutter - right - openWidth);
-  // Short rows stay aligned with the text, even when hovering between siblings.
-  if (start === 0) openLeft = Math.min(openLeft, gutter + openX);
-  const localFront = frontX - openX;
-  openLeft = clamp(openLeft, gutter - localFront, width - gutter - front - localFront);
-  for (const box of result) box.x += openLeft - openX;
+  const localFront = (index - first) * (sibling + 8);
+  const half = (width - openWidth) / 2;
+  const base = width * (phone ? 0.075 : 0.05);
+  const floor = phone ? 2.5 : 4;
+  const batchGap = phone ? 10 : 22;
+  const leftCount = first;
+  const rightCount = items.length - last - 1;
 
-  // If a *virtual* edge is visible (a narrow portrait on a wide screen),
-  // slow the taper just enough to reach the edge. Preserve the gaps and
-  // the largest slit, and never inflate a short, fully loaded history.
-  function extend(side: -1 | 1, missing: number, inner: number, count: number) {
-    if (missing <= 0 || count < 2) return;
-    const base = width * (phone ? 0.075 : 0.05);
-    const floor = phone ? 2.5 : 4;
+  // Size the taper from the viewport, never the number of mounted nodes.
+  // At a real end the window is pinned so more slits are available opposite
+  // it. Budget for the smallest possible gaps between closed neighbours.
+  function taper(space: number, opposite: number) {
+    const count = CLOSED_BUFFER + Math.max(0, CLOSED_BUFFER - opposite);
+    const target = space - batchGap - 3 * (count - 1);
     let low = 0.79;
     let high = 1;
-    let target = missing;
-    for (let i = 0; i < count; i++) target += result[inner + side * i]?.width ?? 0;
-    for (let j = 0; j < 12; j++) {
-      const rate = (low + high) / 2;
+    for (let j = 0; j <= 12; j++) {
+      const rate = j === 0 ? low : (low + high) / 2;
       let total = 0;
       let size = base;
       for (let i = 0; i < count; i++, size *= rate) total += Math.max(floor, size);
       if (total < target) low = rate;
+      else if (j === 0) return rate;
       else high = rate;
     }
-    let shift = 0;
-    let size = base;
-    for (let i = 0; i < count; i++, size *= high) {
-      const box = result[inner + side * i];
-      if (!box) return;
-      const next = Math.max(floor, size);
-      const growth = next - box.width;
-      box.x += side === 1 ? shift : -shift - growth;
-      box.width = next;
-      shift += growth;
-    }
+    return high;
   }
-  if (start > 0) extend(-1, openLeft - openX, first - start - 1, first - start);
-  if (end < items.length) extend(1, width - openLeft - openWidth - right, last - start + 1, end - last - 1);
+
+  function gap(i: number) {
+    if (i === first || i === last + 1) return batchGap;
+    if (i > first && i <= last) return 8;
+    return items[i - 1]?.batchId === items[i]?.batchId ? 3 : 7;
+  }
+  const closed = (rate: number, distance: number) => Math.max(floor, base * rate ** (distance - 1));
+  const normal = taper(half, CLOSED_BUFFER);
+  function extent(side: -1 | 1, count: number) {
+    if (count >= CLOSED_BUFFER) return Infinity;
+    let total = 0;
+    for (let i = 1; i <= count; i++) {
+      total += closed(normal, i) + gap(side < 0 ? first - i + 1 : last + i);
+    }
+    return total;
+  }
+  // An actual end can push the open batch off centre. Short rows stay
+  // left-aligned even when hovering between siblings.
+  let openLeft = Math.max(half, width - gutter - extent(1, rightCount) - openWidth);
+  openLeft = Math.min(openLeft, gutter + extent(-1, leftCount));
+  openLeft = clamp(openLeft, gutter - localFront, width - gutter - front - localFront);
+  const left = openLeft > half && leftCount >= CLOSED_BUFFER ? taper(openLeft, rightCount) : normal;
+  const rightSpace = width - openLeft - openWidth;
+  const right = openLeft < half && rightCount >= CLOSED_BUFFER ? taper(rightSpace, leftCount) : normal;
+
+  const end = Math.min(items.length, start + WINDOW_SIZE);
+  const result: SlitBox[] = [];
+  let x = openLeft;
+  for (let i = first - 1; i >= start; i--) {
+    const item = items[i];
+    if (!item) break;
+    const w = closed(left, first - i);
+    x -= gap(i + 1) + w;
+    result.push({ tileId: item.tileId, x, width: w, height });
+  }
+  result.reverse();
+  x = openLeft;
+  for (let i = first; i < end; i++) {
+    const item = items[i];
+    if (!item) break;
+    if (i !== first) x += gap(i);
+    const w = i > last ? closed(right, i - last) : i === index ? front : sibling;
+    result.push({ tileId: item.tileId, x, width: w, height: i > last ? height : front / aspect });
+    x += w;
+  }
   return result;
 }
 

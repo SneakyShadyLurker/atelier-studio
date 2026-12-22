@@ -12,7 +12,7 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
       const full = desk.getByRole('button', { name: 'Show full prompt' });
       if (room === 'white') await desk.getByRole('button', { name: 'White room' }).click();
       const baseline = await desk.locator('.proof-settings').boundingBox();
-      for (const [i, label] of ['60', '600', '2000', '6000', 'caption', 'script', 'words'].entries()) {
+      for (const [i, label] of ['60', '600', '2000', '6000', 'caption', 'script', 'words', '120', '190', 'caption50'].entries()) {
         await expect(desk).toHaveAttribute('data-sample', String(i));
         await expect(desk).toHaveAttribute('data-white', String(room === 'white'));
         const black = 'rgb(0, 0, 0)';
@@ -24,7 +24,17 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
         if (!promptBox || !actions) throw new Error('Missing prompt or actions');
         if (width >= 768) expect(promptBox.x + promptBox.width + 16).toBeLessThanOrEqual(actions.x);
         else expect(actions.y + actions.height).toBeLessThanOrEqual(promptBox.y);
-        if (i) await expect(full).toBeVisible();
+        const midLength = label === '120' || label === '190';
+        if (midLength || label === 'caption50') {
+          const rest = desk.locator('p > span + span');
+          await expect(rest).toBeVisible();
+          await expect(rest).toHaveCSS('font-size', height < 850 ? '17px' : '18px');
+          const text = await desk.locator('p').textContent() ?? '';
+          if (midLength) expect(text).toHaveLength(Number(label));
+          else expect(text.split(' ')).toHaveLength(50);
+        }
+        const needsFull = midLength ? width === 390 && label === '190' : i > 0;
+        if (needsFull) await expect(full).toBeVisible();
         else await expect(full).toBeHidden();
         expect(await desk.locator('.proof-settings').boundingBox()).toEqual(baseline);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
@@ -32,7 +42,7 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
         expect(await desk.locator('p').evaluate(p => [...p.children].every(span =>
           span.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom))).toBe(true);
         await page.screenshot({ path: info.outputPath(`${room}-${label}.png`) });
-        if (i) {
+        if (needsFull) {
           await full.click();
           const dialog = page.getByRole('dialog');
           if (label === 'words') {
@@ -42,7 +52,7 @@ for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
             await expect(dialog.getByRole('listitem')).toHaveCount(30);
             await dialog.getByRole('listitem').last().scrollIntoViewIfNeeded();
             await expect(dialog.getByRole('listitem').last()).toBeInViewport();
-          } else if (label === 'caption') {
+          } else if (label === 'caption' || label === 'caption50') {
             await expect(dialog).toContainText('high_level_description');
             await expect(desk.locator('p')).not.toContainText('high_level_description');
           } else if (label !== 'script') {

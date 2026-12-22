@@ -13,6 +13,10 @@ const samples = [
   } }),
   '夕暮れの静かな海辺の天文台。海霧の向こうに暖かな窓の光が浮かぶ。'.repeat(12),
   words.join(', '),
+  prose.slice(0, 120),
+  prose.slice(0, 190),
+  JSON.stringify({ high_level_description: prose.repeat(2).split(' ').slice(0, 50).join(' '),
+    compositional_deconstruction: { background: 'Sky', elements: [] } }),
 ];
 
 function Marked({ text, rolled }: { text: string; rolled: boolean }) {

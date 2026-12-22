@@ -1,4 +1,4 @@
-import { clamp, planAt, tapTarget, WINDOW_SIZE, windowStart, type SlitBox, type StripItem, type Viewport } from './plan';
+import { clamp, planAt, tapTarget, WINDOW_BUFFER, WINDOW_SIZE, windowStart, type SlitBox, type StripItem, type Viewport } from './plan';
 
 export interface Position {
   tileId: string;
@@ -142,8 +142,8 @@ export class StripDriver {
     const value = this.location();
     const center = Math.round(value);
     const maxStart = this.items.length - WINDOW_SIZE;
-    if (this.start < 0 || (this.start > 0 && center < this.start + 20)
-        || (this.start < maxStart && center >= this.start + WINDOW_SIZE - 20)) {
+    if (this.start < 0 || (this.start > 0 && center < this.start + WINDOW_BUFFER)
+        || (this.start < maxStart && center >= this.start + WINDOW_SIZE - WINDOW_BUFFER)) {
       this.start = windowStart(center, this.items.length);
       this.plans.clear();
     }
@@ -315,7 +315,7 @@ export class StripDriver {
     this.speed = 0;
     this.resting = false;
     this.wheelUntil = time + 140;
-    this.move(this.location() + delta / 230);
+    this.move(this.location() + delta / 180);
     this.schedule();
   }
 }

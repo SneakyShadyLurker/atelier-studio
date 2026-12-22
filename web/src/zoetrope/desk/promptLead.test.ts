@@ -5,12 +5,12 @@ import { promptLead } from './promptLead';
 const example = batches.map(batch => batch.prompt).join('. ');
 const long = example.repeat(24);
 test('short sentences stay whole, longer ones prefer a complete thought', () => {
-  for (const length of [0, 60, 190, 191, 600, 2000, 6000]) {
+  for (const length of [0, 60, 80, 81, 120, 190, 191, 600, 2000, 6000]) {
     const prompt = long.slice(0, length);
     const { lead, rest, caption } = promptLead(prompt);
     expect(lead + rest).toBe(prompt);
     expect(caption).toBe(false);
-    expect(lead).toBe(length <= 190 ? prompt : String(batches[0]?.prompt) + '.');
+    expect(lead).toBe(length <= 80 ? prompt : String(batches[0]?.prompt) + '.');
   }
 });
 
@@ -49,4 +49,13 @@ test('word, unbroken text and non-Latin fallbacks preserve every code point', ()
     expect(rest.isWellFormed()).toBe(true);
   }
   expect(promptLead('光と影。'.repeat(80)).lead.length).toBeLessThan(35);
+});
+
+test('inch marks and unmatched punctuation leave later boundaries available', () => {
+  for (const opening of [`A 5'10" woman standing by a window,`, 'A coastal [observatory at dusk,', 'An open "window on the coast,']) {
+    const prompt = opening + ' warm mist '.repeat(60);
+    const { lead, rest } = promptLead(prompt);
+    expect(lead).toBe(opening);
+    expect(lead + rest).toBe(prompt);
+  }
 });

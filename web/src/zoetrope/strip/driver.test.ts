@@ -140,3 +140,58 @@ test('a late arrival between the interpolating neighbours waits until settle', (
     expect(d.position?.tileId).toBe('-1');
   }
 });
+
+test('recentring at a half step never moves the overlapping slits', () => {
+  for (const width of [1920, 2560]) {
+    const viewport = { ...view, width, height: Math.min(width * 9 / 16 * 0.545, 640) };
+    for (const ratio of ['9:16', '3:4', '1:1'] as const) {
+      const pictures = Array.from({ length: 2000 }, (_, i) => ({ ...make(i), ratio }));
+      for (const direction of [1, -1]) {
+        const initial = direction > 0 ? 1910 : 89;
+        const d = new StripDriver(pictures, viewport, String(initial));
+        const nodes = new Map<string, HTMLElement>();
+        for (const { tileId } of pictures.slice(direction > 0 ? 1870 : 0, direction > 0 ? 2000 : 130)) {
+          const node = document.createElement('div');
+          nodes.set(tileId, node);
+          d.register(tileId, node);
+        }
+        const positions = () => new Map(d.visibleItems.map(({ tileId }) => {
+          const node = nodes.get(tileId);
+          if (!node) throw new Error('Unregistered node');
+          return [tileId, parseFloat(node.style.transform.slice('translate('.length))];
+        }));
+        d.paint();
+        d.begin(0, clock);
+        let shifts = 0;
+        let worst = 0;
+        for (let i = 0; i < 89; i++) {
+          const x = -direction * (i + 0.5) * 170;
+          d.dragTo(x + direction * 0.001, clock);
+          advance(1);
+          const before = positions();
+          d.dragTo(x - direction * 0.001, clock);
+          advance(1);
+          const after = positions();
+          if (before.keys().next().value !== after.keys().next().value) shifts++;
+          for (const [id, position] of before) {
+            const next = after.get(id);
+            if (next !== undefined) worst = Math.max(worst, Math.abs(next - position));
+          }
+        }
+        expect(shifts).toBeGreaterThan(1);
+        expect(worst).toBeLessThan(0.1);
+        d.stop();
+      }
+    }
+  }
+});
+
+test('one 100 px wheel notch in either direction moves a picture', () => {
+  const d = new StripDriver(row, view, '60');
+  d.wheel(100, clock);
+  advance(60);
+  expect(d.position).toEqual({ tileId: '61', fraction: 0 });
+  d.wheel(-100, clock);
+  advance(60);
+  expect(d.position).toEqual({ tileId: '60', fraction: 0 });
+});

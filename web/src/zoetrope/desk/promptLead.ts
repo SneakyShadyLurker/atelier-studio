@@ -29,38 +29,51 @@ const wide = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Han
 /** Prefer a sentence, then a clause, then a space outside quotes and
  * template tokens. Indices always refer to the unmodified display string. */
 function boundary(text: string): number {
+  // Exclude only *paired* ranges. An unmatched bracket or an inch mark
+  // must not suppress all subsequent word and clause boundaries.
+  const paired = new Map<number, number>();
+  const stack: { start: number; closing: string }[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i] ?? '';
+    const open = stack.at(-1);
+    if (open?.closing === char) {
+      paired.set(open.start, i);
+      stack.pop();
+    } else {
+      const closing = pairs.get(char);
+      if (closing && !(char === '"' && /[0-9]/.test(text[i - 1] ?? ''))) {
+        stack.push({ start: i, closing });
+      }
+    }
+  }
+
   let length = 0;
   let index = 0;
+  let until = -1;
+  let sentence = 0;
   let clause = 0;
   let word = 0;
-  let first = 0;
-  const stack: string[] = [];
   for (const char of text) {
     const isWide = wide.test(char);
     length += isWide ? 2.5 : 1;
-    if (length > 190 && (first || word || clause)) break;
+    if (length > 80 && word) return sentence || clause || word;
     const end = index + char.length;
-    const closing = pairs.get(char);
-    if (char === stack.at(-1)) stack.pop();
-    else if (closing) stack.push(closing);
-    if (!stack.length) {
-      const sentence = /[。！？]/u.test(char) || (/[.!?]/.test(char) && /\s/.test(text[end] ?? ''));
+    until = Math.max(until, paired.get(index) ?? -1);
+    if (index > until) {
+      const stop = /[。！？]/u.test(char) || (/[.!?]/.test(char) && /\s/.test(text[end] ?? ''));
       const pause = /[,;:、，；：\n]/u.test(char);
-      if (sentence || pause || /\s/u.test(char) || isWide) {
-        const pos = /\s/u.test(char) ? index : end;
-        if (!first && pos > 0) first = pos;
-        if (length <= 80) {
-          word = pos;
-          if (length >= 24) {
-            if (sentence && text.length > 190) return pos;
-            if (pause || sentence) clause = pos;
-          }
+      const space = /\s/u.test(char);
+      if (stop || pause || space || isWide) {
+        word = space ? index : end;
+        if (length >= 24) {
+          if (stop && !sentence) sentence = word;
+          if (pause) clause = word;
         }
       }
     }
     index = end;
   }
-  return length <= 190 ? text.length : clause || word || first || text.length;
+  return length <= 80 ? text.length : sentence || clause || word || text.length;
 }
 
 export function promptLead(prompt: string): PromptLead {

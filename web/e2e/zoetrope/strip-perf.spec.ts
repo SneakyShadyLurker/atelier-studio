@@ -109,8 +109,8 @@ test('500 batches, drag across 60 pictures', async ({ browserName, page }, info)
   await expect(page.locator('body')).toHaveAttribute('data-settled', '1020');
   expect(result.crossed).toEqual(Array.from({ length: 61 }, (_, i) => String(i + 960)));
   expect(result.sizes).toEqual([1536]);
-  expect(result.minDecoded).toBeGreaterThan(0);
-  expect(result.minMounted).toBeGreaterThan(0);
+  expect(result.minDecoded).toBe(60);
+  expect(result.minMounted).toBe(60);
   expect(result.maxMounted).toBeLessThanOrEqual(60);
   if (browserName === 'chromium') {
     expect(result.canObserve).toBe(true);

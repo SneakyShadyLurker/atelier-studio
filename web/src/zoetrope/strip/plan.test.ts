@@ -61,3 +61,32 @@ test('window stays bounded and only real ends align to the margin', () => {
     expect(widths.at(-1)).toBe(width === 390 ? 2.5 : 4);
   }
 });
+
+test('a narrow front fills both sides and the newest end even on a wide stage', () => {
+  const row = items(2000).map(item => ({ ...item, ratio: '9:16' as const, batchId: item.tileId }));
+  for (const width of [1440, 1920, 2560]) {
+    for (const id of ['0', '1000', '1999']) {
+      const boxes = plan(row, id, { ...view, width });
+      const first = boxes[0];
+      const last = boxes.at(-1);
+      if (!first || !last) throw new Error('Empty row');
+      if (id !== '0') expect(first.x).toBeLessThanOrEqual(0.001);
+      if (id !== '1999') expect(last.x + last.width).toBeGreaterThanOrEqual(width - 0.001);
+      for (const [i, box] of boxes.entries()) {
+        const previous = boxes[i - 1];
+        if (previous) expect(box.x - previous.x - previous.width).toBeGreaterThanOrEqual(6.999);
+      }
+    }
+  }
+});
+
+test('hover on a short row keeps the outer edges of the batch still', () => {
+  const row = items(4);
+  for (const item of row) {
+    const boxes = plan(row, item.tileId, view);
+    expect(boxes[0]?.x).toBeCloseTo(43.2);
+    const last = boxes.at(-1);
+    if (!last) throw new Error('Missing last');
+    expect(last.x + last.width).toBeCloseTo(43.2 + 0.66 * view.width);
+  }
+});

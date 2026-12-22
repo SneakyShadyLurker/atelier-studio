@@ -71,7 +71,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - `driver` interpolates between neighbouring plans from a position held as `{ tileId, fraction }`, handles drag, wheel, momentum and settle, and writes styles to registered elements.
   - Accept: unit tests cover 1 to 4 pictures of every ratio, one item, an insert and a removal on either side of the reader, and a prepended page, each leaving the reader's picture where it was, and the three touch targets at 360, 390 and 768 px.
   - Covers: R1, R2, R3, R27. Depends on: none. → verify: unit (files) `src/zoetrope/strip`
-- [ ] **T0.2 Performance proof**
+- [x] **T0.2 Performance proof**
   - Files: new `web/e2e/zoetrope/proof.html`, `proof.tsx`, `strip-perf.spec.ts`; `playwright.config` (new projects `zoetrope` and `webkit-zoetrope` with `testDir: './e2e/zoetrope'`; `testIgnore` for that folder in `chromium`; `trace: 'on'` for the WebKit proof run, because the current policy keeps traces of failures only)
   - 500 batches, 2,000 pictures at the real thumbnail width of 1,536 px, clips mixed in. Scripted drag across 60 pictures at 4x CPU throttle; record frame intervals, long tasks, mounted slits and decoded image memory.
   - Accept: R6 met in Chromium; WebKit shows no visible stall in the recorded trace.
@@ -364,6 +364,20 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Base `eaf909a` differs from `a9a98a5` only by this plan and the spec. Saved the unmodified production build for T7.5. Bun 1.4.5, CSP verified, entry JS 448,966 bytes (158.02 kB gzip).
 - T0.1 passed 12 tests with 2,003 assertions. Checked all five ratios at counts 1 to 4, side taps at 360, 390 and 768 px, and reader stability during rest, drag and momentum. A failing equality check exposed fractional drift when an absolute index changed. Keeping the signed fraction and interpolating directly from it fixed both position and width without relaxing the assertions.
 - Operating decision for this run: the operator authorised milestone merges after checks and independent review, with no production deployment. Use the supplied isolated checkout throughout. Decide the checkpoints locally, documenting the limits of local evidence. No live renders.
+
+#### T0.2 proof
+
+- Adopted the design consultation's variable taper for wide stages, stable short rows and deferral of arrivals between two interpolating neighbours. Kept the whole front picture tappable, with at least 44 px of space on **both** sides even at an end. Touch-capable laptops keep desktop dimensions. The event pointer type selects tap or individual slit behaviour. Added regressions for these decisions (15 strip tests, 2,564 assertions total).
+- An initial 16.8 ms p95 and identical maximum came from timestamps quantised in 100 µs steps. Cross-origin isolation on the Chromium proof document alone gave 5 µs steps. No frames removed and the 16.7 ms bound is unchanged. The touch test compares widths by integer cross multiplication because 70% of 360 is exactly 252.
+- Three consecutive serial runs per engine, 1440 × 900. Before the series the CPU was 91% idle for Chromium and 83% for WebKit. Each run crossed all 60 picture boundaries from tile 960 to 1020, over 500 batches of four, including 167 silent clips. Synthetic studio artwork encoded at 1536 × 1536 with individual object URLs. All runs had 60 mounted slits and 60 loaded thumbnails throughout. The intrinsic RGBA estimate was 540 MiB including posters, excluding decoder caches and video buffers. This is a working set estimate, not measured process memory.
+
+| Engine | p95 ms | Maximum ms | Intervals per run | Tasks over 50 ms |
+|---|---|---|---|---|
+| Chromium at 4× | 16.67 / 16.67 / 16.67 | 16.67 / 16.67 / 16.67 | 247 / 247 / 247 | 0 / 0 / 0 |
+| WebKit | 26 / 27 / 26 | 50 / 53 / 51 | 246 / 246 / 246 | Observer unavailable |
+
+- Inspected all three WebKit screencasts. The strip advanced through the drag without a visible stall. Each maximum was the second interval, with no later interval above 37 ms. The recorded frames are coarser than the interval log. Keep the width driver and repeat on the integrated component at T2.1.
+- Touch emulation passed in both engines for each of 360, 390 and 768 px. Tested one step from each side and the front activation target, including letterboxed space, with screenshots. The proof records activation, the viewer comes at T2.5.
 
 ## Discovered (not approved)
 

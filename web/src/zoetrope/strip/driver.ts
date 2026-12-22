@@ -27,6 +27,7 @@ export class StripDriver {
   private lastTick = 0;
   private previous: string | null = null;
   private anchor: { id: string; fraction: number; dx: number } | null = null;
+  private deferred: readonly StripItem[] | null = null;
   private frame = 0;
   private dirty = true;
   private resting = false;
@@ -44,12 +45,14 @@ export class StripDriver {
 
   get position(): Readonly<Position> | null { return this.current; }
   get atRest() { return this.resting; }
+  get visibleItems() { return this.items.slice(this.start, this.start + WINDOW_SIZE); }
 
   private index() {
     this.indices.clear();
     this.items.forEach((item, index) => this.indices.set(item.tileId, index));
     this.plans.clear();
     this.start = -1;
+    this.announcedStart = -1;
   }
 
   private location() {
@@ -88,6 +91,18 @@ export class StripDriver {
     const old = this.current;
     const oldItems = this.items;
     const oldIndex = Math.round(this.location());
+    // If an arrival would split the two pictures currently under the
+    // finger, admit it on settle. Never defer a deletion or a scope swap.
+    this.deferred = null;
+    const neighbour = old && oldItems[oldIndex + Math.sign(old.fraction)];
+    if (old && old.fraction !== 0 && neighbour) {
+      const i = items.findIndex(item => item.tileId === old.tileId);
+      const j = items.findIndex(item => item.tileId === neighbour.tileId);
+      if (i >= 0 && j >= 0 && (j - i) * Math.sign(old.fraction) > 1) {
+        this.deferred = items;
+        items = items.filter((_, n) => n <= Math.min(i, j) || n >= Math.max(i, j));
+      }
+    }
     this.items = items;
     this.index();
     const index = old && this.indices.get(old.tileId);
@@ -224,6 +239,7 @@ export class StripDriver {
   private finish() {
     this.lastTick = 0;
     this.resting = true;
+    if (this.deferred) this.replace(this.deferred);
     this.paint();
     if (this.current) this.listener.settled?.(this.current.tileId);
   }
@@ -237,6 +253,11 @@ export class StripDriver {
   jump(tileId: string) {
     this.stop();
     this.anchor = null;
+    if (this.deferred) {
+      this.items = this.deferred;
+      this.deferred = null;
+      this.index();
+    }
     this.move(this.indices.get(tileId) ?? 0);
     this.finish();
   }

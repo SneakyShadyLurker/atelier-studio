@@ -116,3 +116,27 @@ test('touch steps by side, a mouse hits individual slits, reduced motion settles
   expect(d.position?.tileId).toBe('0');
   expect(d.atRest).toBe(true);
 });
+
+test('a late arrival between the interpolating neighbours waits until settle', () => {
+  for (const direction of [-1, 1]) {
+    const d = new StripDriver(row, view, '60');
+    const neighbour = document.createElement('div');
+    d.register(String(60 + direction), neighbour);
+    d.begin(0, 0);
+    d.dragTo(-70 * direction, 16);
+    advance(1);
+    const before = neighbour.style.cssText;
+    const index = direction > 0 ? 61 : 60;
+    const inserted = make(-1);
+    d.replace([...row.slice(0, index), inserted, ...row.slice(index)]);
+    expect(neighbour.style.cssText).toBe(before);
+    expect(d.visibleItems).not.toContain(inserted);
+    d.release(120);
+    advance(50);
+    expect(d.visibleItems).toContain(inserted);
+    expect(d.position).toEqual({ tileId: '60', fraction: 0 });
+    d.step(direction);
+    advance(50);
+    expect(d.position?.tileId).toBe('-1');
+  }
+});

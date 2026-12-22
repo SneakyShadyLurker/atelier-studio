@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zoetrope proof</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: black; color: white; font-family: sans-serif }
+    main { padding-top: 72px }
+    #strip { position: relative; height: min(54.5vh, 640px); overflow: hidden; touch-action: pan-y pinch-zoom; user-select: none }
+    .slit { position: absolute; inset: 0 auto auto 0; overflow: hidden; contain: strict; will-change: transform }
+    .slit img, .slit video { position: absolute; top: 0; left: 50%; height: 100%; min-width: 100%; object-fit: cover; transform: translateX(-50%); pointer-events: none }
+    .slit:not([data-open]) img { filter: grayscale(1) }
+    .slit video { visibility: hidden }
+    .slit[data-front] video { visibility: visible }
+    @media (hover: hover) { .slit:not([data-open]):hover img { filter: none } }
+    @media (width < 768px) { #strip { height: 41vh } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="./proof.tsx"></script>
+</body>
+</html>

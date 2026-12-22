@@ -38,7 +38,7 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
   const gutter = touch ? 44 : phone ? 16 : Math.min(width * 0.03, 44);
   const ratio = getRatioDefinition(focus.ratio);
   const aspect = ratio.w / ratio.h;
-  const front = Math.min(height * aspect, width * (phone || touch ? 0.7 : 0.58), width - gutter * 2);
+  const front = Math.min(height * aspect, width * (phone ? 0.7 : 0.58), width - gutter * 2);
   let first = index;
   let last = index;
   while (items[first - 1]?.batchId === focus.batchId) first--;
@@ -70,15 +70,48 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
     x += w;
   }
   const openWidth = front + siblings * (sibling + 8);
-  let offset = (width - openWidth) / 2 - openX;
-  if (end === items.length) offset = Math.max(offset, width - gutter - x);
-  if (start === 0) offset = Math.min(offset, gutter);
-  // A short row cannot touch both margins. Honour the end being read.
-  if (index === items.length - 1 && index > 0) offset = width - gutter - x;
-  if (index === 0 && items.length > 1) offset = gutter;
-  if (items.length === 1) offset = (width - front) / 2;
-  offset = clamp(offset, gutter - frontX, width - gutter - front - frontX);
-  for (const box of result) box.x += offset;
+  let openLeft = (width - openWidth) / 2;
+  const right = x - openX - openWidth;
+  if (end === items.length) openLeft = Math.max(openLeft, width - gutter - right - openWidth);
+  // Short rows stay aligned with the text, even when hovering between siblings.
+  if (start === 0) openLeft = Math.min(openLeft, gutter + openX);
+  const localFront = frontX - openX;
+  openLeft = clamp(openLeft, gutter - localFront, width - gutter - front - localFront);
+  for (const box of result) box.x += openLeft - openX;
+
+  // If a *virtual* edge is visible (a narrow portrait on a wide screen),
+  // slow the taper just enough to reach the edge. Preserve the gaps and
+  // the largest slit, and never inflate a short, fully loaded history.
+  function extend(side: -1 | 1, missing: number, inner: number, count: number) {
+    if (missing <= 0 || count < 2) return;
+    const base = width * (phone ? 0.075 : 0.05);
+    const floor = phone ? 2.5 : 4;
+    let low = 0.79;
+    let high = 1;
+    let target = missing;
+    for (let i = 0; i < count; i++) target += result[inner + side * i]?.width ?? 0;
+    for (let j = 0; j < 12; j++) {
+      const rate = (low + high) / 2;
+      let total = 0;
+      let size = base;
+      for (let i = 0; i < count; i++, size *= rate) total += Math.max(floor, size);
+      if (total < target) low = rate;
+      else high = rate;
+    }
+    let shift = 0;
+    let size = base;
+    for (let i = 0; i < count; i++, size *= high) {
+      const box = result[inner + side * i];
+      if (!box) return;
+      const next = Math.max(floor, size);
+      const growth = next - box.width;
+      box.x += side === 1 ? shift : -shift - growth;
+      box.width = next;
+      shift += growth;
+    }
+  }
+  if (start > 0) extend(-1, openLeft - openX, first - start - 1, first - start);
+  if (end < items.length) extend(1, width - openLeft - openWidth - right, last - start + 1, end - last - 1);
   return result;
 }
 

@@ -1,0 +1,63 @@
+import { expect, test } from 'bun:test';
+import { RATIO_VALUES } from '@atelier/shared';
+import { getRatioDefinition } from '../../lib/ratios';
+import { plan, tapTarget, type StripItem } from './plan';
+
+const view = { width: 1440, height: 480, touch: false };
+const items = (n: number): StripItem[] => Array.from({ length: n }, (_, i) => ({
+  tileId: String(i), batchId: String(Math.floor(i / 4)), ratio: '3:4',
+}));
+
+for (const ratio of RATIO_VALUES) {
+  test(`one to four ${ratio} pictures, with each picture in front`, () => {
+    const { w, h } = getRatioDefinition(ratio);
+    for (let count = 1; count <= 4; count++) {
+      const row = items(count).map(item => ({ ...item, ratio }));
+      for (const { tileId } of row) {
+        const boxes = plan(row, tileId, view);
+        expect(boxes).toHaveLength(count);
+        const front = boxes.find(box => box.tileId === tileId);
+        if (!front) throw new Error('missing front');
+        expect(front.width / front.height).toBeCloseTo(w / h, 8);
+        expect(front.height).toBeLessThanOrEqual(view.height);
+        for (const [i, box] of boxes.entries()) {
+          const prior = boxes[i - 1];
+          if (prior) expect(box.x - prior.x - prior.width).toBeCloseTo(8);
+          expect(box.width).toBeLessThanOrEqual(front.width);
+          expect(box.height).toBe(front.height);
+        }
+        for (const width of [360, 390, 768]) {
+          const touch = plan(row, tileId, { ...view, width, touch: true }).find(box => box.tileId === tileId);
+          if (!touch) throw new Error('missing touch front');
+          expect(touch.width).toBeLessThanOrEqual(0.7 * width);
+          expect(touch.width).toBeGreaterThanOrEqual(44);
+          expect(touch.x).toBeGreaterThanOrEqual(44 - 1e-8);
+          expect(width - touch.x - touch.width).toBeGreaterThanOrEqual(44 - 1e-8);
+          expect(tapTarget('touch', 43, touch, 'other')).toBe(-1);
+          expect(tapTarget('touch', width - 43, touch, 'other')).toBe(1);
+          expect(tapTarget('touch', touch.x + 1, touch, null)).toBe(tileId);
+          expect(tapTarget('mouse', 43, touch, 'other')).toBe('other');
+        }
+      }
+    }
+  });
+}
+
+test('window stays bounded and only real ends align to the margin', () => {
+  const row = items(2000);
+  expect(plan([], 'none', view)).toEqual([]);
+  expect(plan(row, 'none', view)).toEqual([]);
+  const left = plan(row, '0', view)[0];
+  const right = plan(row, '1999', view).at(-1);
+  expect(left?.x).toBeCloseTo(43.2);
+  if (!right) throw new Error('missing last');
+  expect(right.x + right.width).toBeCloseTo(view.width - 43.2);
+  for (const width of [390, 1440]) {
+    const boxes = plan(row, '1000', { ...view, width });
+    expect(boxes.length).toBeLessThanOrEqual(60);
+    const closed = boxes.filter(box => Number(box.tileId) > 1003);
+    const widths = closed.map(box => box.width);
+    expect(widths).toEqual([...widths].sort((a, b) => b - a));
+    expect(widths.at(-1)).toBe(width === 390 ? 2.5 : 4);
+  }
+});

@@ -64,7 +64,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 
 ## M0 Proof
 
-- [ ] **T0.1 Strip geometry and driver**
+- [x] **T0.1 Strip geometry and driver**
   - Files: new `web/src/zoetrope/strip/plan.ts`, `plan.test.ts`, `driver.ts`, `driver.test.ts`
   - `plan(items, focusId, viewport)` returns x, width and height for the slits in the window: the front picture keeps its shape, its batch shares the open space, everything else narrows by distance to a minimum of 4 px (2.5 px on phones). The row aligns to the page margin at either end.
   - On touch input the strip is one swipe surface with three targets: the front picture, everything left of it, everything right of it. The front picture is at most 70% of the width, which leaves each side at least 44 px at 360 px. Decided by the event's `pointerType`, so a laptop with a touchscreen gets both behaviours.
@@ -359,7 +359,11 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 ## Measurements
 
-(none yet)
+### M0, 2026-12-22
+
+- Base `eaf909a` differs from `a9a98a5` only by this plan and the spec. Saved the unmodified production build for T7.5. Bun 1.4.5, CSP verified, entry JS 448,966 bytes (158.02 kB gzip).
+- T0.1 passed 12 tests with 2,003 assertions. Checked all five ratios at counts 1 to 4, side taps at 360, 390 and 768 px, and reader stability during rest, drag and momentum. A failing equality check exposed fractional drift when an absolute index changed. Keeping the signed fraction and interpolating directly from it fixed both position and width without relaxing the assertions.
+- Operating decision for this run: the operator authorised milestone merges after checks and independent review, with no production deployment. Use the supplied isolated checkout throughout. Decide the checkpoints locally, documenting the limits of local evidence. No live renders.
 
 ## Discovered (not approved)
 

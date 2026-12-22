@@ -12,10 +12,10 @@ import btn from '../../styles/buttons.module.css';
 import styles from '../../styles/dialog.module.css';
 import local from './index.module.css';
 
-export default function SaveTemplateDialog() {
+export default function SaveTemplateDialog({ keepSubmitFocus = false }: { keepSubmitFocus?: boolean }) {
   const prompt = useAtelierStore((state) => state.saveTemplatePrompt);
   if (prompt === null) return null;
-  return <SaveTemplateDialogInner prompt={prompt} />;
+  return <SaveTemplateDialogInner prompt={prompt} keepSubmitFocus={keepSubmitFocus} />;
 }
 
 function messageForError(error: unknown): string {
@@ -27,7 +27,7 @@ function messageForError(error: unknown): string {
   return 'Couldn’t reach the server. Try again.';
 }
 
-function SaveTemplateDialogInner({ prompt }: { prompt: string }) {
+function SaveTemplateDialogInner({ prompt, keepSubmitFocus }: { prompt: string; keepSubmitFocus: boolean }) {
   const close = useAtelierStore((state) => state.closeSaveTemplate);
   // Dismissals play the shared exit; the post-save close stays instant
   // (action-driven dismissal — the toast is the feedback).
@@ -122,7 +122,14 @@ function SaveTemplateDialogInner({ prompt }: { prompt: string }) {
             >
               Cancel
             </button>
-            <button type="button" className={btn.primary} onClick={save} disabled={!canSave}>
+            <button
+              type="button"
+              className={keepSubmitFocus ? `${btn.primary} ${local.save}` : btn.primary}
+              onClick={save}
+              disabled={!canSave && !(busy && keepSubmitFocus)}
+              aria-disabled={busy && keepSubmitFocus || undefined}
+              aria-busy={busy && keepSubmitFocus || undefined}
+            >
               {busy ? 'Saving…' : 'Save template'}
             </button>
           </div>

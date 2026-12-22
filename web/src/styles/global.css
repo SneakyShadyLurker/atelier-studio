@@ -506,3 +506,12 @@ div[data-toast-host='contained'] {
     width: 4px;
   }
 }
+
+:root[data-ui='zoetrope'] :is(button, a, [role='button'], [role='switch']):focus-visible {
+  outline-offset: 3px;
+}
+
+:root[data-ui='zoetrope'] [data-tip-label] {
+  font-size: var(--text-sm);
+  padding: 6px 10px;
+}

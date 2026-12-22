@@ -105,7 +105,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Everything is scoped to `:root[data-ui='zoetrope']`, so `tokens.css` and its byte parity with the handoff stay untouched.
   - Accept: the test computes AA contrast for every text and control pair in both rooms and rejects any token with chroma.
   - Covers: R20, R21, R22. Depends on: T1.2. → verify: unit (files), `typeScale.test.ts`, `designSystemDrift.test.ts`, build
-- [ ] **T1.4 Shared pieces in the new look**
+- [x] **T1.4 Shared pieces in the new look**
   - Files: `web/src/styles/{buttons,dialog,menuShell,field,switch,tabs,surface,sheet,disclosure,type}.module.css`, `Toast`, `OverflowMenu`, `StateView`, `DialogShell` stylesheets
   - Restyle through tokens; add a scoped rule only where shape differs. Empty and error states drop the etching and speak in large type. Errors carry a word and an icon, never colour alone.
   - Accept: every dialog, menu, sheet, toast, tooltip and field is checked at rest, hover, focus, disabled and busy, in both rooms.
@@ -427,6 +427,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Used the two subsets brought forward for T0.3. Atelier Display is 60,220 bytes and Atelier Text 34,312. The font licence records the source files, checksums, axis limits, name checks and subsetting recipe. Both mirror the existing Latin range, with system fallback. The original theme tokens and handoff remain unchanged.
 - Adopted the reviewed monochrome palette. The room and inverse surfaces each resolve their own text, controls and status aliases. The smallest ratios occur against the soft surface. Third ink measures 5.816:1 in black and 5.100:1 in white. Control edges measure 4.101:1 and 3.572:1 respectively. Text is tested at 4.5:1 even at display sizes. Dividers are decorative.
 - The initial test applied parent and child selectors together in file order. It now resolves the parent first, then the inverse child. Corrected the range comparison's type. The final focused run passed 49 tests and 2,397 assertions across tokens, handoff parity, type scale, breakpoints and design drift. Typecheck, focused lint, production build and CSP passed.
+
+#### T1.4 shared controls and overlays
+
+- Adopted inverse menus and tooltips, room-coloured dialogs with control edges and a 78% veil, hollow destructive actions, bold errors with a symbol, 44 px state headings (32 on phones) and full-contrast pending actions. Reused the field edge, type roles, disclosure tracks, surface lifecycles, keyboard scopes, motion and reduced-motion rules. DialogShell uses the shared dialog stylesheet. The picker and full-prompt card have their own borders, so both owners also needed a scoped edge.
+- The Save template button shrank 4.5 px when a request started on desktop and native disabling dropped focus. In the new look it now reserves the label width, keeps focus and uses the existing submission guard while busy. A held offline request verifies one submit across two presses, then failure with the typed name intact. The shared description form exposes its pending state for styling. No credentials entered and no real generation.
+- Fixed the initial fixture's matching of module imports as API calls and its mounting of a closed Move popover. Verified switch hover and rest separately and used native Option+Tab in WebKit. The independent built-app check opened a batch menu and the key dialog at 1440 in white and 390 in black. The first phone click missed during drawer motion. Rechecked after verifying the button owned its centre point. The sheet reached 844 px exactly. These were local browser viewports.
+- Typecheck, affected-file lint, 340 focused tests (3,590 assertions), build and CSP passed. The new suite passed 18/18 per engine, including a separate touch and reduced-motion pass per room. Inspected 140 captures of dialogs, menus, fields, confirmation, error, empty, toast, tooltip and busy states. Existing overlay and native-anchor suites passed serially with no baseline edits. Chromium 186/186 in 6.7 min, WebKit 165/165 in 5.8 min, Firefox 165/165 in 5.1 min.
 
 ## Discovered (not approved)
 

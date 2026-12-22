@@ -362,3 +362,7 @@
     min-height: 44px;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .promptTip {
+  border-color: var(--line-control);
+}

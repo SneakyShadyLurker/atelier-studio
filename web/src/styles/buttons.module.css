@@ -352,3 +352,41 @@
     backdrop-filter: none;
   }
 }
+
+:global(:root[data-ui='zoetrope']) :is(.primary, .secondary, .danger, .ai) {
+  border-radius: var(--radius-sheet);
+  font-size: var(--text-md);
+}
+
+:global(:root[data-ui='zoetrope']) .danger {
+  background: transparent;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  font-weight: 700;
+}
+
+@media (hover: hover) {
+  :global(:root[data-ui='zoetrope']) :is(.secondary, .ai):hover:not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    filter: none;
+  }
+
+  :global(:root[data-ui='zoetrope']) .danger:hover:not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
+    background: var(--ink);
+    color: var(--bg);
+    filter: none;
+  }
+}
+
+:global(:root[data-ui='zoetrope']) :is(.primary, .secondary, .danger, .ai, .icon, .iconAction, .starBtn):is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+  background: var(--soft);
+  color: var(--ink-3);
+  border-color: var(--line-control);
+  opacity: 1;
+}
+
+:global(:root[data-ui='zoetrope']) :is(.primary, .secondary, .danger, .ai, .icon, .iconAction, .starBtn, .tileAction)[aria-busy='true'] {
+  opacity: 1;
+  cursor: progress;
+}

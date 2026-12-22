@@ -463,3 +463,46 @@
     backdrop-filter: none;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:global(:root[data-ui='zoetrope']) .dialog {
+  border-color: var(--line-control);
+}
+
+:global(:root[data-ui='zoetrope']) .title {
+  font-size: var(--text-display);
+  line-height: 1.05;
+  letter-spacing: 0;
+  margin-bottom: 12px;
+}
+
+:global(:root[data-ui='zoetrope']) .body {
+  font-size: var(--text-md);
+}
+
+:global(:root[data-ui='zoetrope']) :is(.fieldError, .inlineError) {
+  font-weight: 700;
+  font-size: var(--text-sm);
+}
+
+:global(:root[data-ui='zoetrope']) :is(.fieldError, .inlineError)::before {
+  content: '!' / '';
+  display: inline-grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  line-height: 1;
+  margin-inline-end: 0.5em;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+
+:global(:root[data-ui='zoetrope']) :is(.fieldLink:disabled, .choiceChip:disabled, .choiceChip:has(input:disabled)) {
+  opacity: 1;
+  color: var(--ink-3);
+  background: var(--soft);
+}

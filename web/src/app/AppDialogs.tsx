@@ -168,7 +168,7 @@ export function AppDialogs({ studio }: { studio: Studio }) {
           <LazyByokDialog />
         </Suspense>
       )}
-      <SaveTemplateDialog />
+      <SaveTemplateDialog keepSubmitFocus={studio.ui === 'zoetrope'} />
       <Toast />
       <ModerationNotice />
     </>

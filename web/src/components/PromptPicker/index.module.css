@@ -1281,3 +1281,17 @@
   padding-top: 10px;
 }
 
+
+:global(:root[data-ui='zoetrope']) .panel {
+  border-color: var(--line-control);
+}
+
+:global(:root[data-ui='zoetrope']) .header h2 {
+  font-size: var(--text-xl);
+  letter-spacing: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

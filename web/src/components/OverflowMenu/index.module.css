@@ -72,3 +72,7 @@
   background: var(--line);
 }
 
+
+:global(:root[data-ui='zoetrope']) .row[data-danger='true'] {
+  font-weight: 700;
+}

@@ -192,3 +192,25 @@
 .toastSoft svg {
   color: var(--ink-2);
 }
+
+:global(:root[data-ui='zoetrope']) .toast {
+  border-radius: var(--radius-panel);
+  font-size: var(--text-md);
+  box-shadow: var(--shadow-2);
+  overflow-wrap: anywhere;
+}
+
+:global(:root[data-ui='zoetrope']) .toastError {
+  background: var(--bg);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  font-weight: 700;
+}
+
+:global(:root[data-ui='zoetrope']) .toastError svg {
+  color: currentColor;
+}
+
+:global(:root[data-ui='zoetrope']) .toastSoft {
+  border-color: var(--line-control);
+}

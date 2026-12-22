@@ -1,0 +1,366 @@
+# Zoetrope build plan
+
+Spec: `docs/specs/zoetrope.md` (R1 to R41, D1 to D7). Reviewed once by a second model on 2026-12-22: 9 blockers and 8 concerns, all applied below. By the operator's choice the corrected text had no second review. Mockup: `docs/plans/zoetrope-mockup/`, kept locally and not in the repository. Base: `a9a98a5` on `main`.
+Tick a task only when its check has passed. New work found on the way goes under "Discovered (not approved)".
+
+## Goal
+
+Replace the Atelier web client's look and structure with the Zoetrope design, with no lost function, by building it beside the current UI in production and removing the old one at the end.
+
+## Approach
+
+1. **One app, two shells.** `App.tsx` splits into a shared layer (data, handlers, dialogs) and a Classic shell. The new shell is a second consumer of the same layer, so generation, history, queue, archive and moderation keep one implementation.
+2. **A switch, not a long branch.** `data-ui` on `<html>` picks the shell. Each milestone merges to `main` and can ship. Views not rebuilt yet open the current ones inside the new frame.
+3. **Reuse the hard parts.** The vertical feed (`Canvas`) becomes Line up. The Lightbox, prompt editors, reviews, queue and native anchors keep their logic and get new clothes. The strip, the desk and the rolled sentence are the new code.
+4. **Prove the risky piece first.** M0 measures the strip with 2,000 pictures and checks the sentence with real-length prompts before anything depends on them.
+
+## Milestones and ship points
+
+| M | Result | A person using the new look gets | Size |
+|---|---|---|---|
+| M0 | Proof | Nothing yet; a go or no-go | S |
+| M1 | Frame | New top bar, type, monochrome, Collections page, around today's feed and Composer | L |
+| M2 | Strip | Slits, room tone, viewer, Line up | L |
+| M3 | Desk | The sentence, rolling words, settings line, all composing | L |
+| M4 | Archive, search, phone | The rest of the main screen | M |
+| M5 | Library and text models | Both managed areas rebuilt | L |
+| M6 | Destination collection | New batches land where you choose (API and web) | M |
+| M7 | Cutover | The only UI; Classic removed | L |
+
+Each of M1 to M7 ends in a ship point: the milestone gate, one `adversarial-verification` pass over the milestone's cumulative diff, then the operator decides whether to ship it. M0 ends in an operator checkpoint instead. M7 has two ship points (T7.1 and T7.6).
+
+Tasks run in order, one writer in this checkout. M6 touches the API, the submit path and the activity readouts, so it can move anywhere after M3.
+
+## Global constraints (copy into every brief)
+
+- Read `docs/web-conventions.md` before editing `web/src`. Its rules hold for new code unless this plan names the exception.
+- No new runtime dependency. React 19, React Compiler, TanStack Query and Virtual, Zustand and platform features only.
+- Classic must behave exactly as before until M7. A change to a shared file keeps every existing test green without editing its expectations, unless the task names the test.
+- No view transition for the strip or the desk. `document.startViewTransition` is React's alone.
+- The strip's animation loop owns `transform`, `width` and `height` of slits; React owns which slits exist and what is inside them. Never set React state per frame.
+- Handlers read live state (`useAtelierStore.getState()` or live props) at the moment of the press. A deferred snapshot is for rendering only. A paid request is never built from a stale one.
+- Every control has a visible label or an `aria-label`, works by keyboard, and meets the touch floor under `@media (hover: none), (any-pointer: coarse)`.
+- Copy: sentence case, plain verbs, no subtitles, no middle dots, no uppercase, no arrows in labels.
+- New CSS uses role tokens: `--text-*` sizes, `--radius-*`, `--dur-*`, `--ease-*`, `--m-*`. Breakpoint is `(width < 768px)` / `(width >= 768px)`.
+- This is a public repository. No private hostnames, provider names, private model row ids, or personal data in code, fixtures, docs or messages. Fixtures use the synthetic data in `web/e2e/studio/fixture.ts`.
+- No GPU or paid renders for testing. Use the mock provider or the offline studio fixture.
+
+## Checks
+
+Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
+
+| Name | Command |
+|---|---|
+| unit (files) | `cd web && bunx bun@1.4.5 test <files> --preload ./test/setup.ts --isolate` |
+| unit (web) | `cd web && bunx bun@1.4.5 test src test scripts --preload ./test/setup.ts --isolate` |
+| static | `bun run typecheck && bun run lint` |
+| build | `bun run verify:csp` (builds, then checks the CSP hashes) |
+| new browser lanes | `cd web && ATELIER_E2E_PORT=<free port> bunx playwright test --project=zoetrope`, then the same with `--project=webkit-zoetrope` |
+| Classic lanes | the seven or eight existing projects, one at a time |
+
+**Milestone gate:** static, unit (web), build, both new browser lanes, and the Classic lanes that cover the shared files touched. All Classic lanes run at M1 and at T7.1. The Classic lanes are serial and took about two hours in total when last measured (2026-12-19), so they never sit in a task's inner loop, and nothing else heavy runs beside them.
+
+---
+
+## M0 Proof
+
+- [ ] **T0.1 Strip geometry and driver**
+  - Files: new `web/src/zoetrope/strip/plan.ts`, `plan.test.ts`, `driver.ts`, `driver.test.ts`
+  - `plan(items, focusId, viewport)` returns x, width and height for the slits in the window: the front picture keeps its shape, its batch shares the open space, everything else narrows by distance to a minimum of 4 px (2.5 px on phones). The row aligns to the page margin at either end.
+  - On touch input the strip is one swipe surface with three targets: the front picture, everything left of it, everything right of it. The front picture is at most 70% of the width, which leaves each side at least 44 px at 360 px. Decided by the event's `pointerType`, so a laptop with a touchscreen gets both behaviours.
+  - `driver` interpolates between neighbouring plans from a position held as `{ tileId, fraction }`, handles drag, wheel, momentum and settle, and writes styles to registered elements.
+  - Accept: unit tests cover 1 to 4 pictures of every ratio, one item, an insert and a removal on either side of the reader, and a prepended page, each leaving the reader's picture where it was, and the three touch targets at 360, 390 and 768 px.
+  - Covers: R1, R2, R3, R27. Depends on: none. → verify: unit (files) `src/zoetrope/strip`
+- [ ] **T0.2 Performance proof**
+  - Files: new `web/e2e/zoetrope/proof.html`, `proof.tsx`, `strip-perf.spec.ts`; `playwright.config` (new projects `zoetrope` and `webkit-zoetrope` with `testDir: './e2e/zoetrope'`; `testIgnore` for that folder in `chromium`; `trace: 'on'` for the WebKit proof run, because the current policy keeps traces of failures only)
+  - 500 batches, 2,000 pictures at the real thumbnail width of 1,536 px, clips mixed in. Scripted drag across 60 pictures at 4x CPU throttle; record frame intervals, long tasks, mounted slits and decoded image memory.
+  - Accept: R6 met in Chromium; WebKit shows no visible stall in the recorded trace.
+  - If it fails, in this order: animate `clip-path` and `transform` in place of `width`; replace the live greyscale filter with a small monochrome copy cached per thumbnail, so closed slits stay grey; reduce the window. If all three fail, stop and bring the numbers to the operator.
+  - Covers: R6. Depends on: T0.1. → verify: `strip-perf.spec.ts` passes three times in a row on an idle machine, numbers noted here
+- [ ] **T0.3 The sentence with real-length prompts**
+  - Files: new `web/src/zoetrope/desk/promptLead.ts`, `promptLead.test.ts`; proof page section
+  - `promptLead(prompt)` returns the opening phrase and the rest; for an Ideogram caption it reads `high_level_description`; for anything else that is JSON it falls back to plain text.
+  - Show 60, 600, 2,000 and 6,000 characters, a JSON caption, a prompt in another script, and a template with 30 words, at 1440, 1024 and 390 px, in both rooms.
+  - Covers: R12, R33. Depends on: T0.2. → verify: unit (files); screenshots
+- [ ] **Checkpoint 0.** Show the operator the measured strip, the touch behaviour at phone width and the sentence screenshots. Go, adjust or stop. D4 is confirmed here.
+
+## M1 Frame
+
+- [ ] **T1.1 Split `App.tsx`**
+  - Files: `web/src/App.tsx`; new `web/src/app/useStudio.ts`, `web/src/app/AppDialogs.tsx`, `web/src/app/ClassicShell.tsx`
+  - `useStudio()` owns the queries, derived model, ratio and duration, `useRollQueueSubmit`, and every handler now in `AppContent`. `AppDialogs` owns Story, Character card, confirms, key manager, Save template, Toast and Moderation notice. `ClassicShell` renders today's tree from them.
+  - Tests edited here, and only for where code lives: `web/test/react18Patterns.test.ts` (model map and `useGenerate(modelById)`), `web/test/designSystemDrift.test.ts` (the two view-transition declarations and the owner inventory), `web/test/reactCompiler.test.ts` (add `useStudio.ts` and `ClassicShell.tsx` to the hot files). Each keeps the rule it checks.
+  - Accept: a pure move. Every `App.*.test.tsx` passes unedited, `App.renderStability.test.tsx` included.
+  - Covers: R37, R38. Depends on: Checkpoint 0. → verify: unit (web), static
+- [ ] **T1.2 The switch**
+  - Files: new `web/src/lib/uiChoice.ts`, `web/src/lib/readerPosition.ts` and tests; new `web/src/zoetrope/Shell.tsx` (minimal: today's views and a "Back to the old look" button, filled in by T1.5); `web/src/components/Canvas/index.tsx`; `web/index.html`; `infra/docker/web.nginx.conf`; `web/src/hooks/useTheme.ts`; `web/test/useTheme.test.tsx`; `web/src/components/Sidebar/index.tsx`; `App.tsx`
+  - `atelier.ui` in localStorage, default Classic. The inline bootstrap sets `data-ui` and the room before first paint; with "Follow the picture" it reuses the last tone. Both CSP copies get the new hash. The sidebar footer offers "Try the new look"; the new shell offers "Back to the old look".
+  - Switching swaps the shell without a reload, so the query cache and store stay. `readerPosition` records scope, search, batch and tile before the swap; the arriving shell lands there instead of at the newest end, once. T2.1 reads the same record.
+  - The new shell is a lazy chunk; the entry chunk grows by at most 2 KB compressed.
+  - Accept: switching keeps draft, queue, view, search and, in both directions, a batch on an older page. Blocked storage falls back to Classic. No flash of the other look on reload.
+  - Covers: R20, R37. Depends on: T1.1. → verify: unit (files), build, `switch.spec.ts` (new)
+- [ ] **T1.3 Type and tokens**
+  - Files: new `web/public/fonts/AtelierDisplay-VF.woff2`, `AtelierText-VF.woff2`; `web/public/fonts/LICENSE-fonts.txt`; new `web/src/styles/zoetrope/tokens.css`, imported by `global.css`; new `web/test/zoetropeTokens.test.ts`
+  - Subset builds of Imbue (weight 100 to 900, optical size) and Hanken Grotesk (300 to 700), OFL 1.1, renamed as the existing fonts are; check each upstream licence for a reserved name and record sources and the build recipe. Latin set as today, system fallback for other scripts.
+  - Everything is scoped to `:root[data-ui='zoetrope']`, so `tokens.css` and its byte parity with the handoff stay untouched.
+  - Accept: the test computes AA contrast for every text and control pair in both rooms and rejects any token with chroma.
+  - Covers: R20, R21, R22. Depends on: T1.2. → verify: unit (files), `typeScale.test.ts`, `designSystemDrift.test.ts`, build
+- [ ] **T1.4 Shared pieces in the new look**
+  - Files: `web/src/styles/{buttons,dialog,menuShell,field,switch,tabs,surface,sheet,disclosure,type}.module.css`, `Toast`, `OverflowMenu`, `StateView`, `DialogShell` stylesheets
+  - Restyle through tokens; add a scoped rule only where shape differs. Empty and error states drop the etching and speak in large type. Errors carry a word and an icon, never colour alone.
+  - Accept: every dialog, menu, sheet, toast, tooltip and field is checked at rest, hover, focus, disabled and busy, in both rooms.
+  - Covers: R21, R22, R23. Depends on: T1.3. → verify: `overlays-look.spec.ts` (new, screenshots at 1440 and 390), existing overlay and anchor lanes green
+- [ ] **T1.5 Shell and top bar**
+  - Files: `web/src/zoetrope/Shell.tsx`; new `TopBar.tsx`, `ScopeMenu.tsx`, `MenuSheet.tsx` with styles; `web/src/styles/global.css` (`--content-inset-left: 0`)
+  - Hosts the current Canvas, Composer, Archive, Prompt Library and Text models as they are. Scope menu lists Unsorted, Pinned and collections with counts, or the archive's scopes inside the Archive. At phone width: name, scope, search, Menu.
+  - Reuses `buildLibraryRows`, `scopeTitle`, `useUrlState`, `usePromptLibrary`, `useTextModelsEntry`. Keeps the skip link, the page `<h1>` and per-view error boundaries.
+  - Accept: every current URL opens the same thing in both looks; Back and Forward work; access rules match.
+  - Covers: R24, R27, R38. Depends on: T1.4. → verify: `navigation.spec.ts` (new)
+- [ ] **T1.6 Collections page**
+  - Files: new `web/src/hooks/useCollectionRows.ts` (moved out of `Sidebar/index.tsx`, used by both); new `web/src/zoetrope/Collections/`; `web/src/store/atelier.ts`, `urlState.ts`, `lib/viewChrome.ts`, `lib/viewNav.ts` (view kind `collections`, `?view=collections`); `web/src/hooks/useClearAll.ts`, `web/src/api/history.ts`, `web/src/app/AppDialogs.tsx`, `web/test/archive.test.tsx`, `web/src/api/history.test.ts` (Archive all)
+  - One strip per scope from its newest loaded page, fetched when the row nears the viewport. Create, rename, reorder by drag and keyboard, delete, counts, Archive all.
+  - Archive all is destructive and today takes its scope from the current view, which on this page would mean every collection. The scope is captured when the dialog opens and passed to both its text and the request. `clearHistory` accepts only Unsorted, Pinned or a collection by type and throws on anything else at run time. It is offered where it is today: Unsorted and collections, not while searching.
+  - Accept: archiving one collection from this page leaves every other scope and its running work untouched; `sidebarCollections.test.tsx` passes unedited. Classic opens Unsorted for the new URL.
+  - Covers: R26. Depends on: T1.5. → verify: unit (files), `collections.spec.ts` (new)
+- [ ] **T1.7 Look-independent feed**
+  - Files: `Canvas`, `Batch`, `tile/*` styles; `web/src/hooks/useComposerViewportInsets.ts` if the new frame needs it
+  - The feed and Composer read correctly in the new palette without a sidebar.
+  - Covers: R38. Depends on: T1.5. → verify: screenshots at four widths; all Classic lanes
+- [ ] **Ship point M1.** Milestone gate plus all Classic lanes, review, operator's call.
+
+## M2 Strip
+
+- [ ] **T2.1 The strip with live history**
+  - Files: new `web/src/zoetrope/strip/Strip.tsx`, `useStripItems.ts`, `useStripFollow.ts` with tests; `store/atelier.ts` (strip anchor per scope, seeded from `readerPosition`); `Shell.tsx`
+  - Consumes `useHistory(view, q)` (already oldest first) and the store's `followAnchorId`. Windowed mounting, older-page loading and Retry, "newer pictures" button, placeholder data while a scope loads, page trimming through `hooks/historyRetention.ts` only when the reader rests at the newest end.
+  - The feed's follow signal also fires for other sources, so the strip follows only batch ids this tab submitted.
+  - One tab stop with arrow keys inside, each slit named by picture and prompt opening; the open batch is announced once when the strip settles.
+  - Accept: R3 and R4 hold in tests that insert, prepend and remove during rest, drag and momentum.
+  - Covers: R1, R2, R3, R4, R5, R6. Depends on: M1. → verify: unit (files), `strip.spec.ts`, `strip-perf.spec.ts` on the live component
+- [ ] **T2.2 What a slit can hold**
+  - Files: new `web/src/hooks/useTileMedia.ts` (moved out of `ImageTile`, used by both); new `web/src/zoetrope/strip/Slit*.tsx`; reuse `ClipFrame`, `TilePlaceholder`'s readouts and cancel, `lib/stepEta.ts`
+  - Thumbnail through `useCachedMedia`, original as fallback, Retry. No download starts for slits passed at speed. Rendering, queued, failed, removed and clip states.
+  - Accept: a batch finishing while open or as a slit never changes its neighbours' positions beyond its own opening.
+  - Covers: R1, R9, R10. Depends on: T2.1. → verify: `ImageTile` tests unedited, `strip-states.spec.ts`
+- [ ] **T2.3 Batch row and read-only sentence**
+  - Files: new `web/src/hooks/useBatchActions.ts` (moved out of `Batch/index.tsx`, used by both); new `web/src/zoetrope/desk/BatchRow.tsx`, `Sentence.tsx`
+  - Reuses `BatchOverflowMenu`, `MovePopover`, `Moss/Review`, `BatchPrompt`, `useTogglePin`, `useArchiveUndoToast`. After a removal, focus and strip go to the next batch, else the previous, else the empty frame; Undo returns to the restored one.
+  - `BatchPrompt` gains a separate stored text, so the card opens and Copy works whenever what is shown differs from what is stored. Classic passes one text and is unchanged.
+  - The current Composer stays docked in its collapsed bar until M3.
+  - Covers: R7, R12. Depends on: T2.2. → verify: `Batch` tests unedited, `batch-row.spec.ts`
+- [ ] **T2.4 Room tone**
+  - Files: new `web/src/zoetrope/room/tone.ts`, `useRoom.ts` with tests; `useTheme.ts`
+  - Mean brightness from a 16 by 16 sample of the cached thumbnail, remembered per tile for the session. A band around the threshold prevents flicker between similar pictures. No sample yet means no change.
+  - Accept: a held arrow key across alternating black and white batches produces at most one change per second.
+  - Covers: R20. Depends on: T2.1. → verify: unit (files) with fake timers, `room.spec.ts`
+- [ ] **T2.5 Viewer**
+  - Files: `web/src/components/Lightbox/*` (scoped styles, opener by tile id); `Shell.tsx`
+  - The picture grows from its slit and returns to it. All viewer logic stays.
+  - The viewer has no Tell story or Character card today; they exist only on feed tiles. Add both as optional props with the feed's own conditions (moved to `useBatchActions` in T2.3). Classic does not pass them.
+  - Accept: closing after stepping to another picture lands the strip on that picture; a batch archived from the viewer hands on as in T2.3.
+  - Covers: R8. Depends on: T2.3. → verify: every `Lightbox.*.test.tsx` unedited, `viewer.spec.ts`
+- [ ] **T2.6 Line up**
+  - Files: `web/src/components/Canvas/*` (a `lineup` presentation: prompt left, pictures centre, facts right); `store/atelier.ts`, `urlState.ts` (`layout=lines`)
+  - Same virtualizer, anchoring, retention, seen marks and removals as today. Choosing a picture sets the strip anchor and leaves Line up; choosing a batch's actions does not.
+  - Covers: R25. Depends on: T2.3. → verify: `Canvas` tests unedited, `lineup.spec.ts`, Classic `chromium` feed specs
+- [ ] **Ship point M2.**
+
+## M3 Desk
+
+- [ ] **T3.1 The roll behind the sentence**
+  - Files: new `web/src/lib/sentence.ts` and tests; `web/src/store/atelier.ts` (`draft.roll?: { templateId: string | null; seed: number; locks: readonly WordLock[] }`); `web/src/lib/promptResolver.ts` (export the raw-token helpers); `web/src/lib/composerPrompt.ts` (storage v2, v1 still read)
+  - `sentenceParts(body, library, roll)` splits a resolved prompt into plain text, words (occurrence key, list, option) and AI-fill instructions, on top of `resolveText`. It returns parts only when they join back to the resolver's own text; otherwise one plain part.
+  - `matchBatchRoll(batch, library)` rebuilds a batch's words from its stored template, seed and pins, matches the text around AI fills in order, and returns null on any difference.
+  - `draft.prompt` stays the raw text the person edits. A manual edit clears `templateId` and keeps the seed.
+  - A lock names a place in the raw text (list, subject, and which raw token it is), not the resolver's positional key, which shifts when a `{{random}}` branch appears or an earlier word is edited. Before each resolve, locks are turned into that roll's pins with the resolver's own raw-token mapping. A lock in a branch that is not drawn sleeps and returns with it. After an edit, locks follow unchanged tokens; one that cannot be placed with certainty is dropped, and its word shows as unlocked.
+  - Accept (properties, checked over generated templates with comments, `{{random}}`, dice, nested tokens, repeated lists and subjects): joined parts equal the resolver's text; same roll gives same parts; a library change after the fact yields plain text, never wrong words; in `{{random::{{var::hair}}::none}} then {{var::hair}}` a lock on the second word stays on it over 1,000 seeds, and after deleting the first.
+  - Covers: R14, R15, R16. Depends on: M2. → verify: unit (files)
+- [ ] **T3.2 Generate what is shown**
+  - Files: `web/src/hooks/useRollQueueSubmit.ts`; `web/src/lib/rollQueueSubmit/*`; `web/src/lib/resolveAiFillItem.ts`; `web/src/lib/rollQueuePersist.ts`; `web/src/store/atelier.ts` (`QueuedRoll.resolved?`); new `web/src/lib/commitRoll.ts` and tests
+  - At the press, before any await, `commitRoll` freezes the shown text, its fixed passages and its AI-fill instructions, adds `provenance` when the raw text still equals the template's body, passes the locked image seed, and moves the draft to the next seed with only locked words kept. The hook takes this as an already resolved item: it skips `resolveComposerPrompt`, and `buildAiFillRequest` uses the frozen passages in place of resolving them again. Length checks, AI fill, Enhance and motion preparation stay. The mark travels with the item through requeue, Stop and reload; saved rolls without it behave as today.
+  - MOSS and Ideogram layouts compare the prompt they were made for with the prompt being sent, so they are keyed by the frozen text.
+  - Classic passes no draft and keeps today's path.
+  - Accept: ten rapid presses send ten items, each equal to what was on screen at its press; with fixed seeds and a list known to vary, the ten differ, while a one-option list or a fully locked prompt may repeat; a list value containing `{{var::…}}` is sent as shown, with and without an AI fill in the same prompt; Enhance, coalesced presses, requeue, Stop, Resume and reload keep each press's words; a library still loading blocks as today.
+  - Covers: R13, R15, R16. Depends on: T3.1. → verify: all `useRollQueueSubmit.*.test.ts` unedited, new `useRollQueueSubmit.commit.test.ts`
+- [ ] **T3.3 Words**
+  - Files: new `web/src/zoetrope/desk/Word.tsx`, `WordMenu.tsx`; `web/src/lib/buildSweepRolls.ts`; reuse `PromptPicker/AxisDropdown.tsx`, `evaluateAxis`
+  - Wheel, drag, arrows, click; previous and next shown on hover or focus without covering a picture; filter, blocked values with the reason, Lock, Queue one of each (more than 8 asks first). The sweep helper gains a form that takes raw text and an optional template id; without an id the queued rolls carry no template record. Its current signature and tests stay.
+  - Announced as a spin button with its list name and value.
+  - Covers: R14, R23. Depends on: T3.1. → verify: unit (files), `words.spec.ts` in both engines
+- [ ] **T3.4 Which sentence the desk shows**
+  - Files: new `web/src/zoetrope/desk/deskSource.ts` and tests, `Desk.tsx`, `SentenceEditor.tsx`, `forkBatch.ts`
+  - A small state machine for R11 with every transition tested. `forkBatch` copies prompt, model, ratio, count, stored references and words into the draft; a retired model or a deleted reference is reported, never silently replaced.
+  - Before a fork overwrites a draft that holds text, that draft is offered back through an Undo toast.
+  - Accept: a batch arriving between pointer down and click never changes what is sent.
+  - Covers: R11, R12, R13, R17. Depends on: T3.2, T3.3. → verify: unit (files), `desk.spec.ts`
+- [ ] **T3.5 Settings line**
+  - Files: new `web/src/zoetrope/desk/SettingsLine.tsx`; `Composer/ChipSelect.tsx`, `RatioChip.tsx`, `DurationChip.tsx` (a text appearance); `Moss/Composition.tsx`, `Moss/IdeogramComposition.tsx` (same)
+  - Covers: R18. Depends on: T3.4. → verify: `ChipSelect`, `DurationChip`, `Moss` tests unedited, `settings-line.spec.ts`
+- [ ] **T3.6 Everything else the Composer does**
+  - Files: new `web/src/hooks/useComposerController.ts` (moved out of `Composer/index.tsx`, used by both); new `web/src/zoetrope/desk/Tools.tsx`, `GenerateButton.tsx`, `QueueList.tsx`, `Readouts.tsx`
+  - References, source still, motion prompt, back to image, Tell story, Enhance and its text-model note, queue with reorder and Undo, Stop, Resume, preparing and in-flight readouts, model errors, offline re-check, key dialog, limits.
+  - The desk hosts the current `PromptPicker` popover unchanged until T5.2 replaces it, so templates, sweeps and Brainstorm never go missing (R38).
+  - Keeps `id="atelier-composer"` for the skip link and `anchor-name: --atelier-composer` for toasts.
+  - Accept: every message string in `Composer/index.tsx` has a place in the desk (checklist in the task's commit).
+  - Covers: R19, R38. Depends on: T3.5. → verify: all `Composer.*` tests unedited, `composing.spec.ts`
+- [ ] **T3.7 The empty frame and hand-offs**
+  - Files: new `web/src/zoetrope/strip/EmptyFrame.tsx`; `useEditFromTile`, `useAnimateFromTile`, `useExtendFromTile` (focus target only); `Shell.tsx` (the old Composer leaves the new look)
+  - The frame takes the draft's ratio, shows its first reference, reads New or Draft, and accepts dropped images. Edit, Animate and Extend land there with the right field focused.
+  - Covers: R11, R17, R19. Depends on: T3.6. → verify: `handoff.spec.ts`, `composer-typing` cases repeated for the desk in both engines
+- [ ] **Ship point M3.** From here the new look is meant for daily use. Ask the operator for a few days of real use before M5.
+
+## M4 Archive, search, phone
+
+- [ ] **T4.1 Archive as a strip**
+  - Files: new `web/src/zoetrope/ArchiveView.tsx`; `strip/useStripItems.ts` (archive source); reuse `useArchiveQuery`, `useRestore`, `usePermanentDelete`, `usePurgeArchive`
+  - Days left come from `archivedAt` and the server's 30-day limit, which moves to `shared` as one constant used by both. Restoring or deleting moves on to the next picture. Fading never drops below what is needed to recognise the picture.
+  - Covers: R28. Depends on: M3. → verify: `test/archive.test.tsx` unedited, api unit tests, `archive-strip.spec.ts`
+- [ ] **T4.2 Search and empty states**
+  - Files: `TopBar.tsx`, `Strip.tsx`; reuse `q`, the 250 ms debounce and the URL
+  - First run, empty collection, nothing pinned, no matches, load error, offline.
+  - Covers: R24, R26. Depends on: T4.1. → verify: `search.spec.ts`
+- [ ] **T4.3 Phone, tablet and short windows**
+  - Files: styles across `web/src/zoetrope/`; `useComposerViewportInsets.ts`
+  - The desk stays above the keyboard with Generate reachable; swipe does not fight browser back; 360, 390, 768 and 1024 px, landscape at 390 px high, 1440 by 620, 1920; safe areas.
+  - Covers: R27. Depends on: T4.2. → verify: `phone.spec.ts` in both engines. A real phone check by the operator is asked for at the ship point, because emulation does not cover the iOS keyboard.
+- [ ] **T4.4 Keyboard, screen reader and reduced motion pass**
+  - Files: as found; `web/src/hooks/useKeyboard.ts` (new scope for the strip, arrows ignored in fields, menus and dialogs)
+  - Accept: compose, generate, find, open, file, archive and restore work by keyboard alone; focus is never dropped to the page; reduced motion shows every state.
+  - Covers: R2, R23. Depends on: T4.3. → verify: `keyboard.spec.ts`, `reduced-motion.spec.ts`
+- [ ] **Ship point M4.**
+
+## M5 Prompt Library and Text models
+
+- [ ] **T5.1 Library frame**
+  - Files: `web/src/components/PromptManager/index.tsx` and styles, `ManagedViewHeader`, `TabStrip`
+  - Tabs as large type, resource list with New, Draft, reorder, delete, warning badges, counts. The draft store and its unsaved-work protection stay.
+  - Covers: R30. Depends on: M4. → verify: `PromptManager/*.test.tsx` unedited
+- [ ] **T5.2 Templates as rolled sentences**
+  - Files: new `web/src/zoetrope/library/TemplateRoll.tsx`; logic moved from `PromptPicker/index.tsx` into `web/src/hooks/useTemplateRoll.ts`, used by both; `BrainstormPhase`, `AdvancedSection`, `subjectDividers.ts`; `SaveTemplateDialog/index.tsx`, `PromptManager/draftStore.tsx`, `store/atelier.ts`, `app/useStudio.ts` (navigation into the library)
+  - Roll again, Lock seed, Simulate, Stash and roll, Sweep, Copy, Use prompt, character count, subject groups. Up to four words as columns, more as rows. Use prompt hands template id, seed and locked words to the desk. From this task Reopen in picker and Save to templates arrive here in the new look, and the desk stops hosting the picker popover. The picker's roll and the library's selected template are separate state today: saving passes the created id on, and reopening passes template id, seed and words, to the library's selection and roll. Unsaved edits in the library are kept, and a clash asks first.
+  - Covers: R31, R32, R33. Depends on: T5.1. → verify: `PromptPicker` tests unedited, `library-roll.spec.ts` with 3 and 40 words
+- [ ] **T5.3 Editing and reviews**
+  - Files: `TemplateEditor`, `ListEditor`, `TemplateReview`, `ListReview`, `reviewParts` styles; `ListEditor` weight presentation
+  - Weight 0 to 100 maps to type weight 100 to 900 on a curve, with the number beside it. Added text is heavier, removed text is struck.
+  - Covers: R30, R31, R34. Depends on: T5.2. → verify: editor and review tests unedited, `webkit-rework` lane, new screenshots
+- [ ] **T5.4 Dimensions, checks and settings**
+  - Files: `DimensionEditor`, `DimensionProposal`, `CoverageCard`, `DiagnosisCard`, `HelpPanel`, `SettingsPanel`, `ModelStepsSection`, `ModelResolutionSection`
+  - Covers: R30, R35. Depends on: T5.3. → verify: their tests unedited, `library-dimensions.spec.ts`
+- [ ] **T5.5 Text models as sentences**
+  - Files: `web/src/components/TextModels/*`
+  - Shared setup, Your picks, Providers and the four dialogs. Inherited values are lighter and named as inherited. Effort keeps its real names.
+  - Covers: R30, R36. Depends on: T5.1. → verify: `TextModels` tests unedited, Classic `text-models.spec.ts`, `text-models-look.spec.ts`
+- [ ] **Ship point M5.**
+
+## M6 Choosing where a batch lands
+
+- [ ] **T6.1 API**
+  - Files: `shared/src/index.ts` (`GenerateRequest.collectionId?`, `GenerateResponse.collectionId`), `api/src/routes/generate.schema.ts`, `api/src/routes/generate.ts`, `api/src/routes/generate.replay.ts`, `api/src/orchestrator/createBatch.ts`, their tests, `docs/architecture.md`
+  - Ownership is checked in the transaction that inserts the row, as the template id is today. An unknown or foreign id stores null and answers null, with the same status and timing path as a deleted one. A replayed idempotency key answers with the stored batch's collection. Both acceptance paths always state where the batch is. No migration.
+  - Accept: old clients that omit the field behave as today; a foreign id is indistinguishable from a missing one.
+  - Covers: R40, R41. Depends on: M3. → verify: `bun run --cwd api test`, static
+- [ ] **T6.2 Web**
+  - Files: `web/src/api/generate.ts`, `web/src/hooks/useGenerate.ts`, `useRollQueueSubmit.ts`, `web/src/hooks/useHistoryWorkRunning.ts`, `web/src/components/Composer/InFlightIndicator.tsx`, `useComposerController.ts`, new `web/src/hooks/useActiveWork.ts` and test, `web/src/lib/rollQueuePersist.ts`, `web/src/lib/historicalGeneration.ts`, `web/src/app/useStudio.ts`, `SettingsLine.tsx`
+  - The destination is part of a press's bound settings, so queued rolls keep it through Stop and reload. `GenerateAcceptance` carries the server's answer, and the first cached row uses that answer, never the request; today the row is pinned to Unsorted. A server that does not answer the field is read as Unsorted. The view stays when the reader is already in that scope. A changed destination in the response shows one notice. Re-roll and Retry stay with their batch's collection.
+  - `useActiveWork` counts running and queued pictures over every cached scope, each batch once, although Pinned and searches mirror it. It replaces the Unsorted-only reads behind the working state, the slot count and the queue count, in both looks.
+  - Classic sends no destination and keeps landing in Unsorted.
+  - Covers: R40, R41. Depends on: T6.1. → verify: `useGenerate` tests, new collection cases for press, queue, Enhance, replay and a collection deleted mid-queue; `useActiveWork` with collection-only work, mixed scopes and a pinned duplicate; `destination.spec.ts`
+- [ ] **Ship point M6.** The API ships with or before the web client that uses it.
+
+## M7 Cutover
+
+- [ ] **T7.1 New look by default**
+  - Files: `web/src/lib/uiChoice.ts`, `web/index.html`, `infra/docker/web.nginx.conf`
+  - "Back to the old look" stays. The parity list below is walked item by item in the running app first.
+  - Tests and fixtures written for Classic choose it explicitly before mounting `App` (`web/test/setup.ts`, `web/e2e/studio/studio.tsx`, the harness), so the new default does not break them. Fresh-storage tests check the default itself.
+  - Covers: R37. Depends on: M1 to M6. → verify: milestone gate, all lanes, parity list complete
+- [ ] **Ship point M7a.** Run in production until the operator says Classic can go.
+- [ ] **T7.2 Replacement tests before removal**
+  - Files: new and extended tests in `web/src/zoetrope/**`, `web/test/*`, `web/e2e/zoetrope/*`; the ledger in this file
+  - The ledger lists every test, guard and fixture that imports or reads a file about to go, with the new test that covers the same behaviour, or the reason the behaviour is gone. Missing replacements are written now, while Classic still exists.
+  - Covers: R39. Depends on: Ship point M7a. → verify: every ledger line filled; unit (web), both new lanes
+- [ ] **T7.3 Remove Classic in one change**
+  - Files: delete `ClassicShell`, `Sidebar`, the Composer view, the picker popover, `Etching` and its art, the old brand mark and fonts, `useSidebarCollapsed`, `useSidebarFocusChoreography`, `useComposerIdleYield`, `composerYield.ts`, `composerMotion.ts`, the switch and its strings; drop the `data-ui` scope so the new tokens become `web/src/styles/tokens.css`. In the same commit: `docs/handoff/` regenerated from the shipped UI, because `web/test/tokens.test.ts` compares the two byte for byte; the ledger's old tests removed; `designSystemDrift.test.ts` rewritten for the new rules (no chroma, no 3D transforms, touch floors, reduced motion, view-transition inventory); `reactCompiler.test.ts` and the other source guards pointed at the new owners; the browser projects renamed
+  - Old storage keys are ignored and cleaned once.
+  - Accept: no unreferenced export, asset, token or CSS class remains; bundle size compared with the base and noted here.
+  - Covers: R39. Depends on: T7.2. → verify: static, unit (web), build, every lane, `rg` for each removed name
+- [ ] **T7.4 Guides and pictures**
+  - Files: `docs/web-conventions.md`, `docs/user-guide.md`, `docs/admin-guide.md`, `docs/getting-started.md`, `docs/native-anchors.md`, `docs/assets/*`, `README.md`, favicons and touch icon
+  - Screenshots come from the mock rig with synthetic pictures, never from production.
+  - Covers: R39. Depends on: T7.3. → verify: link check, public-repository scan
+- [ ] **T7.5 Final measurement**
+  - Strip performance, first paint and bundle size against the base commit, on the same machine.
+  - Covers: R6, R39. Depends on: T7.4. → verify: numbers noted here
+- [ ] **T7.6 Ship point M7b.**
+
+---
+
+## Parity list
+
+Walked in the running app at T7.1. Each line must work in the new look; the task is where it is built.
+
+| Today | In the new look | Task |
+|---|---|---|
+| Unsorted, Pinned, collections, counts | Scope menu, Collections | T1.5, T1.6 |
+| Create, rename, reorder, delete a collection | Collections | T1.6 |
+| Archive all for a scope | Collections | T1.6 |
+| History rail, unpin from the rail | Strip, Line up | T2.1, T2.6 |
+| Search prompts, shareable URLs | Top bar | T4.2 |
+| Jump to latest, refresh error, end of history | Strip | T2.1 |
+| Models and backends readout, API keys, theme | Top bar menu, settings line | T1.5, T3.5 |
+| Copy prompt, Re-roll, Move, Archive, Pin | Batch row | T2.3 |
+| More: Review MOSS or Ideogram images, Reopen in picker, Save to templates, Show full prompt | Batch row | T2.3, T5.2 |
+| More: Play, Download, Extend, Discard tail of a sequence; Cancel story | Batch row | T2.3 |
+| "Rolled from" and collection labels on a batch | Batch row | T2.3 |
+| Tile: Edit, Animate, Extend, Tell story, Character card, Download, Archive, Expand | Viewer; the front picture's own row on hover, focus or touch | T2.2, T2.5 |
+| Loading: queue place, steps, refine pass, time left, elapsed, preview, cancel | Slit | T2.2 |
+| Failed: reason, Retry, Dismiss. Media: Retry | Slit | T2.2 |
+| Clips: poster, autoplay rules, pause behind viewer | Front picture | T2.2 |
+| Viewer: step, swipe, zoom, pan, size, references, master playback, delete variants | Viewer | T2.5 |
+| Archived toast with Undo, focus after removal | Everywhere | T2.3 |
+| Prompt field: tokens, limits, shortcuts, saved draft, IME | Sentence editor | T3.4 |
+| Templates picker, words, subjects, pins, coherence reasons | Desk words, Prompt Library | T3.3, T5.2 |
+| Lock seed, Re-roll, Simulate, Stash and roll, Sweep, Brainstorm, Copy preview | Prompt Library | T5.2 |
+| Roll queue: list, reorder, remove, clear with Undo, Stop, Resume, 60-batch limit, uncertain submission | Desk | T3.6 |
+| Enhance: its button, shortcut, progress and text-model note | Desk | T3.6 |
+| Model menu: Local, Cloud, offline re-check, key needed | Settings line | T3.5 |
+| Ratio, count, clip length | Settings line | T3.5 |
+| MOSS and Ideogram composition, preview, boxes | Settings line, same dialogs | T3.5 |
+| References: attach, paste, drop, replace, remove, errors, limits | Desk, empty frame | T3.6, T3.7 |
+| Source still, motion prompt, back to image, Tell story | Desk | T3.6 |
+| Moderation notice, text-model note, all toasts | Shared | T1.4, T3.6 |
+| Archive: scopes, open, restore, delete, empty, full prompt | Archive strip | T4.1 |
+| Prompt Library: four tabs, reviews, coverage, diagnosis, proposals, help, notes | Prompt Library | T5.1 to T5.4 |
+| Text models: three tabs, dialogs, tests, locks, effort | Text models | T5.5 |
+| Session change, load errors, per-area recovery, other tabs in step | Shell | T1.1, T1.5 |
+
+## Risks
+
+| Risk | What contains it |
+|---|---|
+| Opening and closing slits stutters on real hardware | M0 decides before anything is built on it, with three fallbacks and a stop |
+| A paid request differs from what was on screen | T3.1 and T3.2 are property-tested; frozen at the press; the submit hook's own tests stay unedited |
+| Splitting `App`, `Composer` and `Batch` breaks Classic | Moves only, one file per task, existing tests unedited, Classic lanes at M1 |
+| Long prompts make the desk look nothing like the mockup | Checkpoint 0 shows it with real lengths first |
+| Two looks at once double the upkeep | One shared layer, few scoped rules, and T7.3 deletes Classic |
+| `main` moves under a long project | Fetch and merge `main` before each task and ship point |
+| Production trouble after a ship | The switch goes back in one click; the overlay pin goes back to the previous commit |
+
+## Working notes
+
+- Each task is its own commit on a branch from fresh `main`, one branch per milestone, squash-merged by the established ship sequence. Shipping needs the operator's word each time.
+- Moves and restyles are separate commits, so a review can tell them apart.
+- Claude implements. A task may go to an `implementer` with its text, the global constraints and `path:line` edit sites.
+- This plan and its spec are committed although their folders are gitignored; edits to them show up in `git status` as usual. The mockup folder is ignored: copy it into a new checkout first.
+
+## Test ledger (filled in T7.2)
+
+(none yet)
+
+## Measurements
+
+(none yet)
+
+## Discovered (not approved)
+
+(none yet)

@@ -25,7 +25,7 @@ function AppContent() {
   return (
     <div
       className={styles.app}
-      {...(sidebarCollapsed ? { 'data-sidebar-collapsed': 'true' } : {})}
+      {...(studio.ui === 'classic' && sidebarCollapsed ? { 'data-sidebar-collapsed': 'true' } : {})}
       {...(isViewPending ? { 'data-view-pending': 'true' } : {})}
     >
       <ViewTransitionGuard />

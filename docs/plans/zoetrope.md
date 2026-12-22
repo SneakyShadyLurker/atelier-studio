@@ -110,7 +110,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Restyle through tokens; add a scoped rule only where shape differs. Empty and error states drop the etching and speak in large type. Errors carry a word and an icon, never colour alone.
   - Accept: every dialog, menu, sheet, toast, tooltip and field is checked at rest, hover, focus, disabled and busy, in both rooms.
   - Covers: R21, R22, R23. Depends on: T1.3. → verify: `overlays-look.spec.ts` (new, screenshots at 1440 and 390), existing overlay and anchor lanes green
-- [ ] **T1.5 Shell and top bar**
+- [x] **T1.5 Shell and top bar**
   - Files: `web/src/zoetrope/Shell.tsx`; new `TopBar.tsx`, `ScopeMenu.tsx`, `MenuSheet.tsx` with styles; `web/src/styles/global.css` (`--content-inset-left: 0`)
   - Hosts the current Canvas, Composer, Archive, Prompt Library and Text models as they are. Scope menu lists Unsorted, Pinned and collections with counts, or the archive's scopes inside the Archive. At phone width: name, scope, search, Menu.
   - Reuses `buildLibraryRows`, `scopeTitle`, `useUrlState`, `usePromptLibrary`, `useTextModelsEntry`. Keeps the skip link, the page `<h1>` and per-view error boundaries.
@@ -434,6 +434,14 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The Save template button shrank 4.5 px when a request started on desktop and native disabling dropped focus. In the new look it now reserves the label width, keeps focus and uses the existing submission guard while busy. A held offline request verifies one submit across two presses, then failure with the typed name intact. The shared description form exposes its pending state for styling. No credentials entered and no real generation.
 - Fixed the initial fixture's matching of module imports as API calls and its mounting of a closed Move popover. Verified switch hover and rest separately and used native Option+Tab in WebKit. The independent built-app check opened a batch menu and the key dialog at 1440 in white and 390 in black. The first phone click missed during drawer motion. Rechecked after verifying the button owned its centre point. The sheet reached 844 px exactly. These were local browser viewports.
 - Typecheck, affected-file lint, 340 focused tests (3,590 assertions), build and CSP passed. The new suite passed 18/18 per engine, including a separate touch and reduced-motion pass per room. Inspected 140 captures of dialogs, menus, fields, confirmation, error, empty, toast, tooltip and busy states. Existing overlay and native-anchor suites passed serially with no baseline edits. Chromium 186/186 in 6.7 min, WebKit 165/165 in 5.8 min, Firefox 165/165 in 5.1 min.
+
+#### T1.5 navigation
+
+- Both shells use the same mounted-view implementation, scoped error recovery and access queries. Zoetrope uses the same scope rows, search state, URL coordinator, menu positioning, focus trap and dismissal. The feed heading remains its accessible name. The bar takes its visual place and WebKit capture role.
+- Adopted the design review's 72 and 60 px bar, with a single phone breakpoint and 1024 and 1280 px container queries. The portalled menu reads the bar's action layout. A resize moves a visible Room panel into Menu and Escape returns to the available trigger. The room choices stay manual until T2.4.
+- The type ramp check caught a font shorthand and lint caught an unnecessary optional-attribute fallback. Fixed both. Static checks, 157 focused tests (2,756 assertions) and build with CSP passed. Entry 107,906 gzip bytes, 50,115 below baseline. All initially linked JS 315,699 (+7,439), linked CSS +6,753.
+- Navigation and switching passed 24/24 across Chromium and WebKit in 2.7 minutes, including nine URL round trips, access gates, Back and Forward, keyboard, search and room persistence. Reviewed 12 scope captures at 360, 390, 768, 1024, 1280 and 1440 px with a 64-character name. The production build on the offline fixture showed a 0 px left inset and 72/60 px bars at 1440/390. Checked six more captures and exercised search, both menus, motion and focus return.
+- Rapid navigation can log React's skipped transition warning in development. It also occurred in Classic. Radio choices now batch close and navigation. The input guard still deliberately finishes a pending commit synchronously when a new press arrives. All destination and focus checks passed.
 
 ## Discovered (not approved)
 

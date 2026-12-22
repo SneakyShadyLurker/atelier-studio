@@ -35,53 +35,12 @@ function ComposerDock(props: Omit<ComposerProps, 'prompt'>) {
 
 export function ClassicShell({ studio }: { studio: Studio }) {
   const {
-    sidebarRef, hamburgerRef, promptLibrary, promptsEnabled, textModelsEnabled, draftSettings, view,
-    isViewPending, stageKey, stageNav, setSidebarOpen, setComposerExpanded, toggleSidebar,
-    composerResetKey, setComposerResetKey, canvasResetKey, modelsQuery, models, modelById,
-    debouncedQ, historyQuery, archiveQuery, collectionsQuery, onHistoryLoadMore, onArchiveLoadMore,
-    handleEditTile, ephemera, handleCreateCardTile, handleAnimateTile, handleTellStoryTile, theme,
-    toggleTheme, sidebarCollapsed, toggleSidebarCollapsed, isPhone, batches, archivedCount,
-    effectiveSidebarOpen, effectiveModel, effectiveModelId, effectiveRatio, effectiveDuration,
-    effectiveActiveBatchId, canvasHandleRef, submitDraft, submitEnhanced, stopDraining,
-    retryingPrepared, history, onSidebarClear, onSidebarRetry, onHistoryRetry, onArchiveRetry,
-    onPromptChange, onModelChange, onRatioChange, onDurationChange, onCountChange, onRetryModels,
-    handleComposerTellStory, selectBatch, selectView, onManagedViewBack, onArchiveRestore,
-    onArchivePermanentDelete, onArchivePurgeAll, onArchiveOpenTile, handleBatchAction,
-    handleTileAction, handleOpenTile, modelError, historyError, archiveError, isFeedStale,
-    mainInert, sidebarInert, feedInert, handleCanvasReset,
+    sidebarRef, hamburgerRef, promptsEnabled, textModelsEnabled, isViewPending, setSidebarOpen,
+    setComposerExpanded, toggleSidebar, models, debouncedQ, historyQuery, onHistoryLoadMore,
+    theme, toggleTheme, sidebarCollapsed, toggleSidebarCollapsed, isPhone, archivedCount,
+    effectiveSidebarOpen, effectiveActiveBatchId, history, onSidebarClear, onSidebarRetry,
+    selectBatch, selectView, historyError, isFeedStale, sidebarInert,
   } = studio;
-  // Scoped fallback for the lazy full-screen views (Archive, PromptManager):
-  // a render or chunk-load error in one of them stays contained — the image
-  // list and composer keep their state, and "Back to Unsorted" remounts the view
-  // fresh via the viewSwap key change.
-  const viewErrorFallback = (
-    <StateView
-      role="status"
-      glyph={<I.alert width={22} height={22} />}
-      title="This view hit an error"
-      body="The rest of Atelier is unaffected — go back to Unsorted."
-      action={{ label: 'Back to Unsorted', onClick: () => { selectView(APP_VIEW_UNSORTED); } }}
-    />
-  );
-  const canvasErrorFallback = (
-    <StateView
-      role="status"
-      glyph={<I.alert width={22} height={22} />}
-      title="Images unavailable"
-      body="The image list hit an error — reload it."
-      action={{ label: 'Reload images', onClick: handleCanvasReset }}
-    />
-  );
-  const composerErrorFallback = (
-    <StateView
-      role="status"
-      glyph={<I.alert width={22} height={22} />}
-      title="Composer unavailable"
-      body="Composer hit an error — click to reload the composer area."
-      action={{ label: 'Reload composer', onClick: () => { setComposerResetKey((key) => key + 1); } }}
-    />
-  );
-
   return (
     <>
       <h1 className="srOnly">Atelier</h1>
@@ -106,7 +65,6 @@ export function ClassicShell({ studio }: { studio: Studio }) {
         promptsEnabled={promptsEnabled}
         textModelsEnabled={textModelsEnabled}
         theme={theme}
-        ui={studio.ui}
         onSwitchUi={studio.switchUi}
         switchRef={studio.focusSwitch}
         error={historyError}
@@ -143,134 +101,186 @@ export function ClassicShell({ studio }: { studio: Studio }) {
         tabIndex={-1}
         onClick={() => { setSidebarOpen(false); }}
       />
-      <main className={styles.main} inert={mainInert || undefined}>
-        <Suspense fallback={<LazyFallback label="Loading view" />}>
-        {/* Before any DOM node so the keyed swap enters and exits; updates
-            inside the stage never animate (default="none"). */}
-        <ViewTransition key={stageKey} default="none" enter={VIEW_ENTER[stageNav.direction]} exit="view-exit">
-        <div
-          className={styles.viewSwap}
-          data-testid="feed"
-          {...(isFeedStale ? { 'data-stale': 'true' } : {})}
-          inert={feedInert || isViewPending || undefined}
-        >
-          {view.kind === 'archive' ? (
-            // Keyed by the archive sub-scope: the viewSwap key is only
-            // view.kind, so without this an Archive error would latch the
-            // boundary across every archive scope until "Back to Unsorted".
-            <ErrorBoundary key={`archive-${view.scope.kind}-${view.scope.kind === 'collection' ? view.scope.id : ''}`} fallback={viewErrorFallback}>
-            <Archive
-              items={archiveQuery.items}
-              total={archiveQuery.total}
-              isLoading={archiveQuery.isLoading}
-              isError={archiveQuery.isError}
-              error={archiveError}
-              hasNextPage={archiveQuery.hasNextPage}
-              isFetchingNextPage={archiveQuery.isFetchingNextPage}
-              isFetchNextPageError={archiveQuery.isFetchNextPageError}
-              onLoadMore={onArchiveLoadMore}
-              onRetry={onArchiveRetry}
-              onRestore={onArchiveRestore}
-              onPermanentDelete={onArchivePermanentDelete}
-              onPurgeAll={onArchivePurgeAll}
-              onBack={onManagedViewBack}
-              onOpenTile={onArchiveOpenTile}
-            />
-            </ErrorBoundary>
-          ) : view.kind === 'prompts' && !promptLibrary.gated ? (
-            <ErrorBoundary fallback={viewErrorFallback}>
-                <PromptManager onBack={onManagedViewBack} />
-            </ErrorBoundary>
-          ) : view.kind === 'text-models' ? (
-            <ErrorBoundary fallback={viewErrorFallback}>
-              <TextModels onBack={onManagedViewBack} />
-            </ErrorBoundary>
-          ) : (
-            <>
-              {/*
-                We use resetKeys, not key, so error recovery clears the boundary
-                without forcing a full Canvas remount. Canvas virtualizer state
-                and scroll position survive recovery.
-              */}
-              <ErrorBoundary resetKeys={[canvasResetKey]} fallback={canvasErrorFallback}>
-                <Canvas
-                  batches={batches}
-                  modelById={modelById}
-                  collections={collectionsQuery.data?.items ?? EMPTY_COLLECTIONS}
-                  activeView={view}
-                  hasNextPage={historyQuery.hasNextPage}
-                  isFetchingNextPage={historyQuery.isFetchingNextPage}
-                  isFetchNextPageError={historyQuery.isFetchNextPageError}
-                  isLoading={historyQuery.isLoading}
-                  error={historyError}
-                  readOnlyActions={isFeedStale}
-                  onLoadMore={onHistoryLoadMore}
-                  onRetry={onHistoryRetry}
-                  onBatchAction={handleBatchAction}
-                  promptsEnabled={promptsEnabled}
-                  onTileAction={handleTileAction}
-                  onOpenTile={handleOpenTile}
-                  onEditTile={handleEditTile}
-                  onAnimateTile={handleAnimateTile}
-                  onTellStoryTile={handleTellStoryTile}
-                  onCreateCardTile={ephemera.enabled ? handleCreateCardTile : undefined}
-                  ref={canvasHandleRef}
-                  reader={studio.reader}
-                  q={debouncedQ}
-                />
-              </ErrorBoundary>
-            </>
-          )}
-        </div>
-        </ViewTransition>
-        </Suspense>
-        {feedInert && (
-          <button
-            type="button"
-            className={styles.composerScrim}
-            data-testid="composer-scrim"
-            aria-hidden="true"
-            tabIndex={-1}
-            onClick={() => { setComposerExpanded(false); }}
+      <StudioViews studio={studio} />
+    </>
+  );
+}
+
+// Both shells host the same view boundaries and Composer subscriptions.
+export function StudioViews({ studio }: { studio: Studio }) {
+  const {
+    promptLibrary, promptsEnabled, draftSettings, view, isViewPending, stageKey, stageNav,
+    setComposerExpanded, composerResetKey, setComposerResetKey, canvasResetKey, modelsQuery,
+    models, modelById, debouncedQ, historyQuery, archiveQuery, collectionsQuery,
+    onHistoryLoadMore, onArchiveLoadMore, handleEditTile, ephemera, handleCreateCardTile,
+    handleAnimateTile, handleTellStoryTile, batches, effectiveModel, effectiveModelId,
+    effectiveRatio, effectiveDuration, canvasHandleRef, submitDraft, submitEnhanced,
+    stopDraining, retryingPrepared, onHistoryRetry, onArchiveRetry, onPromptChange,
+    onModelChange, onRatioChange, onDurationChange, onCountChange, onRetryModels,
+    handleComposerTellStory, selectView, onManagedViewBack, onArchiveRestore,
+    onArchivePermanentDelete, onArchivePurgeAll, onArchiveOpenTile, handleBatchAction,
+    handleTileAction, handleOpenTile, modelError, historyError, archiveError, isFeedStale,
+    mainInert, feedInert, handleCanvasReset,
+  } = studio;
+  // Scoped fallback for the lazy full-screen views (Archive, PromptManager):
+  // a render or chunk-load error in one of them stays contained — the image
+  // list and composer keep their state, and "Back to Unsorted" remounts the view
+  // fresh via the viewSwap key change.
+  const viewErrorFallback = (
+    <StateView
+      role="status"
+      glyph={<I.alert width={22} height={22} />}
+      title="This view hit an error"
+      body="The rest of Atelier is unaffected — go back to Unsorted."
+      action={{ label: 'Back to Unsorted', onClick: () => { selectView(APP_VIEW_UNSORTED); } }}
+    />
+  );
+  const canvasErrorFallback = (
+    <StateView
+      role="status"
+      glyph={<I.alert width={22} height={22} />}
+      title="Images unavailable"
+      body="The image list hit an error — reload it."
+      action={{ label: 'Reload images', onClick: handleCanvasReset }}
+    />
+  );
+  const composerErrorFallback = (
+    <StateView
+      role="status"
+      glyph={<I.alert width={22} height={22} />}
+      title="Composer unavailable"
+      body="Composer hit an error — click to reload the composer area."
+      action={{ label: 'Reload composer', onClick: () => { setComposerResetKey((key) => key + 1); } }}
+    />
+  );
+  return (
+    <main id="atelier-content" tabIndex={studio.ui === 'zoetrope' ? -1 : undefined} className={styles.main} inert={mainInert || undefined}>
+      <Suspense fallback={<LazyFallback label="Loading view" />}>
+      {/* Before any DOM node so the keyed swap enters and exits; updates
+          inside the stage never animate (default="none"). */}
+      <ViewTransition key={stageKey} default="none" enter={VIEW_ENTER[stageNav.direction]} exit="view-exit">
+      <div
+        className={styles.viewSwap}
+        data-testid="feed"
+        {...(isFeedStale ? { 'data-stale': 'true' } : {})}
+        inert={feedInert || isViewPending || undefined}
+      >
+        {view.kind === 'archive' ? (
+          // Keyed by the archive sub-scope: the viewSwap key is only
+          // view.kind, so without this an Archive error would latch the
+          // boundary across every archive scope until "Back to Unsorted".
+          <ErrorBoundary key={`archive-${view.scope.kind}-${view.scope.kind === 'collection' ? view.scope.id : ''}`} fallback={viewErrorFallback}>
+          <Archive
+            items={archiveQuery.items}
+            total={archiveQuery.total}
+            isLoading={archiveQuery.isLoading}
+            isError={archiveQuery.isError}
+            error={archiveError}
+            hasNextPage={archiveQuery.hasNextPage}
+            isFetchingNextPage={archiveQuery.isFetchingNextPage}
+            isFetchNextPageError={archiveQuery.isFetchNextPageError}
+            onLoadMore={onArchiveLoadMore}
+            onRetry={onArchiveRetry}
+            onRestore={onArchiveRestore}
+            onPermanentDelete={onArchivePermanentDelete}
+            onPurgeAll={onArchivePurgeAll}
+            onBack={onManagedViewBack}
+            onOpenTile={onArchiveOpenTile}
           />
-        )}
-        {shouldShowComposer(view) && (
+          </ErrorBoundary>
+        ) : view.kind === 'prompts' && !promptLibrary.gated ? (
+          <ErrorBoundary fallback={viewErrorFallback}>
+              <PromptManager onBack={onManagedViewBack} />
+          </ErrorBoundary>
+        ) : view.kind === 'text-models' ? (
+          <ErrorBoundary fallback={viewErrorFallback}>
+            <TextModels onBack={onManagedViewBack} />
+          </ErrorBoundary>
+        ) : (
           <>
             {/*
-              Match Canvas recovery: reset the boundary state without remounting
-              the Composer subtree and losing local interaction state.
+              We use resetKeys, not key, so error recovery clears the boundary
+              without forcing a full Canvas remount. Canvas virtualizer state
+              and scroll position survive recovery.
             */}
-            <ErrorBoundary resetKeys={[composerResetKey]} fallback={composerErrorFallback}>
-              <ViewTransition default="none" enter="composer-enter" exit="composer-exit" update={COMPOSER_FRAME_UPDATE}>
-              <ComposerDock
-                models={models}
+            <ErrorBoundary resetKeys={[canvasResetKey]} fallback={canvasErrorFallback}>
+              <Canvas
+                batches={batches}
                 modelById={modelById}
-                modelId={effectiveModelId}
-                ratio={effectiveRatio}
-                durationFrames={effectiveDuration}
-                count={draftSettings.count}
-                disabled={models.length === 0}
-                modelsPending={modelsQuery.isPending}
-                inFlightCap={effectiveModel?.concurrencyCapPerUser ?? 0}
+                collections={collectionsQuery.data?.items ?? EMPTY_COLLECTIONS}
+                activeView={view}
+                hasNextPage={historyQuery.hasNextPage}
+                isFetchingNextPage={historyQuery.isFetchingNextPage}
+                isFetchNextPageError={historyQuery.isFetchNextPageError}
+                isLoading={historyQuery.isLoading}
+                error={historyError}
+                readOnlyActions={isFeedStale}
+                onLoadMore={onHistoryLoadMore}
+                onRetry={onHistoryRetry}
+                onBatchAction={handleBatchAction}
                 promptsEnabled={promptsEnabled}
-                error={modelError}
-                onPromptChange={onPromptChange}
-                onModelChange={onModelChange}
-                onRatioChange={onRatioChange}
-                onDurationChange={onDurationChange}
-                onCountChange={onCountChange}
-                onSubmit={submitDraft}
-                onSubmitEnhanced={submitEnhanced}
-                onTellStory={handleComposerTellStory}
-                onStopDraining={stopDraining}
-                retryingPrepared={retryingPrepared}
-                onRetryModels={onRetryModels}
+                onTileAction={handleTileAction}
+                onOpenTile={handleOpenTile}
+                onEditTile={handleEditTile}
+                onAnimateTile={handleAnimateTile}
+                onTellStoryTile={handleTellStoryTile}
+                onCreateCardTile={ephemera.enabled ? handleCreateCardTile : undefined}
+                ref={canvasHandleRef}
+                reader={studio.reader}
+                q={debouncedQ}
               />
-              </ViewTransition>
             </ErrorBoundary>
           </>
         )}
-      </main>
-    </>
+      </div>
+      </ViewTransition>
+      </Suspense>
+      {feedInert && (
+        <button
+          type="button"
+          className={styles.composerScrim}
+          data-testid="composer-scrim"
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={() => { setComposerExpanded(false); }}
+        />
+      )}
+      {shouldShowComposer(view) && (
+        <>
+          {/*
+            Match Canvas recovery: reset the boundary state without remounting
+            the Composer subtree and losing local interaction state.
+          */}
+          <ErrorBoundary resetKeys={[composerResetKey]} fallback={composerErrorFallback}>
+            <ViewTransition default="none" enter="composer-enter" exit="composer-exit" update={COMPOSER_FRAME_UPDATE}>
+            <ComposerDock
+              models={models}
+              modelById={modelById}
+              modelId={effectiveModelId}
+              ratio={effectiveRatio}
+              durationFrames={effectiveDuration}
+              count={draftSettings.count}
+              disabled={models.length === 0}
+              modelsPending={modelsQuery.isPending}
+              inFlightCap={effectiveModel?.concurrencyCapPerUser ?? 0}
+              promptsEnabled={promptsEnabled}
+              error={modelError}
+              onPromptChange={onPromptChange}
+              onModelChange={onModelChange}
+              onRatioChange={onRatioChange}
+              onDurationChange={onDurationChange}
+              onCountChange={onCountChange}
+              onSubmit={submitDraft}
+              onSubmitEnhanced={submitEnhanced}
+              onTellStory={handleComposerTellStory}
+              onStopDraining={stopDraining}
+              retryingPrepared={retryingPrepared}
+              onRetryModels={onRetryModels}
+            />
+            </ViewTransition>
+          </ErrorBoundary>
+        </>
+      )}
+    </main>
   );
 }

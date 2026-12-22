@@ -515,3 +515,14 @@ div[data-toast-host='contained'] {
   font-size: var(--text-sm);
   padding: 6px 10px;
 }
+
+:root[data-ui='zoetrope'] {
+  --content-inset-left: 0px;
+  --page-margin: clamp(16px, 3vw, 44px);
+}
+
+@media (width >= 768px) {
+  :root[data-ui='zoetrope'] {
+    --app-header-h: 58px;
+  }
+}

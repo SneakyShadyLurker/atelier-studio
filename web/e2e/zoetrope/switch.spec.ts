@@ -22,7 +22,7 @@ async function draft(page: Page, seed = false) {
 
 async function change(page: Page, destination: 'classic' | 'zoetrope') {
   const name = destination === 'zoetrope' ? classic : zoetrope;
-  const control = page.getByRole('button', { name, exact: true });
+  const control = page.getByRole('button', { name, exact: true }).or(page.getByRole('menuitem', { name, exact: true }));
   if (!await control.isVisible()) await page.getByRole('button', { name: 'Open menu', exact: true }).click();
   await control.click();
   await expect(page.locator('html')).toHaveAttribute('data-ui', destination);

@@ -16,7 +16,6 @@ import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow'
 import { describeError } from '../../lib/errorCopy';
 import { batchPromptLabel } from '../../lib/queueLabel';
 import { scopeTitle } from '../../lib/viewChrome';
-import type { Ui } from '../../lib/uiChoice';
 import type { Theme } from '../../hooks/useTheme';
 import { useCachedThumb } from '../../hooks/useCachedMedia';
 import { useCollections } from '../../hooks/useCollections';
@@ -77,7 +76,6 @@ interface SidebarProps {
   onSelectView: (view: AppView) => void;
   onClear: () => void;
   onToggleTheme?: () => void;
-  ui?: Ui;
   onSwitchUi?: () => void;
   switchRef?: Ref<HTMLButtonElement>;
   onRetry?: () => void;
@@ -476,7 +474,6 @@ function Sidebar({
   onSelectView,
   onClear,
   onToggleTheme,
-  ui,
   onSwitchUi,
   switchRef,
   onRetry,
@@ -1073,7 +1070,7 @@ function Sidebar({
 
       {onSwitchUi && (
         <button ref={switchRef} type="button" className={styles.archiveBtn} onClick={onSwitchUi}>
-          <span className={styles.archiveLabel}>{ui === 'zoetrope' ? 'Back to the old look' : 'Try the new look'}</span>
+          <span className={styles.archiveLabel}>Try the new look</span>
         </button>
       )}
 

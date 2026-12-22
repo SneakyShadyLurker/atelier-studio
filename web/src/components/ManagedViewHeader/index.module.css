@@ -166,3 +166,18 @@
     transform: scaleX(-1);
   }
 }
+
+:global(:root[data-ui='zoetrope']) .header > .backButton {
+  display: none;
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .header {
+    padding-left: 0;
+  }
+
+  :global(:root[data-ui='zoetrope']) .actions {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}

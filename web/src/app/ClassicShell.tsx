@@ -106,6 +106,9 @@ export function ClassicShell({ studio }: { studio: Studio }) {
         promptsEnabled={promptsEnabled}
         textModelsEnabled={textModelsEnabled}
         theme={theme}
+        ui={studio.ui}
+        onSwitchUi={studio.switchUi}
+        switchRef={studio.focusSwitch}
         error={historyError}
         historyReadOnly={isFeedStale || isViewPending}
         hasNextPage={historyQuery.hasNextPage}
@@ -212,6 +215,7 @@ export function ClassicShell({ studio }: { studio: Studio }) {
                   onTellStoryTile={handleTellStoryTile}
                   onCreateCardTile={ephemera.enabled ? handleCreateCardTile : undefined}
                   ref={canvasHandleRef}
+                  reader={studio.reader}
                   q={debouncedQ}
                 />
               </ErrorBoundary>

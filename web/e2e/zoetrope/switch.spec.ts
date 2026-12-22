@@ -1,0 +1,120 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { useAtelierStore as Store } from '../../src/store/atelier';
+
+const studio = '/e2e/studio/index.html';
+const classic = 'Try the new look';
+const zoetrope = 'Back to the old look';
+
+async function draft(page: Page, seed = false) {
+  return page.evaluate(async setup => {
+    const path = '/src/store/atelier.ts';
+    const { useAtelierStore } = await import(/* @vite-ignore */ path) as { useAtelierStore: typeof Store };
+    if (setup) {
+      useAtelierStore.getState().setDraft({
+        prompt: 'A lighthouse in morning mist',
+        rollQueue: [{ id: 'one', seed: 12, source: 'composer', text: 'A lighthouse after dark' }],
+      });
+    }
+    const { view, q, draft: { prompt, rollQueue } } = useAtelierStore.getState();
+    return { view, q, prompt, rollQueue, timeOrigin: performance.timeOrigin };
+  }, seed);
+}
+
+async function change(page: Page, destination: 'classic' | 'zoetrope') {
+  const name = destination === 'zoetrope' ? classic : zoetrope;
+  const control = page.getByRole('button', { name, exact: true });
+  if (!await control.isVisible()) await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await control.click();
+  await expect(page.locator('html')).toHaveAttribute('data-ui', destination);
+  await expect(page.getByTestId('canvas-scroller')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('atelier.ui'))).toBe(destination);
+}
+
+for (const width of [1440, 390]) {
+  test(`switching both ways keeps a draft, queue and older search result at ${width} px`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.goto(studio + '?paged=1&batches=140&q=harbour');
+    const scroller = page.getByTestId('canvas-scroller');
+    await expect(scroller.locator('[data-feed-tile]').first()).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+    const before = await draft(page, true);
+    expect(before.view).toEqual({ kind: 'unsorted' });
+    expect(before.q).toBe('harbour');
+    expect(before.rollQueue).toHaveLength(1);
+    const tile = scroller.locator(`[data-feed-tile="studio-extra-tile-1-${width === 390 ? '2' : '1'}"]`);
+    await expect(tile).toHaveCount(0);
+    // Take over the bottom landing with a real wheel gesture and load through
+    // five pages. Reaching the oldest row requires keeping more than three.
+    await page.mouse.move(width / 2, 220);
+    await page.mouse.wheel(0, -180);
+    await expect(async () => {
+      await scroller.evaluate(el => { el.scrollTop = 0; });
+      await expect(tile).toBeAttached({ timeout: 500 });
+    }).toPass({ timeout: 25_000 });
+    await tile.evaluate(el => { el.scrollIntoView({ block: 'start' }); });
+    await expect(tile).toBeInViewport({ ratio: 0.6 });
+    for (const to of ['zoetrope', 'classic'] as const) {
+      await change(page, to);
+      await expect(tile).toBeInViewport({ ratio: 0.6 });
+      await expect(scroller.locator('[data-batch-id="studio-extra-1"]').first()).toBeVisible();
+      expect(await draft(page)).toEqual(before);
+      expect(new URL(page.url()).searchParams.get('q')).toBe('harbour');
+      const focus = width === 390 ? 'Open menu' : to === 'classic' ? classic : zoetrope;
+      await expect(page.getByRole('button', { name: focus, exact: true })).toBeFocused();
+    }
+  });
+}
+
+test('the selected scope survives the swap and the look survives a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(studio + '?view=pinned');
+  await expect(page.getByTestId('canvas-scroller')).toBeVisible();
+  await change(page, 'zoetrope');
+  expect((await draft(page)).view).toEqual({ kind: 'pinned' });
+  await page.reload();
+  await expect(page.getByRole('button', { name: zoetrope })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-ui', 'zoetrope');
+  await change(page, 'classic');
+  expect((await draft(page)).view).toEqual({ kind: 'pinned' });
+});
+
+test('the actual inline script chooses the room before the app loads', async ({ page }) => {
+  // Stop the entry at the module boundary. No app script or backend is
+  // needed to paint the right room on the first frame.
+  await page.route('**/src/main.tsx*', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
+  await page.route('**/api/**', route => route.abort());
+  await page.goto('/');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-ui', 'classic');
+  for (const [room, tone, expected] of [['follow', 'black', 'black'], ['follow', 'white', 'white'],
+    ['white', 'black', 'white'], ['black', 'white', 'black']] as const) {
+    await page.evaluate(([picked, previous]) => {
+      localStorage.setItem('atelier.ui', 'zoetrope');
+      localStorage.setItem('atelier.theme', picked === 'white' ? 'dark' : 'light');
+      localStorage.setItem('atelier.room', picked);
+      localStorage.setItem('atelier.tone', previous);
+    }, [room, tone] as const);
+    await page.reload();
+    await expect(root).toHaveAttribute('data-ui', 'zoetrope');
+    await expect(root).toHaveAttribute('data-theme', expected === 'white' ? 'light' : 'dark');
+    await expect(root).toHaveAttribute('data-room', expected);
+    await expect(page.locator('#root')).toBeEmpty();
+  }
+});
+
+test('blocked storage keeps Classic operable with feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new DOMException('Storage blocked', 'SecurityError'); },
+    });
+  });
+  await page.goto(studio);
+  await page.getByRole('button', { name: classic }).click();
+  const message = 'Couldn’t save your choice. Using the old look.';
+  await expect(page.locator('[aria-hidden="true"]').getByText(message, { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText(message);
+  await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+  await expect(page.getByTestId('canvas-scroller')).toBeVisible();
+});

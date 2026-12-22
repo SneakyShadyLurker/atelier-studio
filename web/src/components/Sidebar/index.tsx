@@ -16,6 +16,7 @@ import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow'
 import { describeError } from '../../lib/errorCopy';
 import { batchPromptLabel } from '../../lib/queueLabel';
 import { scopeTitle } from '../../lib/viewChrome';
+import type { Ui } from '../../lib/uiChoice';
 import type { Theme } from '../../hooks/useTheme';
 import { useCachedThumb } from '../../hooks/useCachedMedia';
 import { useCollections } from '../../hooks/useCollections';
@@ -76,6 +77,9 @@ interface SidebarProps {
   onSelectView: (view: AppView) => void;
   onClear: () => void;
   onToggleTheme?: () => void;
+  ui?: Ui;
+  onSwitchUi?: () => void;
+  switchRef?: Ref<HTMLButtonElement>;
   onRetry?: () => void;
   onLoadMore?: () => void;
   ref?: Ref<HTMLElement>;
@@ -472,6 +476,9 @@ function Sidebar({
   onSelectView,
   onClear,
   onToggleTheme,
+  ui,
+  onSwitchUi,
+  switchRef,
   onRetry,
   onLoadMore,
   ref,
@@ -1063,6 +1070,12 @@ function Sidebar({
         <span className={styles.archiveLabel}>Archive</span>
         {archivedCount > 0 && <span className={styles.archiveCount}>{archivedCount}</span>}
       </button>
+
+      {onSwitchUi && (
+        <button ref={switchRef} type="button" className={styles.archiveBtn} onClick={onSwitchUi}>
+          <span className={styles.archiveLabel}>{ui === 'zoetrope' ? 'Back to the old look' : 'Try the new look'}</span>
+        </button>
+      )}
 
       <footer className={styles.footer} data-zone="foot">
         <span className={styles.dot} />

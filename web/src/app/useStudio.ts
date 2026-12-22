@@ -47,6 +47,8 @@ import { useRestore } from '../hooks/useRestore';
 import { useSidebarFocusChoreography } from '../hooks/useSidebarFocusChoreography';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
+import { ReaderHandoff } from '../lib/readerPosition';
+import { readUi, saveUi } from '../lib/uiChoice';
 import { useTheme } from '../hooks/useTheme';
 import { useUrlState } from '../store/urlState';
 import { historyKeys } from '../api/history';
@@ -313,7 +315,8 @@ export function useStudio() {
   const permanentDelete = usePermanentDelete();
   const purgeArchive = usePurgeArchive();
   const download = useDownload();
-  const { theme, toggle: toggleTheme } = useTheme();
+  const [ui, setUi] = useState(() => readUi());
+  const { theme, toggle: toggleTheme, room, setRoom } = useTheme(ui);
   const { collapsed: sidebarCollapsed, toggle: toggleSidebarCollapsed } = useSidebarCollapsed();
   const isPhone = useIsPhone();
   const archiveViewActive = view.kind === 'archive';
@@ -376,6 +379,28 @@ export function useStudio() {
     [batches, followAnchorId, activeBatchId],
   );
   const canvasHandleRef = useRef<CanvasHandle>(null);
+  const [reader] = useState(() => new ReaderHandoff());
+  const switching = useRef(false);
+  const switchUi = useCallback(() => {
+    const next = ui === 'classic' ? 'zoetrope' : 'classic';
+    const saved = saveUi(next);
+    if (!saved) {
+      addToast('Couldn’t save your choice. Using the old look.', 'error');
+      if (ui === 'classic') return;
+    }
+    reader.save(canvasHandleRef.current?.readPosition() ?? null);
+    switching.current = true;
+    setSidebarOpen(false);
+    setUi(next);
+  }, [ui, reader, addToast, setSidebarOpen]);
+  const focusSwitch = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || !switching.current) return;
+    switching.current = false;
+    queueMicrotask(() => {
+      const target = button.closest('[inert]') ? hamburgerRef.current : button;
+      target?.focus({ preventScroll: true });
+    });
+  }, []);
 
   const generateFn = generate.generate;
   // Put the feed on the scope the generation stream writes into (useGenerate
@@ -675,6 +700,7 @@ export function useStudio() {
   }, [debouncedQ, queryClient, view]);
 
   return {
+    ui, room, setRoom, switchUi, focusSwitch, reader,
     sidebarRef, hamburgerRef, promptLibrary, promptsEnabled, textModelsEnabled, draftSettings,
     lightbox, view, isViewPending, stageKey, stageNav, setSidebarOpen, setComposerExpanded,
     toggleSidebar, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearConfirmOpen,

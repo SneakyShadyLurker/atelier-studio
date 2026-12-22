@@ -92,7 +92,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Tests edited here, and only for where code lives: `web/test/react18Patterns.test.ts` (model map and `useGenerate(modelById)`), `web/test/designSystemDrift.test.ts` (the two view-transition declarations and the owner inventory), `web/test/reactCompiler.test.ts` (add `useStudio.ts` and `ClassicShell.tsx` to the hot files). Each keeps the rule it checks.
   - Accept: a pure move. Every `App.*.test.tsx` passes unedited, `App.renderStability.test.tsx` included.
   - Covers: R37, R38. Depends on: Checkpoint 0. → verify: unit (web), static
-- [ ] **T1.2 The switch**
+- [x] **T1.2 The switch**
   - Files: new `web/src/lib/uiChoice.ts`, `web/src/lib/readerPosition.ts` and tests; new `web/src/zoetrope/Shell.tsx` (minimal: today's views and a "Back to the old look" button, filled in by T1.5); `web/src/components/Canvas/index.tsx`; `web/index.html`; `infra/docker/web.nginx.conf`; `web/src/hooks/useTheme.ts`; `web/test/useTheme.test.tsx`; `web/src/components/Sidebar/index.tsx`; `App.tsx`
   - `atelier.ui` in localStorage, default Classic. The inline bootstrap sets `data-ui` and the room before first paint; with "Follow the picture" it reuses the last tone. Both CSP copies get the new hash. The sidebar footer offers "Try the new look"; the new shell offers "Back to the old look".
   - Switching swaps the shell without a reload, so the query cache and store stay. `readerPosition` records scope, search, batch and tile before the swap; the arriving shell lands there instead of at the newest end, once. T2.1 reads the same record.
@@ -414,6 +414,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The production build and CSP passed. Compared the saved base and split build using the same offline session fixture at 1440 × 900, 1024 × 768, 768 × 1024 and 390 × 844. All four viewport screenshots matched exactly, as did the sidebar, scroller, tile and composer rectangles. The capture waits for document animations to finish. An initial capture also waited for scroll-driven edge fades that cannot finish on a stationary page, so it timed out.
 - Measured the intermediate entry at 160,663 bytes gzip, up 2,642. The T1.2 limit applies to the completed switch. Keep the 158,021 byte baseline.
 - Typecheck and lint passed. The full web rerun passed 3,517 tests and 55,694 assertions across 310 files. Verified against the list and Git object IDs from before the move that all 12 App test files ran unchanged, including render stability.
+
+#### T1.2 switching and first paint
+
+- The studio keeps the cache, draft and queue mounted. An in-memory handoff gives the arriving canvas its first window, then aligns the matching tile once. Each switch saves the look locally. The bootstrap and hook resolve the room from an explicit choice, the last followed tone, or the Classic preference and system setting. Follow will sample the picture in M2.
+- Adopted the design review's footer placement and keyboard focus return. Kept the specified Classic fallback when storage is blocked. The error appears visually and in the assertive live region. A first browser check matched both copies at once. The test now requires each independently. Corrected a test double that lint flagged for spreading a class instance.
+- Static checks, 68 focused tests (178 assertions), build and both CSP hashes passed. The switch suite passed 5/5 in each engine, including a 140-batch search across five pages at 1440 and 390 px, changing looks in both directions, a pinned scope reload, the inline bootstrap before the app starts and blocked storage.
+- The lazy shell split shared modules out of the entry. The final T1.2 entry is 107,410 bytes gzip (50,611 below the base, within the 2 KB growth limit). Initially linked JS totals 315,104 bytes gzip, up 6,844. Linked styles grew by 4,779 bytes gzip. Track both again when the frame is complete.
 
 ## Discovered (not approved)
 

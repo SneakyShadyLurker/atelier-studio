@@ -8,7 +8,24 @@ Original copyright: Copyright 2014 - 2023 Adobe (http://www.adobe.com/), with
 Reserved Font Name 'Source'. All Rights Reserved. Source is a trademark of
 Adobe in the United States and/or other countries.
 
+Atelier Display and Atelier Text are Latin subsets of Imbue and Hanken
+Grotesk, respectively, under the same SIL Open Font License 1.1 below.
+Neither upstream copyright notice designates a Reserved Font Name.
+
+Copyright 2020 The Imbue Project Authors (https://github.com/Etcetera-Type-Co/Imbue)
+Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
+
 Files and upstream sources:
+
+- AtelierDisplay-VF.woff2 (wght 100-900, opsz 10-100)
+  https://github.com/google/fonts/tree/main/ofl/imbue
+  Imbue[opsz,wght].ttf
+  SHA256 bf45ff1dc01974acedf4f11bcbfa7365053d97f4d598ddafe189d238ac80a534
+- AtelierText-VF.woff2 (wght 300-700)
+  https://github.com/google/fonts/tree/main/ofl/hankengrotesk
+  HankenGrotesk[wght].ttf
+  SHA256 813b3f8fa0965405669a89b38e51bbefd95eef6b8e20d1cb2d8c10cce062662f
+  Both use the recipe below with fonttools[woff] 4.69.1.
 
 - AtelierSans-VF.woff2, AtelierSans-Italic-VF.woff2 (wght 400-600)
   from Source Sans 3, release 3.052R
@@ -33,6 +50,8 @@ from fontTools import subset
 
 D = "/tmp/atelier-fonts/dl"
 JOBS = [
+  (f"{D}/Imbue[opsz,wght].ttf", "AtelierDisplay-VF.woff2", "Atelier Display", "Regular", {}),
+  (f"{D}/HankenGrotesk[wght].ttf", "AtelierText-VF.woff2", "Atelier Text", "Regular", {"wght": (300, 700)}),
   (f"{D}/sans/VF/SourceSans3VF-Upright.ttf", "AtelierSans-VF.woff2", "Atelier Sans", "Regular", {"wght": (400, 600)}),
   (f"{D}/sans/VF/SourceSans3VF-Italic.ttf", "AtelierSans-Italic-VF.woff2", "Atelier Sans", "Italic", {"wght": (400, 600)}),
   (f"{D}/serif/source-serif-4.005_Desktop/VAR/SourceSerif4Variable-Roman.ttf", "AtelierSerif-VF.woff2", "Atelier Serif", "Regular", {"wght": (400, 600), "opsz": (16, 36)}),

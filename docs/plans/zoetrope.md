@@ -77,12 +77,12 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Accept: R6 met in Chromium; WebKit shows no visible stall in the recorded trace.
   - If it fails, in this order: animate `clip-path` and `transform` in place of `width`; replace the live greyscale filter with a small monochrome copy cached per thumbnail, so closed slits stay grey; reduce the window. If all three fail, stop and bring the numbers to the operator.
   - Covers: R6. Depends on: T0.1. → verify: `strip-perf.spec.ts` passes three times in a row on an idle machine, numbers noted here
-- [ ] **T0.3 The sentence with real-length prompts**
+- [x] **T0.3 The sentence with real-length prompts**
   - Files: new `web/src/zoetrope/desk/promptLead.ts`, `promptLead.test.ts`; proof page section
   - `promptLead(prompt)` returns the opening phrase and the rest; for an Ideogram caption it reads `high_level_description`; for anything else that is JSON it falls back to plain text.
   - Show 60, 600, 2,000 and 6,000 characters, a JSON caption, a prompt in another script, and a template with 30 words, at 1440, 1024 and 390 px, in both rooms.
   - Covers: R12, R33. Depends on: T0.2. → verify: unit (files); screenshots
-- [ ] **Checkpoint 0.** Show the operator the measured strip, the touch behaviour at phone width and the sentence screenshots. Go, adjust or stop. D4 is confirmed here.
+- [x] **Checkpoint 0.** Show the operator the measured strip, the touch behaviour at phone width and the sentence screenshots. Go, adjust or stop. D4 is confirmed here.
 
 ## M1 Frame
 
@@ -378,6 +378,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 - Inspected all three WebKit screencasts. The strip advanced through the drag without a visible stall. Each maximum was the second interval, with no later interval above 37 ms. The recorded frames are coarser than the interval log. Keep the width driver and repeat on the integrated component at T2.1.
 - Touch emulation passed in both engines for each of 360, 390 and 768 px. Tested one step from each side and the front activation target, including letterboxed space, with screenshots. The proof records activation, the viewer comes at T2.5.
+
+#### T0.3 and checkpoint 0
+
+- **Go. Confirm D4 and proceed alongside Classic (D1).** The bounded strip and prompt proof meet the checkpoint criteria. The real strip must repeat R6 at T2.1. The proof uses synthetic media and layout stand-ins for the surrounding controls. No live generation, physical phone test or production deployment.
+- Used the planned self-hosted fonts for the proof, bringing the two T1.3 assets and licence record forward. Verified family names, Latin subsets and axis limits. Classic loads neither. Keep display type for short prompts. For long prompts prefer a sentence or clause outside tokens, with reading-size text below. Balance the opening across lines, keep Show full prompt in a reserved row, and give long templates a separate word list. Keep the stored JSON intact behind the caption.
+- Four prompt tests passed with 63 assertions. Inspected 84 sentence screenshots across Chromium and WebKit, seven samples per room at 1440 × 900, 1024 × 768 and 390 × 844. Settings stayed fixed, text cleared batch actions and every clipped sample opened its full text. Both rooms now assert computed colours after a selector collision kept the first light pass dark. Check line boxes again when fonts finish loading. Ink overflow alone incorrectly offered Show full prompt, including on phone WebKit.
+- Static checks, 3,508 web tests (28,366 assertions), build and CSP passed. Both new browser lanes passed 8/8. One earlier Chromium screenshot case timed out under CPU saturation. Reran the lane idle with the original timeout. The final change was confined to the proof's clipping measurement. Rechecked static and both full browser lanes. The Classic entry JS remained byte-identical. No shared application files changed.
 
 ## Discovered (not approved)
 

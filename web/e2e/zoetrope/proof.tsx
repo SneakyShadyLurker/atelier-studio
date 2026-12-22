@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { StripDriver } from '../../src/zoetrope/strip/driver';
 import { WINDOW_SIZE, windowStart, type StripItem } from '../../src/zoetrope/strip/plan';
 import { batches } from '../studio/fixture';
+import { ProofDesk } from './proof-desk';
 
 interface Picture extends StripItem {
   src: string;
@@ -128,6 +129,7 @@ function Proof({ items }: { items: Picture[] }) {
         </div>,
       )}
     </div>
+    {new URLSearchParams(location.search).has('desk') && <ProofDesk />}
   </main>;
 }
 

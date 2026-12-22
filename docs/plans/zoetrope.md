@@ -99,7 +99,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - The new shell is a lazy chunk; the entry chunk grows by at most 2 KB compressed.
   - Accept: switching keeps draft, queue, view, search and, in both directions, a batch on an older page. Blocked storage falls back to Classic. No flash of the other look on reload.
   - Covers: R20, R37. Depends on: T1.1. → verify: unit (files), build, `switch.spec.ts` (new)
-- [ ] **T1.3 Type and tokens**
+- [x] **T1.3 Type and tokens**
   - Files: new `web/public/fonts/AtelierDisplay-VF.woff2`, `AtelierText-VF.woff2`; `web/public/fonts/LICENSE-fonts.txt`; new `web/src/styles/zoetrope/tokens.css`, imported by `global.css`; new `web/test/zoetropeTokens.test.ts`
   - Subset builds of Imbue (weight 100 to 900, optical size) and Hanken Grotesk (300 to 700), OFL 1.1, renamed as the existing fonts are; check each upstream licence for a reserved name and record sources and the build recipe. Latin set as today, system fallback for other scripts.
   - Everything is scoped to `:root[data-ui='zoetrope']`, so `tokens.css` and its byte parity with the handoff stay untouched.
@@ -421,6 +421,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Adopted the design review's footer placement and keyboard focus return. Kept the specified Classic fallback when storage is blocked. The error appears visually and in the assertive live region. A first browser check matched both copies at once. The test now requires each independently. Corrected a test double that lint flagged for spreading a class instance.
 - Static checks, 68 focused tests (178 assertions), build and both CSP hashes passed. The switch suite passed 5/5 in each engine, including a 140-batch search across five pages at 1440 and 390 px, changing looks in both directions, a pinned scope reload, the inline bootstrap before the app starts and blocked storage.
 - The lazy shell split shared modules out of the entry. The final T1.2 entry is 107,410 bytes gzip (50,611 below the base, within the 2 KB growth limit). Initially linked JS totals 315,104 bytes gzip, up 6,844. Linked styles grew by 4,779 bytes gzip. Track both again when the frame is complete.
+
+#### T1.3 type and colour
+
+- Used the two subsets brought forward for T0.3. Atelier Display is 60,220 bytes and Atelier Text 34,312. The font licence records the source files, checksums, axis limits, name checks and subsetting recipe. Both mirror the existing Latin range, with system fallback. The original theme tokens and handoff remain unchanged.
+- Adopted the reviewed monochrome palette. The room and inverse surfaces each resolve their own text, controls and status aliases. The smallest ratios occur against the soft surface. Third ink measures 5.816:1 in black and 5.100:1 in white. Control edges measure 4.101:1 and 3.572:1 respectively. Text is tested at 4.5:1 even at display sizes. Dividers are decorative.
+- The initial test applied parent and child selectors together in file order. It now resolves the parent first, then the inverse child. Corrected the range comparison's type. The final focused run passed 49 tests and 2,397 assertions across tokens, handoff parity, type scale, breakpoints and design drift. Typecheck, focused lint, production build and CSP passed.
 
 ## Discovered (not approved)
 

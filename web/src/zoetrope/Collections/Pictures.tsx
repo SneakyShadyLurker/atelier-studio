@@ -80,7 +80,7 @@ export function Pictures(props: Props) {
     if (!node) return;
     const visible = new IntersectionObserver(entries => {
       setNear(entries.at(-1)?.isIntersecting === true);
-    }, { rootMargin: '200px 0px' });
+    }, { root: node.closest('[data-collections-page]'), rootMargin: '200px 0px' });
     visible.observe(node);
     const resize = new ResizeObserver(() => {
       setLimit(Number(getComputedStyle(node).getPropertyValue('--pictures')) || 16);

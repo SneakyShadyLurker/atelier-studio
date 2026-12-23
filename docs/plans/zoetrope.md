@@ -490,6 +490,19 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Classic Chromium 765 (48.3 min), WebKit UI 306 (28.3 min), motion 82 (5 min), Composer 17 (40.2 s), plate 11 (10.7 s), rework 28 (1.5 min), WebKit anchors 165 (5.6 min), Firefox anchors 165 (4.9 min). The two tablet token tests took 13.6 and 13.2 s. The viewer exit and toolbar, rail navigation, tap, collapse and end-of-feed checks all passed.
 - Browser checks used the local fixtures, including emulated touch. No live generation, physical phone test or deployment. Ship decision awaits independent review.
 
+#### M1 review corrections, 2026-12-23
+
+- The first review blocked shipping on newest-end recovery. Reproduced at 1440 × 900 with four square pictures per row and a draft. Switching widened the pictures and left the reader 132 px from the bottom in Chromium and 131 px in WebKit. Both exceeded the 80 px follow threshold. Canvas now checks the live gap at handoff. At the end it uses the next shell's normal bottom landing. Away from the end it still hands over a tile id and offset.
+- Both engines also missed a row 50 px below the Collections scrollport. The 200 px preview margin now extends the page's scrolling region. Confirmed the far row stays unfetched, then loads before entering view. Updated the conventions for the model map, input modality and Classic view transition owners.
+- The four new browser checks failed against the reviewed code. With the fixes both switch and collection suites passed 30/30 in 1.7 min. The end gap stayed within 1 px after each switch and a local fixture generation. Older-page search and draft recovery passed at 1440 and 390. A WebKit run logged a React transition cancellation during a synchronous update. The visibility, scroll and focus checks passed.
+
+#### M1 gate after review corrections, 2026-12-23
+
+- Typecheck and lint passed. Web tests passed 3,530/3,530 across 313 files with 56,151 assertions in 124.46 s. Build passed in 2.58 s. CSP verification passed for one inline script, one server policy, eleven meta directives and four secure headers.
+- Gzip against the same control. Entry JS 110,185 bytes (47,836 smaller), initially linked JS 318,225 (+9,965), initially linked CSS +6,950. All JS +18,992, all CSS +9,923 and fonts +94,603.
+- All ten serial browser projects exited 0 in a single run, 1,665 passed with zero failures or retries. Verified the same seven engine-specific exclusions by test location against the other engine. Zoetrope Chromium 63 (6.3 min), WebKit 63 (2.7 min). Classic Chromium 765 (48.5 min), WebKit UI 306 (28.2 min), motion 82 (5 min), Composer 17 (40.1 s), plate 11 (10.5 s), rework 28 (1.5 min), Firefox anchors 165 (4.9 min), WebKit anchors 165 (5.6 min).
+- The strip proof crossed 61 pictures with 60 mounted and loaded throughout on both engines. Chromium at fourfold throttling recorded 247 frames, p95 and max 16.67 ms and no long tasks. WebKit recorded 246 frames, p95 28 ms, max 32 ms, no long-task API. All runs used local fixtures. No production deployment.
+
 ## Discovered (not approved)
 
 (none yet)

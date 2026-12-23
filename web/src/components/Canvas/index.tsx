@@ -613,6 +613,9 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     readPosition: () => {
       const scroller = canvasRef.current;
       if (!scroller || readOnly) return null;
+      // Hand off a reader at the end to the new shell's normal bottom
+      // landing. The same top tile can be much taller at the new width.
+      if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= FEED_SCROLL_END_THRESHOLD_PX) return null;
       const rows = batchVirtualizer.elementsCache;
       const place = readReaderTile(scroller, batchVirtualizer.getVirtualItems(), rows);
       if (!place) return null;

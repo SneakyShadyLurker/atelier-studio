@@ -56,6 +56,31 @@ async function change(page: Page, destination: 'classic' | 'zoetrope') {
   expect(await page.evaluate(() => localStorage.getItem('atelier.ui'))).toBe(destination);
 }
 
+test('switches at the newest end keep following four-up work and the next generation', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(studio + '?batches=20&fourUp=1&generate=1&generateDelay=80');
+  const scroller = page.getByTestId('canvas-scroller');
+  const expectEnd = async () => {
+    await expect.poll(() => scroller.evaluate(async el => {
+      await document.fonts.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return Math.abs(el.scrollHeight - el.clientHeight - el.scrollTop);
+    })).toBeLessThanOrEqual(1);
+  };
+  await expect(scroller.locator('section[data-batch-id="studio-batch-4"] [data-feed-tile]')).toHaveCount(4);
+  await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('A brass lamp');
+  await expectEnd();
+  await change(page, 'zoetrope');
+  await expectEnd();
+  await page.getByRole('button', { name: 'Generate', exact: true }).click();
+  const newest = scroller.locator('section[data-batch-id="studio-generated-1"]');
+  await expect(newest).toBeInViewport();
+  await expectEnd();
+  await change(page, 'classic');
+  await expect(newest).toBeInViewport();
+  await expectEnd();
+});
+
 for (const width of [1440, 390]) {
   test(`switching both ways keeps a draft, queue and older search result at ${width} px`, async ({ page }) => {
     test.setTimeout(60_000);

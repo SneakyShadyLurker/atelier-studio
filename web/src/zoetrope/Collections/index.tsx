@@ -130,7 +130,7 @@ export default function Collections({ studio, create, onStarted }: Props) {
       restore(target.index);
     }
   }, [rows]);
-  return <section className={styles.page} aria-labelledby="collections-heading">
+  return <section className={styles.page} data-collections-page aria-labelledby="collections-heading">
     <h2 className="srOnly" id="collections-heading">Collections</h2>
     <div className="srOnly" role="status">{list.liveAnnouncement}</div>
     {!ready

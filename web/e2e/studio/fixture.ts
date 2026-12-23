@@ -224,7 +224,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   // `batches=N` prepends N older Unsorted batches so the rail and the canvas
   // overflow (scroll-edge fade and entrance-replay specs).
   const extra = Number(motionParams.get('batches') ?? 0);
-  const feedItems: readonly Batch[] = extra > 0
+  const sourceFeed: readonly Batch[] = extra > 0
     ? [...Array.from({ length: extra }, (_, index): Batch => ({
       id: `studio-extra-${String(index + 1)}`,
       prompt: `Archive study ${String(index + 1)}, overcast harbour light`,
@@ -246,6 +246,13 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
       })),
     })), ...batches]
     : batches;
+  // Four square pictures change size with the feed when the sidebar goes away.
+  const feedItems: readonly Batch[] = motionParams.get('fourUp') === '1'
+    ? sourceFeed.map(batch => ({
+      ...batch, ratio: '1:1',
+      tiles: [...batch.tiles, ...batch.tiles.map(tile => ({ ...tile, id: tile.id + '-extra' }))],
+    }))
+    : sourceFeed;
   const feedWithRefs: readonly Batch[] = withRefs
     ? feedItems.map((batch) => (batch.id !== 'studio-batch-4' ? batch : {
       ...batch,

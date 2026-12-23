@@ -43,6 +43,17 @@ test('scopes load near the viewport and keyboard selection opens the chosen pict
   const last = button(page, 'Study 31');
   await expect(last).toBeAttached();
   expect((await requests(page)).some(request => request.includes('collectionId=scope-31'))).toBe(false);
+  // Approach without revealing the row. The preload band belongs to the
+  // scrolling region, whose clip is inside the browser viewport.
+  await last.evaluate(node => {
+    const region = node.closest('section');
+    const row = node.closest('li');
+    if (!region || !row) throw new Error('Missing collection row or scrolling region');
+    region.scrollTop += row.getBoundingClientRect().top - region.getBoundingClientRect().bottom - 50;
+  });
+  await expect.poll(async () => (await requests(page)).some(request => request.includes('collectionId=scope-31'))).toBe(true);
+  await expect(last).not.toBeInViewport();
+  await expect(desk(page).getByRole('button', { name: /^Open Study 31,/ })).toBeAttached();
   await last.scrollIntoViewIfNeeded();
   await expect(desk(page).getByRole('button', { name: /^Open Study 31,/ })).toBeVisible();
   expect((await requests(page)).some(request => request.includes('collectionId=scope-31'))).toBe(true);

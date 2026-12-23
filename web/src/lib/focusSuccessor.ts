@@ -76,6 +76,10 @@ export function lastTileSuccessor(from: Element): HTMLElement | null {
 
 /** The control to focus once the batch row holding `from` is removed. */
 export function batchSuccessor(from: Element): HTMLElement | null {
+  // The desk leaves with its batch. Its reader stays mounted through
+  // both a substitution and the transition to the empty frame.
+  const strip = from.closest(SCROLLER)?.querySelector<HTMLElement>('[data-strip-target]');
+  if (strip) return strip;
   const row = rowOf(from);
   return successorRow(row) ?? document.querySelector<HTMLElement>(SCROLLER);
 }

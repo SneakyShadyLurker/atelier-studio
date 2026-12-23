@@ -69,3 +69,13 @@ test('ASCII punctuation inside numbers and times stays in the opening phrase', (
   }
   expect(promptLead('海辺の小さな天文台から見る満月、' + '星空'.repeat(60)).lead).toBe('海辺の小さな天文台から見る満月、');
 });
+
+test('a closing mark just beyond the lead budget stays with its sentence', () => {
+  const opening = '夕暮れの海辺に立つ古い天文台と遠くの町の明かりを背にした女性の姿';
+  for (const mark of ['。', '！', '？', '、', '，']) {
+    const prompt = opening + mark + '暖かな窓の光が静かな海面に映っている';
+    const { lead, rest } = promptLead(prompt);
+    expect(lead).toBe(opening + mark);
+    expect(lead + rest).toBe(prompt);
+  }
+});

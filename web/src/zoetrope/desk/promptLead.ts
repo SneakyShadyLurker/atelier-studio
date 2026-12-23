@@ -80,6 +80,9 @@ function boundary(text: string): number {
 export function promptLead(prompt: string): PromptLead {
   const caption = captionText(prompt);
   const text = caption ?? prompt;
-  const cut = boundary(text);
+  let cut = boundary(text);
+  // A full-width stop can fall just beyond the last wide character.
+  // Never start the continuation with the preceding sentence's punctuation.
+  while (cut < text.length && /[。！？、，；：]/u.test(text[cut] ?? '')) cut++;
   return { lead: text.slice(0, cut), rest: text.slice(cut), caption: caption !== null };
 }

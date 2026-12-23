@@ -67,6 +67,8 @@ interface CanvasProps {
 const FEED_HEADING_ID = 'atelier-feed-heading';
 
 export interface CanvasHandle {
+  /** A horizontal reader must first mount the restored picture before focusing it. */
+  focusRestored?: (tileIds: readonly string[]) => boolean;
   readPosition: () => ReaderPosition | null;
   /** Bring a batch to the top of the feed. False when it isn't loaded. */
   scrollToBatch: (batchId: string) => boolean;

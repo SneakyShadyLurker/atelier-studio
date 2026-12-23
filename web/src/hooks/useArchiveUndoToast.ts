@@ -11,7 +11,9 @@ export const ARCHIVE_UNDO_TOAST_MS = 5000;
 // the existing restore path (HISTORY_WRITE_MUTATION_KEY, library refetch).
 // Undo fires once: the toast fades out (dismissToast) and a repeat click is
 // ignored.
-export function useArchiveUndoToast() {
+export type FocusRestored = (tileIds: readonly string[]) => boolean;
+
+export function useArchiveUndoToast(focusRestored?: FocusRestored) {
   const addToast = useAtelierStore((state) => state.addToast);
   const dismissToast = useAtelierStore((state) => state.dismissToast);
   const restore = useRestore();
@@ -34,7 +36,7 @@ export function useArchiveUndoToast() {
         // lands, the restored tile is where the user was working.
         const [first] = tileIds;
         void restoreMutateAsync(tileIds).then(
-          () => { if (first) focusWhenPresent(`[data-feed-tile="${first}"]`); },
+          () => { if (first && !focusRestored?.(tileIds)) focusWhenPresent(`[data-feed-tile="${first}"]`); },
           () => undefined,
         );
       },

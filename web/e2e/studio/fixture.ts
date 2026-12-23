@@ -40,6 +40,11 @@ const prompts = [
   'Modernist courtyard garden after the rain, textured stone and olive trees',
 ];
 
+export const studioCaption = JSON.stringify({
+  high_level_description: prompts[2], compositional_deconstruction: { background: 'Sky', elements: [] },
+}, null, 2);
+export const studioLongPrompt = (prompts.join('. ') + '. ').repeat(25).slice(0, 6000);
+
 export const batches: readonly Batch[] = prompts.map((prompt, index) => ({
   id: `studio-batch-${index + 1}`,
   prompt,
@@ -262,7 +267,9 @@ export function installOfflineResponses(
       tiles: batch.tiles.map((tile, index) => (index === 0 ? { ...tile, refImageIds: Array.from({ length: refCount }, (_, ref) => `studio-ref-${String(ref + 1)}`) } : tile)),
     }))
     : feedItems;
-  const feed = history ?? feedWithRefs;
+  const desk = motionParams.get('desk');
+  const feed = history ?? (desk ? feedWithRefs.map(batch => batch.id === 'studio-batch-4'
+    ? { ...batch, prompt: desk === 'caption' ? studioCaption : studioLongPrompt } : batch) : feedWithRefs);
   // `writable=1` keeps tile and batch archive, and Undo's restore, in memory,
   // so the feed's removal and return motion can run against the real App.
   // Each write answers after `writeDelay` ms (default 400), like a network

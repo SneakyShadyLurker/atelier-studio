@@ -92,8 +92,8 @@
 .actions {
   display: flex;
   align-items: center;
-  min-height: 52px;
-  margin-inline: var(--page-margin);
+  min-height: 44px;
+  min-width: 0;
 }
 
 .actions p {
@@ -144,8 +144,8 @@
 
 @media (height < 560px) {
   .page {
-    --strip-height: min(50svh, 100svh - 204px);
-    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    --strip-height: min(50svh, 100svh - 258px);
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
 }
 

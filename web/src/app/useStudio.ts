@@ -309,8 +309,10 @@ export function useStudio() {
     onError: (error) => { addToast(describeError(error, "Couldn't cancel the story."), 'error'); },
     onSettled: () => invalidateLibrary(queryClient),
   }).mutate;
-  const deleteBatch = useDeleteBatch({ activeView: view, q: debouncedQ });
-  const deleteTile = useDeleteTile({ activeView: view, q: debouncedQ });
+  const canvasHandleRef = useRef<CanvasHandle>(null);
+  const focusRestored = useCallback((ids: readonly string[]) => canvasHandleRef.current?.focusRestored?.(ids) ?? false, []);
+  const deleteBatch = useDeleteBatch({ activeView: view, q: debouncedQ }, focusRestored);
+  const deleteTile = useDeleteTile({ activeView: view, q: debouncedQ }, focusRestored);
   const discardTailMutate = useDiscardSequenceTail().mutate;
   const restore = useRestore();
   const downloadMasterMutate = useDownloadSequenceMaster().mutate;
@@ -379,7 +381,6 @@ export function useStudio() {
     () => resolveActiveBatchId(batches, followAnchorId, activeBatchId),
     [batches, followAnchorId, activeBatchId],
   );
-  const canvasHandleRef = useRef<CanvasHandle>(null);
   const [reader] = useState(() => new ReaderHandoff());
   const switching = useRef(false);
   const switchUi = useCallback(() => {

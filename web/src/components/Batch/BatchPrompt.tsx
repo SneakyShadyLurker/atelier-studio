@@ -1,4 +1,4 @@
-import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
@@ -54,6 +54,9 @@ function observePromptResize(element: Element, callback: (truncated: boolean) =>
 
 interface BatchPromptProps {
   prompt: string;
+  /** A caption can be both short enough to fit and different from the source. */
+  storedPrompt?: string;
+  children?: ReactNode;
   className?: string;
   /**
    * The full-prompt card is open (the batch More menu's "Show full prompt").
@@ -86,7 +89,7 @@ interface BatchPromptProps {
 // focus-successor chain when that is gone. Every close plays the overlay
 // fade: the card composes surface.fade and stays mounted, closed for
 // assistive tech, through useExitTransition's beat.
-function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncatedChange, returnFocusRef }: BatchPromptProps) {
+function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, open = false, onClose, onTruncatedChange, returnFocusRef }: BatchPromptProps) {
   const tipId = useId();
   // Per instance, so repeated headers cannot cross-bind.
   const anchor = { '--prompt-anchor': `--prompt-${tipId.replace(/[^\w-]/g, '')}` } as CSSProperties;
@@ -108,7 +111,8 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
   }, [cancelClose, requestClose, shown, visible]);
 
   const lastReportedRef = useRef<boolean | null>(null);
-  const reportTruncated = useEffectEvent((next: boolean) => {
+  const reportTruncated = useEffectEvent((clipped: boolean) => {
+    const next = clipped || storedPrompt !== prompt;
     if (lastReportedRef.current !== next) {
       lastReportedRef.current = next;
       setTruncated(next);
@@ -122,9 +126,36 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
   useLayoutEffect(() => {
     const text = textRef.current;
     if (!text) return;
-    reportTruncated(isPromptTruncated(text));
-    return observePromptResize(text, reportTruncated);
-  }, [prompt]);
+    if (!text.children.length) {
+      reportTruncated(isPromptTruncated(text));
+      return observePromptResize(text, reportTruncated);
+    }
+    // Display type can paint below the last line box. Compare the lead
+    // and continuation with their unclamped heights at this exact width.
+    let active = true;
+    const measure = () => {
+      if (!active || !text.isConnected) return;
+      const copy = text.cloneNode(true) as HTMLElement;
+      copy.style.cssText = 'position:absolute;visibility:hidden;width:100%;height:auto';
+      for (const child of copy.children) {
+        if (child instanceof HTMLElement) {
+          child.style.webkitLineClamp = 'unset';
+          child.style.height = 'auto';
+        }
+      }
+      text.after(copy);
+      const lost = [...copy.children].some((block, index) => {
+        const original = text.children[index];
+        return original && block.clientHeight > original.clientHeight;
+      });
+      copy.remove();
+      reportTruncated(lost);
+    };
+    measure();
+    void document.fonts.ready.then(measure);
+    const stop = observePromptResize(text, measure);
+    return () => { active = false; stop(); };
+  }, [prompt, storedPrompt]);
 
   const requestCardClose = useEffectEvent(() => { onClose?.(); });
 
@@ -203,7 +234,7 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
       className={className ? `${styles.prompt} ${className}` : styles.prompt}
       style={shown ? anchor : undefined}
     >
-      <span ref={textRef} className={styles.promptText}>{prompt}</span>
+      <span ref={textRef} className={styles.promptText}>{children ?? prompt}</span>
       {shown && createPortal(
         <div
           ref={cardRef}
@@ -219,7 +250,7 @@ function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncated
           inert={!visible || undefined}
           tabIndex={-1}
         >
-          {prompt}
+          {storedPrompt}
         </div>,
         document.body,
       )}

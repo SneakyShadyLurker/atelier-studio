@@ -2,6 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { useIsFetching } from '@tanstack/react-query';
 import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
+import { Desk } from '../desk/BatchRow';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useAtelierStore } from '../../store/atelier';
@@ -65,6 +66,8 @@ function Reader({ studio, scope, feed, start }: Props) {
     },
   }));
   const shown = useRef(feed.items);
+  const lastRemoved = useRef<string | null>(null);
+  const restore = useRef<string | null>(null);
   const atEndRef = useRef(false);
   const picture = feed.pictures.get(settled);
   const atEnd = live && !moving && (settled === feed.newest || settled === DRAFT);
@@ -103,7 +106,12 @@ function Reader({ studio, scope, feed, start }: Props) {
     if (!sameStrip(shown.current, feed.items)) {
       const previous = shown.current;
       shown.current = feed.items;
-      const older = driver.position?.tileId === OLDER ? previous[1] : undefined;
+      const before = driver.position?.tileId;
+      const older = before === OLDER ? previous[1] : undefined;
+      if (before && before !== OLDER && before !== DRAFT && !feed.pictures.has(before)) {
+        lastRemoved.current = before;
+        if (document.activeElement === document.body) returnFocus();
+      }
       driver.replace(feed.items);
       // A load with the paging cell in front advances just one picture,
       // never all the way to the start of the newly loaded page.
@@ -113,9 +121,26 @@ function Reader({ studio, scope, feed, start }: Props) {
         if (adjacent && !adjacent.boundary) driver.jump(adjacent.tileId);
       }
     }
-  }, [driver, feed]);
+  }, [driver, feed, returnFocus]);
   const stopFollowing = useStripFollow(feed, live, move);
+  // The restore can finish before a deferred history re-read. Wait for
+  // the actual row, including when it lies outside the mounted window.
+  const focusRestored = useCallback(() => {
+    const id = restore.current;
+    if (!live || !id || !feed.pictures.has(id)) return;
+    restore.current = null;
+    stopFollowing();
+    driver.jump(id);
+    returnFocus();
+  }, [live, feed, driver, stopFollowing, returnFocus]);
+  useLayoutEffect(focusRestored, [focusRestored]);
   const manual = useCallback(() => {
+    restore.current = null;
+    const store = useAtelierStore.getState();
+    if (!store.composerMinimized || store.composerExpanded) {
+      store.setComposerExpanded(false);
+      store.setComposerMinimized(true);
+    }
     begin();
     stopFollowing();
   }, [begin, stopFollowing]);
@@ -148,6 +173,14 @@ function Reader({ studio, scope, feed, start }: Props) {
     if (live && driver.atRest && settled !== OLDER) useAtelierStore.getState().rememberStrip(scope, settled);
   }, [atEnd, driver, live, settled, scope]);
   useImperativeHandle(canvasHandleRef, () => ({
+    focusRestored(ids) {
+      const removed = lastRemoved.current;
+      const id = removed && ids.includes(removed) ? removed : ids[0];
+      if (!live || !id) return false;
+      restore.current = id;
+      focusRestored();
+      return true;
+    },
     readPosition() {
       const id = driver.position?.tileId;
       if (id === feed.newest) return null;
@@ -161,7 +194,7 @@ function Reader({ studio, scope, feed, start }: Props) {
       move(target);
       return true;
     },
-  }), [live, driver, feed, view, debouncedQ, move, stopFollowing]);
+  }), [live, driver, feed, view, debouncedQ, move, stopFollowing, focusRestored]);
 
   // fetchNextPage shares a query with background refresh. Revisit the
   // request once that read finishes. A prepend can move the same picture
@@ -186,7 +219,7 @@ function Reader({ studio, scope, feed, start }: Props) {
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
   return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}>
     <div ref={stage} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
-      <button ref={target} type="button" className={styles.target} aria-label={label}
+      <button ref={target} data-strip-target="" type="button" className={styles.target} aria-label={label}
         onKeyDown={onKeyDown} onClick={() => { open(settled); }} />
       {mounted.map(item => {
         const rendered = feed.pictures.get(item.tileId);
@@ -197,17 +230,20 @@ function Reader({ studio, scope, feed, start }: Props) {
       })}
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{picture.batch.prompt.slice(0, 80)}</span>}</div>
-    <div className={styles.actions}>
-      {history.isFetchNextPageError
-        ? <button type="button" onClick={onHistoryLoadMore}>Retry older pictures</button>
-        : history.isError
-          ? <p role="status">{studio.historyError}<button type="button" onClick={onHistoryRetry}>Retry</button></p>
-          : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
-              stopFollowing();
-              returnFocus();
-              move(feed.newest);
-            }}>{unseen ? <>Newer<span> pictures</span></> : 'Newest'}</button>}
-    </div>
+    <Desk studio={studio} picture={picture} draft={settled === DRAFT} moving={moving}
+      first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>
+      <div className={styles.actions}>
+        {history.isFetchNextPageError
+          ? <button type="button" onClick={onHistoryLoadMore}>Retry older pictures</button>
+          : history.isError
+            ? <p role="status">{studio.historyError}<button type="button" onClick={onHistoryRetry}>Retry</button></p>
+            : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
+                stopFollowing();
+                returnFocus();
+                move(feed.newest);
+              }}>{unseen ? <>Newer<span> pictures</span></> : 'Newest'}</button>}
+      </div>
+    </Desk>
     {live && <FeedRetention view={view} q={debouncedQ} atEnd={atEnd} atEndRef={atEndRef} />}
   </section>;
 }

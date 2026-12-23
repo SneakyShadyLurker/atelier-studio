@@ -14,7 +14,7 @@ export default function Shell({ studio }: { studio: Studio }) {
   const strip = isFeedView(studio.view);
   useLayoutEffect(() => {
     if (strip) useAtelierStore.getState().setComposerMinimized(true);
-  }, [strip]);
+  }, [strip, studio.stageKey]);
   const [create, setCreate] = useState(false);
   const openCollections = (newCollection: boolean) => {
     setCreate(newCollection);

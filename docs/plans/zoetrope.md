@@ -142,7 +142,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Thumbnail through `useCachedMedia`, original as fallback, Retry. No download starts for slits passed at speed. Rendering, queued, failed, removed and clip states.
   - Accept: a batch finishing while open or as a slit never changes its neighbours' positions beyond its own opening.
   - Covers: R1, R9, R10. Depends on: T2.1. → verify: `ImageTile` tests unedited, `strip-states.spec.ts`
-- [ ] **T2.3 Batch row and read-only sentence**
+- [x] **T2.3 Batch row and read-only sentence**
   - Files: new `web/src/hooks/useBatchActions.ts` (moved out of `Batch/index.tsx`, used by both); new `web/src/zoetrope/desk/BatchRow.tsx`, `Sentence.tsx`
   - Reuses `BatchOverflowMenu`, `MovePopover`, `Moss/Review`, `BatchPrompt`, `useTogglePin`, `useArchiveUndoToast`. After a removal, focus and strip go to the next batch, else the previous, else the empty frame; Undo returns to the restored one.
   - `BatchPrompt` gains a separate stored text, so the card opens and Copy works whenever what is shown differs from what is stored. Classic passes one text and is unchanged.
@@ -534,6 +534,14 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A manual check at 1440 × 900 and 360 × 740 showed the partial through widening slits, the refine count and the elapsed clock. Retry measured 72 × 44 and Dismiss 87 × 44 on the narrow screen. The offline preview poll reported a read-only error during this check. The fixture now serves the same synthetic batches to polling as to the stream. At widths below 140 px or heights below 200 px reserve the failure reason for the desk in T2.3.
 - The first drag assertion assumed that after 80 steps the two windows no longer intersected. They shared eight pictures. Verified the retained eight URLs and extended the same drag to 120 steps, with zero images left from the previous window and no new media requests. The request count stayed at 59 until release, then rose to 119.
 - Both engines passed 18/18 state cases, including zero displacement of neighbours on completion, slow decode, reduced motion, cancellation, refusal, retry, dismissal, viewer suspension and a simulated visibility change. Corrected the test counter type and deferred promise type, then the affected four checks passed. Typecheck and scoped lint passed. 184 tests in 19 files passed with 32,270 assertions, including unchanged ImageTile tests. The live benchmark with shared media passed in both engines, p95 16.67 ms at 4× in Chromium with no long tasks and 27 ms in WebKit.
+
+#### T2.3 batch controls and sentence
+
+- Extracted shared batch actions, eligibility and panels. Copy and Pin have direct targets in the strip. More retains its place when empty. Actions are inert while the picture moves. The Composer starts collapsed in each scope and a manual step yields the desk without dropping the draft.
+- Show full prompt compares the displayed text with the stored text as well as checking clipping. In the 1440 × 900 studio, display type painted 148 px of ink over 143 px of line boxes without losing a line. Compare unclamped and visible block heights at the same width. CSS still places the card. The exact JSON, including whitespace, survived Copy and both ways of opening the card. Fixed the M0 punctuation observation with a failing test followed by passes for five marks.
+- Desktop, tablet and phone inspection found the facts line behind the dock at 844 × 390. Reserving 258 px for the bar, desk and dock at short heights gives a 132 px strip at that size. Rechecked the running studio. Both engines fitted all six 44 px controls, the 6,000-character prompt and its full-text button above the dock at 1440 × 900, 1024 × 768, 768 × 1024, 844 × 390, 390 × 844 and 360 × 740.
+- Initial browser pass 22/24. Moving out of Unsorted moved the pictures but the modal returned focus to a non-focusable scroller. The existing successor chain now selects the persistent strip button. Both engines passed the ten affected cases including restoring the precise picture after archiving a middle batch and leaving the last batch. Re-roll preserved the separate draft.
+- Corrected the type shorthand, used CSS to match block widths, and tied the restore request to the incoming history instead of a synchronous state update inside an effect. 211 tests in 14 files passed with 32,584 assertions, including unchanged Batch tests. Typecheck and scoped lint passed.
 
 ## Discovered (not approved)
 

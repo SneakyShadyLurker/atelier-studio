@@ -93,6 +93,7 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   const appearance: Section = { key: 'room', label: 'Room', choices: [
     { id: 'black', label: 'Always black', checked: room === 'black', select: () => { setRoom('black'); } },
     { id: 'white', label: 'Always white', checked: room === 'white', select: () => { setRoom('white'); } },
+    { id: 'follow', label: 'Follow the picture', checked: room === 'follow', select: () => { setRoom('follow'); } },
   ] };
   const sections: Section[] = [];
   if (!direct) sections.push({ key: 'views', choices: views });

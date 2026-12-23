@@ -1,6 +1,7 @@
 @import './tokens.css';
 @import './motion.css';
 @import './zoetrope/tokens.css';
+@import './zoetrope/room.css';
 
 * {
   box-sizing: border-box;

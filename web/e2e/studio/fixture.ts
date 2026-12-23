@@ -268,7 +268,14 @@ export function installOfflineResponses(
     }))
     : feedItems;
   const desk = motionParams.get('desk');
-  const feed = history ?? (desk ? feedWithRefs.map(batch => batch.id === 'studio-batch-4'
+  const paper = motionParams.get('paper') === '1';
+  // Alternate adjacent batches in the actual Unsorted scope. Three studio
+  // rows between the numbered studies and the latest picture are collected.
+  const feed = history ?? (paper ? feedWithRefs.map((batch, index) => {
+    const tone = batch.id !== 'studio-batch-4' && (extra - index) % 2 === 1 ? '#000000' : '#ffffff';
+    const thumbUrl = still(tone, tone, tone, 0);
+    return { ...batch, tiles: batch.tiles.map(tile => ({ ...tile, thumbUrl })) };
+  }) : desk ? feedWithRefs.map(batch => batch.id === 'studio-batch-4'
     ? { ...batch, prompt: desk === 'caption' ? studioCaption : studioLongPrompt } : batch) : feedWithRefs);
   // `writable=1` keeps tile and batch archive, and Undo's restore, in memory,
   // so the feed's removal and return motion can run against the real App.

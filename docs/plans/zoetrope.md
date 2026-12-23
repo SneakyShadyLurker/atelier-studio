@@ -148,7 +148,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - `BatchPrompt` gains a separate stored text, so the card opens and Copy works whenever what is shown differs from what is stored. Classic passes one text and is unchanged.
   - The current Composer stays docked in its collapsed bar until M3.
   - Covers: R7, R12. Depends on: T2.2. → verify: `Batch` tests unedited, `batch-row.spec.ts`
-- [ ] **T2.4 Room tone**
+- [x] **T2.4 Room tone**
   - Files: new `web/src/zoetrope/room/tone.ts`, `useRoom.ts` with tests; `useTheme.ts`
   - Mean brightness from a 16 by 16 sample of the cached thumbnail, remembered per tile for the session. A band around the threshold prevents flicker between similar pictures. No sample yet means no change.
   - Accept: a held arrow key across alternating black and white batches produces at most one change per second.
@@ -542,6 +542,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Desktop, tablet and phone inspection found the facts line behind the dock at 844 × 390. Reserving 258 px for the bar, desk and dock at short heights gives a 132 px strip at that size. Rechecked the running studio. Both engines fitted all six 44 px controls, the 6,000-character prompt and its full-text button above the dock at 1440 × 900, 1024 × 768, 768 × 1024, 844 × 390, 390 × 844 and 360 × 740.
 - Initial browser pass 22/24. Moving out of Unsorted moved the pictures but the modal returned focus to a non-focusable scroller. The existing successor chain now selects the persistent strip button. Both engines passed the ten affected cases including restoring the precise picture after archiving a middle batch and leaving the last batch. Re-roll preserved the separate draft.
 - Corrected the type shorthand, used CSS to match block widths, and tied the restore request to the incoming history instead of a synchronous state update inside an effect. 211 tests in 14 files passed with 32,584 assertions, including unchanged Batch tests. Typecheck and scoped lint passed.
+
+#### T2.4 room tone
+
+- Added Follow the picture alongside both fixed rooms. The last tone stays separate from the Classic preference. Sample the already displayed poster at 16 × 16, weighting by alpha, after 250 ms of rest. At or below 0.36 use black, at or above 0.46 use white. In between, with no sample, or during editing and modal interactions, hold the room. Keep one measurement per tile and a one-second limit across scope changes.
+- A fake-clock check counted the last 60 ms repeat twice. Corrected the expected time to 250 ms after the final press and asserted no change at 249 ms. The offline alternation initially included batches from other scopes. Corrected the order and stopped writing unchanged room attributes.
+- Live inspection caught a fade that changed the custom colour but left the actual background fixed until the end. Bound the surface tokens to the interpolated colour throughout the animation. Switch ink near grey 117 where both extremes meet AA. The 380 ms transition ends with the animation event and uses the reduced-motion duration when requested.
+- Both browser projects passed 6/6 in 35.6 s. Each read two posters during three changes. Across 216 Chromium frames the lowest text contrast was 4.74:1, and across 210 WebKit frames it was 4.61:1. The minimum change intervals were 1,303 and 1,134 ms respectively. Fifty rapid arrow steps caused no changes until rest. Typecheck, scoped lint and 83 tests across 7 files passed with 2,518 assertions.
 
 ## Discovered (not approved)
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 import { useIsFetching } from '@tanstack/react-query';
 import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
+import { useRoom } from '../room/useRoom';
 import { Desk } from '../desk/BatchRow';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
@@ -165,6 +166,7 @@ function Reader({ studio, scope, feed, start }: Props) {
     };
   }, [driver, stage, opening]);
   useLayoutEffect(() => { driver.paint(); });
+  useRoom(studio, stage, live && !moving && picture?.tile.status === 'done' ? settled : null);
   useLayoutEffect(() => {
     if (live) reader.take(view, debouncedQ);
   }, [live, reader, view, debouncedQ]);

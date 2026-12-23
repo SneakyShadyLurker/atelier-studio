@@ -165,7 +165,10 @@ function json(value: unknown, status = 200): Response {
 
 // This replaces fetch before App mounts. It never delegates to the network:
 // preview actions cannot reach a provider, mutate data or request live assets.
-export function installOfflineResponses(motionParams = new URLSearchParams(window.location.search)): void {
+export function installOfflineResponses(
+  motionParams = new URLSearchParams(window.location.search),
+  history?: readonly Batch[],
+): void {
   const scopes = motionParams.get('longCollection') === '1' ? {
     ...library,
     items: collections.map(item => item.id === 'campaign' ? { ...item, name: 'W'.repeat(64) } : item),
@@ -259,7 +262,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
       tiles: batch.tiles.map((tile, index) => (index === 0 ? { ...tile, refImageIds: Array.from({ length: refCount }, (_, ref) => `studio-ref-${String(ref + 1)}`) } : tile)),
     }))
     : feedItems;
-  const feed = feedWithRefs;
+  const feed = history ?? feedWithRefs;
   // `writable=1` keeps tile and batch archive, and Undo's restore, in memory,
   // so the feed's removal and return motion can run against the real App.
   // Each write answers after `writeDelay` ms (default 400), like a network

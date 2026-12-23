@@ -104,7 +104,7 @@ function navNoun(target: { mime: string } | undefined): 'image' | 'video' {
   return target !== undefined && isVideoMime(target.mime) ? 'video' : 'image';
 }
 
-export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, onClose, onDownload, onDelete, master, returnLabel = 'Back to Unsorted' }: LightboxProps) {
+export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, onClose, onDownload, onDelete, master, zoetrope, returnLabel = 'Back to Unsorted' }: LightboxProps) {
   // Selection stays live even while the body chunk is pending or has failed.
   const storeTileId = useAtelierStore((state) => state.lightbox?.tileId);
   const setLightboxTile = useAtelierStore((state) => state.setLightboxTile);
@@ -204,7 +204,9 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   return (
     <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef)}>
       <h2 id={titleId} className="srOnly">{dialogLabel}</h2>
-      <button ref={closeRef} className={styles.close} type="button" aria-label="Close lightbox" data-tip="Close" data-tip-place="below" onClick={requestClose}>
+      {/* The strip opens by keyboard. Suppress the automatic focus tip so
+          Escape goes straight back. useTooltipDismiss rearms it on blur. */}
+      <button ref={closeRef} className={styles.close} type="button" aria-label="Close lightbox" data-tip="Close" data-tip-dismissed={zoetrope ? '' : undefined} data-tip-place="below" onClick={requestClose}>
         <I.close />
       </button>
       {!showingMaster && <button className={`${styles.nav} ${styles.prev}`} type="button" aria-label={`Previous ${navNoun(readyTiles[activeIndex - 1] ?? tile)}`} data-tip="Previous" aria-disabled={atStart || undefined} onClick={() => { if (!atStart) showTileAt(activeIndex - 1); }}>

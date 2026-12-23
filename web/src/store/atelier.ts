@@ -296,6 +296,13 @@ interface AutoScrollSlice {
   followAnchorId: string | null;
   followBatch: (batchId: string) => void;
   clearFollowAnchor: () => void;
+  /** Latest fresh POST accepted in this tab, independent of feed highlights. */
+  submittedBatchId: string | null;
+  followingSubmissions: boolean;
+  followSubmissions: (follow: boolean) => void;
+  noteSubmission: (batchId: string) => void;
+  stripAnchors: ReadonlyMap<string, string>;
+  rememberStrip: (scope: string, tileId: string) => void;
 }
 
 interface UiSlice {
@@ -749,6 +756,31 @@ const createAutoScrollSlice: StateCreator<AtelierState, [], [], AutoScrollSlice>
   followAnchorId: null,
   followBatch: (batchId) => { set({ followAnchorId: batchId }); },
   clearFollowAnchor: () => { set({ followAnchorId: null }); },
+  submittedBatchId: null,
+  followingSubmissions: false,
+  followSubmissions: follow => {
+    set(state => state.followingSubmissions === follow ? state : {
+      followingSubmissions: follow, submittedBatchId: null,
+    });
+  },
+  noteSubmission: batchId => {
+    set(state => state.followingSubmissions ? { submittedBatchId: batchId } : state);
+  },
+  stripAnchors: new Map(),
+  rememberStrip: (scope, tileId) => {
+    set(state => {
+      if (state.stripAnchors.get(scope) === tileId) return state;
+      const anchors = new Map(state.stripAnchors);
+      anchors.delete(scope);
+      anchors.set(scope, tileId);
+      // Searches are part of the scope. Bound the number kept in this tab.
+      if (anchors.size > 64) {
+        const oldest = anchors.keys().next();
+        if (!oldest.done) anchors.delete(oldest.value);
+      }
+      return { stripAnchors: anchors };
+    });
+  },
 });
 
 const createUiSlice: StateCreator<AtelierState, [], [], UiSlice> = (set) => ({

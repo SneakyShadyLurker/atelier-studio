@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { StudioViews } from '../app/ClassicShell';
 import type { Studio } from '../app/useStudio';
 import { runWhenReachable } from '../lib/focus';
@@ -7,9 +7,14 @@ import { APP_VIEW_COLLECTIONS, useAtelierStore } from '../store/atelier';
 import styles from '../App.module.css';
 import Collections from './Collections';
 import { TopBar } from './TopBar';
+import Strip from './strip/Strip';
 
 export default function Shell({ studio }: { studio: Studio }) {
   const feed = useAtelierStore(state => isFeedView(state.view));
+  const strip = isFeedView(studio.view);
+  useLayoutEffect(() => {
+    if (strip) useAtelierStore.getState().setComposerMinimized(true);
+  }, [strip]);
   const [create, setCreate] = useState(false);
   const openCollections = (newCollection: boolean) => {
     setCreate(newCollection);
@@ -29,7 +34,7 @@ export default function Shell({ studio }: { studio: Studio }) {
         }}
       >{feed ? 'Skip to composer' : 'Skip to content'}</a>
       <TopBar studio={studio} openCollections={openCollections} />
-      <StudioViews studio={studio} collectionsPage={
+      <StudioViews studio={studio} strip={strip && <Strip studio={studio} />} collectionsPage={
         <Collections studio={studio} create={create} onStarted={() => { setCreate(false); }} />
       } />
     </>

@@ -389,7 +389,16 @@ export function useStudio() {
       addToast('Couldn’t save your choice. Using the old look.', 'error');
       if (ui === 'classic') return;
     }
-    reader.save(canvasHandleRef.current?.readPosition() ?? null);
+    // A shell that failed to load never mounted a reader. Keep the
+    // unconsumed handoff for the trip back to the original shell.
+    const handle = canvasHandleRef.current;
+    useAtelierStore.getState().followSubmissions(false);
+    if (handle) {
+      const position = handle.readPosition();
+      const state = useAtelierStore.getState();
+      if (position) reader.save(position);
+      else reader.saveEnd(state.view, state.q);
+    }
     if (next === 'classic' && useAtelierStore.getState().view.kind === 'collections') {
       replaceUrlState(APP_VIEW_UNSORTED, '');
     }
@@ -428,7 +437,7 @@ export function useStudio() {
     generateFn(request).catch(() => { /* handled in onError */ });
   }, [generateFn]);
 
-  const { submitDraft, submitEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
+  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
     effectiveModel,
     effectiveRatio,
     effectiveDuration,
@@ -441,6 +450,20 @@ export function useStudio() {
     // not gated. Lets the hook block raw {{var::}} instead of leaking the token.
     libraryPending: !promptLibrary.gated && promptLibrary.data === undefined,
   });
+
+  // Only an explicit press starts following again. Subsequent acceptances
+  // from an already running queue respect a manual move in the strip.
+  const beginFollowing = useCallback(() => {
+    if (ui === 'zoetrope') useAtelierStore.getState().followSubmissions(true);
+  }, [ui]);
+  const submitDraft = useCallback(() => {
+    beginFollowing();
+    sendDraft();
+  }, [beginFollowing, sendDraft]);
+  const submitEnhanced = useCallback(() => {
+    beginFollowing();
+    sendEnhanced();
+  }, [beginFollowing, sendEnhanced]);
 
   const history = useMemo(() => ({ items: batches, nextCursor: historyQuery.hasNextPage ? 'more' : null }), [batches, historyQuery.hasNextPage]);
 
@@ -557,8 +580,9 @@ export function useStudio() {
       return;
     }
     pinGenerationScope();
+    beginFollowing();
     submitPrepared(buildHistoricalRequest(batch, replay));
-  }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, submitPrepared]);
+  }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared]);
 
   const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch) => {
     if (action === 'cancelStory') {

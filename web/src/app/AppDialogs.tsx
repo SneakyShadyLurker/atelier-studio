@@ -51,6 +51,7 @@ export function AppDialogs({ studio }: { studio: Studio }) {
       {lightbox && visibleLightboxBatch && (
         <ErrorBoundary resetKeys={[lightbox.masterSequenceId ?? lightbox.tileId]} fallback={lightboxErrorFallback}>
         <Lightbox
+          zoetrope={studio.ui === 'zoetrope'}
           batch={visibleLightboxBatch}
           modelById={modelById}
           triggerKey={lightbox.tileId}

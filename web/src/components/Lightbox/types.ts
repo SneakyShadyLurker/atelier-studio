@@ -13,6 +13,7 @@ export interface LightboxProps {
   onDownload: (tile: DoneTile) => void;
   onDelete: (tile: DoneTile) => void;
   returnLabel?: string;
+  zoetrope?: boolean;
   master?: {
     readonly url: string;
     readonly durationLabel: string;

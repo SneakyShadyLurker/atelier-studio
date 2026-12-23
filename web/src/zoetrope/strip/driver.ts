@@ -7,7 +7,8 @@ export interface Position {
 }
 
 interface Listener {
-  window?: (start: number, end: number) => void;
+  window?: (start: number, end: number, items: readonly StripItem[]) => void;
+  nearStart?: (near: boolean) => void;
   front?: (id: string) => void;
   settled?: (id: string) => void;
 }
@@ -46,6 +47,15 @@ export class StripDriver {
   get position(): Readonly<Position> | null { return this.current; }
   get atRest() { return this.resting; }
   get visibleItems() { return this.items.slice(this.start, this.start + WINDOW_SIZE); }
+  get nearStart() { return this.items[0]?.boundary === 'older' && this.location() <= 12; }
+
+  setReducedMotion(reduced: boolean) {
+    this.reducedMotion = reduced;
+  }
+
+  edge(which: 'Home' | 'End') {
+    return this.items.at(which === 'Home' ? 0 : -1)?.tileId;
+  }
 
   private index() {
     this.indices.clear();
@@ -119,8 +129,12 @@ export class StripDriver {
         this.anchor = { id: old.tileId, fraction: old.fraction, dx: before.x - after.x };
       }
     } else {
-      const successor = oldItems.slice(oldIndex + 1).find(item => this.indices.has(item.tileId))
-        ?? oldItems.slice(0, oldIndex).reverse().find(item => this.indices.has(item.tileId));
+      // Prefer a surviving picture over the draft or the older-page cell.
+      const survives = (item: StripItem) => !item.boundary && this.indices.has(item.tileId);
+      const successor = oldItems.slice(oldIndex + 1).find(survives)
+        ?? oldItems.slice(0, oldIndex).findLast(survives)
+        ?? items.find(item => !item.boundary)
+        ?? items.find(item => item.boundary === 'draft');
       this.jump(successor?.tileId ?? items[0]?.tileId ?? '');
       return;
     }
@@ -175,14 +189,22 @@ export class StripDriver {
 
   private announcedStart = -1;
   private announcedCount = 0;
+  private announcedNear = false;
   paint() {
     if (!this.dirty) return;
     this.dirty = false;
     const { from, to, t, center } = this.tween();
+    const near = this.nearStart;
+    if (near !== this.announcedNear) {
+      this.announcedNear = near;
+      this.listener.nearStart?.(near);
+    }
     if (this.announcedStart !== this.start || this.announcedCount !== from.length) {
       this.announcedCount = from.length;
       this.announcedStart = this.start;
-      this.listener.window?.(this.start, this.start + from.length);
+      // An incoming picture can be deferred between two neighbours under
+      // the finger. Only the driver knows the exact identities in that gap.
+      this.listener.window?.(this.start, this.start + from.length, this.visibleItems);
     }
     const front = this.items[center];
     for (let i = 0; i < from.length; i++) {

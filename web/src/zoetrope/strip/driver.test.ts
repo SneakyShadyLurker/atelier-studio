@@ -223,3 +223,37 @@ test('an older page or new arrivals fill the strip around the held reader', () =
     }
   }
 });
+
+test('removing a front picture chooses a real neighbour before a boundary', () => {
+  const older: StripItem = { ...make(-2), boundary: 'older' };
+  const draft: StripItem = { ...make(-1), boundary: 'draft' };
+  const d = new StripDriver([older, ...row, draft], view, '100');
+  d.jump('100');
+  d.replace([older, ...row.slice(0, 98), ...row.slice(103), draft]);
+  expect(d.position?.tileId).toBe('103');
+  d.replace([older, ...row.slice(0, 98), draft]);
+  expect(d.position?.tileId).toBe('97');
+  d.replace([older, draft]);
+  expect(d.position?.tileId).toBe(draft.tileId);
+});
+
+test('the published window keeps the exact neighbours under a finger through an arrival', () => {
+  const draft: StripItem = { ...make(-1), boundary: 'draft' };
+  const windows: string[][] = [];
+  const d = new StripDriver([make(1), draft], view, '1', {
+    window: (_start, _end, items) => windows.push(items.map(item => item.tileId)),
+  });
+  d.jump('1');
+  d.begin(110, 0);
+  d.dragTo(70, 16);
+  advance(1);
+  const position = d.position;
+  const before = d.frontBox();
+  d.replace([make(1), make(2), draft]);
+  expect(d.position).toEqual(position);
+  expect(d.frontBox()).toEqual(before);
+  expect(windows.at(-1)).toEqual(['1', draft.tileId]);
+  d.release(150);
+  advance(120);
+  expect(windows.at(-1)).toEqual(['1', '2', draft.tileId]);
+});

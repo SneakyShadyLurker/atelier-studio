@@ -37,6 +37,7 @@ function Search({ phone }: { phone: boolean }) {
       <input type="search" className={styles.input} autoComplete="off" ref={input}
         maxLength={MAX_HISTORY_Q_LEN} aria-label="Search prompts" placeholder="Search prompts"
         spellCheck={false} enterKeyHint="search" value={q}
+        onFocus={() => { setExpanded(true); }}
         onBlur={event => {
           if ((phone || !q) && !event.currentTarget.parentElement?.contains(event.relatedTarget)) setExpanded(false);
         }}

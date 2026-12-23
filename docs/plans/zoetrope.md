@@ -126,11 +126,11 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: `Canvas`, `Batch`, `tile/*` styles; `web/src/hooks/useComposerViewportInsets.ts` if the new frame needs it
   - The feed and Composer read correctly in the new palette without a sidebar.
   - Covers: R38. Depends on: T1.5. → verify: screenshots at four widths; all Classic lanes
-- [ ] **Ship point M1.** Milestone gate plus all Classic lanes, review, operator's call.
+- [x] **Ship point M1.** Milestone gate plus all Classic lanes, review, operator's call.
 
 ## M2 Strip
 
-- [ ] **T2.1 The strip with live history**
+- [x] **T2.1 The strip with live history**
   - Files: new `web/src/zoetrope/strip/Strip.tsx`, `useStripItems.ts`, `useStripFollow.ts` with tests; `store/atelier.ts` (strip anchor per scope, seeded from `readerPosition`); `Shell.tsx`
   - Consumes `useHistory(view, q)` (already oldest first) and the store's `followAnchorId`. Windowed mounting, older-page loading and Retry, "newer pictures" button, placeholder data while a scope loads, page trimming through `hooks/historyRetention.ts` only when the reader rests at the newest end.
   - The feed's follow signal also fires for other sources, so the strip follows only batch ids this tab submitted.
@@ -502,6 +502,31 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Gzip against the same control. Entry JS 110,185 bytes (47,836 smaller), initially linked JS 318,225 (+9,965), initially linked CSS +6,950. All JS +18,992, all CSS +9,923 and fonts +94,603.
 - All ten serial browser projects exited 0 in a single run, 1,665 passed with zero failures or retries. Verified the same seven engine-specific exclusions by test location against the other engine. Zoetrope Chromium 63 (6.3 min), WebKit 63 (2.7 min). Classic Chromium 765 (48.5 min), WebKit UI 306 (28.2 min), motion 82 (5 min), Composer 17 (40.1 s), plate 11 (10.5 s), rework 28 (1.5 min), Firefox anchors 165 (4.9 min), WebKit anchors 165 (5.6 min).
 - The strip proof crossed 61 pictures with 60 mounted and loaded throughout on both engines. Chromium at fourfold throttling recorded 247 frames, p95 and max 16.67 ms and no long tasks. WebKit recorded 246 frames, p95 28 ms, max 32 ms, no long-task API. All runs used local fixtures. No production deployment.
+
+#### M1 ship decision
+
+- Approved and merged in `f23f8af` after two rounds of independent review. The second round confirmed all three corrections and read all 78 files. Betterleaks and static analysis completed with zero findings. The reviewed tree and the squash merge match exactly. Classic remains the default. No deployment.
+- Two minor observations carry into T2.1. Clearing an inherited search can unmount the focused field. Backing out when the lazy shell fails to load can overwrite an unconsumed reading position. Both belong in the handoff checks.
+
+### M2 strip
+
+- Keep D5. Line up opens at the newest end, oldest at the top. The strip opens on the newest picture with the empty frame to its right. A fresh generation from this tab will move to the first picture of that batch. A position from a switch or a Collections jump takes precedence over remembered scope positions.
+- Design consultation chose a stable keyboard target, a 120 ms dwell for pointer selection of a sibling and three touch areas over the entire height. Reserve the collapsed dock footprint as the desk grows. Check 360 and 390 widths, short landscape, tablet and desktop. Keep the 60-picture proof alongside the live measurement.
+- Starting geometry check on the merged driver. All 18 combinations of append or prepend, rest or drag or momentum, at 360, 768 and 1440 held the tile and fraction with under 0.01 px drift. Two separate probes exposed a window mismatch during a deferred arrival and a last-picture deletion selecting the empty cell before a surviving picture.
+
+#### T2.1 live history, first integration
+
+- M1 follow-ups both reproduced and passed after correction in both engines (4 failures then 4 passes). The inherited field stays open while focused. When the lazy shell fails, returning with no mounted feed preserves the unconsumed handoff. A normal switch from the end now overrides a remembered strip position once.
+- Mounted the strip outside the keyed view transition and kept the shared error boundary, history, scroller and Composer. The driver reports the exact item window, including deferred insertion. A deletion prefers a real successor, then a real predecessor, then the empty frame. Positions use view, collection and trimmed search with up to 64 remembered in this tab. The feed highlight alone cannot trigger a follow. Only a fresh acceptance following an explicit press can do so. Manual movement stops following the outstanding queue.
+- Browser inspection at 1440 × 900 and 390 × 844 used synthetic pictures in the running studio. ArrowLeft changed the front from the fourth to the third picture, x 812 to 659, width 491 to 463 to 491 over sampled frames. The small-screen check showed why the newer button needs its own 44 px target and a short label. Batch actions and sentence follow in T2.3.
+- First Chromium pass exposed an extra cursor 60 read after retrying cursor 30. The page request used the mounted slice from before the prepend. Read the driver's live distance as well as the query's fetch state. Within 12 pictures, page while the request is idle. Both engines now read exactly 30 then 30 on retry and keep the front box fixed. The same test run verified that entering the older cell advances to the adjacent picture.
+- The first live benchmark loaded 500 batches, 2,000 pictures and 167 clips through the real history query, with a playing front clip before the drag. Both engines crossed 61 pictures and held 60 mounted and decoded at 1,536 px, 540 MiB estimated. Chromium at fourfold throttling recorded 247 frames, p95 and max 16.67 ms, zero long tasks. WebKit recorded p95 27 ms and max 31 ms, no long-task API. The isolated control recorded 16.67 ms and 27 ms p95 respectively, with a 62 ms WebKit maximum.
+
+#### T2.1 verification
+
+- The first round trip from the strip to the viewer sometimes left the viewer open in Chromium. A focus trace reproduced it twice in three attempts. The tooltip for the automatically focused Close button consumed Escape. In Zoetrope only, mark that initial label dismissed. The normal tooltip hook rearms it on blur. Three consecutive keyboard runs returned to the original target after a single Escape.
+- Typecheck and scoped lint passed. 159 unit tests in 14 files passed with 32,168 assertions. The strip and performance suites passed 24/24 across both engines in 1.9 minutes, including the scope switch through Classic, removal, local and remote arrivals, older-page retry and both phone widths.
+- The live drag crossed pictures 960 through 1020, always 60 mounted and loaded, 540 MiB decoded. Chromium at 4× recorded 247 intervals, p95 and max 16.67 ms and no long tasks. WebKit recorded 246 intervals, p95 26 ms and max 33 ms. The long-task API is unavailable there. Repeat with the final media states and desk in the milestone gate.
 
 ## Discovered (not approved)
 

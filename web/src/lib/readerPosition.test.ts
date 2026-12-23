@@ -4,6 +4,17 @@ import { ReaderHandoff } from './readerPosition';
 const view = { kind: 'collection', id: 'one' } as const;
 const position = { view, q: 'harbour', batchId: 'batch', tileId: 'second', top: -20 };
 
+test('a switch from the newest end overrides a remembered tile once in its own scope', () => {
+  const reader = new ReaderHandoff();
+  reader.save(position);
+  reader.saveEnd(view, 'harbour');
+  expect(reader.atEnd(view, ' harbour ')).toBe(true);
+  expect(reader.atEnd(view, '')).toBe(false);
+  expect(reader.atEnd({ kind: 'pinned' }, 'harbour')).toBe(false);
+  expect(reader.take(view, 'harbour')).toBeNull();
+  expect(reader.atEnd(view, 'harbour')).toBe(false);
+});
+
 test('a saved tile can seed the virtual window but only lands once', () => {
   const reader = new ReaderHandoff();
   reader.save(position);

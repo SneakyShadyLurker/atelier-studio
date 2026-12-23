@@ -130,6 +130,42 @@ test('the selected scope survives the swap and the look survives a reload', asyn
   expect((await draft(page)).view).toEqual({ kind: 'pinned' });
 });
 
+test('clearing an inherited search keeps the field focused for a replacement', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto(studio + '?batches=20&q=harbour');
+  const field = page.getByRole('searchbox', { name: 'Search prompts' });
+  await expect(field).toHaveValue('harbour');
+  await field.fill('');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('garden');
+  await expect(field).toHaveValue('garden');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Search prompts' })).toBeFocused();
+});
+
+test('a failed shell download keeps the older picture and draft when going back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/src/zoetrope/Shell.tsx*', route => route.abort());
+  await page.goto(studio + '?batches=20');
+  const scroller = page.getByTestId('canvas-scroller');
+  await expect(scroller.locator('[data-feed-tile]').first()).toBeVisible();
+  const before = await draft(page, true);
+  await page.mouse.move(700, 220);
+  await page.mouse.wheel(0, -180);
+  const tile = scroller.locator('[data-feed-tile="studio-extra-tile-1-1"]');
+  await expect(async () => {
+    await scroller.evaluate(el => { el.scrollTop = 0; });
+    await expect(tile).toBeInViewport({ ratio: 0.6, timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await page.getByRole('button', { name: classic, exact: true }).click();
+  await expect(scroller).toHaveCount(0);
+  await page.getByRole('button', { name: zoetrope, exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+  await expect(tile).toBeInViewport({ ratio: 0.6 });
+  expect(await draft(page)).toEqual(before);
+});
+
 test('the actual inline script chooses the room before the app loads', async ({ page }) => {
   // Stop the entry at the module boundary. No app script or backend is
   // needed to paint the right room on the first frame.

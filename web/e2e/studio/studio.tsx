@@ -8,8 +8,9 @@ import { useAtelierStore } from '../../src/store/atelier';
 import '../../src/styles/global.css';
 
 if (!import.meta.env.DEV) throw new Error('Studio preview is dev-only');
-installOfflineResponses();
 const studioParams = new URLSearchParams(window.location.search);
+const benchmark = studioParams.get('stripBench') === '1' ? await import('../zoetrope/liveHistory') : null;
+installOfflineResponses(studioParams, await benchmark?.liveHistory());
 if (studioParams.get('toast') === '1') {
   // `toastMs` shortens the Undo toast's life for the timer-pause specs.
   const toastMs = Number(studioParams.get('toastMs') ?? 60_000);
@@ -19,6 +20,7 @@ if (studioParams.get('toast') === '1') {
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing preview root');
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+benchmark?.inspectLoaded(queryClient);
 // On-demand SSE-equivalent cache writes, isolated to the modal motion fixture.
 // Unlike generateFinish's timer, these can land precisely while a modal is open.
 declare global {

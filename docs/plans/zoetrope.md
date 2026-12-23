@@ -598,6 +598,20 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Typecheck and scoped lint passed. 118 tests passed across nine files with 32,439 assertions. Both the unmodified live drag and no-download cases passed three times in each engine, 12/12. All drags held 60 mounted and loaded with 540 MiB estimated intrinsic RGBA for those images. This excludes browser caches, including the detached edge posters. Chromium at 4× recorded 247 intervals each, p95 16.67 ms, maxima 33.33 / 16.67 / 16.67 ms and no long tasks. WebKit recorded 246 intervals each, p95 25 ms and maximum 28 ms.
 - Repeat static, web unit, build, both Zoetrope projects and the full Classic Chromium project. The seven passing Classic projects cover the same shared code. Only the new strip changed.
 
+#### M2 gate after the local poster correction
+
+- Typecheck and lint passed. 3,544 web tests passed across 317 files with 56,786 assertions in 134.46 s. Build 2.72 s, CSP verified. Entry JS 106,939 bytes gzip (51,082 below control), initially linked JS 323,995 (+15,735), initially linked CSS +8,376. All JS +45,939, all CSS +13,621 and fonts +94,603.
+- Both Zoetrope projects passed 144/144. Chromium in 11.5 min, WebKit in 5.4 min. Both crossed 61 pictures with 60 mounted and loaded throughout. Live Chromium at 4× recorded 247 intervals, p95 and max 16.67 ms and no long tasks. Live WebKit recorded 246 intervals, p95 18 ms, max 23 ms. Long-task reporting unavailable in WebKit.
+- The full Classic Chromium run passed the reduced-motion toast but ended with exit 143 after 746 of 770 cases. The sender of the termination signal is unknown. Two cases had failed earlier. The first entrance poll started 654 ms after pressing Generate. The accepted batch was in the trace with its entering flag. The list review reached the 840 px step before its 30 s limit. The machine measured 0% idle for 2,906 of 4,110 seconds. A longer preflight then expired without starting the browser. No ship.
+- Run the same 30 Chromium files in serial groups. Check each test location and title against the full project manifest. Keep every file whole with the original trace, deadline, assertions, one worker and zero retries.
+
+#### M2 serial coverage
+
+- Dropped the extra CPU preflight after it delayed the run. The next six unaffected groups covered 686 case locations in 57 min 52 s. Feed 74 passed, Generate and list review 20, typing 14 and one WebKit case, native anchors 165, other controls 106 and UI 306 in 38 min 29 s. The two cases interrupted by contention in the previous run both passed.
+- The Chromium motion file passed 74, failed six and left four to WebKit. It had passed all 80 applicable cases in the interrupted run. The failing recordings showed a reversal starting 557 ms into a 700 ms sample, only two intermediate provider heights, one toast frame, two composer exit frames, a removed reference whose click finished after its 500 ms capture, and 50 ms of preset interpolation against an 80 ms minimum. Idle CPU fell to zero in 153 of 504 one-second samples. Ran the whole motion file on its own with the same runner, limits, traces and assertions.
+- All 80 applicable cases in the isolated Chromium motion file passed in 6.2 min, including the six failures. Matched all 770 Chromium titles and locations exactly once against the 30-file manifest. Chromium passed 765. The five WebKit cases passed there and the two Chromium cases excluded by WebKit passed on Chromium.
+- The M2 gate passed with 1,827 applicable browser cases and zero remaining failures across ten projects. Both Zoetrope lanes ran on the poster correction. The seven passing Classic lanes before that strip-only correction remain applicable. WebKit UI 306, motion 82, composer 17, plate 11, rework 28 and anchors 165. Firefox anchors 165. No retry setting, timeout, expectation or project selection changed. Proceed to cumulative review.
+
 ## Discovered (not approved)
 
 (none yet)

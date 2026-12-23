@@ -3,8 +3,7 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-areas:
     'sentence arrival actions'
-    'facts facts facts'
-    'reason reason reason';
+    'facts facts facts';
   align-items: start;
   gap: 0 16px;
   padding: 14px var(--page-margin) 0;
@@ -153,13 +152,6 @@
   white-space: nowrap;
 }
 
-.reason {
-  grid-area: reason;
-  display: none;
-  margin: 0;
-  font-size: var(--text-sm);
-}
-
 @media (height < 850px) {
   .desk {
     padding-top: 8px;
@@ -191,8 +183,7 @@
     grid-template-areas:
       'actions arrival'
       'sentence sentence'
-      'facts facts'
-      'reason reason';
+      'facts facts';
     gap: 0 4px;
     padding-top: 4px;
   }
@@ -264,8 +255,7 @@
       'actions actions'
       'arrival arrival'
       'sentence sentence'
-      'facts facts'
-      'reason reason';
+      'facts facts';
   }
 
   .desk > :first-child:empty {
@@ -278,8 +268,7 @@
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'sentence arrival actions'
-      'facts facts facts'
-      'reason reason reason';
+      'facts facts facts';
   }
 
   .facts {
@@ -304,11 +293,5 @@
     display: block;
     height: 0;
     margin: 0;
-  }
-}
-
-@media (height < 698px), (width < 390px) {
-  .reason {
-    display: block;
   }
 }

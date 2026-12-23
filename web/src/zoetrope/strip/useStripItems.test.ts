@@ -85,5 +85,11 @@ test('follow only an accepted local id, including a read that beats the event st
   state.followSubmissions(true);
   state.noteSubmission('d');
   expect(target(next)).toBe('d1');
+  state.consumeSubmission('c');
+  expect(target(next)).toBe('d1');
+  state.consumeSubmission('d');
+  expect(target(next)).toBeUndefined();
+  state.noteSubmission('c');
+  expect(target(next)).toBe('c1');
   state.followSubmissions(false);
 });

@@ -33,10 +33,10 @@ function onControl(target: EventTarget) {
 export function useStripInput({ driver, enabled, manual, open, move }: Options) {
   const stage = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
-  const dwell = useRef<{ id: string; timer: number } | null>(null);
+  const dwell = useRef<number | null>(null);
 
   function cancelDwell() {
-    if (dwell.current) window.clearTimeout(dwell.current.timer);
+    if (dwell.current !== null) window.clearTimeout(dwell.current);
     dwell.current = null;
   }
 
@@ -131,15 +131,17 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
       cancelDwell();
       return;
     }
-    if (dwell.current?.id === id) return;
     cancelDwell();
-    dwell.current = { id, timer: window.setTimeout(() => {
+    dwell.current = window.setTimeout(() => {
       dwell.current = null;
+      // A pointer parked over another picture must not dismiss a field
+      // or unmount the controls that currently hold keyboard focus.
+      if (document.querySelector('#atelier-composer:not([data-collapsed]), [aria-haspopup][aria-expanded="true"]')
+          || document.activeElement?.closest('[data-actions-for], [data-desk-batch]')) return;
       if (driver.atRest && sibling.isConnected && sibling.hasAttribute('data-open') && sibling.matches(':hover')) {
-        manual();
         move(id);
       }
-    }, 120) };
+    }, 120);
   }
 
   function finish(event: PointerEvent<HTMLDivElement>, cancelled: boolean) {

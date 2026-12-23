@@ -1,5 +1,5 @@
 import type { Batch, Tile } from '@atelier/shared';
-import type { CSSProperties } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { refImageThumbUrl } from '../../api/uploads';
 import type { Studio } from '../../app/useStudio';
 import { I } from '../../components/icons/I';
@@ -74,7 +74,27 @@ interface Failed extends Actions {
 
 export function Failure({ tile, batch, front, returnFocus, onAction }: Failed) {
   const { title, message, showRetry, moderation } = failureInfo(tile);
-  return <div className={styles.failure}>
+  const content = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = content.current;
+    const frame = node?.parentElement;
+    if (!front || !node || !frame) return;
+    // The container query suppresses small-frame copy. Check actual fit
+    // too, since larger text or extra actions can overflow a taller frame.
+    const place = () => {
+      node.removeAttribute('data-reason-below');
+      const hidden = !node.querySelector('p')?.offsetHeight;
+      node.toggleAttribute('data-reason-below', hidden || node.offsetHeight > frame.clientHeight);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(frame);
+    return () => {
+      observer.disconnect();
+      node.removeAttribute('data-reason-below');
+    };
+  }, [front, message]);
+  return <div ref={content} className={styles.failure}>
     <strong>{title ?? 'Didn’t render'}</strong>
     <p>{message}</p>
     {front && <div>

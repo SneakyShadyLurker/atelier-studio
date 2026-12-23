@@ -6,6 +6,16 @@
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
+.reason {
+  display: none;
+  margin: 8px var(--page-margin) 0;
+  font-size: var(--text-md);
+}
+
+.strip:has([data-front] [data-reason-below]) ~ .reason {
+  display: block;
+}
+
 .strip {
   position: relative;
   height: var(--strip-height);

@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect } from 'react';
 import { useAtelierStore } from '../../store/atelier';
-import type { StripContents } from './useStripItems';
+import { stripScope, type StripContents } from './useStripItems';
 
 /** A feed highlight by itself is not a request to move. A fresh local
  * acceptance can come before its row, after it (history refresh), or in
@@ -9,22 +9,22 @@ export function localTarget(feed: StripContents, accepted: string | null) {
   return accepted ? feed.firstInBatch.get(accepted) : undefined;
 }
 
-export function useStripFollow(feed: StripContents, live: boolean, move: (id: string) => void) {
+export function stopFollowing() {
+  const state = useAtelierStore.getState();
+  state.followSubmissions(false);
+  if (state.followAnchorId) state.clearFollowAnchor();
+}
+
+// A reader can mount after the POST or briefly show the previous query.
+// Only the reader for the current scope can consume the pending move.
+export function useStripFollow(feed: StripContents, scope: string, live: boolean, move: (id: string) => void) {
   const submitted = useAtelierStore(state => state.submittedBatchId);
-  const handled = useRef(submitted);
-
   useLayoutEffect(() => {
-    if (!live || !submitted || submitted === handled.current) return;
+    if (!live || !submitted) return;
     const target = localTarget(feed, submitted);
-    if (!target || useAtelierStore.getState().submittedBatchId !== submitted) return;
-    handled.current = submitted;
-    move(target);
-  }, [live, submitted, feed, move]);
-
-  return useCallback(() => {
     const state = useAtelierStore.getState();
-    handled.current = state.submittedBatchId;
-    state.followSubmissions(false);
-    if (state.followAnchorId) state.clearFollowAnchor();
-  }, []);
+    if (!target || submitted !== state.submittedBatchId || scope !== stripScope(state.view, state.q)) return;
+    move(target);
+    state.consumeSubmission(submitted);
+  }, [live, submitted, feed, scope, move]);
 }

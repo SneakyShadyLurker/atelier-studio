@@ -21,6 +21,7 @@ function Search({ phone }: { phone: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const open = expanded || (!phone && q.length > 0);
   const clear = () => {
+    useAtelierStore.getState().followSubmissions(false);
     setQ('');
     setExpanded(false);
     runWhenReachable(() => { button.current?.focus(); });
@@ -48,7 +49,10 @@ function Search({ phone }: { phone: boolean }) {
           event.stopPropagation();
           clear();
         }}
-        onChange={event => { setQ(event.currentTarget.value); }} />
+        onChange={event => {
+          useAtelierStore.getState().followSubmissions(false);
+          setQ(event.currentTarget.value);
+        }} />
       <button type="button" className={styles.link} aria-label="Close search"
         onMouseDown={event => { event.preventDefault(); }} onClick={clear}><I.close /></button>
     </>}

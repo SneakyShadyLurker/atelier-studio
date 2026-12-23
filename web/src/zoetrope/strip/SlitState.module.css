@@ -47,6 +47,10 @@
   color: var(--ink-2);
 }
 
+.failure[data-reason-below] p {
+  display: none;
+}
+
 .failure strong {
   font-size: var(--text-lg);
   font-weight: 500;

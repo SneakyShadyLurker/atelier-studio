@@ -297,11 +297,12 @@ interface AutoScrollSlice {
   followAnchorId: string | null;
   followBatch: (batchId: string) => void;
   clearFollowAnchor: () => void;
-  /** Latest fresh POST accepted in this tab, independent of feed highlights. */
+  /** Latest local acceptance still waiting for the strip to find its row. */
   submittedBatchId: string | null;
   followingSubmissions: boolean;
   followSubmissions: (follow: boolean) => void;
   noteSubmission: (batchId: string) => void;
+  consumeSubmission: (batchId: string) => void;
   stripAnchors: ReadonlyMap<string, string>;
   rememberStrip: (scope: string, tileId: string) => void;
 }
@@ -768,6 +769,9 @@ const createAutoScrollSlice: StateCreator<AtelierState, [], [], AutoScrollSlice>
   },
   noteSubmission: batchId => {
     set(state => state.followingSubmissions ? { submittedBatchId: batchId } : state);
+  },
+  consumeSubmission: batchId => {
+    set(state => state.submittedBatchId === batchId ? { submittedBatchId: null } : state);
   },
   stripAnchors: new Map(),
   rememberStrip: (scope, tileId) => {

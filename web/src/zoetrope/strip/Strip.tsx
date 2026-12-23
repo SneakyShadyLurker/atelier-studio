@@ -4,6 +4,8 @@ import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
 import { useRoom } from '../room/useRoom';
 import { Desk } from '../desk/BatchRow';
+import { requestComposerYield } from '../../components/Composer/composerYield';
+import { failureInfo } from '../../components/tile/FailedTile';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
 import { getDoneTiles } from '../../hooks/lightboxNav';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
@@ -13,7 +15,7 @@ import { StripDriver } from './driver';
 import { WINDOW_SIZE, windowStart } from './plan';
 import { useStripInput } from './useStripInput';
 import { DRAFT, OLDER, adjacentPosters, openingPicture, sameStrip, stripScope, useStripItems, type Picture, type StripContents } from './useStripItems';
-import { useStripFollow } from './useStripFollow';
+import { stopFollowing, useStripFollow } from './useStripFollow';
 import { Slit, type MediaRetry } from './Slit';
 import { FrontActions } from './FrontActions';
 import styles from './Strip.module.css';
@@ -127,7 +129,6 @@ function Reader({ studio, scope, feed, start }: Props) {
     }
   }, [driver, feed, returnFocus]);
   const { lightbox, visibleLightboxBatch } = studio;
-  const stopFollowing = useStripFollow(feed, live && !visibleLightboxBatch, move);
   // The restore can finish before a deferred history re-read. Wait for
   // the actual row, including when it lies outside the mounted window.
   const focusRestored = useCallback(() => {
@@ -137,18 +138,14 @@ function Reader({ studio, scope, feed, start }: Props) {
     stopFollowing();
     driver.jump(id);
     returnFocus();
-  }, [live, feed, driver, stopFollowing, returnFocus]);
+  }, [live, feed, driver, returnFocus]);
   useLayoutEffect(focusRestored, [focusRestored]);
   const manual = useCallback(() => {
     restore.current = null;
-    const store = useAtelierStore.getState();
-    if (!store.composerMinimized || store.composerExpanded) {
-      store.setComposerExpanded(false);
-      store.setComposerMinimized(true);
-    }
+    requestComposerYield('strip');
     begin();
     stopFollowing();
-  }, [begin, stopFollowing]);
+  }, [begin]);
   const { stage, gestures, onKeyDown } = useStripInput({
     driver, enabled: live && !studio.mainInert && !studio.feedInert, manual, move, open,
   });
@@ -169,6 +166,7 @@ function Reader({ studio, scope, feed, start }: Props) {
       driver.stop();
     };
   }, [driver, stage, opening]);
+  useStripFollow(feed, scope, live && !visibleLightboxBatch, move);
   // The viewer steps within its finished siblings. Park the strip under
   // it, including the first surviving picture after an in-viewer archive.
   useLayoutEffect(() => {
@@ -178,7 +176,7 @@ function Reader({ studio, scope, feed, start }: Props) {
     if (!id || !feed.pictures.has(id)) return;
     stopFollowing();
     if (driver.position?.tileId !== id || !driver.atRest) driver.jump(id);
-  }, [live, lightbox, visibleLightboxBatch, feed, driver, stopFollowing]);
+  }, [live, lightbox, visibleLightboxBatch, feed, driver]);
   useLayoutEffect(() => { driver.paint(); });
   // Even a local blob takes a turn to load. Prepare the two adjacent edges
   // while moving so an arriving group can paint on its first frame. Leave
@@ -222,7 +220,7 @@ function Reader({ studio, scope, feed, start }: Props) {
       move(target);
       return true;
     },
-  }), [live, driver, feed, view, debouncedQ, move, stopFollowing, focusRestored]);
+  }), [live, driver, feed, view, debouncedQ, move, focusRestored]);
 
   // fetchNextPage shares a query with background refresh. Revisit the
   // request once that read finishes. A prepend can move the same picture
@@ -265,6 +263,7 @@ function Reader({ studio, scope, feed, start }: Props) {
       })}
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{picture.batch.prompt.slice(0, 80)}</span>}</div>
+    {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
     <Desk studio={studio} picture={picture} draft={settled === DRAFT} moving={moving}
       first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>
       <div className={styles.actions}>

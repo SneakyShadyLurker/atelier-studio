@@ -6,7 +6,10 @@
  */
 // A sidebar press is an outside press, not a reader scroll. Pass it through
 // so the Composer can keep a draft open and apply its usual press guards.
-type YieldHandler = (press?: MouseEvent) => void;
+// Deliberate strip navigation works even if the pointer has never left
+// the Composer. It still respects composition, uploads and open panels.
+export type YieldRequest = MouseEvent | 'strip';
+type YieldHandler = (request?: YieldRequest) => void;
 
 let handler: YieldHandler | null = null;
 
@@ -17,6 +20,6 @@ export function registerComposerYield(next: YieldHandler): () => void {
   };
 }
 
-export function requestComposerYield(press?: MouseEvent): void {
-  handler?.(press);
+export function requestComposerYield(request?: YieldRequest): void {
+  handler?.(request);
 }

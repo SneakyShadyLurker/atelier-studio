@@ -3,6 +3,7 @@ import { isVideoMime } from '@atelier/shared';
 import { memo, useEffect, useState, ViewTransition } from 'react';
 import { refImageThumbUrl } from '../../api/uploads';
 import { sequenceMasterUrl } from '../../api/sequences';
+import { captionText } from '../../lib/captionText';
 import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
 import { sameRows, useMotionSnapshot } from '../../lib/feedMotion';
 import { runWhenReachable } from '../../lib/focus';
@@ -309,8 +310,8 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
         moreFocusRef.current = null;
       }}>
         <BatchPrompt
-          prompt={promptLabel}
-          {...(onChoosePicture ? { storedPrompt: batch.prompt } : {})}
+          prompt={onChoosePicture ? captionText(batch.prompt) ?? promptLabel : promptLabel}
+          {...(onChoosePicture && batch.prompt ? { storedPrompt: batch.prompt } : {})}
           open={promptOpen}
           onClose={() => { setPromptOpen(false); }}
           onTruncatedChange={setPromptTruncated}

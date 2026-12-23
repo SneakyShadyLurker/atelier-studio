@@ -1,9 +1,9 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { BatchPanels } from '../../components/Batch/BatchPanels';
 import { RelativeTime } from '../../components/Batch/RelativeTime';
 import { I } from '../../components/icons/I';
-import { failureInfo } from '../../components/tile/FailedTile';
+import { stopFollowing } from '../strip/useStripFollow';
 import { useBatchActions } from '../../hooks/useBatchActions';
 import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
 import { sequenceChipLabel, storyChipLabel } from '../../lib/videoSequences';
@@ -20,7 +20,7 @@ interface Props {
 }
 
 function BatchRow({ studio, picture, returnFocus, first }: Props) {
-  const { batch, tile } = picture;
+  const { batch } = picture;
   const { view, debouncedQ, promptsEnabled, modelById, handleBatchAction: act, collectionsQuery } = studio;
   const actions = useBatchActions({
     batch, activeView: view, q: debouncedQ, promptsEnabled, modelById, onBatchAction: act, directActions: true,
@@ -29,6 +29,11 @@ function BatchRow({ studio, picture, returnFocus, first }: Props) {
     moveBtnRef, moveOpen, openMove, moreOpen, setMoreOpen, moreBtnRef, hasMoreItems, togglePin,
     promptTruncated, setPromptTruncated, promptOpen, setPromptOpen, batchModel,
   } = actions;
+  // A panel owns this batch until dismissed, including a Review opened
+  // from More. A later receipt must not unmount it or steal its focus.
+  useLayoutEffect(() => {
+    if (moveOpen || moreOpen || promptOpen) stopFollowing();
+  }, [moveOpen, moreOpen, promptOpen]);
   const full = useRef<HTMLButtonElement>(null);
   const [fromFull, setFromFull] = useState(false);
   const pin = batch.pinned ? 'Unpin batch' : 'Pin batch';
@@ -83,7 +88,6 @@ function BatchRow({ studio, picture, returnFocus, first }: Props) {
         {first && <span>Start, {studio.batches.length} {studio.batches.length === 1 ? 'batch' : 'batches'}</span>}
       </div>
     </div>
-    {tile.status === 'failed' && <p className={styles.reason}>{failureInfo(tile).message}</p>}
     <BatchPanels actions={actions} readOnlyActions={false} />
   </>;
 }

@@ -26,7 +26,7 @@ benchmark?.inspectLoaded(queryClient);
 declare global {
   interface Window {
     __studioMotion?: {
-      insert: (id: string, ahead?: number) => void;
+      insert: (id: string, ahead?: number, fields?: { ratio?: '16:9'; prompt?: string }) => void;
       complete: (id: string, media?: { url: string; thumbUrl?: string }) => void;
       fail: (id: string, refused?: boolean) => void;
       remove: (id: string) => void;
@@ -44,9 +44,9 @@ if (studioParams.get('modalMotion') === '1') {
     if (row) generatedRows.set(id, row);
   };
   window.__studioMotion = {
-    insert(id, ahead) {
+    insert(id, ahead, fields) {
       upsertNewBatch(queryClient, historyKeys.list(), {
-        ...source, id, createdAt: Date.now(),
+        ...source, ...fields, id, createdAt: Date.now(),
         ...(ahead === undefined ? { status: 'running' as const } : { status: 'queued' as const, queueLengthAhead: ahead }),
         tiles: [{ id: `${id}-tile`, status: 'loading', seed: 1 }],
       });

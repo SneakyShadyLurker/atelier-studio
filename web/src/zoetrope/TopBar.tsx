@@ -6,6 +6,7 @@ import { runWhenReachable } from '../lib/focus';
 import { isImeComposing } from '../lib/ime';
 import { isFeedView } from '../lib/viewChrome';
 import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS, APP_VIEW_UNSORTED, useAtelierStore } from '../store/atelier';
+import { replaceUrlState } from '../store/urlState';
 import { MenuSheet, type Choice, type Section } from './MenuSheet';
 import { ScopeMenu } from './ScopeMenu';
 import styles from './TopBar.module.css';
@@ -72,6 +73,15 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   const direct = wide || actions === 'views';
   const view = useAtelierStore(state => state.view);
   const { isPhone, models, room, setRoom, promptsEnabled, textModelsEnabled, selectView, switchUi, focusSwitch } = studio;
+  const lineup = useAtelierStore(state => state.lineup);
+  const toggleLineup = () => {
+    const state = useAtelierStore.getState();
+    if (!isFeedView(state.view)) return;
+    studio.reader.save(null);
+    state.followSubmissions(false);
+    if (state.lineup) replaceUrlState(state.view, state.q);
+    else state.navigate(state.view, state.q, true);
+  };
   const [panel, setPanel] = useState<'room' | 'menu' | null>(null);
   const menu = useRef<HTMLButtonElement>(null);
   const rooms = useRef<HTMLButtonElement>(null);
@@ -96,6 +106,9 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
     { id: 'follow', label: 'Follow the picture', checked: room === 'follow', select: () => { setRoom('follow'); } },
   ] };
   const sections: Section[] = [];
+  if (isPhone && isFeedView(view)) sections.push({ key: 'layout', choices: [
+    { id: 'lines', label: 'Line up', checked: lineup, select: toggleLineup },
+  ] });
   if (!direct) sections.push({ key: 'views', choices: views });
   sections.push({ key: 'keys', choices: [
     { id: 'keys', label: 'API keys', select: () => { useAtelierStore.getState().openByok(); } },
@@ -111,6 +124,8 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
       <ScopeMenu studio={studio} view={view} onCreate={() => { openCollections(true); }} />
       <div className={styles.space} />
       {isFeedView(view) && <Search phone={isPhone} />}
+      {!isPhone && isFeedView(view) && <button type="button" className={styles.link}
+        aria-pressed={lineup} onClick={toggleLineup}>Line up</button>}
       {direct && views.map(item =>
         <button key={item.id} type="button" className={styles.link} aria-current={item.checked ? 'page' : undefined}
           onClick={item.select}>{item.label}</button>

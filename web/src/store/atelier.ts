@@ -14,6 +14,7 @@ import { refImageThumbUrl } from '../api/uploads';
 import { pinAt, withoutPin } from '../lib/promptPins';
 import type { ComposerPrefs } from '../lib/composerPrefs';
 import { MAX_ROLL_QUEUE_ENTRIES, persistRollQueue, unsettledInFlightCount } from '../lib/rollQueuePersist';
+import { isFeedView } from '../lib/viewChrome';
 import { overlayExitDurationMs } from '../lib/overlayDuration';
 
 export type Count = 1 | 2 | 3 | 4;
@@ -386,12 +387,14 @@ interface PromptLibraryUiSlice {
 }
 
 interface ViewSlice {
+  /** The vertical history within a Zoetrope feed scope. */
+  lineup: boolean;
   view: AppView;
   q: string;
   setView: (view: AppView) => void;
   /** URL-driven navigation: sets view and q together, resetting view-scoped
    *  state (as setView does) only when the view actually changes. */
-  navigate: (view: AppView, q: string) => void;
+  navigate: (view: AppView, q: string, lineup?: boolean) => void;
   setQ: (q: string) => void;
 }
 
@@ -916,6 +919,7 @@ const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibra
 function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierState> {
   return {
     lightbox: null,
+    lineup: state.lineup && isFeedView(view),
     composerExpanded: false,
     composerMinimized: false,
     activeBatchId: view.kind === 'archive' ? null : state.activeBatchId,
@@ -925,14 +929,17 @@ function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierSta
 
 const createViewSlice: StateCreator<AtelierState, [], [], ViewSlice> = (set) => ({
   view: APP_VIEW_UNSORTED,
+  lineup: false,
   q: '',
   setView: (view) => {
     set((state) => ({ view, ...viewChangeReset(state, view) }));
   },
-  navigate: (view, q) => {
-    set((state) => (appViewEquals(state.view, view)
-      ? { q }
-      : { view, q, ...viewChangeReset(state, view) }));
+  navigate: (view, q, lineup) => {
+    set(state => {
+      const lines = (lineup ?? state.lineup) && isFeedView(view);
+      if (appViewEquals(state.view, view) && lines === state.lineup) return { q };
+      return { view, q, ...viewChangeReset(state, view), lineup: lines };
+    });
   },
   // Clamp at the store boundary so the URL coordinator's truncated
   // serialization and the query cache's bound value never disagree. Cap is

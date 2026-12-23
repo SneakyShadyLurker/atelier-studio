@@ -1,3 +1,4 @@
+import type { Batch, DoneTile } from '@atelier/shared';
 import { lazy, Suspense, ViewTransition, type ReactNode } from 'react';
 import { COMPOSER_FRAME_UPDATE } from '../lib/composerMotion';
 import { shouldShowComposer } from '../lib/viewChrome';
@@ -111,9 +112,10 @@ interface StudioViewsProps {
   studio: Studio;
   collectionsPage?: ReactNode;
   strip?: ReactNode;
+  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
 }
 
-export function StudioViews({ studio, collectionsPage, strip }: StudioViewsProps) {
+export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }: StudioViewsProps) {
   const {
     promptLibrary, promptsEnabled, draftSettings, view, isViewPending, stageKey, stageNav,
     setComposerExpanded, composerResetKey, setComposerResetKey, canvasResetKey, modelsQuery,
@@ -240,6 +242,7 @@ export function StudioViews({ studio, collectionsPage, strip }: StudioViewsProps
                 promptsEnabled={promptsEnabled}
                 onTileAction={handleTileAction}
                 onOpenTile={handleOpenTile}
+                onChoosePicture={onChoosePicture}
                 onEditTile={handleEditTile}
                 onAnimateTile={handleAnimateTile}
                 onTellStoryTile={handleTellStoryTile}

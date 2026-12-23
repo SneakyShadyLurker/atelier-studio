@@ -50,6 +50,7 @@ interface ImageTileProps {
   /** A card for this tile is in flight (store-owned, survives remounts). */
   creatingCard?: boolean;
   onOpen: () => void;
+  onChoose?: (() => void) | undefined;
   onDownload: () => void;
   onDelete: () => void;
   /** Add this image to the composer as a reference for its source model. */
@@ -62,7 +63,7 @@ interface ImageTileProps {
   onCreateCard?: (() => Promise<boolean>) | undefined;
 }
 
-function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen = false, entered = false, disabled = false, promptPreview, preview, onPreviewDone, videoSrc, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false, canCreateCard = false, creatingCard = false, onOpen, onDownload, onDelete, onEdit, onAnimate, onTellStory, onExtend, onCreateCard }: ImageTileProps) {
+function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen = false, entered = false, disabled = false, promptPreview, preview, onPreviewDone, videoSrc, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false, canCreateCard = false, creatingCard = false, onOpen, onChoose, onDownload, onDelete, onEdit, onAnimate, onTellStory, onExtend, onCreateCard }: ImageTileProps) {
   // Lazy initializer freezes the decision at mount — no re-evaluation per render.
   const [showReveal] = useState(() => Date.now() - tile.completedAt < REVEAL_FRESHNESS_MS);
   // Give SR users the prompt context the Lightbox already provides instead of
@@ -78,11 +79,12 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
     <div className={styles.tile} data-feed-tile={tile.id} data-seen={seen || entered ? 'true' : undefined}>
       <button
         type="button"
-        aria-label={mediaFailed ? `${isVideo ? 'Video' : 'Image'} ${index + 1} failed to load. Retry` : `Open ${noun} ${index + 1}${promptContext}`}
+        data-choose-picture={onChoose ? '' : undefined}
+        aria-label={mediaFailed ? `${isVideo ? 'Video' : 'Image'} ${index + 1} failed to load. Retry` : onChoose ? `Go to picture ${index + 1}${promptContext}` : `Open ${noun} ${index + 1}${promptContext}`}
         disabled={disabled}
         onClick={mediaFailed ? retryMedia : (event) => {
           event.currentTarget.focus({ preventScroll: true });
-          onOpen();
+          (onChoose ?? onOpen)();
         }}
         className={styles.frame}
         data-media-failed={mediaFailed ? 'true' : undefined}

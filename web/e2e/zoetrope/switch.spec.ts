@@ -71,6 +71,8 @@ test('switches at the newest end keep following four-up work and the next genera
   await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('A brass lamp');
   await expectEnd();
   await change(page, 'zoetrope');
+  await expect(page.locator('[data-strip]')).toHaveAttribute('data-rest', 'studio-tile-4-2-extra');
+  await page.getByRole('button', { name: 'Line up', exact: true }).click();
   await expectEnd();
   await page.getByRole('button', { name: 'Generate', exact: true }).click();
   const newest = scroller.locator('section[data-batch-id="studio-generated-1"]');

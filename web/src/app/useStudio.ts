@@ -151,7 +151,8 @@ export function useStudio() {
   const promptsEnabled = promptLibrary.enabled;
   const textModelsEnabled = useTextModelsEntry();
   const [ui, setUi] = useState(() => readUi());
-  useUrlState(promptLibrary.gated, ui === 'zoetrope');
+  const [reader] = useState(() => new ReaderHandoff());
+  useUrlState(promptLibrary.gated, ui === 'zoetrope', reader);
   // Only subscribe to the low-churn Composer settings AppContent actually
   // derives from. Typing prompt / motionPrompt / storyOutline / brainstormBrief
   // or editing refImages / rollQueue never re-renders AppContent.
@@ -387,7 +388,6 @@ export function useStudio() {
     () => resolveActiveBatchId(batches, followAnchorId, activeBatchId),
     [batches, followAnchorId, activeBatchId],
   );
-  const [reader] = useState(() => new ReaderHandoff());
   const switching = useRef(false);
   const switchUi = useCallback(() => {
     const next = ui === 'classic' ? 'zoetrope' : 'classic';
@@ -406,8 +406,10 @@ export function useStudio() {
       if (position) reader.save(position);
       else reader.saveEnd(state.view, state.q);
     }
-    if (next === 'classic' && useAtelierStore.getState().view.kind === 'collections') {
-      replaceUrlState(APP_VIEW_UNSORTED, '');
+    if (next === 'classic') {
+      const state = useAtelierStore.getState();
+      if (state.view.kind === 'collections') replaceUrlState(APP_VIEW_UNSORTED, '');
+      else if (state.lineup) replaceUrlState(state.view, state.q);
     }
     switching.current = true;
     setSidebarOpen(false);

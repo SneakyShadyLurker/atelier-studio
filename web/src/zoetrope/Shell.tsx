@@ -1,17 +1,31 @@
-import { useLayoutEffect, useState } from 'react';
+import type { Batch, DoneTile } from '@atelier/shared';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { StudioViews } from '../app/ClassicShell';
 import type { Studio } from '../app/useStudio';
 import { runWhenReachable } from '../lib/focus';
 import { isFeedView } from '../lib/viewChrome';
-import { APP_VIEW_COLLECTIONS, useAtelierStore } from '../store/atelier';
+import { APP_VIEW_COLLECTIONS, appViewEquals, useAtelierStore } from '../store/atelier';
 import styles from '../App.module.css';
 import Collections from './Collections';
 import { TopBar } from './TopBar';
+import { saveLineupChoice } from '../store/urlState';
+import { stripScope } from './strip/useStripItems';
 import Strip from './strip/Strip';
 
 export default function Shell({ studio }: { studio: Studio }) {
   const feed = useAtelierStore(state => isFeedView(state.view));
-  const strip = isFeedView(studio.view);
+  const lineup = useAtelierStore(state => state.lineup);
+  const strip = isFeedView(studio.view) && !lineup;
+  const { view, debouncedQ } = studio;
+  const choosePicture = useCallback((batch: Batch, tile: DoneTile) => {
+    const state = useAtelierStore.getState();
+    if (!state.lineup || !appViewEquals(state.view, view) || state.q.trim() !== debouncedQ.trim()) return;
+    saveLineupChoice(batch.id, tile.id);
+    state.followSubmissions(false);
+    state.rememberStrip(stripScope(view, debouncedQ), tile.id);
+    state.navigate(view, state.q, false);
+    runWhenReachable(() => { document.querySelector<HTMLElement>('[data-strip-target]')?.focus({ preventScroll: true }); });
+  }, [view, debouncedQ]);
   useLayoutEffect(() => {
     if (strip) useAtelierStore.getState().setComposerMinimized(true);
   }, [strip, studio.stageKey]);
@@ -34,7 +48,7 @@ export default function Shell({ studio }: { studio: Studio }) {
         }}
       >{feed ? 'Skip to composer' : 'Skip to content'}</a>
       <TopBar studio={studio} openCollections={openCollections} />
-      <StudioViews studio={studio} strip={strip && <Strip studio={studio} />} collectionsPage={
+      <StudioViews studio={studio} onChoosePicture={lineup ? choosePicture : undefined} strip={strip && <Strip studio={studio} />} collectionsPage={
         <Collections studio={studio} create={create} onStarted={() => { setCreate(false); }} />
       } />
     </>

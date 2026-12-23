@@ -159,7 +159,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - The viewer has no Tell story or Character card today; they exist only on feed tiles. Add both as optional props with the feed's own conditions (moved to `useBatchActions` in T2.3). Classic does not pass them.
   - Accept: closing after stepping to another picture lands the strip on that picture; a batch archived from the viewer hands on as in T2.3.
   - Covers: R8. Depends on: T2.3. → verify: every `Lightbox.*.test.tsx` unedited, `viewer.spec.ts`
-- [ ] **T2.6 Line up**
+- [x] **T2.6 Line up**
   - Files: `web/src/components/Canvas/*` (a `lineup` presentation: prompt left, pictures centre, facts right); `store/atelier.ts`, `urlState.ts` (`layout=lines`)
   - Same virtualizer, anchoring, retention, seen marks and removals as today. Choosing a picture sets the strip anchor and leaves Line up; choosing a batch's actions does not.
   - Covers: R25. Depends on: T2.3. → verify: `Canvas` tests unedited, `lineup.spec.ts`, Classic `chromium` feed specs
@@ -556,6 +556,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Tell story and Character card use the feed's eligibility, pending buttons and text-model warning. The warning has to mount inside the native dialog for focus to reach it. First browser run 6/14. Escape hit both capture listeners, so the viewer now leaves the key to its nested warning. The archive test expected a second press after a successful archive had already closed the viewer. It now verifies the return, reopens the sibling and waits for both distinct Undo actions. Late source preparation cannot replace a different selection.
 - Final viewer run 20/20 in 55.5 seconds, ten per engine. Both transform endpoints were within 1 CSS px of the resting box across a resize. Confirmed no travel under reduced motion, actual story and card dialog handoff with offline responses, and the 44 px floor in touch emulation with twelve references at 360 × 740 and 844 × 390. Inspected the running studio at 1440 × 900 and 360 × 740, returning to picture three of four. Switching during initial load can still emit React's development warning about interrupting a preparing view transition. No page errors.
 - Fixed the nullable anchor type and explicit missing-element checks. Typecheck and scoped lint passed. 175 unit tests in 22 files passed with 32,663 assertions, including every unedited Lightbox test.
+
+#### T2.6 Line up
+
+- D5 confirmed. Use the existing virtual feed in reading order and start at its newest end. The layout travels with feed searches and scopes in the URL. Managed pages and Classic clear it. Picking a frame opens the exact strip picture. Back restores the chosen row. Expand and the actions stay in Line up. The earlier tests for the vertical feed now enter it explicitly and the switch test first checks the default strip. All existing expectations remain.
+- The gallery balances sets of four as one, two or four columns. At 1280 px the facts move from under the prompt to the right of the gallery. The phone keeps its grid. Inspected 1024 and 1280 px with Search and the dock open. Both exposed clipped scope text and scrolled-off controls. Reproduced 4/4 failures across both engines. Freed space for the scope, kept both columns in their own rows and pinned their contents while at least 380 px of usable feed height remains. Rechecked the running studio and passed 8/8 at 768, 1024, 1279 and 1280 px.
+- Combined navigation, collections, feed, prepend, switch and Line up run passed 102/104 in 4.8 min, including all 32 Line up cases. Direct links exposed a missing scope heading on the strip. Restored the semantic heading and both failing tests passed in 19.4 s. Classic Chromium feed, phone feed and fill flicker passed 38/38 in 1.4 min, with 0 px movement at retention. Typecheck, scoped lint and 260 unit tests across 24 files passed with 33,286 assertions including the unchanged Canvas tests.
 
 ## Discovered (not approved)
 

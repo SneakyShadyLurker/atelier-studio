@@ -267,3 +267,8 @@
   background: var(--bg);
   box-shadow: none;
 }
+
+.tile:has([data-choose-picture]),
+.frame[data-choose-picture]:enabled {
+  cursor: pointer;
+}

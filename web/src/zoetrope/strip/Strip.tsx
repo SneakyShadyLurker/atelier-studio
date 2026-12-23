@@ -7,6 +7,7 @@ import { Desk } from '../desk/BatchRow';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
 import { getDoneTiles } from '../../hooks/lightboxNav';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { scopeTitle } from '../../lib/viewChrome';
 import { useAtelierStore } from '../../store/atelier';
 import { StripDriver } from './driver';
 import { WINDOW_SIZE, windowStart } from './plan';
@@ -232,6 +233,7 @@ function Reader({ studio, scope, feed, start }: Props) {
   const label = picture ? verb + name(picture) : settled === DRAFT ? 'New picture'
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
   return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}>
+    <h2 className="srOnly">{scopeTitle(view, studio.collectionsQuery.data?.items ?? [])}</h2>
     <div ref={stage} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
       <button ref={target} data-strip-target="" type="button" className={styles.target} aria-label={label}
         onKeyDown={onKeyDown} onClick={() => { open(settled); }} />

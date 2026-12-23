@@ -53,6 +53,7 @@ interface BatchViewProps {
   readOnlyActions?: boolean;
   onTileAction: (action: TileAction, batch: Batch, tile: Tile) => void;
   onOpenTile: (batch: Batch, tile: DoneTile) => void;
+  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
   // Adds a generated image to the composer as a reference for its source model.
   onEditTile?: TileHandoff | undefined;
   // Hands a still tile off to the composer as an I2V source. Optional: undefined
@@ -92,6 +93,7 @@ interface TileRowProps {
   onExtendTile: TileHandoff;
   onTileAction: (action: TileAction, batch: Batch, tile: Tile) => void;
   onOpenTile: (batch: Batch, tile: DoneTile) => void;
+  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
   onEditTile?: TileHandoff | undefined;
   onAnimateTile?: TileHandoff | undefined;
   onTellStoryTile?: TileHandoff | undefined;
@@ -122,6 +124,7 @@ function TileRowImpl({
   onExtendTile,
   onTileAction,
   onOpenTile,
+  onChoosePicture,
   onEditTile,
   onAnimateTile,
   onTellStoryTile,
@@ -202,6 +205,7 @@ function TileRowImpl({
       canCreateCard={onCreateCardTile !== undefined && handoffs.card}
       creatingCard={resolvedCreatingCard}
       onOpen={() => { onOpenTile(batch, tile); }}
+      onChoose={onChoosePicture ? () => { onChoosePicture(batch, tile); } : undefined}
       onDownload={() => { onTileAction('download', batch, tile); }}
       onDelete={() => { onTileAction('delete', batch, tile); }}
       onEdit={onEditTile ? () => onEditTile(batch, tile) : undefined}
@@ -227,7 +231,7 @@ function batchKeptShape(shown: Batch, live: Batch): boolean {
   return shown.pinned === live.pinned && sameRows(shown.tiles, live.tiles);
 }
 
-function BatchView({ batch: liveBatch, modelById, activeView, currentCollection, isAboveFold = false, isFirstBatch = false, seen = false, onBatchAction, promptsEnabled, readOnlyActions = false, onTileAction, onOpenTile, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, q }: BatchViewProps) {
+function BatchView({ batch: liveBatch, modelById, activeView, currentCollection, isAboveFold = false, isFirstBatch = false, seen = false, onBatchAction, promptsEnabled, readOnlyActions = false, onTileAction, onOpenTile, onChoosePicture, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, q }: BatchViewProps) {
   // One render snapshot for the whole batch: header, tiles and every handler
   // read it, so they never disagree. A tile leaving or coming back, or the
   // pin changing, commits in a Transition, which is what lets the boundaries
@@ -292,9 +296,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   }, [settledHere, batch.id, done, failed]);
   const moveLabel = `${currentCollection?.name ?? 'collection'}, move to collection`;
 
-  return (
-    <section className={styles.batch} data-batch-id={batch.id} data-first={isFirstBatch ? 'true' : undefined} data-seen={seen ? 'true' : undefined} data-entering={seen ? undefined : 'true'}>
-      <h2 className="srOnly">{headingPrompt}, {modelName}</h2>
+  const heading = (
       <header className={styles.header} onFocusCapture={(event) => {
         const target = event.target;
         // Portalled menu focus bubbles through its owning header in React.
@@ -308,6 +310,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
       }}>
         <BatchPrompt
           prompt={promptLabel}
+          {...(onChoosePicture ? { storedPrompt: batch.prompt } : {})}
           open={promptOpen}
           onClose={() => { setPromptOpen(false); }}
           onTruncatedChange={setPromptTruncated}
@@ -448,9 +451,13 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
         </div>
         <BatchPanels actions={actions} readOnlyActions={readOnlyActions} />
       </header>
+  );
+  const pictures = (
       <div
         className={styles.grid}
-        data-testid="batch-grid"
+        data-testid={onChoosePicture ? 'lineup-pictures' : 'batch-grid'}
+        data-wide={batch.ratio === '16:9' || undefined}
+        data-video={batchIsVideo || undefined}
         data-tile-count={batch.tiles.length}
         style={{
           '--tile-ratio-num': ratio.w / ratio.h,
@@ -488,6 +495,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
             onExtendTile={handleExtendTile}
             onTileAction={onTileAction}
             onOpenTile={onOpenTile}
+            onChoosePicture={onChoosePicture}
             onEditTile={onEditTile}
             onAnimateTile={onAnimateTile}
             onTellStoryTile={onTellStoryTile}
@@ -497,6 +505,16 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
           </ViewTransition>
         ))}
       </div>
+  );
+  return (
+    <section className={styles.batch} data-batch-id={batch.id} data-first={isFirstBatch ? 'true' : undefined} data-seen={seen ? 'true' : undefined} data-entering={seen ? undefined : 'true'}>
+      <h2 className="srOnly">{headingPrompt}, {modelName}</h2>
+      {onChoosePicture ? (
+        <div className={styles.lineup} data-testid="batch-grid" data-lineup="">
+          {heading}
+          <div className={styles.gallery}>{pictures}</div>
+        </div>
+      ) : <>{heading}{pictures}</>}
       {/* The row's progress announcement lives outside the row's view-transition
           boundary: a text change inside it would activate the row's update on
           every tile completion and hold the whole row non-hit-testable. */}

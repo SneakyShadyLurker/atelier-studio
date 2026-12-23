@@ -5,6 +5,32 @@ const studio = '/e2e/studio/index.html';
 const classic = 'Try the new look';
 const zoetrope = 'Back to the old look';
 
+test('a held sidebar press waits for activation to yield the empty Composer and keeps a draft open', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(studio + '?batches=6');
+  const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
+  const expand = page.getByRole('button', { name: 'Expand sidebar' });
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  await expect(prompt).toBeVisible();
+  await collapse.hover();
+  await page.mouse.down();
+  // Hold through the dock's transition. A yield on pointerdown would
+  // finish moving the feed before the sidebar even starts moving.
+  await page.waitForTimeout(240);
+  await expect(prompt).toBeVisible();
+  await expect(collapse).toBeVisible();
+  await page.mouse.up();
+  await expect(expand).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Expand composer', exact: true })).toBeVisible();
+  await expand.click();
+  await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
+  await prompt.fill('A copper observatory at dusk');
+  await collapse.click({ delay: 140 });
+  await expect(expand).toBeVisible();
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toHaveValue('A copper observatory at dusk');
+});
+
 async function draft(page: Page, seed = false) {
   return page.evaluate(async setup => {
     const path = '/src/store/atelier.ts';

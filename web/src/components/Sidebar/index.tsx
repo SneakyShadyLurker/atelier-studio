@@ -22,6 +22,8 @@ import { useTogglePin } from '../../hooks/useTogglePin';
 import { runWhenReachable } from '../../lib/focus';
 import ConfirmDialog from '../ConfirmDialog';
 import { InfiniteStatus, useStatusFootprint } from '../InfiniteStatus';
+import { PrependPin } from '../PrependPin';
+import { requestComposerYield } from '../Composer/composerYield';
 import { Meta } from '../Meta';
 import { StateView } from '../StateView';
 import { I } from '../icons/I';
@@ -399,6 +401,7 @@ const SidebarFeedList = memo(function SidebarFeedList({
         </ViewTransition>
       ) : batches.length === 0 ? null : (
         <>
+          <PrependPin batches={batches} height={virtualHeight} scroller={feedRef} scrollToEnd={feedVirtualizer.scrollToEnd} />
           <InfiniteStatus
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}
@@ -496,6 +499,23 @@ function Sidebar({
     deleteTarget, setDeleteTarget, inlineContext, inputRef, inlineEdit, liveAnnouncement, collectionLiRefs,
     collectionReorder, dropIndicatorTop,
   } = useCollectionRows(view, inlineState.kind !== 'idle');
+  // A feed transition can suspend React's delegated events while the rail
+  // is still live. Keep Home and End on the rail itself, and reveal the
+  // focused row after WebKit has released the old scroll position.
+  const bindLibraryEdges = (library: HTMLElement | null) => {
+    if (!library) return;
+    const onEdge = (event: KeyboardEvent) => {
+      if (event.key !== 'Home' && event.key !== 'End') return;
+      onLibraryKeyDown(event);
+      if (!event.defaultPrevented) return;
+      const target = library.querySelector<HTMLElement>('button[tabindex="0"]');
+      requestAnimationFrame(() => {
+        if (target && document.activeElement === target) target.scrollIntoView({ block: 'nearest' });
+      });
+    };
+    library.addEventListener('keydown', onEdge);
+    return () => { library.removeEventListener('keydown', onEdge); };
+  };
   const togglePin = useTogglePin({ activeView: view, q: historyQ });
   // Stable callbacks so the memoized SidebarFeedRow's shallow compare holds.
   // mutate is referentially stable in TanStack v5; onSelect is a stable prop.
@@ -676,7 +696,11 @@ function Sidebar({
             className={styles.collapseBtn}
             type="button"
             aria-label="Collapse sidebar"
-            onClick={onCollapse}
+            data-sidebar-collapse=""
+            onClick={event => {
+              if (event.detail > 0) requestComposerYield(event.nativeEvent);
+              onCollapse();
+            }}
           >
             <I.chevronLeft />
           </button>
@@ -689,7 +713,12 @@ function Sidebar({
       </header>
 
       <div className={styles.railBody} data-testid="sidebar-rail-body">
-      <nav className={styles.library} aria-label="Library" onKeyDown={onLibraryKeyDown}>
+      <nav
+        ref={bindLibraryEdges}
+        className={styles.library}
+        aria-label="Library"
+        onKeyDown={event => { if (!event.defaultPrevented) onLibraryKeyDown(event); }}
+      >
           <div className={styles.section} data-zone="head">
             <span role="heading" aria-level={2}>Library</span>
             {isPhone && (inlineState.kind !== 'idle' || inlineEdit.isActive) ? (

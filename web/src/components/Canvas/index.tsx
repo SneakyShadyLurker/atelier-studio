@@ -12,6 +12,7 @@ import type { ReaderHandoff, ReaderPosition } from '../../lib/readerPosition';
 import { scopeTitle } from '../../lib/viewChrome';
 import { useAtelierStore, type AppView } from '../../store/atelier';
 import BatchView, { type BatchAction, type TileAction, type TileHandoff } from '../Batch';
+import { PrependPin } from '../PrependPin';
 import { FeedRefreshStatus, InfiniteStatus, useStatusFootprint } from '../InfiniteStatus';
 import { JumpToLatest } from '../JumpToLatest';
 import { feedChangedBelow, snapshotFeedEnd, type LeftEndSnapshot } from '../JumpToLatest/marker';
@@ -892,6 +893,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
         // to the view stage, as for the keyed row list below.
         <ViewTransition key="feed" default="none" exit={placeholder ? 'none' : 'tile-exit'}>
         <div className={styles.feedColumn}>
+          <PrependPin batches={batches} height={virtualFeedHeight} scroller={canvasRef} scrollToEnd={batchVirtualizer.scrollToEnd} />
           {/* Older history loads UPWARD: the sentinel sits above the feed, and
               `anchorTo: 'end'` holds the reader's row still while the page
               prepends above them. */}

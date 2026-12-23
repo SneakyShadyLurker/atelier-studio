@@ -237,7 +237,12 @@ export function installViewTransitionGuard(doc: Document = document): () => void
   };
   host.startViewTransition = start;
 
-  const onInput = () => {
+  const onInput = (event: Event) => {
+    // The viewer steps on keydown. Releasing that arrow has no action,
+    // and can otherwise cancel the reference strip's pending exit. A
+    // repeated keydown, a field edit or an activating key still wins.
+    if (event.type === 'keyup' && event instanceof KeyboardEvent
+      && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
     flushPendingCommit(doc);
   };
 

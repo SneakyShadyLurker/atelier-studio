@@ -180,6 +180,10 @@ for (const width of [1440, 390]) {
         const dialog = page.getByRole('dialog');
         await expect(dialog).toHaveCSS('backdrop-filter', 'none');
         const danger = dialog.getByRole('button', { name: 'Archive picture' });
+        // On a narrow screen the sheet can put the confirmation directly
+        // under the menu click. Establish rest before testing keyboard focus.
+        await page.mouse.move(0, 0);
+        await expect.poll(() => danger.evaluate(button => button.matches(':hover'))).toBe(false);
         await expect(danger).toHaveCSS('border-top-width', '2px');
         await expect(danger).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
         await expect(danger).toHaveCSS('color', ink);
@@ -188,6 +192,7 @@ for (const width of [1440, 390]) {
         await ring(danger, ink);
         await capture(page, info, 'danger-focus');
         await danger.hover();
+        await expect.poll(() => danger.evaluate(button => button.matches(':hover'))).toBe(true);
         await expect(danger).toHaveCSS('background-color', ink);
         await expect(danger).toHaveCSS('color', bg);
         await page.keyboard.press('Escape');

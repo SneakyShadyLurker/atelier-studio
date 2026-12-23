@@ -42,7 +42,9 @@
   outline: none;
 }
 
-.tile:has(.frame:focus-visible) {
+/* WebKit can label focus restored after a tap as visible. The ring lives
+   on the parent, outside global.css's pointer suppression on the frame. */
+:global(:where(html:not([data-input='pointer']))) .tile:has(.frame:focus-visible) {
   border-color: var(--line-2);
   box-shadow: var(--shadow-2);
   transform: translateY(-2px);
@@ -256,4 +258,12 @@
 
 .frame[data-media-ready='true'] img.preview {
   opacity: 0;
+}
+
+/* Keep the measured border box. The picture runs to its edge and the
+   existing keyboard outline remains visible in both rooms. */
+:global(:root[data-ui='zoetrope']) .tile {
+  border-color: transparent;
+  background: var(--bg);
+  box-shadow: none;
 }

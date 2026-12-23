@@ -149,11 +149,13 @@ export function DialogShell({
       queueMicrotask(() => {
         // Re-shown by a re-run of this effect: the dialog keeps focus.
         if (element?.isConnected && element.open) return;
-        // The owner already handed focus on (a removal's successor).
+        // Keep a handoff the owner already made. Native close() can also
+        // restore the opener itself, even when that opener is leaving in
+        // the next feed commit. Let the owner's resolver override that one.
         const current = document.activeElement;
-        if (current instanceof HTMLElement && current !== document.body && !element?.contains(current)) return;
+        if (current instanceof HTMLElement && current !== opener && current !== document.body && !element?.contains(current)) return;
         const target = resolve?.() ?? null;
-        if (!focusReachable(target)) return;
+        if (target === current || !focusReachable(target)) return;
         target.focus(target === opener ? undefined : { preventScroll: true });
       });
     };

@@ -92,11 +92,22 @@ function BodyError({ frameHost, onReady, requestClose, returnLabel }: {
  * opening row is on its way out with the feed's next snapshot, so focus skips
  * it for the neighbouring row.
  */
-function feedRestore(opener: HTMLElement, closedByViewer: { readonly current: boolean }): () => HTMLElement | null {
+function feedRestore(
+  opener: HTMLElement,
+  closedByViewer: { readonly current: boolean },
+  archiving: { readonly current: string | null },
+): () => HTMLElement | null {
+  const openedId = opener.closest<HTMLElement>('[data-feed-tile]')?.dataset.feedTile;
   const nextTile = tileSuccessor(opener);
   const nextRow = batchSuccessor(opener);
   return () => {
     if (!closedByViewer.current && useAtelierStore.getState().lightbox !== null) return nextRow;
+    // Archive success can close the viewer while the grid's transition
+    // still shows its old snapshot. Do not focus the outgoing tile, even
+    // though its button is connected. A manual close keeps the normal chain.
+    if (!closedByViewer.current && openedId && archiving.current === openedId) {
+      return [nextTile, nextRow].find(focusReachable) ?? null;
+    }
     return [opener, nextTile, nextRow].find(focusReachable) ?? null;
   };
 }
@@ -144,6 +155,11 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   const cancelRef = useRef<LightboxCancelHandle | null>(null);
   const titleId = useId();
   const closedByViewerRef = useRef(false);
+  const archiving = useRef<string | null>(null);
+  const remove: LightboxProps['onDelete'] = (selected) => {
+    if (deleteVariant === 'archive' && batch.tiles.length > 1) archiving.current = selected.id;
+    onDelete(selected);
+  };
   const { closing, requestClose } = useExitTransition(() => {
     closedByViewerRef.current = true;
     onClose();
@@ -209,7 +225,7 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   };
 
   return (
-    <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef)}>
+    <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef, archiving)}>
       <h2 id={titleId} className="srOnly">{dialogLabel}</h2>
       {/* The strip opens by keyboard. Suppress the automatic focus tip so
           Escape goes straight back. useTooltipDismiss rearms it on blur. */}
@@ -226,7 +242,7 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
         {frameMounted && <div ref={setFrameHost} className={styles.frame} data-picture={zoetrope && !showingMaster && !showingReference ? tile.id : undefined} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
       </div>
       <ErrorBoundary resetKeys={[showingMaster ? master.url : activeTileId]} fallback={<BodyError frameHost={frameHost} onReady={onReady} requestClose={requestClose} returnLabel={returnLabel} />}>
-        <LightboxContentSlot batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={onDelete} onTellStory={onTellStory} onCreateCard={onCreateCard} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
+        <LightboxContentSlot batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={remove} onTellStory={onTellStory} onCreateCard={onCreateCard} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
       </ErrorBoundary>
     </DialogShell>
   );

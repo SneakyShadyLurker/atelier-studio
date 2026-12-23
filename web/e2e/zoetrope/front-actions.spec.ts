@@ -46,7 +46,16 @@ test('one keyboard stop, roving selection and a predictable exit', async ({ page
   await page.keyboard.press('ArrowUp');
   await expect(target(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(action(page, 'Edit image 4')).toBeFocused();
+  const edit = action(page, 'Edit image 4');
+  await expect(edit).toBeFocused();
+  // Once visible, the tooltip owns exactly one Escape.
+  const label = page.locator('[data-tip-label][data-open]');
+  await expect(label).toHaveText('Edit');
+  await expect(label).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Escape');
+  await expect(edit).toHaveAttribute('data-tip-dismissed', '');
+  await expect(edit).toBeFocused();
+  await expect(toolbar(page)).toHaveCSS('opacity', '1');
   await page.keyboard.press('Escape');
   await expect(target(page)).toBeFocused();
   await expect(stage(page)).toHaveAttribute('data-rest', latest);
@@ -56,6 +65,33 @@ test('one keyboard stop, roving selection and a predictable exit', async ({ page
   // WebKit's full keyboard navigation, as on the top bar.
   await page.keyboard.press(page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab');
   await expect(page.locator('[data-desk-batch]').getByRole('button', { name: 'Copy prompt' })).toBeFocused();
+});
+
+test('one Escape before the Edit label appears returns directly to the strip', async ({ page }) => {
+  await start(page);
+  const edit = action(page, 'Edit image 4');
+  // Use the browser's focus clock so a tracing round trip cannot cross
+  // the reveal deadline between Down and Escape.
+  const observed = await edit.evaluateHandle(button => {
+    let active = false;
+    let elapsed = -1;
+    button.addEventListener('focus', () => {
+      const start = performance.now();
+      window.setTimeout(() => {
+        active = document.activeElement === button;
+        elapsed = performance.now() - start;
+        button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      }, 80);
+    }, { once: true });
+    return () => ({ active, elapsed });
+  });
+  await target(page).press('ArrowDown');
+  await expect.poll(() => observed.evaluate(read => read().active)).toBe(true);
+  expect(await observed.evaluate(read => read().elapsed)).toBeLessThan(360);
+  await expect(edit).not.toHaveAttribute('data-tip-dismissed');
+  await expect(target(page)).toBeFocused();
+  await expect(stage(page)).toHaveAttribute('data-rest', latest);
+  await expect(toolbar(page)).toHaveCSS('opacity', '0');
 });
 
 test('archive acts on the front picture and Undo restores that picture', async ({ page }) => {

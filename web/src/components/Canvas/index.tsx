@@ -8,9 +8,11 @@ import { FEED_SCROLL_END_THRESHOLD_PX, FEED_VIRTUALIZER_ANCHORING, measureFeedSc
 import { estimateBatchHeight, feedGeometry, readFeedChrome, readFeedContainerWidth, type FeedChrome } from '../../lib/feedEstimate';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
 import { markBatchesSeen, useSeenBatches } from '../../lib/seenBatches';
+import type { ReaderHandoff, ReaderPosition } from '../../lib/readerPosition';
 import { scopeTitle } from '../../lib/viewChrome';
 import { useAtelierStore, type AppView } from '../../store/atelier';
 import BatchView, { type BatchAction, type TileAction, type TileHandoff } from '../Batch';
+import { PrependPin } from '../PrependPin';
 import { FeedRefreshStatus, InfiniteStatus, useStatusFootprint } from '../InfiniteStatus';
 import { JumpToLatest } from '../JumpToLatest';
 import { feedChangedBelow, snapshotFeedEnd, type LeftEndSnapshot } from '../JumpToLatest/marker';
@@ -52,7 +54,7 @@ interface CanvasProps {
   onTellStoryTile?: TileHandoff | undefined;
   onCreateCardTile?: TileHandoff | undefined;
   cardPendingTileIds?: ReadonlySet<string> | undefined;
-  /** Imperative handle for the one explicit scroll: a sidebar-rail click. */
+  reader?: ReaderHandoff;
   ref?: Ref<CanvasHandle> | undefined;
   // The DEBOUNCED search term (App's history query is keyed by it). Threaded
   // through so BatchView's useTogglePin scopes its optimistic cache write to
@@ -65,6 +67,7 @@ interface CanvasProps {
 const FEED_HEADING_ID = 'atelier-feed-heading';
 
 export interface CanvasHandle {
+  readPosition: () => ReaderPosition | null;
   /** Bring a batch to the top of the feed. False when it isn't loaded. */
   scrollToBatch: (batchId: string) => boolean;
 }
@@ -294,7 +297,7 @@ const VirtualBatchRow = memo(function VirtualBatchRow({
   );
 });
 
-function Canvas({ batches: liveBatches, modelById, collections, activeView, hasNextPage, isFetchingNextPage, isFetchNextPageError = false, isLoading = false, error = null, readOnlyActions = false, onLoadMore, onRetry, onBatchAction, promptsEnabled, onTileAction, onOpenTile, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, ref, q }: CanvasProps) {
+function Canvas({ batches: liveBatches, modelById, collections, activeView, hasNextPage, isFetchingNextPage, isFetchNextPageError = false, isLoading = false, error = null, readOnlyActions = false, onLoadMore, onRetry, onBatchAction, promptsEnabled, onTileAction, onOpenTile, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, reader, ref, q }: CanvasProps) {
   // One render snapshot of the feed: the virtualizer, the rows and every
   // handler read it. A change that reshapes the list (a batch leaving or
   // coming back, an older page, a scope swap) commits in a Transition, so the
@@ -409,7 +412,15 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     // sidebar collapse re-anchors the rows first and the feed no longer reads
     // as pinned to the end (ui-polish "collapsing the sidebar").
     enabled: virtualizerOn,
-    initialOffset: () => batches.reduce((total, batch, index) => total + estimateRow(batch, index === 0), scrollMargin),
+    initialOffset: () => {
+      const place = reader?.peek(activeView, q);
+      let offset = scrollMargin;
+      for (const [i, batch] of batches.entries()) {
+        if (place?.batchId === batch.id) break;
+        offset += estimateRow(batch, i === 0);
+      }
+      return offset;
+    },
     getScrollElement: () => canvasRef.current,
     // Stable batch ids, NOT indexes — the anchoring below cannot tell a prepend
     // from an append once every index has shifted.
@@ -599,6 +610,20 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   const landingRef = useRef(false);
 
   useImperativeHandle(ref, () => ({
+    readPosition: () => {
+      const scroller = canvasRef.current;
+      if (!scroller || readOnly) return null;
+      // Hand off a reader at the end to the new shell's normal bottom
+      // landing. The same top tile can be much taller at the new width.
+      if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= FEED_SCROLL_END_THRESHOLD_PX) return null;
+      const rows = batchVirtualizer.elementsCache;
+      const place = readReaderTile(scroller, batchVirtualizer.getVirtualItems(), rows);
+      if (!place) return null;
+      const row = rows.get(place.key);
+      if (!row) return null;
+      const top = row.getBoundingClientRect().top + place.offset - scroller.getBoundingClientRect().top;
+      return { view: activeView, q, batchId: place.key, tileId: place.tileId, top };
+    },
     scrollToBatch: (batchId: string) => {
       const index = batches.findIndex((batch) => batch.id === batchId);
       if (index < 0) return false;
@@ -607,7 +632,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
       batchVirtualizer.scrollToIndex(index, { align: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
       return true;
     },
-  }), [batchVirtualizer, batches, reducedMotion]);
+  }), [batchVirtualizer, batches, reducedMotion, activeView, q, readOnly]);
 
   // Land on the newest work. The feed is bottom-anchored, so arriving at the
   // top would show the oldest batch in the page and lurch afterwards. Runs on
@@ -619,11 +644,34 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   // follows only a reader within the shared end threshold, and keeps the end
   // pinned as appended rows measure taller than their estimate.
   useLayoutEffect(() => {
-    if (landedRef.current || !rowsLive || !canvasRef.current) return;
+    const scroller = canvasRef.current;
+    if (landedRef.current || !rowsLive || !scroller) return;
+    const place = reader?.peek(activeView, q);
+    if (place && readOnly) return;
+    if (reader && place) {
+      // The first window starts at the saved batch. If a page arrived
+      // between the swap and mount, resolve its new index before measuring.
+      const index = batches.findIndex(batch => batch.id === place.batchId);
+      if (index >= 0) {
+        const row = batchVirtualizer.elementsCache.get(place.batchId);
+        if (!row) {
+          batchVirtualizer.scrollToIndex(index, { align: 'start' });
+          return;
+        }
+        const tile = row.querySelector(`[data-feed-tile="${CSS.escape(place.tileId)}"]`);
+        const box = (tile ?? row).getBoundingClientRect();
+        const top = Math.max(-box.height / 2, Math.min(place.top, scroller.clientHeight / 3));
+        batchVirtualizer.scrollBy(box.top - scroller.getBoundingClientRect().top - top);
+        reader.take(activeView, q);
+        landedRef.current = true;
+        return;
+      }
+    }
+    reader?.take(activeView, q);
     landedRef.current = true;
     landingRef.current = true;
     batchVirtualizer.scrollToEnd();
-  }, [rowsLive, batchVirtualizer]);
+  }, [rowsLive, batchVirtualizer, reader, activeView, q, batches, readOnly, renderedBatchIds]);
 
   // Until the reader takes over, keep re-asserting the end as the measured
   // total settles: the first scrollToEnd lands on estimates, and rows (and
@@ -848,6 +896,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
         // to the view stage, as for the keyed row list below.
         <ViewTransition key="feed" default="none" exit={placeholder ? 'none' : 'tile-exit'}>
         <div className={styles.feedColumn}>
+          <PrependPin batches={batches} height={virtualFeedHeight} scroller={canvasRef} scrollToEnd={batchVirtualizer.scrollToEnd} />
           {/* Older history loads UPWARD: the sentinel sits above the feed, and
               `anchorTo: 'end'` holds the reader's row still while the page
               prepends above them. */}

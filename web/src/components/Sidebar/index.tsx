@@ -1,7 +1,7 @@
 import type { Batch, Collection, HistoryPage, Model } from '@atelier/shared';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { Ref, UIEvent } from 'react';
-import { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import {
   APP_VIEW_ARCHIVE,
   APP_VIEW_PROMPTS,
@@ -13,31 +13,25 @@ import {
 import { FEED_VIRTUALIZER_ANCHORING, measureFeedScrollMargin, settleFeedScrollMargin, type FeedMarginState } from '../../lib/feedAnchor';
 import { markBatchesSeen, useSeenBatches } from '../../lib/seenBatches';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
-import { describeError } from '../../lib/errorCopy';
 import { batchPromptLabel } from '../../lib/queueLabel';
 import { scopeTitle } from '../../lib/viewChrome';
 import type { Theme } from '../../hooks/useTheme';
 import { useCachedThumb } from '../../hooks/useCachedMedia';
-import { useCollections } from '../../hooks/useCollections';
-import { useCreateCollection } from '../../hooks/useCreateCollection';
-import { useDeleteCollection } from '../../hooks/useDeleteCollection';
-import { useInlineEdit } from '../../hooks/useInlineEdit';
 import { useIsPhone } from '../../hooks/useIsPhone';
-import { useRenameCollection } from '../../hooks/useRenameCollection';
-import { useReorderCollections } from '../../hooks/useReorderCollections';
-import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
 import { useTogglePin } from '../../hooks/useTogglePin';
-import { useVerticalDragReorder } from '../../hooks/useVerticalDragReorder';
 import { runWhenReachable } from '../../lib/focus';
 import ConfirmDialog from '../ConfirmDialog';
 import { InfiniteStatus, useStatusFootprint } from '../InfiniteStatus';
+import { PrependPin } from '../PrependPin';
+import { requestComposerYield } from '../Composer/composerYield';
 import { Meta } from '../Meta';
 import { StateView } from '../StateView';
 import { I } from '../icons/I';
 import buttons from '../../styles/buttons.module.css';
 import atelierMark from '../../assets/atelier-mark.webp';
 import styles from './index.module.css';
-import { buildLibraryRows, type LibraryRow } from './rows';
+import { useCollectionRows } from '../../hooks/useCollectionRows';
+import type { LibraryRow } from './rows';
 
 // A row with a two-line prompt, the common case: 2 × 12px × 1.35 prompt, 3px
 // gap, 16px meta line, 20px padding, 2px border. Prepended rows render at
@@ -76,6 +70,8 @@ interface SidebarProps {
   onSelectView: (view: AppView) => void;
   onClear: () => void;
   onToggleTheme?: () => void;
+  onSwitchUi?: () => void;
+  switchRef?: Ref<HTMLButtonElement>;
   onRetry?: () => void;
   onLoadMore?: () => void;
   ref?: Ref<HTMLElement>;
@@ -85,8 +81,6 @@ type InlineState =
   | { kind: 'idle' }
   | { kind: 'searching' };
 
-type InlineKind = 'creating' | 'renaming';
-type InlineContext = { kind: 'creating' } | { kind: 'renaming'; id: string; name: string };
 
 const IDLE: InlineState = { kind: 'idle' };
 
@@ -144,6 +138,7 @@ function railScopeKey(view: AppView, q: string): string {
       return `archive:${view.scope.kind === 'collection' ? `collection:${view.scope.id}` : view.scope.kind}\0${q}`;
     case 'unsorted':
     case 'pinned':
+    case 'collections':
     case 'prompts':
     case 'text-models':
       return `${view.kind}\0${q}`;
@@ -406,6 +401,7 @@ const SidebarFeedList = memo(function SidebarFeedList({
         </ViewTransition>
       ) : batches.length === 0 ? null : (
         <>
+          <PrependPin batches={batches} height={virtualHeight} scroller={feedRef} scrollToEnd={feedVirtualizer.scrollToEnd} />
           <InfiniteStatus
             hasNextPage={hasNextPage}
             isFetchingNextPage={isFetchingNextPage}
@@ -472,6 +468,8 @@ function Sidebar({
   onSelectView,
   onClear,
   onToggleTheme,
+  onSwitchUi,
+  switchRef,
   onRetry,
   onLoadMore,
   ref,
@@ -495,11 +493,29 @@ function Sidebar({
   const setQ = useAtelierStore((state) => state.setQ);
   const view = useAtelierStore((state) => state.view);
   const setSidebarOpen = useAtelierStore((state) => state.setSidebarOpen);
-  const addToast = useAtelierStore((state) => state.addToast);
-  const collectionsQuery = useCollections();
-  const createCollection = useCreateCollection();
-  const renameCollection = useRenameCollection();
-  const deleteCollection = useDeleteCollection();
+  const [inlineState, setInlineState] = useState<InlineState>(IDLE);
+  const {
+    collections, summary, rows, rowRefs, onLibraryKeyDown, deleteCollection, beginCreate, beginRename,
+    deleteTarget, setDeleteTarget, inlineContext, inputRef, inlineEdit, liveAnnouncement, collectionLiRefs,
+    collectionReorder, dropIndicatorTop,
+  } = useCollectionRows(view, inlineState.kind !== 'idle');
+  // A feed transition can suspend React's delegated events while the rail
+  // is still live. Keep Home and End on the rail itself, and reveal the
+  // focused row after WebKit has released the old scroll position.
+  const bindLibraryEdges = (library: HTMLElement | null) => {
+    if (!library) return;
+    const onEdge = (event: KeyboardEvent) => {
+      if (event.key !== 'Home' && event.key !== 'End') return;
+      onLibraryKeyDown(event);
+      if (!event.defaultPrevented) return;
+      const target = library.querySelector<HTMLElement>('button[tabindex="0"]');
+      requestAnimationFrame(() => {
+        if (target && document.activeElement === target) target.scrollIntoView({ block: 'nearest' });
+      });
+    };
+    library.addEventListener('keydown', onEdge);
+    return () => { library.removeEventListener('keydown', onEdge); };
+  };
   const togglePin = useTogglePin({ activeView: view, q: historyQ });
   // Stable callbacks so the memoized SidebarFeedRow's shallow compare holds.
   // mutate is referentially stable in TanStack v5; onSelect is a stable prop.
@@ -509,16 +525,6 @@ function Sidebar({
     [togglePinMutate],
   );
   const handleSelectBatch = useCallback((batchId: string) => { onSelect(batchId); }, [onSelect]);
-  const collectionsData = collectionsQuery.data;
-  const collections = useMemo(() => collectionsData?.items ?? [], [collectionsData?.items]);
-  const summary = useMemo(() => collectionsData?.summary ?? {
-    totalCount: 0,
-    pinnedCount: 0,
-    unsortedCount: 0,
-    archivedTotalCount: 0,
-    archivedPinnedCount: 0,
-    archivedUnsortedCount: 0,
-  }, [collectionsData?.summary]);
   // The rail's empty and error states render from one deferred snapshot, so
   // switching between them (or to the list) commits in a Transition and the
   // state's part boundary fades it in and out.
@@ -536,131 +542,11 @@ function Sidebar({
   // feed list is dropped.
   const hideFeed = isArchive || view.kind === 'prompts' || view.kind === 'text-models';
   const railScope = railScopeKey(view, historyQ);
-  const [inlineState, setInlineState] = useState<InlineState>(IDLE);
-  const [inlineContext, setInlineContext] = useState<InlineContext | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<Collection | null>(null);
-  const [liveAnnouncement, setLiveAnnouncement] = useState('');
-  const reorderCollections = useReorderCollections({
-    onAnnounce: setLiveAnnouncement,
-    onErrorToast: (message) => { addToast(message, 'error'); },
-  });
-  const inputRef = useRef<HTMLInputElement | null>(null);
   const searchToggleRef = useRef<HTMLButtonElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const searchPressOpenRef = useRef<boolean | null>(null);
-  const restoreFocusIndex = useRef(0);
-  const lastCountMap = useRef<Map<string, number>>(new Map());
   const suppressBlurCommit = useRef(false);
-  const collectionLiRefs = useRef<Map<string, HTMLLIElement | null>>(new Map());
-  const inlineEdit = useInlineEdit<InlineKind>({
-    commitOnBlur: true,
-    onCommit: (kind, draft) => {
-      const name = draft.trim();
-      const context = inlineContext;
-      setInlineContext(null);
-      if (!name || context?.kind !== kind) {
-        focusRow(restoreFocusIndex.current);
-        return;
-      }
-      if (kind === 'creating') {
-        createCollection.mutateAsync({ name })
-          .then(() => {
-            addToast('Collection created');
-            focusRow(restoreFocusIndex.current);
-          })
-          .catch((mutationError: unknown) => {
-            addToast(describeError(mutationError, "Couldn't save the collection."), 'error');
-          });
-        return;
-      }
-      if (context.kind === 'renaming') {
-        if (name === context.name) {
-          focusRow(restoreFocusIndex.current);
-          return;
-        }
-        renameCollection.mutateAsync({ id: context.id, name })
-          .then(() => {
-            addToast('Collection renamed');
-            focusRow(restoreFocusIndex.current);
-          })
-          .catch((mutationError: unknown) => {
-            addToast(describeError(mutationError, "Couldn't save the collection."), 'error');
-          });
-      }
-    },
-    onCancel: () => {
-      setInlineContext(null);
-      focusRow(restoreFocusIndex.current);
-    },
-  });
-
-  const rows = useMemo<readonly LibraryRow[]>(
-    () => buildLibraryRows(collections, summary, isArchive),
-    [collections, summary, isArchive],
-  );
-
-  const activeLibraryIndex = Math.max(0, rows.findIndex((row) => row.kind !== 'new' && appViewEquals(row.view, view)));
-  const { rowRefs, onKeyDown: onLibraryKeyDown } = useRovingTabIndex<HTMLButtonElement>(rows.length, activeLibraryIndex);
-
-  useEffect(() => {
-    if (inlineEdit.isActive) {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }
-  }, [inlineEdit.isActive]);
-
-  // Build the announcement-entry list outside the effect so identity-change
-  // of `rows` alone doesn't fire the diff scan. The effect's diff is keyed
-  // off `countSignature` (a string of `id|count` pairs) so it only runs when
-  // a count actually changes. Each entry stores label/id/count for the live
-  // announcement; the prior-render Map is held in `lastCountMap` ref and
-  // queried with O(1) `.get` instead of repeated `.find` scans.
-  const announceEntries = useMemo(
-    () => rows
-      .filter((row): row is Exclude<LibraryRow, { kind: 'new' }> => row.kind !== 'new')
-      .map((row) => ({
-        id: row.kind === 'collection' ? `collection:${row.collection.id}` : row.kind,
-        label: row.kind === 'collection' ? row.collection.name : row.label,
-        count: row.count,
-      })),
-    [rows],
-  );
-  const countSignature = useMemo(
-    () => announceEntries.map((entry) => `${entry.id}|${entry.count}`).join(','),
-    [announceEntries],
-  );
-
-  const getAnnounceEntries = useEffectEvent(() => announceEntries);
-  useEffect(() => {
-    const entries = getAnnounceEntries();
-    const prior = lastCountMap.current;
-    let changed: typeof entries[number] | undefined;
-    for (const entry of entries) {
-      const previous = prior.get(entry.id);
-      if (previous !== undefined && previous !== entry.count) { changed = entry; break; }
-    }
-    if (!changed) {
-      for (const entry of entries) {
-        if (!prior.has(entry.id) && entry.count > 0) { changed = entry; break; }
-      }
-    }
-    const nextMap = new Map<string, number>();
-    for (const entry of entries) nextMap.set(entry.id, entry.count);
-    lastCountMap.current = nextMap;
-    if (!changed) return;
-    const announced = changed;
-    const handle = window.setTimeout(() => {
-      setLiveAnnouncement(`${announced.label}, ${announced.count} ${announced.count === 1 ? 'batch' : 'batches'}`);
-    }, 300);
-    return () => { window.clearTimeout(handle); };
-  }, [countSignature]);
-
-  function focusRow(index: number) {
-    const target = rowRefs.current[index] ?? null;
-    runWhenReachable(() => { target?.focus(); }, target);
-  }
-
   const cancelSearch = () => {
     setInlineState(IDLE);
     if (isPhone && inlineState.kind === 'searching') {
@@ -669,49 +555,6 @@ function Sidebar({
     }
   };
 
-  const beginCreate = (index: number) => {
-    restoreFocusIndex.current = index;
-    setInlineContext({ kind: 'creating' });
-    inlineEdit.begin('creating');
-  };
-
-  const beginRename = (collection: Collection, index: number) => {
-    restoreFocusIndex.current = index;
-    setInlineContext({ kind: 'renaming', id: collection.id, name: collection.name });
-    inlineEdit.begin('renaming', collection.name);
-  };
-
-  const collectionIds = useMemo(() => collections.map((collection) => collection.id), [collections]);
-
-  const reorderCollectionsMutate = reorderCollections.mutate;
-  const onCollectionReorder = useCallback((next: string[], movedId: string) => {
-    const moved = collections.find((collection) => collection.id === movedId);
-    const position = next.indexOf(movedId) + 1;
-    const total = next.length;
-    // Per-mutation strings travel through vars so the hook-level onSuccess /
-    // onError see them even on non-last mutations of a burst (mutate(vars,
-    // perCallCallbacks) drops perCallCallbacks on every call except the latest).
-    const announce = moved
-      ? {
-          success: `Moved ${moved.name} to position ${position} of ${total}`,
-          revert: `Move of ${moved.name} reverted`,
-        }
-      : undefined;
-    reorderCollectionsMutate({ orderedIds: next, ...(announce ? { announce } : {}) });
-  }, [collections, reorderCollectionsMutate]);
-
-  const collectionReorder = useVerticalDragReorder({
-    ids: collectionIds,
-    onReorder: onCollectionReorder,
-    getRowElement: (id) => collectionLiRefs.current.get(id) ?? null,
-    thresholdPx: 4,
-    dropIndicator: true,
-    allowKeyboard: true,
-    disabled: isArchive || inlineState.kind !== 'idle' || inlineEdit.isActive,
-    onAnnounce: setLiveAnnouncement,
-  });
-
-  const dropIndicatorTop = collectionReorder.dropIndicatorTop;
 
   const renderNameInput = (labelId: string) => (
     <div className={styles.libInputWrap}>
@@ -853,7 +696,11 @@ function Sidebar({
             className={styles.collapseBtn}
             type="button"
             aria-label="Collapse sidebar"
-            onClick={onCollapse}
+            data-sidebar-collapse=""
+            onClick={event => {
+              if (event.detail > 0) requestComposerYield(event.nativeEvent);
+              onCollapse();
+            }}
           >
             <I.chevronLeft />
           </button>
@@ -866,7 +713,12 @@ function Sidebar({
       </header>
 
       <div className={styles.railBody} data-testid="sidebar-rail-body">
-      <nav className={styles.library} aria-label="Library" onKeyDown={onLibraryKeyDown}>
+      <nav
+        ref={bindLibraryEdges}
+        className={styles.library}
+        aria-label="Library"
+        onKeyDown={event => { if (!event.defaultPrevented) onLibraryKeyDown(event); }}
+      >
           <div className={styles.section} data-zone="head">
             <span role="heading" aria-level={2}>Library</span>
             {isPhone && (inlineState.kind !== 'idle' || inlineEdit.isActive) ? (
@@ -1063,6 +915,12 @@ function Sidebar({
         <span className={styles.archiveLabel}>Archive</span>
         {archivedCount > 0 && <span className={styles.archiveCount}>{archivedCount}</span>}
       </button>
+
+      {onSwitchUi && (
+        <button ref={switchRef} type="button" className={styles.archiveBtn} onClick={onSwitchUi}>
+          <span className={styles.archiveLabel}>Try the new look</span>
+        </button>
+      )}
 
       <footer className={styles.footer} data-zone="foot">
         <span className={styles.dot} />

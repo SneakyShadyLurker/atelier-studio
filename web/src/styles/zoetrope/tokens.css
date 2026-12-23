@@ -1,0 +1,90 @@
+/* Latin subsets and axis limits are documented in public/fonts/LICENSE-fonts.txt. */
+@font-face {
+  font-family: 'Atelier Display';
+  src: url('/fonts/AtelierDisplay-VF.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  font-style: normal;
+  unicode-range: U+0000-017F, U+0192, U+02C6-02DC, U+2000-206F, U+20A0-20CF, U+2100-214F,
+    U+2190-21FF, U+2200-22FF, U+2300-23FF, U+2460-24FF, U+2500-25FF, U+2700-27BF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Atelier Text';
+  src: url('/fonts/AtelierText-VF.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+  font-style: normal;
+  unicode-range: U+0000-017F, U+0192, U+02C6-02DC, U+2000-206F, U+20A0-20CF, U+2100-214F,
+    U+2190-21FF, U+2200-22FF, U+2300-23FF, U+2460-24FF, U+2500-25FF, U+2700-27BF, U+FFFD;
+}
+
+:root[data-ui='zoetrope'] {
+  --sans: 'Atelier Text', system-ui, sans-serif;
+  --serif: 'Atelier Display', 'Iowan Old Style', Georgia, serif;
+  --radius-control: 8px;
+  --radius-tile: 0px;
+  --radius-panel: 20px;
+  --radius-sheet: 26px;
+  --glass-blur: none;
+  --plate-mark: none;
+  --scrim-soft: #00000052;
+  --scrim-tile: #00000099;
+  --scrim-control: #00000099;
+  --scrim-panel: #000000b3;
+  --scrim-strong: #000000d9;
+  --scrim-on-image: #00000099;
+}
+
+/* Menus and transient notices use the other room, including its secondary
+   text, fields and focus rings. Resolve aliases locally on those surfaces. */
+:root[data-ui='zoetrope'][data-theme='dark'],
+:root[data-ui='zoetrope'][data-theme='light'] .zoetropeInverse {
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-elev: #1d1d1d;
+  --bg-sunk: #121212;
+  --soft: #2b2b2b;
+  --ink: #ffffff;
+  --ink-2: #d4d4d4;
+  --ink-3: #a6a6a6;
+  --line: #474747;
+  --line-control: #8a8a8a;
+  --scrim: #000000c7;
+  --scrim-scan: #ffffff0f;
+}
+
+:root[data-ui='zoetrope'][data-theme='light'],
+:root[data-ui='zoetrope'][data-theme='dark'] .zoetropeInverse {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-elev: #ffffff;
+  --bg-sunk: #f1f1f1;
+  --soft: #e4e4e4;
+  --ink: #000000;
+  --ink-2: #333333;
+  --ink-3: #5e5e5e;
+  --line: #bdbdbd;
+  --line-control: #767676;
+  --scrim: #ffffffc7;
+  --scrim-scan: #0000000f;
+}
+
+:root[data-ui='zoetrope'][data-theme],
+:root[data-ui='zoetrope'] .zoetropeInverse {
+  --line-2: var(--line);
+  --accent: var(--ink);
+  --accent-hover: var(--ink-2);
+  --accent-soft: var(--soft);
+  --danger: var(--ink);
+  --danger-soft: var(--soft);
+  --good: var(--ink);
+  --good-on-ink: var(--bg);
+  --focus-ring: var(--ink);
+  --etch-ink: var(--ink);
+  --glass-surface: var(--bg-elev);
+  --shadow-1: 0 0 0 1px var(--line);
+  --shadow-2: 0 4px 16px #0000001a;
+  --shadow-2-up: 0 -4px 16px #0000001a;
+  --shadow-3: 0 12px 40px #00000026;
+}

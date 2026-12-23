@@ -146,3 +146,28 @@
     display: inline;
   }
 }
+
+/* The scope is visible in the bar. Keep the feed's own accessible label. */
+:global(:root[data-ui='zoetrope']) .shell > .head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  padding: 0;
+  view-transition-name: none;
+}
+
+/* The sheet owns the last 16px (12px on phones). Keep that measurement
+   in sync with feedEstimate and let the grid meet the bar's page margin. */
+:global(:root[data-ui='zoetrope']) .canvas {
+  --sheet-inset: 16px;
+  padding-left: calc(max(var(--page-margin), env(safe-area-inset-left)) - var(--sheet-inset));
+  padding-right: calc(max(var(--page-margin), env(safe-area-inset-right)) - var(--sheet-inset));
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .canvas {
+    --sheet-inset: 12px;
+  }
+}

@@ -4,7 +4,9 @@
  * an owned popover, an upload, IME, a forced-open error), so the feed only
  * asks; the mounted Composer registers the handler that decides.
  */
-type YieldHandler = () => void;
+// A sidebar press is an outside press, not a reader scroll. Pass it through
+// so the Composer can keep a draft open and apply its usual press guards.
+type YieldHandler = (press?: MouseEvent) => void;
 
 let handler: YieldHandler | null = null;
 
@@ -15,6 +17,6 @@ export function registerComposerYield(next: YieldHandler): () => void {
   };
 }
 
-export function requestComposerYield(): void {
-  handler?.();
+export function requestComposerYield(press?: MouseEvent): void {
+  handler?.(press);
 }

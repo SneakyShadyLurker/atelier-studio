@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { KeyboardEvent, RefObject } from 'react';
+import type { RefObject } from 'react';
 import { runWhenReachable } from '../lib/focus';
 
 function clampIndex(index: number, count: number): number {
@@ -8,6 +8,7 @@ function clampIndex(index: number, count: number): number {
 }
 
 const INTERACTIVE_SELECTOR = 'button,a[href],input,select,textarea,[role="button"],[contenteditable="true"]';
+type RovingKey = Pick<KeyboardEvent, 'key' | 'target' | 'preventDefault'>;
 
 function interactiveControl(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof HTMLElement)) return null;
@@ -22,7 +23,7 @@ export function useRovingTabIndex<T extends HTMLElement>(
 ): {
   rowRefs: RefObject<(T | null)[]>;
   setRowRef: (index: number) => (node: T | null) => void;
-  onKeyDown: (e: KeyboardEvent) => void;
+  onKeyDown: (e: RovingKey) => void;
   focusAt: (index: number) => void;
 } {
   const rowRefs = useRef<(T | null)[]>([]);
@@ -57,7 +58,7 @@ export function useRovingTabIndex<T extends HTMLElement>(
     rowRefs.current[index] = node;
   };
 
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: RovingKey) => {
     const control = interactiveControl(event.target);
     if (control && !rowRefs.current.includes(control as T)) return;
     if (count <= 0) return;

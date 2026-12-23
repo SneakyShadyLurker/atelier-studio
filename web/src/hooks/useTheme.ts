@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
+import { lastTone, readRoom, type Room, type Ui } from '../lib/uiChoice';
 import { createMediaQueryStore } from '../lib/mediaQueryStore';
 import { localStorageOrUndefined, storageGet, storageRemove, storageSet } from '../lib/safeStorage';
 
@@ -24,26 +25,37 @@ function resolve(mode: ThemeMode, systemDark: boolean): Theme {
 }
 
 export interface ThemeApi {
+  readonly room: Room;
+  readonly setRoom: (room: Room) => void;
   readonly mode: ThemeMode;
   readonly theme: Theme;
   readonly setMode: (mode: ThemeMode) => void;
   readonly toggle: () => void;
 }
 
-export function useTheme(): ThemeApi {
+export function useTheme(ui: Ui = 'classic'): ThemeApi {
   const [mode, setModeState] = useState<ThemeMode>(readMode);
   const systemDark = systemDarkStore.useMatches();
 
-  const theme = resolve(mode, systemDark);
+  const [picked, setPicked] = useState(() => readRoom());
+  const classic = resolve(mode, systemDark);
+  const defaultTone = classic === 'dark' ? 'black' : 'white';
+  const room = picked ?? defaultTone;
+  const tone = room === 'follow' ? lastTone() ?? defaultTone : room;
+  const theme = ui === 'classic' ? classic : tone === 'black' ? 'dark' : 'light';
 
-  // Mirror the resolved theme onto the documentElement so both CSS tokens and
-  // any third-party widgets that read color-scheme stay in lockstep with React
-  // state. The inline bootstrap in index.html sets the same attribute pre-
-  // render to avoid FOUC; this effect just keeps it accurate post-toggle and
-  // when the system pref flips while the tab is open.
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.ui = ui;
+    root.dataset.theme = theme;
+    if (ui === 'zoetrope') root.dataset.room = tone;
+    else delete root.dataset.room;
+  }, [ui, theme, tone]);
+
+  const setRoom = (next: Room) => {
+    setPicked(next);
+    storageSet(localStorageOrUndefined(), 'atelier.room', next);
+  };
 
   const setMode = (next: ThemeMode): void => {
     setModeState(next);
@@ -55,8 +67,9 @@ export function useTheme(): ThemeApi {
   };
 
   const toggle = (): void => {
-    setMode(theme === 'dark' ? 'light' : 'dark');
+    if (ui === 'zoetrope') setRoom(tone === 'black' ? 'white' : 'black');
+    else setMode(theme === 'dark' ? 'light' : 'dark');
   };
 
-  return { mode, theme, setMode, toggle };
+  return { mode, theme, setMode, toggle, room, setRoom };
 }

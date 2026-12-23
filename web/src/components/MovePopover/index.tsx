@@ -178,11 +178,16 @@ export default function MovePopover({ batch, anchorRef, returnFocusFallbackRef, 
     const pending = pendingInlineFocusRef.current;
     if (!pending) return;
     const target = pending.kind === 'renaming' ? buttonRefs.current.get(pending.id) : newBtnRef.current;
-    runWhenReachable(() => {
+    const restore = () => {
       if (pendingInlineFocusRef.current !== pending) return;
       pendingInlineFocusRef.current = null;
       target?.focus();
-    }, target);
+    };
+    // Inside the same open trap the replacement is usually reachable in
+    // this commit. Don't leave focus on the body while a microtask waits.
+    // A surrounding layer may still be lifting inert, so keep its handoff.
+    if (target?.isConnected && !target.closest('[inert]')) restore();
+    else runWhenReachable(restore, target);
   }, [open, closing, inlineContext]);
 
   useLayoutEffect(() => () => { pendingInlineFocusRef.current = null; }, []);

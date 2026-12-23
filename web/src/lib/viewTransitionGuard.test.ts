@@ -76,6 +76,22 @@ describe('viewTransitionGuard', () => {
     expect(viewTransitionPreparing()).toBe(false);
   });
 
+  test('releasing a navigation arrow preserves its transition, and a new press still wins', () => {
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      const before = flushes;
+      startTransition();
+      window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+      expect(viewTransitionPreparing()).toBe(true);
+      expect(flushes).toBe(before);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      expect(flushes).toBe(before + 1);
+    }
+    // Releasing Space can activate a button.
+    startTransition();
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }));
+    expect(flushes).toBe(3);
+  });
+
   test('input after the update callback has run flushes nothing', () => {
     startTransition();
     fake.started[0]?.update?.();

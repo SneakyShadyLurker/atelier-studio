@@ -13,6 +13,7 @@ export function isFeedViewKind(kind: AppView['kind']): boolean {
     case 'collection':
       return true;
     case 'archive':
+    case 'collections':
     case 'prompts':
     case 'text-models':
       return false;
@@ -61,6 +62,8 @@ export function scopeTitle(view: AppView, collections: readonly Collection[]): s
       const name = collectionName(collections, scope.id);
       return name ? `Archive, ${name}` : 'Archive';
     }
+    case 'collections':
+      return 'Collections';
     case 'prompts':
       return 'Prompt Library';
     case 'text-models':

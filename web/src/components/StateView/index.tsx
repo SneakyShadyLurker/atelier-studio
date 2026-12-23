@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { I } from '../icons/I';
 import { Etching, type EtchingId } from '../Etching';
 import buttons from '../../styles/buttons.module.css';
 import styles from './index.module.css';
@@ -42,7 +43,10 @@ export function StateView({ art, restPlate = false, glyph, title, body, action, 
       ) : glyph != null ? (
         <div className={styles.glyph}>{glyph}</div>
       ) : null}
-      <h2>{title}</h2>
+      <h2>
+        {art === 'state-error' && <span className={styles.errorMark} aria-hidden="true"><I.alert width="0.7em" height="0.7em" /></span>}
+        {title}
+      </h2>
       {body != null ? <p>{body}</p> : null}
       {action ? (
         <button className={`${buttons.secondary} ${styles.action}`} type="button" onClick={action.onClick}>

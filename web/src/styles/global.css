@@ -1,5 +1,6 @@
 @import './tokens.css';
 @import './motion.css';
+@import './zoetrope/tokens.css';
 
 * {
   box-sizing: border-box;
@@ -503,5 +504,25 @@ div[data-toast-host='contained'] {
 
   .railActiveBar::before {
     width: 4px;
+  }
+}
+
+:root[data-ui='zoetrope'] :is(button, a, [role='button'], [role='switch']):focus-visible {
+  outline-offset: 3px;
+}
+
+:root[data-ui='zoetrope'] [data-tip-label] {
+  font-size: var(--text-sm);
+  padding: 6px 10px;
+}
+
+:root[data-ui='zoetrope'] {
+  --content-inset-left: 0px;
+  --page-margin: clamp(16px, 3vw, 44px);
+}
+
+@media (width >= 768px) {
+  :root[data-ui='zoetrope'] {
+    --app-header-h: 58px;
   }
 }

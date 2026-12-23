@@ -56,3 +56,14 @@
     outline-offset: 0;
   }
 }
+
+:global(:root[data-ui='zoetrope']) :is(.control, .bare, .frame :is(input, textarea, select)):disabled {
+  color: var(--ink-3);
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+}
+
+:global(:root[data-ui='zoetrope']) :is(.control:disabled, .frame:has(:disabled:is(input, textarea, select))) {
+  background: var(--soft);
+  border-color: var(--line-control);
+}

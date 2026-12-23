@@ -145,7 +145,7 @@ export function DescribeDialog({
             </button>
             {/* Every describe variant asks the AI to write, so the submit is the
                 AI action (docs/web-conventions.md): btn.ai with the sparkle. */}
-            <button type="button" className={btn.ai} onClick={submit} disabled={!canSubmit}>
+            <button type="button" className={btn.ai} onClick={submit} disabled={!canSubmit} aria-busy={busy || undefined}>
               <I.sparkle aria-hidden="true" />
               {busy ? busyLabel : submitLabel}
             </button>

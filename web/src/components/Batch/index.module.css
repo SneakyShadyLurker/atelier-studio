@@ -362,3 +362,29 @@
     min-height: 44px;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .promptTip {
+  border-color: var(--line-control);
+}
+
+/* Paint the break in the measured gap without changing the row's height. */
+:global(:root[data-ui='zoetrope']) .batch {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .batch:not([data-first='true'])::before {
+  content: '';
+  position: absolute;
+  top: -14px;
+  inset-inline: var(--sheet-inset);
+  height: 1px;
+  background: var(--line);
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .batch:not([data-first='true'])::before {
+    top: -10px;
+  }
+}

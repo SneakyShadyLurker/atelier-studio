@@ -507,7 +507,7 @@ function Composer({
   // state with nothing to view (the empty invitation, a load error's Retry),
   // the view header, the sidebar or a dialog leaves the draft in sight. An
   // empty Composer keeps yielding to any press outside it.
-  useOutsidePointer([wrapRef], (event) => {
+  const yieldToOutsidePress = (event: Event) => {
     const wrap = wrapRef.current;
     if (!wrap || yieldBlocked(false)) return;
     if (event instanceof MouseEvent && elementContainsPoint(wrap, event.clientX, event.clientY)) return;
@@ -515,8 +515,16 @@ function Composer({
     const inFeedRows = target instanceof Element && target.closest(FEED_ROWS_SELECTOR) !== null;
     if (composerHasContent && !inFeedRows) return;
     setComposerMinimized(true);
+  };
+  useOutsidePointer([wrapRef], (event) => {
+    // Let the collapse click start both size changes in one commit.
+    if (event.target instanceof Element && event.target.closest('[data-sidebar-collapse]')) return;
+    yieldToOutsidePress(event);
   }, { enabled: !isPhone && !collapsed && !forceExpanded });
-  const onComposerYield = useEffectEvent(() => { yieldViewport(); });
+  const onComposerYield = useEffectEvent((press?: MouseEvent) => {
+    if (press) yieldToOutsidePress(press);
+    else yieldViewport();
+  });
   useEffect(() => registerComposerYield(onComposerYield), []);
   // Idle is not leaving: a caret resting in a field the reader has typed in
   // since the last submit, whose text is not what that submit sent, is the

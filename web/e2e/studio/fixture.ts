@@ -1,3 +1,4 @@
+import { collectionFixture } from './collectionFixture';
 import type { AdminProvider, AiFillBatchRequest, AiFillRequest, Batch, Collection, CollectionsResponse, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextDefaultPutRequest, TextModelTaskPutRequest, TextModelsResponse, TextReasoningEffort, TextRoutingResponse } from '@atelier/shared';
 import { TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 
@@ -165,6 +166,10 @@ function json(value: unknown, status = 200): Response {
 // This replaces fetch before App mounts. It never delegates to the network:
 // preview actions cannot reach a provider, mutate data or request live assets.
 export function installOfflineResponses(motionParams = new URLSearchParams(window.location.search)): void {
+  const scopes = motionParams.get('longCollection') === '1' ? {
+    ...library,
+    items: collections.map(item => item.id === 'campaign' ? { ...item, name: 'W'.repeat(64) } : item),
+  } : library;
   const modelsDelay = Number(motionParams.get('modelsDelay') ?? 0);
   const delayedMedia = motionParams.get('motionMedia') === '1';
   const emptyHistory = motionParams.get('emptyHistory') === '1';
@@ -219,7 +224,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   // `batches=N` prepends N older Unsorted batches so the rail and the canvas
   // overflow (scroll-edge fade and entrance-replay specs).
   const extra = Number(motionParams.get('batches') ?? 0);
-  const feedItems: readonly Batch[] = extra > 0
+  const sourceFeed: readonly Batch[] = extra > 0
     ? [...Array.from({ length: extra }, (_, index): Batch => ({
       id: `studio-extra-${String(index + 1)}`,
       prompt: `Archive study ${String(index + 1)}, overcast harbour light`,
@@ -241,6 +246,13 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
       })),
     })), ...batches]
     : batches;
+  // Four square pictures change size with the feed when the sidebar goes away.
+  const feedItems: readonly Batch[] = motionParams.get('fourUp') === '1'
+    ? sourceFeed.map(batch => ({
+      ...batch, ratio: '1:1',
+      tiles: [...batch.tiles, ...batch.tiles.map(tile => ({ ...tile, id: tile.id + '-extra' }))],
+    }))
+    : sourceFeed;
   const feedWithRefs: readonly Batch[] = withRefs
     ? feedItems.map((batch) => (batch.id !== 'studio-batch-4' ? batch : {
       ...batch,
@@ -282,9 +294,14 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   studioWindow.__studioGenerated = 0;
   const textWrites: { path: string; body: unknown }[] = [];
   studioWindow.__studioTextWrites = textWrites;
+  const collectionApi = motionParams.get('editCollections') === '1'
+    ? collectionFixture(scopes, feed, Number(motionParams.get('moreCollections') ?? 0), writeDelay)
+    : undefined;
   const offlineFetch = Object.assign((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const collectionResponse = collectionApi?.(url, method, init);
+    if (collectionResponse) return collectionResponse;
     if (aiFillDelay > 0 && method === 'POST' && (url.pathname === '/api/prompts/ai-fill' || url.pathname === '/api/prompts/ai-fill/batch')) {
       const request = JSON.parse(typeof init?.body === 'string' ? init.body : '') as AiFillRequest | AiFillBatchRequest;
       const fill = (item: Pick<AiFillRequest, 'staticSegments' | 'instructions'>) => ({
@@ -462,7 +479,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
     if (url.pathname === '/api/models') return modelsDelay > 0
       ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(inventory)); }, modelsDelay); })
       : Promise.resolve(json(inventory));
-    if (url.pathname === '/api/collections') return Promise.resolve(json(library));
+    if (url.pathname === '/api/collections') return Promise.resolve(json(scopes));
     if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : promptLibrary));
     if (url.pathname === '/api/history') {
       if (historyError) return Promise.resolve(json({ error: 'History unavailable' }, 503));

@@ -72,3 +72,31 @@
   background: var(--line);
 }
 
+
+:global(:root[data-ui='zoetrope']) .row[data-danger='true'] {
+  font-weight: 700;
+}
+
+.panel[data-navigation='true'] {
+  --menu-width: 320px;
+}
+
+.panel[data-navigation='true'] .row {
+  min-height: 44px;
+  height: auto;
+  font-size: var(--text-base);
+}
+
+.panel[data-navigation='true'] .name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.panel[data-navigation='true'] .icon {
+  width: 18px;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}

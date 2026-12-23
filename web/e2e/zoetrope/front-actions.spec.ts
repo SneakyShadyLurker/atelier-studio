@@ -80,10 +80,33 @@ test('hover can be dismissed, and a held Archive press cannot follow a moving st
   const archive = action(page, 'Archive tile');
   await archive.hover();
   await page.mouse.down();
+  // The glide can end before a round trip to the test process. Check every
+  // moving frame and the DOM change itself, including a very short glide.
+  const record = await stage(page).evaluateHandle(node => {
+    const counts: number[] = [];
+    const sample = () => {
+      if (!node.hasAttribute('data-rest')) counts.push(node.querySelectorAll('[role="toolbar"]').length);
+    };
+    const observer = new MutationObserver(sample);
+    observer.observe(node, { attributes: true, attributeFilter: ['data-rest'], childList: true });
+    let frame: number;
+    const read = () => {
+      sample();
+      frame = requestAnimationFrame(read);
+    };
+    read();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      return counts;
+    };
+  });
   await page.mouse.wheel(-240, 0);
-  await expect(stage(page)).not.toHaveAttribute('data-rest', latest);
-  await expect(toolbar(page)).toHaveCount(0);
-  await expect(stage(page)).toHaveAttribute('data-rest', /.+/);
+  await expect(stage(page)).toHaveAttribute('data-rest', 'studio-tile-4-1-extra');
+  const counts = await record.evaluate(stop => stop());
+  expect(counts.length).toBeGreaterThan(0);
+  expect(Math.max(...counts)).toBe(0);
+  await expect(toolbar(page)).toHaveAccessibleName('Actions for picture 3 of 4');
   await page.mouse.up();
   await target(page).press('End');
   await expect(stage(page)).toHaveAttribute('data-rest', ':draft');

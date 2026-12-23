@@ -133,6 +133,9 @@ export function useTooltipDismiss(): void {
     let hovered: HTMLElement | null = null;
     // The host holding keyboard focus.
     let focused: HTMLElement | null = null;
+    // showModal can give its first button :focus-visible even on a mouse
+    // open. Only keyboard focus should start the reveal before pointer entry.
+    let pointerInput = false;
     // The host a pointer pressed, until the pointer leaves it.
     let pressed: HTMLElement | null = null;
     // The host the label describes now.
@@ -291,6 +294,7 @@ export function useTooltipDismiss(): void {
     };
 
     const onHostPress = (event: PointerEvent) => {
+      pointerInput = true;
       if (event.pointerType === 'touch') return;
       const host = tipHostOf(event.target);
       if (!host || host !== hovered || host === pressed) return;
@@ -334,7 +338,7 @@ export function useTooltipDismiss(): void {
 
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      focused = isTipHost(target) && matchesSafely(target, ':focus-visible') ? target : null;
+      focused = !pointerInput && isTipHost(target) && matchesSafely(target, ':focus-visible') ? target : null;
       sync();
     };
 
@@ -351,6 +355,11 @@ export function useTooltipDismiss(): void {
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Escape restores focus in nested overlays without changing how they
+      // were opened. Modifier keys alone are not keyboard navigation.
+      if (!event.isComposing && !['Escape', 'Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(event.key)) {
+        pointerInput = false;
+      }
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       // Escape before the label appears belongs to whatever owns it next.
       const host = shown;

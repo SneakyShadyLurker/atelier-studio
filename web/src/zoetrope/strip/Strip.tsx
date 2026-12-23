@@ -10,7 +10,7 @@ import { WINDOW_SIZE, windowStart } from './plan';
 import { useStripInput } from './useStripInput';
 import { DRAFT, OLDER, openingPicture, sameStrip, stripScope, useStripItems, type Picture, type StripContents } from './useStripItems';
 import { useStripFollow } from './useStripFollow';
-import { Slit } from './Slit';
+import { Slit, type MediaRetry } from './Slit';
 import styles from './Strip.module.css';
 
 function name(picture: Picture) {
@@ -47,6 +47,9 @@ function Reader({ studio, scope, feed, start }: Props) {
   const reduced = useReducedMotion();
   const [opening] = useState(start);
   const [settled, setSettled] = useState(opening);
+  const [retry, setRetry] = useState<MediaRetry | null>(null);
+  const target = useRef<HTMLButtonElement>(null);
+  const returnFocus = useCallback(() => { target.current?.focus({ preventScroll: true }); }, []);
   const [moving, setMoving] = useState(false);
   const [nearStart, setNearStart] = useState(false);
   const [mounted, setMounted] = useState(() => {
@@ -82,10 +85,14 @@ function Reader({ studio, scope, feed, start }: Props) {
   const open = (id: string) => {
     if (!live || !driver.atRest || driver.position?.tileId !== id) return;
     if (id === OLDER && history.isFetchNextPageError) onHistoryLoadMore();
+    else if (retry?.id === id) retry.retry();
     else if (id === DRAFT) setComposerExpanded(true);
     else {
       const current = feed.pictures.get(id);
-      if (current?.tile.status === 'done') handleOpenTile(current.batch, current.tile);
+      if (current?.tile.status === 'done') {
+        returnFocus();
+        handleOpenTile(current.batch, current.tile);
+      }
     }
   };
 
@@ -173,14 +180,21 @@ function Reader({ studio, scope, feed, start }: Props) {
   const unseen = lastSeen !== feed.newest;
   const farBack = !feed.items.slice(-14).some(item => item.tileId === settled);
   const newer = !atEnd && !moving && feed.newest !== DRAFT && (unseen || farBack);
-  const label = picture ? 'Open ' + name(picture) : settled === DRAFT ? 'New picture'
+  const verb = retry?.id === settled ? 'Retry loading ' : picture?.tile.status === 'done' ? 'Open '
+    : picture?.tile.status === 'failed' ? 'Failed ' : 'Generating ';
+  const label = picture ? verb + name(picture) : settled === DRAFT ? 'New picture'
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
   return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}>
     <div ref={stage} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
-      <button type="button" className={styles.target} aria-label={label}
+      <button ref={target} type="button" className={styles.target} aria-label={label}
         onKeyDown={onKeyDown} onClick={() => { open(settled); }} />
-      {mounted.map(item => <Slit key={item.tileId} driver={driver} item={item}
-        front={live && !moving && item.tileId === settled} picture={feed.pictures.get(item.tileId)} pagingError={history.isFetchNextPageError} />)}
+      {mounted.map(item => {
+        const rendered = feed.pictures.get(item.tileId);
+        return <Slit key={item.tileId} driver={driver} item={item} picture={rendered}
+          front={live && !moving && item.tileId === settled} pagingError={history.isFetchNextPageError}
+          moving={moving || !live} onRetry={setRetry} onAction={studio.handleTileAction} returnFocus={returnFocus}
+          isVideo={rendered?.tile.status === 'loading' && studio.modelById.get(rendered.batch.modelId)?.outputsVideo === true} />;
+      })}
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{picture.batch.prompt.slice(0, 80)}</span>}</div>
     <div className={styles.actions}>
@@ -190,7 +204,7 @@ function Reader({ studio, scope, feed, start }: Props) {
           ? <p role="status">{studio.historyError}<button type="button" onClick={onHistoryRetry}>Retry</button></p>
           : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
               stopFollowing();
-              stage.current?.querySelector('button')?.focus({ preventScroll: true });
+              returnFocus();
               move(feed.newest);
             }}>{unseen ? <>Newer<span> pictures</span></> : 'Newest'}</button>}
     </div>

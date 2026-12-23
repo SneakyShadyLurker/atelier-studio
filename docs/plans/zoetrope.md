@@ -137,7 +137,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - One tab stop with arrow keys inside, each slit named by picture and prompt opening; the open batch is announced once when the strip settles.
   - Accept: R3 and R4 hold in tests that insert, prepend and remove during rest, drag and momentum.
   - Covers: R1, R2, R3, R4, R5, R6. Depends on: M1. → verify: unit (files), `strip.spec.ts`, `strip-perf.spec.ts` on the live component
-- [ ] **T2.2 What a slit can hold**
+- [x] **T2.2 What a slit can hold**
   - Files: new `web/src/hooks/useTileMedia.ts` (moved out of `ImageTile`, used by both); new `web/src/zoetrope/strip/Slit*.tsx`; reuse `ClipFrame`, `TilePlaceholder`'s readouts and cancel, `lib/stepEta.ts`
   - Thumbnail through `useCachedMedia`, original as fallback, Retry. No download starts for slits passed at speed. Rendering, queued, failed, removed and clip states.
   - Accept: a batch finishing while open or as a slit never changes its neighbours' positions beyond its own opening.
@@ -527,6 +527,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The first round trip from the strip to the viewer sometimes left the viewer open in Chromium. A focus trace reproduced it twice in three attempts. The tooltip for the automatically focused Close button consumed Escape. In Zoetrope only, mark that initial label dismissed. The normal tooltip hook rearms it on blur. Three consecutive keyboard runs returned to the original target after a single Escape.
 - Typecheck and scoped lint passed. 159 unit tests in 14 files passed with 32,168 assertions. The strip and performance suites passed 24/24 across both engines in 1.9 minutes, including the scope switch through Classic, removal, local and remote arrivals, older-page retry and both phone widths.
 - The live drag crossed pictures 960 through 1020, always 60 mounted and loaded, 540 MiB decoded. Chromium at 4× recorded 247 intervals, p95 and max 16.67 ms and no long tasks. WebKit recorded 246 intervals, p95 26 ms and max 33 ms. The long-task API is unavailable there. Repeat with the final media states and desk in the milestone gate.
+
+#### T2.2 picture states
+
+- Shared the thumbnail, original, decode and Retry path with ImageTile. Reused the progress clock, estimates, preview cleanup, cancellation guard and failure categories. Only the resting front mounts a video. A media retry costs no generation and uses the whole frame. Restarting a failed render takes an explicit press. A refused prompt has no retry.
+- A manual check at 1440 × 900 and 360 × 740 showed the partial through widening slits, the refine count and the elapsed clock. Retry measured 72 × 44 and Dismiss 87 × 44 on the narrow screen. The offline preview poll reported a read-only error during this check. The fixture now serves the same synthetic batches to polling as to the stream. At widths below 140 px or heights below 200 px reserve the failure reason for the desk in T2.3.
+- The first drag assertion assumed that after 80 steps the two windows no longer intersected. They shared eight pictures. Verified the retained eight URLs and extended the same drag to 120 steps, with zero images left from the previous window and no new media requests. The request count stayed at 59 until release, then rose to 119.
+- Both engines passed 18/18 state cases, including zero displacement of neighbours on completion, slow decode, reduced motion, cancellation, refusal, retry, dismissal, viewer suspension and a simulated visibility change. Corrected the test counter type and deferred promise type, then the affected four checks passed. Typecheck and scoped lint passed. 184 tests in 19 files passed with 32,270 assertions, including unchanged ImageTile tests. The live benchmark with shared media passed in both engines, p95 16.67 ms at 4× in Chromium with no long tasks and 27 ms in WebKit.
 
 ## Discovered (not approved)
 

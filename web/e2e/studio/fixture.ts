@@ -168,7 +168,7 @@ function json(value: unknown, status = 200): Response {
 export function installOfflineResponses(
   motionParams = new URLSearchParams(window.location.search),
   history?: readonly Batch[],
-): void {
+): Map<string, Batch> {
   const scopes = motionParams.get('longCollection') === '1' ? {
     ...library,
     items: collections.map(item => item.id === 'campaign' ? { ...item, name: 'W'.repeat(64) } : item),
@@ -377,7 +377,7 @@ export function installOfflineResponses(
         },
       }), { headers: { 'Content-Type': 'text/event-stream' } }));
     }
-    if (generates && method === 'POST' && url.pathname === '/api/history/refresh') {
+    if ((generates || motionParams.get('modalMotion') === '1') && method === 'POST' && url.pathname === '/api/history/refresh') {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { batchIds?: string[] } : {};
       const wanted = body.batchIds ?? [];
       const items = wanted.flatMap((id) => { const row = generatedRows.get(id); return row ? [row] : []; });
@@ -405,7 +405,7 @@ export function installOfflineResponses(
         });
       }
       if (method === 'DELETE' && batchRoute?.[1]) {
-        for (const tile of feed.find((batch) => batch.id === batchRoute[1])?.tiles ?? []) archived.add(tile.id);
+        for (const tile of (generatedRows.get(batchRoute[1]) ?? feed.find((batch) => batch.id === batchRoute[1]))?.tiles ?? []) archived.add(tile.id);
         return written();
       }
       if (method === 'POST' && restoreRoute?.[1]) {
@@ -513,4 +513,5 @@ export function installOfflineResponses(
     preconnect: () => Promise.resolve(),
   });
   window.fetch = offlineFetch;
+  return generatedRows;
 }

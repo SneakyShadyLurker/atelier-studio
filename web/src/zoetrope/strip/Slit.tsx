@@ -1,38 +1,93 @@
-import { isVideoMime, type DoneTile } from '@atelier/shared';
-import { useCallback } from 'react';
+import type { DoneTile } from '@atelier/shared';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import type { Studio } from '../../app/useStudio';
 import ClipFrame from '../../components/tile/ClipFrame';
-import { useCachedThumb } from '../../hooks/useCachedMedia';
+import { useTileMedia } from '../../hooks/useTileMedia';
+import { useAtelierStore } from '../../store/atelier';
 import type { StripDriver } from './driver';
 import type { StripItem } from './plan';
+import { Failure, Rendering } from './SlitState';
 import type { Picture } from './useStripItems';
 import styles from './Strip.module.css';
 
-function Poster({ tile, front }: { tile: DoneTile; front: boolean }) {
-  const src = useCachedThumb(tile.thumbUrl, isVideoMime(tile.mime) ? undefined : tile.url);
-  return <>
-    {src && <img src={src} alt="" draggable={false} decoding="async" />}
-    {front && isVideoMime(tile.mime) && <ClipFrame front src={tile.url} poster={src} />}
-  </>;
+export interface MediaRetry {
+  id: string;
+  retry: () => void;
 }
 
-interface Props {
+interface Media {
+  front: boolean;
+  moving: boolean;
+  onRetry: (value: MediaRetry | null) => void;
+}
+
+function MediaError({ id, retry, onRetry }: MediaRetry & Pick<Media, 'onRetry'>) {
+  useLayoutEffect(() => {
+    onRetry({ id, retry });
+    return () => { onRetry(null); };
+  }, [id, retry, onRetry]);
+  return <span className={styles.mediaError}>Couldn’t load. Retry</span>;
+}
+
+interface PosterProps extends Media {
+  tile: DoneTile;
+  preview: string | undefined;
+  develop: boolean;
+  onDeveloped: () => void;
+}
+
+function Poster({ tile, preview, front, moving, onRetry, develop, onDeveloped }: PosterProps) {
+  const {
+    source, attachImage, ready, mediaFailed, mediaAttempt, isVideo, poster, retryMedia, videoFailed,
+  } = useTileMedia(tile, front, moving);
+  if (mediaFailed) return front ? <MediaError id={tile.id} retry={retryMedia} onRetry={onRetry} /> : null;
+  if (isVideo) return <>
+    {poster && <img src={poster} alt="" draggable={false} decoding="async" />}
+    {front && <ClipFrame front src={tile.url} poster={poster} mediaKey={mediaAttempt} onMediaError={videoFailed} />}
+  </>;
+  return <div className={styles.print} data-ready={ready || undefined}>
+    {preview && <img src={preview} alt="" draggable={false} data-partial="" />}
+    {source && <img key={`${source}:${String(mediaAttempt)}`} ref={attachImage} src={source} alt=""
+      draggable={false} decoding="async" data-develop={develop ? '' : undefined}
+      onAnimationEnd={develop ? onDeveloped : undefined} />}
+  </div>;
+}
+
+interface Props extends Media {
   item: StripItem;
   picture: Picture | undefined;
   driver: StripDriver;
-  front: boolean;
   pagingError: boolean;
+  isVideo: boolean;
+  returnFocus: () => void;
+  onAction: Studio['handleTileAction'];
 }
 
-export function Slit({ item, picture, driver, front, pagingError }: Props) {
+export function Slit({ item, picture, driver, front, moving, pagingError, isVideo, returnFocus, onAction, onRetry }: Props) {
   const id = item.tileId;
   const register = useCallback((node: HTMLDivElement | null) => { driver.register(id, node); }, [driver, id]);
+  const tile = picture?.tile;
+  // Terminal events can clear the stream before the final bytes arrive.
+  const partial = useAtelierStore(state => tile?.status === 'loading' ? state.previews.get(id)?.url : undefined);
+  const [preview, setPreview] = useState(partial);
+  const [develop, setDevelop] = useState(tile?.status === 'loading');
+  const onDeveloped = useCallback(() => {
+    setPreview(undefined);
+    setDevelop(false);
+  }, []);
+  if (partial && partial !== preview) setPreview(partial);
   const label = picture
     ? 'Picture ' + String(picture.index + 1) + ' of ' + String(picture.batch.tiles.length) + ', ' + picture.batch.prompt.slice(0, 80)
     : item.boundary === 'draft' ? 'New' : pagingError ? 'Retry older pictures' : 'Loading older pictures';
-  return <div
-    ref={register} data-tile={id} data-feed-tile={picture?.tile.id} data-batch-id={picture?.batch.id} role="img" aria-label={label}
+  return <div ref={register} data-tile={id} data-feed-tile={tile?.id} data-batch-id={picture?.batch.id}
+    data-state={tile?.status} role={tile && tile.status !== 'done' ? 'group' : 'img'} aria-label={label}
     className={item.boundary ? [styles.slit, styles.boundary].join(' ') : styles.slit}>
     {item.boundary && <span>{label}</span>}
-    {picture?.tile.status === 'done' && <Poster tile={picture.tile} front={front} />}
+    {picture && tile?.status === 'loading' && <Rendering batch={picture.batch} tileId={id}
+      isVideo={isVideo} preview={preview} moving={moving} front={front} returnFocus={returnFocus} />}
+    {picture && tile?.status === 'failed' && <Failure batch={picture.batch} tile={tile} front={front}
+      returnFocus={returnFocus} onAction={onAction} />}
+    {tile?.status === 'done' && <Poster tile={tile} preview={preview} front={front} moving={moving}
+      develop={develop} onDeveloped={onDeveloped} onRetry={onRetry} />}
   </div>;
 }

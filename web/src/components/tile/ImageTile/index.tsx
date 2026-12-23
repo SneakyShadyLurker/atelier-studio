@@ -1,8 +1,8 @@
-import { isVideoMime, type DoneTile, type TextModelsResponse } from '@atelier/shared';
+import type { DoneTile, TextModelsResponse } from '@atelier/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { textModelKeys } from '../../../api/textModels';
-import { useCachedMedia } from '../../../hooks/useCachedMedia';
+import { useTileMedia } from '../../../hooks/useTileMedia';
 import { goToTextModels } from '../../../lib/textModelsNav';
 import TextModelNote from '../../TextModelNote';
 import { I } from '../../icons/I';
@@ -154,40 +154,10 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
   // Give SR users the prompt context the Lightbox already provides instead of
   // an index-only "Generated image 3".
   const promptContext = promptPreview ? `: ${promptPreview.slice(0, 80)}` : '';
-  const isVideo = isVideoMime(tile.mime);
+  const {
+    isVideo, mediaFailed, mediaAttempt, source, ready, attachImage, retryMedia, cached, poster, videoFailed,
+  } = useTileMedia(tile, isAboveFold);
   const noun = isVideo ? 'video' : 'image';
-  // Thumbnail first, then the full image, then a designed failure state the
-  // user can retry (a clip fails from its own media error).
-  const [media, setMedia] = useState<'thumb' | 'full' | 'failed'>(tile.thumbUrl ? 'thumb' : 'full');
-  const [mediaAttempt, setMediaAttempt] = useState(0);
-  // The thumbnail (a clip's poster) comes from the session media cache: a
-  // virtualized remount repaints it from memory without a request. The
-  // original stays a native <img src>; it is never cached here.
-  const thumb = useCachedMedia(
-    tile.thumbUrl !== undefined && (isVideo ? media !== 'failed' : media === 'thumb') ? tile.thumbUrl : undefined,
-    { priority: isAboveFold ? 'high' : undefined },
-  );
-  // The cache has already retried a transient failure: go to the original.
-  if (!isVideo && media === 'thumb' && thumb.status === 'error') setMedia('full');
-  const imageRef = useRef<HTMLImageElement | null>(null);
-  const [readyImage, setReadyImage] = useState<{ source: string; attempt: number; cached: boolean } | null>(null);
-  const source = media === 'thumb' ? thumb.src : tile.url;
-  const ready = source !== undefined && readyImage?.source === source && readyImage.attempt === mediaAttempt;
-  // Bytes already in memory on this mount: a repaint, not an arrival.
-  const repaint = media === 'thumb' && thumb.cached;
-  const reveal = async (image: HTMLImageElement, { cached, decoded }: { cached: boolean; decoded: boolean }) => {
-    // Decode a newly arrived resource before handing the mat to the pixels.
-    if (!decoded) await image.decode().catch(() => undefined);
-    if (source === undefined || imageRef.current !== image || image.getAttribute('src') !== source || image.naturalWidth === 0) return;
-    setReadyImage((current) => current?.source === source && current.attempt === mediaAttempt
-      ? current
-      : { source, attempt: mediaAttempt, cached });
-  };
-  const mediaFailed = media === 'failed';
-  const retryMedia = () => {
-    setMedia(tile.thumbUrl ? 'thumb' : 'full');
-    setMediaAttempt((attempt) => attempt + 1);
-  };
   const showPreview = preview !== undefined && !isVideo && !mediaFailed;
 
   return (
@@ -203,7 +173,7 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
         className={styles.frame}
         data-media-failed={mediaFailed ? 'true' : undefined}
         data-media-ready={!mediaFailed && (isVideo || ready) ? 'true' : undefined}
-        data-cached={repaint || (ready && readyImage.cached) ? 'true' : undefined}
+        data-cached={cached ? 'true' : undefined}
         data-develop={showReveal && !seen ? 'true' : undefined}
         style={{ aspectRatio }}
       >
@@ -215,36 +185,14 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
         ) : isVideo ? (
           <ClipFrame
             src={videoSrc ?? tile.url}
-            poster={thumb.status === 'ready' ? thumb.src : undefined}
+            poster={poster}
             mediaKey={mediaAttempt}
-            onMediaError={() => { setMedia('failed'); }}
+            onMediaError={videoFailed}
           />
         ) : source !== undefined ? (
           <img
             key={`${source}:${mediaAttempt}`}
-            ref={(image) => {
-              imageRef.current = image;
-              if (!image) return;
-              // Observe both outcomes on the node. A cold lazy image can
-              // finish before React delivers the event or attaches the ref.
-              const loaded = () => { void reveal(image, { cached: repaint, decoded: false }); };
-              const failed = () => {
-                if (imageRef.current !== image) return;
-                // The completion check and a queued error can describe the same request.
-                setMedia((current) => current === media ? (current === 'thumb' ? 'full' : 'failed') : current);
-              };
-              image.addEventListener('load', loaded);
-              image.addEventListener('error', failed);
-              if (image.complete) {
-                if (image.naturalWidth > 0) void reveal(image, { cached: true, decoded: true });
-                else if (image.currentSrc) void image.decode().catch(failed);
-              }
-              return () => {
-                image.removeEventListener('load', loaded);
-                image.removeEventListener('error', failed);
-                if (imageRef.current === image) imageRef.current = null;
-              };
-            }}
+            ref={attachImage}
             {...(isAboveFold ? HIGH_PRIORITY_IMAGE_PROPS : {})}
             src={source}
             alt={`Generated image ${index + 1}${promptContext}`}

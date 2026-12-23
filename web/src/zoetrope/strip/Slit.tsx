@@ -7,7 +7,7 @@ import { useAtelierStore } from '../../store/atelier';
 import type { StripDriver } from './driver';
 import type { StripItem } from './plan';
 import { Failure, Rendering } from './SlitState';
-import type { Picture } from './useStripItems';
+import { pictureName, type Picture } from './useStripItems';
 import styles from './Strip.module.css';
 
 export interface MediaRetry {
@@ -77,7 +77,7 @@ export function Slit({ item, picture, driver, front, moving, pagingError, isVide
   }, []);
   if (partial && partial !== preview) setPreview(partial);
   const label = picture
-    ? 'Picture ' + String(picture.index + 1) + ' of ' + String(picture.batch.tiles.length) + ', ' + picture.batch.prompt.slice(0, 80)
+    ? pictureName(picture)
     : item.boundary === 'draft' ? 'New' : pagingError ? 'Retry older pictures' : 'Loading older pictures';
   return <div ref={register} data-tile={id} data-feed-tile={tile?.id} data-batch-id={picture?.batch.id}
     data-state={tile?.status} role={tile && tile.status !== 'done' ? 'group' : 'img'} aria-label={label}

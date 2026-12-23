@@ -5,7 +5,8 @@ import { I } from '../components/icons/I';
 import { runWhenReachable } from '../lib/focus';
 import { isImeComposing } from '../lib/ime';
 import { isFeedView } from '../lib/viewChrome';
-import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS, APP_VIEW_UNSORTED, useAtelierStore } from '../store/atelier';
+import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS, APP_VIEW_UNSORTED, appViewEquals, useAtelierStore } from '../store/atelier';
+import { stopFollowing } from './strip/useStripFollow';
 import { replaceUrlState } from '../store/urlState';
 import { MenuSheet, type Choice, type Section } from './MenuSheet';
 import { ScopeMenu } from './ScopeMenu';
@@ -123,7 +124,10 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   return <div className={styles.frame}>
     <nav ref={bar} className={styles.bar} aria-label="Studio" inert={studio.mainInert || undefined} data-zoetrope-bar="">
       <h1 className={styles.brand}>
-        <button type="button" onClick={() => { selectView(APP_VIEW_UNSORTED); }}>Atelier</button>
+        <button type="button" onClick={() => {
+          stopFollowing();
+          if (!appViewEquals(useAtelierStore.getState().view, APP_VIEW_UNSORTED)) selectView(APP_VIEW_UNSORTED);
+        }}>Atelier</button>
       </h1>
       <ScopeMenu studio={studio} view={view} onCreate={() => { openCollections(true); }} />
       <div className={styles.space} />

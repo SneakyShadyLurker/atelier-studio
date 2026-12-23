@@ -8,6 +8,7 @@ import { useClearingScopes } from '../../hooks/useClearAll';
 import { useCollectionRows } from '../../hooks/useCollectionRows';
 import { APP_VIEW_COLLECTIONS, appViewEquals, useAtelierStore } from '../../store/atelier';
 import { MenuSheet, type Choice } from '../MenuSheet';
+import { stopFollowing } from '../strip/useStripFollow';
 import { Pictures } from './Pictures';
 import styles from './index.module.css';
 
@@ -72,12 +73,16 @@ function Row({ studio, row, index, list, busy, canArchive }: RowProps) {
           {...(collection ? collectionReorder.keyboardHandlers(collection.id) : {})}
           onClick={() => {
             if (row.kind === 'new') list.beginCreate(index);
-            else studio.selectView(row.view);
+            else {
+              stopFollowing();
+              studio.selectView(row.view);
+            }
           }}>
           <span>{name}</span>
         </button>}
     {row.kind !== 'new' && <>
       {row.count > 0 && <Pictures scope={row.view} name={name} open={picture => {
+        stopFollowing();
         if (picture) studio.reader.save({
           view: row.view, q: '', batchId: picture.batch.id, tileId: picture.tile.id, top: 14,
         });

@@ -76,9 +76,11 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
       if (!touch || !control.closest('[data-actions-for]')) return;
       // On a hybrid device the first tap can land on a previously hovered
       // action. Give it to the same three touch areas as every other tap.
-      event.preventDefault();
       if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
     }
+    // A viewer opened on pointerup must not receive the compatibility
+    // mousedown and mouseup over its backdrop from that same touch.
+    if (touch) event.preventDefault();
     cancelDwell();
     const box = driver.frontBox();
     if (!box) return;
@@ -137,7 +139,8 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
       // A pointer parked over another picture must not dismiss a field
       // or unmount the controls that currently hold keyboard focus.
       if (document.querySelector('#atelier-composer:not([data-collapsed]), [aria-haspopup][aria-expanded="true"]')
-          || document.activeElement?.closest('[data-actions-for], [data-desk-batch]')) return;
+          || document.activeElement?.closest('[data-actions-for]')
+          || document.activeElement?.matches('[data-desk-batch] :focus-visible')) return;
       if (driver.atRest && sibling.isConnected && sibling.hasAttribute('data-open') && sibling.matches(':hover')) {
         move(id);
       }

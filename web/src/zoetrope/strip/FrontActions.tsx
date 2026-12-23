@@ -7,6 +7,7 @@ import { useExtendFromTile } from '../../hooks/useExtendFromTile';
 import { findI2VModel } from '../../lib/i2v';
 import { canExtendVideoTile } from '../../lib/videoSequences';
 import { useAtelierStore } from '../../store/atelier';
+import { stopFollowing } from './useStripFollow';
 import type { StripDriver } from './driver';
 import styles from './FrontActions.module.css';
 
@@ -83,7 +84,11 @@ export function FrontActions({ studio, batch, tile, index, driver, open, returnF
           (event.detail > 0 && event.currentTarget.parentElement?.hasAttribute('data-touch'))) {
           event.preventDefault();
           event.stopPropagation();
+          return;
         }
+        // A picture action can open its own warning before the studio
+        // handler runs. Keep that picture and the dialog opener together.
+        if (event.target instanceof Element && event.target.closest('button')) stopFollowing();
       }}>
       <kbd aria-hidden="true">↓</kbd>
       <PictureActions index={index} isVideo={video} returnToStrip={returnFocus}

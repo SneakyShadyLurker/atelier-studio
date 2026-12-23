@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import type { Batch, Ratio, Tile } from '@atelier/shared';
+import { captionText } from '../../lib/captionText';
+import { batchPromptLabel } from '../../lib/queueLabel';
 import type { AppView } from '../../store/atelier';
 import type { ReaderPosition } from '../../lib/readerPosition';
 import { getMediaSnapshot, isMediaCacheable } from '../../lib/mediaCache';
@@ -12,6 +14,14 @@ export interface Picture {
   batch: Batch;
   tile: Tile;
   index: number;
+}
+
+export function promptSummary(batch: Batch) {
+  return (captionText(batch.prompt) ?? batchPromptLabel(batch)).slice(0, 80);
+}
+
+export function pictureName({ batch, index }: Picture) {
+  return 'Picture ' + String(index + 1) + ' of ' + String(batch.tiles.length) + ', ' + promptSummary(batch);
 }
 
 export interface StripContents {

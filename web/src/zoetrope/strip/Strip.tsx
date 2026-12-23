@@ -14,15 +14,11 @@ import { useAtelierStore } from '../../store/atelier';
 import { StripDriver } from './driver';
 import { WINDOW_SIZE, windowStart } from './plan';
 import { useStripInput } from './useStripInput';
-import { DRAFT, OLDER, adjacentPosters, openingPicture, sameStrip, stripScope, useStripItems, type Picture, type StripContents } from './useStripItems';
+import { DRAFT, OLDER, adjacentPosters, openingPicture, pictureName, promptSummary, sameStrip, stripScope, useStripItems, type StripContents } from './useStripItems';
 import { stopFollowing, useStripFollow } from './useStripFollow';
 import { Slit, type MediaRetry } from './Slit';
 import { FrontActions } from './FrontActions';
 import styles from './Strip.module.css';
-
-function name(picture: Picture) {
-  return 'Picture ' + String(picture.index + 1) + ' of ' + String(picture.batch.tiles.length) + ', ' + picture.batch.prompt.slice(0, 80);
-}
 
 export default function Strip({ studio }: { studio: Studio }) {
   const { batches, historyQuery: history, effectiveRatio, view, debouncedQ, reader, isFeedStale } = studio;
@@ -79,9 +75,12 @@ function Reader({ studio, scope, feed, start }: Props) {
   const atEnd = live && !moving && (settled === feed.newest || settled === DRAFT);
 
   const begin = useCallback(() => {
+    // A followed arrival can replace the focused row even without a
+    // motion frame. Transfer focus before the row goes inert or unmounts.
+    if (document.activeElement?.closest('[data-desk-batch]')) returnFocus();
     atEndRef.current = false;
     setMoving(true);
-  }, []);
+  }, [returnFocus]);
   const move = useCallback((id: string) => {
     const from = feed.items.findIndex(item => item.tileId === driver.position?.tileId);
     const to = feed.items.findIndex(item => item.tileId === id);
@@ -241,7 +240,7 @@ function Reader({ studio, scope, feed, start }: Props) {
   const newer = !atEnd && !moving && feed.newest !== DRAFT && (unseen || farBack);
   const verb = retry?.id === settled ? 'Retry loading ' : picture?.tile.status === 'done' ? 'Open '
     : picture?.tile.status === 'failed' ? 'Failed ' : 'Generating ';
-  const label = picture ? verb + name(picture) : settled === DRAFT ? 'New picture'
+  const label = picture ? verb + pictureName(picture) : settled === DRAFT ? 'New picture'
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
   const actions = live && !moving && picture?.tile.status === 'done' &&
     <FrontActions key={settled} driver={driver} studio={studio} tile={picture.tile}
@@ -262,7 +261,7 @@ function Reader({ studio, scope, feed, start }: Props) {
           isVideo={rendered?.tile.status === 'loading' && studio.modelById.get(rendered.batch.modelId)?.outputsVideo === true} />;
       })}
     </div>
-    <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{picture.batch.prompt.slice(0, 80)}</span>}</div>
+    <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{promptSummary(picture.batch)}</span>}</div>
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
     <Desk studio={studio} picture={picture} draft={settled === DRAFT} moving={moving}
       first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>

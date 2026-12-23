@@ -1,0 +1,117 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { useAtelierStore as Store } from '../../src/store/atelier';
+import { batches } from '../studio/fixture';
+
+const strip = (page: Page) => page.locator('[data-strip]');
+const target = (page: Page) => page.locator('[data-strip-target]');
+const action = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const latest = 'studio-tile-4-2';
+
+async function start(page: Page, params = '') {
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto('/e2e/studio/index.html?modalMotion=1&batches=4&writable=1&generate=1&generateDelay=0&generateFinish=90' + params);
+  await expect(strip(page)).toHaveAttribute('data-rest', latest);
+}
+
+async function queue(page: Page, state: 'following' | 'accepted') {
+  await page.evaluate(async step => {
+    const path = '/src/store/atelier.ts';
+    const { useAtelierStore } = await import(/* @vite-ignore */ path) as { useAtelierStore: typeof Store };
+    if (step === 'following') useAtelierStore.getState().followSubmissions(true);
+    else {
+      window.__studioMotion?.insert('queued');
+      useAtelierStore.getState().noteSubmission('queued');
+    }
+  }, state);
+}
+
+test('a picture chosen in Collections wins over a local acceptance while away', async ({ page }) => {
+  await start(page, '&editCollections=1');
+  await queue(page, 'following');
+  await action(page, 'Collections').click();
+  const pictures = page.getByRole('button', { name: /^Open Unsorted,/ });
+  await expect(pictures).toBeVisible();
+  await queue(page, 'accepted');
+  await pictures.press('ArrowLeft');
+  await pictures.press('Enter');
+  await expect(strip(page).locator('[data-tile="queued-tile"]')).toHaveCount(1);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+});
+
+test('keyboard Re-roll keeps the reader available to the next arrow', async ({ page }) => {
+  await start(page);
+  await action(page, 'Re-roll').press('Enter');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
+  await expect(target(page)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(strip(page)).toHaveAttribute('data-rest', latest);
+});
+
+for (const kind of ['warning', 'story', 'card']) {
+  test('a later roll preserves the picture ' + kind + ' and its opener', async ({ page }) => {
+    await start(page, '&video=1&handoffs=1' + (kind === 'warning' ? '&noTextModels=1' : ''));
+    await queue(page, 'following');
+    await target(page).press('ArrowDown');
+    const opener = action(page, kind === 'card' ? 'Create character card from image 2' : 'Tell story from image 2');
+    await opener.press('Enter');
+    const name = kind === 'warning' ? 'Tell Story needs a text model.' : kind === 'story' ? 'Tell Story' : 'Create a character card';
+    const dialog = page.getByRole('dialog', { name, exact: true });
+    await expect(dialog).toBeVisible();
+    await queue(page, 'accepted');
+    await expect(strip(page).locator('[data-tile="queued-tile"]')).toHaveCount(1);
+    await expect(strip(page)).toHaveAttribute('data-rest', latest);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    await expect(action(page, 'Newer pictures')).toBeVisible();
+  });
+}
+
+test.describe('viewer touch', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  for (const motion of ['reduce', 'no-preference'] as const) {
+    test('a tap near the top leaves the viewer open with ' + motion, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      await start(page);
+      const point = await strip(page).evaluate(node => {
+        const front = node.querySelector('[data-front]')?.getBoundingClientRect();
+        if (!front) throw new Error('Missing picture');
+        return { x: front.x + front.width / 2, y: node.getBoundingClientRect().top + 8 };
+      });
+      await page.touchscreen.tap(point.x, point.y);
+      const close = action(page, 'Close lightbox');
+      await expect(close).toBeVisible();
+      // Include synthesized mouse events and the complete exit transition.
+      await page.evaluate(() => new Promise<void>(resolve => { setTimeout(resolve, 600); }));
+      await expect(close).toBeVisible();
+      await close.tap();
+      await expect(close).toHaveCount(0);
+    });
+  }
+});
+
+test('the strip and its announcement speak the caption', async ({ page }) => {
+  await start(page, '&desk=caption');
+  const prompt = batches[2]?.prompt ?? '';
+  expect(prompt.length).toBeGreaterThan(0);
+  await expect(target(page)).toHaveAccessibleName('Open Picture 2 of 2, ' + prompt.slice(0, 80));
+  await expect(strip(page).locator('[data-front]')).toHaveAccessibleName('Picture 2 of 2, ' + prompt.slice(0, 80));
+  await expect(page.getByRole('status').filter({ hasText: prompt.slice(0, 80) })).toHaveCount(1);
+});
+
+test('mouse dwell still selects a sibling after Copy', async ({ page }) => {
+  await start(page);
+  await action(page, 'Copy prompt').click();
+  await strip(page).locator('[data-tile="studio-tile-4-1"]').hover();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+});
+
+test('choosing the active scope keeps the Composer docked', async ({ page }) => {
+  await start(page);
+  await action(page, 'Atelier').click();
+  await expect(action(page, 'Expand composer')).toBeVisible();
+  await action(page, 'Scope, Unsorted').click();
+  await page.getByRole('menuitemradio', { name: /^Unsorted/ }).click();
+  await expect(action(page, 'Expand composer')).toBeVisible();
+});

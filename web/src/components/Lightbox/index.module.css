@@ -616,3 +616,40 @@
     background: var(--glass-on-dark-15);
   }
 }
+
+/* The room hides the strip as it parks under the viewer. Only the frame
+   travels. Keep a single opacity transition on the dialog itself. */
+:global(:root[data-ui='zoetrope']) .backdrop {
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:global(:root[data-ui='zoetrope']) .backdrop .frame {
+  transform: none;
+  opacity: 1;
+  transition: none;
+  background-color: var(--bg);
+}
+
+:global(:root[data-ui='zoetrope']) .backdrop :is(.close, .nav, .bar, .refs, .imageError) {
+  background: var(--room-black);
+  border-color: var(--glass-on-dark-34);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:global(:root[data-ui='zoetrope']) .bar {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+:global(:root[data-ui='zoetrope']) .info {
+  max-width: 100%;
+}
+
+@media (hover: hover) {
+  :global(:root[data-ui='zoetrope']) .backdrop :is(.close, .nav):hover:not([aria-disabled='true']) {
+    background: var(--room-middle-dark);
+  }
+}

@@ -1,10 +1,7 @@
-import type { DoneTile, TextModelsResponse } from '@atelier/shared';
-import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type ReactNode, type Ref } from 'react';
-import { textModelKeys } from '../../../api/textModels';
+import type { DoneTile } from '@atelier/shared';
+import { useState } from 'react';
+import { TellStoryAction, TileActionButton } from './TileActions';
 import { useTileMedia } from '../../../hooks/useTileMedia';
-import { goToTextModels } from '../../../lib/textModelsNav';
-import TextModelNote from '../../TextModelNote';
 import { I } from '../../icons/I';
 import ClipFrame from '../ClipFrame';
 import { Meta } from '../../Meta';
@@ -63,89 +60,6 @@ interface ImageTileProps {
   onTellStory?: (() => Promise<boolean>) | undefined;
   onExtend?: (() => Promise<boolean>) | undefined;
   onCreateCard?: (() => Promise<boolean>) | undefined;
-}
-
-interface TileActionButtonProps {
-  label: string;
-  tip: string;
-  busyTip?: string;
-  icon: ReactNode;
-  disabled: boolean;
-  /** Store-owned busy state. When omitted, the button tracks its own pending
-   *  state across the returned promise and ignores re-entrant clicks. */
-  busy?: boolean;
-  onAction: () => Promise<boolean>;
-  buttonRef?: Ref<HTMLButtonElement> | undefined;
-}
-
-function TileActionButton({ label, tip, busyTip = 'Preparing…', icon, disabled, busy: externalBusy, onAction, buttonRef }: TileActionButtonProps) {
-  const [pending, setPending] = useState(false);
-  const busy = externalBusy ?? pending;
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className={buttons.tileAction}
-      aria-label={label}
-      data-tip={busy ? busyTip : tip}
-      aria-busy={busy || undefined}
-      // Busy is aria-disabled, never `disabled`: a focused control that becomes
-      // disabled drops keyboard focus to <body>.
-      aria-disabled={busy || undefined}
-      disabled={disabled}
-      onClick={(event) => {
-        // The tile frame is a button underneath; keep the click off it.
-        event.stopPropagation();
-        if (busy) return;
-        if (externalBusy !== undefined) {
-          void onAction();
-          return;
-        }
-        setPending(true);
-        void onAction().finally(() => { setPending(false); });
-      }}
-    >
-      {busy ? <span className={styles.actionSpinner} aria-hidden="true" /> : icon}
-    </button>
-  );
-}
-
-/** Tile-level Tell Story runs the storytelling text task, so with no text model
- *  configured it opens the text-model note under itself (decision 3). Reads the
- *  already-populated query cache on click rather than subscribing every visible
- *  tile to two TanStack Query observers. */
-function TellStoryAction({ label, disabled, onTellStory }: { label: string; disabled: boolean; onTellStory: () => Promise<boolean> }) {
-  const queryClient = useQueryClient();
-  const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const [noteOpen, setNoteOpen] = useState(false);
-  return (
-    <>
-      <TileActionButton
-        label={label}
-        tip="Tell Story"
-        icon={<I.sparkle />}
-        disabled={disabled}
-        buttonRef={buttonRef}
-        onAction={() => {
-          const data = queryClient.getQueryData<TextModelsResponse>(textModelKeys.all());
-          const list: unknown = data?.models;
-          if (!Array.isArray(list) || list.length > 0) return onTellStory();
-          setNoteOpen(true);
-          return Promise.resolve(false);
-        }}
-      />
-      {noteOpen ? (
-        <TextModelNote
-          open
-          action="Tell Story"
-          anchorRef={buttonRef}
-          escape="top-level"
-          navigateToTextModels={goToTextModels}
-          onClose={() => { setNoteOpen(false); }}
-        />
-      ) : null}
-    </>
-  );
 }
 
 function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen = false, entered = false, disabled = false, promptPreview, preview, onPreviewDone, videoSrc, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false, canCreateCard = false, creatingCard = false, onOpen, onDownload, onDelete, onEdit, onAnimate, onTellStory, onExtend, onCreateCard }: ImageTileProps) {

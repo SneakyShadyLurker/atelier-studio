@@ -399,6 +399,16 @@ export function installOfflineResponses(
     }
     if (method === 'POST' && url.pathname === '/api/prompts/library-diagnosis') return Promise.resolve(json(libraryDiagnosis));
     if (method === 'POST' && url.pathname === '/api/prompts/library-coverage') return Promise.resolve(json(libraryCoverage));
+    if (motionParams.get('handoffs') === '1') {
+      if (method === 'GET' && url.pathname === '/api/ephemera') {
+        return Promise.resolve(json({ origin: location.origin, timeoutMs: 30000 }));
+      }
+      const source = /^\/api\/tiles\/([^/]+)\/source-upload$/.exec(url.pathname);
+      if (method === 'POST' && source?.[1]) {
+        const upload = { id: 'source-' + source[1], mime: 'image/png', ext: 'png', sizeBytes: 1200, width: 1024, height: 1024, createdAt: now };
+        return new Promise(resolve => { window.setTimeout(() => { resolve(json(upload)); }, writeDelay); });
+      }
+    }
     if (writable) {
       const tileRoute = /^\/api\/history\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       const batchRoute = /^\/api\/history\/([^/]+)$/.exec(url.pathname);

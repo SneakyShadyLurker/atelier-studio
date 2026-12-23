@@ -278,8 +278,11 @@ export function useStudio() {
   const handleTellStoryTile = useCallback(async (
     batch: Batch,
     tile: DoneTile,
+    fromViewer = false,
   ): Promise<boolean> => {
     if (storyPrepRef.current !== null) return false;
+    const opener = fromViewer ? useAtelierStore.getState().lightbox : null;
+    if (fromViewer && (opener?.tileId !== tile.id || opener.batchId !== batch.id)) return false;
     const controller = new AbortController();
     storyPrepRef.current = controller;
     // Settled as a value rather than try/finally: React Compiler cannot yet
@@ -289,14 +292,17 @@ export function useStudio() {
       (error: unknown) => ({ ok: false as const, error }),
     );
     if (storyPrepRef.current === controller) storyPrepRef.current = null;
-    if (controller.signal.aborted) return false;
+    // A copy can outlive the picture. Stepping, closing or reopening the
+    // viewer replaces the selection object, even on a return to the same id.
+    if (controller.signal.aborted || (opener && useAtelierStore.getState().lightbox !== opener)) return false;
     if (!source.ok) {
       addToast(describeError(source.error, "Couldn't prepare the story source."), 'error');
       return false;
     }
+    if (opener) closeLightbox();
     setStorySource(source.value);
     return true;
-  }, [addToast, uploadTileSource]);
+  }, [addToast, closeLightbox, uploadTileSource]);
   const clearAll = useClearAll();
   const { cancelBatch: cancelBatchForStory } = useCancel({ activeView: view, q: debouncedQ });
   const cancelStoryMutate = useMutation({

@@ -153,7 +153,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Mean brightness from a 16 by 16 sample of the cached thumbnail, remembered per tile for the session. A band around the threshold prevents flicker between similar pictures. No sample yet means no change.
   - Accept: a held arrow key across alternating black and white batches produces at most one change per second.
   - Covers: R20. Depends on: T2.1. → verify: unit (files) with fake timers, `room.spec.ts`
-- [ ] **T2.5 Viewer**
+- [x] **T2.5 Viewer**
   - Files: `web/src/components/Lightbox/*` (scoped styles, opener by tile id); `Shell.tsx`
   - The picture grows from its slit and returns to it. All viewer logic stays.
   - The viewer has no Tell story or Character card today; they exist only on feed tiles. Add both as optional props with the feed's own conditions (moved to `useBatchActions` in T2.3). Classic does not pass them.
@@ -549,6 +549,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A fake-clock check counted the last 60 ms repeat twice. Corrected the expected time to 250 ms after the final press and asserted no change at 249 ms. The offline alternation initially included batches from other scopes. Corrected the order and stopped writing unchanged room attributes.
 - Live inspection caught a fade that changed the custom colour but left the actual background fixed until the end. Bound the surface tokens to the interpolated colour throughout the animation. Switch ink near grey 117 where both extremes meet AA. The 380 ms transition ends with the animation event and uses the reduced-motion duration when requested.
 - Both browser projects passed 6/6 in 35.6 s. Each read two posters during three changes. Across 216 Chromium frames the lowest text contrast was 4.74:1, and across 210 WebKit frames it was 4.61:1. The minimum change intervals were 1,303 and 1,134 ms respectively. Fifty rapid arrow steps caused no changes until rest. Typecheck, scoped lint and 83 tests across 7 files passed with 2,518 assertions.
+
+#### T2.5 viewer
+
+- The native viewer parks the strip on the live selection, including the first surviving sibling during archive. Its opening and closing transforms use the actual resting slit and current fitted frame. Kept the shared 380 ms entrance and 160 ms exit tokens. References, sequence masters, a missing slit and reduced motion use the dialog fade alone. Classic keeps its existing opening, return and actions.
+- Tell story and Character card use the feed's eligibility, pending buttons and text-model warning. The warning has to mount inside the native dialog for focus to reach it. First browser run 6/14. Escape hit both capture listeners, so the viewer now leaves the key to its nested warning. The archive test expected a second press after a successful archive had already closed the viewer. It now verifies the return, reopens the sibling and waits for both distinct Undo actions. Late source preparation cannot replace a different selection.
+- Final viewer run 20/20 in 55.5 seconds, ten per engine. Both transform endpoints were within 1 CSS px of the resting box across a resize. Confirmed no travel under reduced motion, actual story and card dialog handoff with offline responses, and the 44 px floor in touch emulation with twelve references at 360 × 740 and 844 × 390. Inspected the running studio at 1440 × 900 and 360 × 740, returning to picture three of four. Switching during initial load can still emit React's development warning about interrupting a preparing view transition. No page errors.
+- Fixed the nullable anchor type and explicit missing-element checks. Typecheck and scoped lint passed. 175 unit tests in 22 files passed with 32,663 assertions, including every unedited Lightbox test.
 
 ## Discovered (not approved)
 

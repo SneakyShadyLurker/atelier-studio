@@ -13,6 +13,8 @@ import { useAtelierStore } from '../../store/atelier';
 import { DialogShell, focusReachable } from '../DialogShell';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { I } from '../icons/I';
+import { TEXT_MODEL_NOTE_ATTR } from '../TextModelNote';
+import { useViewerMotion } from './useViewerMotion';
 import type { LightboxCancelHandle, LightboxContentProps, LightboxProps, ViewerDescriptor } from './types';
 import styles from './index.module.css';
 
@@ -104,7 +106,7 @@ function navNoun(target: { mime: string } | undefined): 'image' | 'video' {
   return target !== undefined && isVideoMime(target.mime) ? 'video' : 'image';
 }
 
-export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, onClose, onDownload, onDelete, master, zoetrope, returnLabel = 'Back to Unsorted' }: LightboxProps) {
+export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, onClose, onDownload, onDelete, master, onTellStory, onCreateCard, zoetrope, returnLabel = 'Back to Unsorted' }: LightboxProps) {
   // Selection stays live even while the body chunk is pending or has failed.
   const storeTileId = useAtelierStore((state) => state.lightbox?.tileId);
   const setLightboxTile = useAtelierStore((state) => state.setLightboxTile);
@@ -152,6 +154,8 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   if (!frameMounted && (!showingVideo || bodyReady)) setFrameMounted(true);
   const [frameHost, setFrameHost] = useState<HTMLDivElement | null>(null);
 
+  useViewerMotion(zoetrope ? frameHost : null, closing);
+
   // Only the shell's initial commit chooses focus. Body readiness never does.
   useEffect(() => {
     const target = closeRef.current;
@@ -197,6 +201,9 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
     if (next) setLightboxTile(next.id);
   };
   const cancel = () => {
+    // A native dialog must contain the note's portal, so its capture
+    // listener also sees the Escape that belongs to the nested note.
+    if (dialogRef.current?.querySelector(`[${TEXT_MODEL_NOTE_ATTR}]`)) return;
     if (cancelRef.current) cancelRef.current.cancel();
     else requestClose();
   };
@@ -216,10 +223,10 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
         <I.chevronRight width="18" height="18" />
       </button>}
       <div className={styles.stage}>
-        {frameMounted && <div ref={setFrameHost} className={styles.frame} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
+        {frameMounted && <div ref={setFrameHost} className={styles.frame} data-picture={zoetrope && !showingMaster && !showingReference ? tile.id : undefined} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
       </div>
       <ErrorBoundary resetKeys={[showingMaster ? master.url : activeTileId]} fallback={<BodyError frameHost={frameHost} onReady={onReady} requestClose={requestClose} returnLabel={returnLabel} />}>
-        <LightboxContentSlot batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={onDelete} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
+        <LightboxContentSlot batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={onDelete} onTellStory={onTellStory} onCreateCard={onCreateCard} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
       </ErrorBoundary>
     </DialogShell>
   );

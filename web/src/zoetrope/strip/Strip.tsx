@@ -5,6 +5,7 @@ import type { Studio } from '../../app/useStudio';
 import { useRoom } from '../room/useRoom';
 import { Desk } from '../desk/BatchRow';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
+import { getDoneTiles } from '../../hooks/lightboxNav';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useAtelierStore } from '../../store/atelier';
 import { StripDriver } from './driver';
@@ -123,7 +124,8 @@ function Reader({ studio, scope, feed, start }: Props) {
       }
     }
   }, [driver, feed, returnFocus]);
-  const stopFollowing = useStripFollow(feed, live, move);
+  const { lightbox, visibleLightboxBatch } = studio;
+  const stopFollowing = useStripFollow(feed, live && !visibleLightboxBatch, move);
   // The restore can finish before a deferred history re-read. Wait for
   // the actual row, including when it lies outside the mounted window.
   const focusRestored = useCallback(() => {
@@ -165,6 +167,16 @@ function Reader({ studio, scope, feed, start }: Props) {
       driver.stop();
     };
   }, [driver, stage, opening]);
+  // The viewer steps within its finished siblings. Park the strip under
+  // it, including the first surviving picture after an in-viewer archive.
+  useLayoutEffect(() => {
+    if (!live || !lightbox || lightbox.masterSequenceId) return;
+    const ready = getDoneTiles(visibleLightboxBatch);
+    const id = (ready.find(tile => tile.id === lightbox.tileId) ?? ready[0])?.id;
+    if (!id || !feed.pictures.has(id)) return;
+    stopFollowing();
+    if (driver.position?.tileId !== id || !driver.atRest) driver.jump(id);
+  }, [live, lightbox, visibleLightboxBatch, feed, driver, stopFollowing]);
   useLayoutEffect(() => { driver.paint(); });
   useRoom(studio, stage, live && !moving && picture?.tile.status === 'done' ? settled : null);
   useLayoutEffect(() => {

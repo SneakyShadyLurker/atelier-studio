@@ -14,6 +14,8 @@ export interface LightboxProps {
   onDelete: (tile: DoneTile) => void;
   returnLabel?: string;
   zoetrope?: boolean;
+  onTellStory?: ((tile: DoneTile) => Promise<boolean>) | undefined;
+  onCreateCard?: ((tile: DoneTile) => Promise<boolean>) | undefined;
   master?: {
     readonly url: string;
     readonly durationLabel: string;
@@ -41,7 +43,7 @@ export interface LightboxCancelHandle {
   cancel: () => void;
 }
 
-export interface LightboxContentProps extends Pick<LightboxProps, 'batch' | 'modelById' | 'deleteVariant' | 'onDownload' | 'onDelete' | 'master'> {
+export interface LightboxContentProps extends Pick<LightboxProps, 'batch' | 'modelById' | 'deleteVariant' | 'onDownload' | 'onDelete' | 'master' | 'onTellStory' | 'onCreateCard'> {
   descriptor: ViewerDescriptor;
   frameHost: HTMLDivElement | null;
   requestClose: () => void;

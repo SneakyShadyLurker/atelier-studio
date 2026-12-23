@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test';
 import type { Batch, Ratio } from '@atelier/shared';
 import { useAtelierStore } from '../../store/atelier';
-import { DRAFT, OLDER, openingPicture, sameStrip, stripContents, stripScope } from './useStripItems';
+import { DRAFT, OLDER, adjacentPosters, openingPicture, sameStrip, stripContents, stripScope } from './useStripItems';
+import { WINDOW_SIZE } from './plan';
 import { localTarget } from './useStripFollow';
 
 function batch(id: string, ratio: Ratio = '1:1'): Batch {
@@ -16,6 +17,23 @@ const older = batch('a');
 const recent = batch('b', '3:4');
 const feed = stripContents([older, recent], true, '4:5');
 const view = { kind: 'unsorted' } as const;
+
+test('only the next window edges prepare local posters, never cold thumbnails or originals', () => {
+  const history = stripContents(Array.from({ length: 100 }, (_, i): Batch => ({
+    ...batch(String(i)),
+    tiles: [{
+      id: String(i), status: 'done', seed: i, completedAt: 1, mime: 'image/jpeg', ext: 'jpg',
+      url: 'blob:original-' + String(i),
+      ...(i === 17 ? {} : { thumbUrl: i === 82 ? '/cold.jpg' : 'blob:poster-' + String(i) }),
+    }],
+  })), false, '1:1');
+  const from = (start: number) => adjacentPosters(history, history.items.slice(start, start + WINDOW_SIZE));
+  const posters = (...ids: number[]) => ids.map(i => 'blob:poster-' + String(i));
+  expect(from(20)).toEqual(posters(14, 15, 16, 18, 19, 80, 81, 83, 84));
+  expect(from(0)).toEqual(posters(60, 61, 62, 63, 64));
+  expect(from(41)).toEqual(posters(35, 36, 37, 38, 39, 40));
+  expect(adjacentPosters(feed, feed.items)).toEqual([]);
+});
 
 test('reading order, empty frame and pending older pages are independent of tile status', () => {
   expect(feed.items.map(item => item.tileId)).toEqual([OLDER, 'a1', 'a2', 'b1', 'b2', DRAFT]);

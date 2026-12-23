@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import type { Batch, Ratio, Tile } from '@atelier/shared';
 import type { AppView } from '../../store/atelier';
 import type { ReaderPosition } from '../../lib/readerPosition';
-import type { StripItem } from './plan';
+import { getMediaSnapshot, isMediaCacheable } from '../../lib/mediaCache';
+import { WINDOW_BUFFER, WINDOW_SIZE, windowStart, type StripItem } from './plan';
 
 export const DRAFT = ':draft';
 export const OLDER = ':older';
@@ -63,6 +64,28 @@ export function sameStrip(a: readonly StripItem[], b: readonly StripItem[]) {
     const next = b[index];
     return item.tileId === next?.tileId && item.batchId === next.batchId && item.ratio === next.ratio;
   });
+}
+
+// On a one-picture step across either buffer, which thumbnails would enter
+// the window? Only prepare bytes we already have. Reading a cached object
+// URL never starts a download or retains the original in the media cache.
+export function adjacentPosters(feed: StripContents, mounted: readonly StripItem[]) {
+  const first = mounted[0];
+  if (!first || mounted.length < WINDOW_SIZE || feed.items.length <= WINDOW_SIZE) return [];
+  const start = feed.items.findIndex(item => item.tileId === first.tileId);
+  if (start < 0) return [];
+  const end = start + WINDOW_SIZE;
+  const left = windowStart(start + WINDOW_BUFFER - 1, feed.items.length);
+  const right = windowStart(end - WINDOW_BUFFER, feed.items.length) + WINDOW_SIZE;
+  const urls: string[] = [];
+  for (const item of [...feed.items.slice(left, start), ...feed.items.slice(end, right)]) {
+    const tile = feed.pictures.get(item.tileId)?.tile;
+    if (tile?.status !== 'done' || !tile.thumbUrl) continue;
+    const url = tile.thumbUrl;
+    const local = isMediaCacheable(url) ? getMediaSnapshot(url)?.src : url;
+    if (local) urls.push(local);
+  }
+  return urls;
 }
 
 export function useStripItems(batches: readonly Batch[], more: boolean, ratio: Ratio) {

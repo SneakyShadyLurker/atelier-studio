@@ -12,7 +12,7 @@ import { useAtelierStore } from '../../store/atelier';
 import { StripDriver } from './driver';
 import { WINDOW_SIZE, windowStart } from './plan';
 import { useStripInput } from './useStripInput';
-import { DRAFT, OLDER, openingPicture, sameStrip, stripScope, useStripItems, type Picture, type StripContents } from './useStripItems';
+import { DRAFT, OLDER, adjacentPosters, openingPicture, sameStrip, stripScope, useStripItems, type Picture, type StripContents } from './useStripItems';
 import { useStripFollow } from './useStripFollow';
 import { Slit, type MediaRetry } from './Slit';
 import { FrontActions } from './FrontActions';
@@ -180,6 +180,18 @@ function Reader({ studio, scope, feed, start }: Props) {
     if (driver.position?.tileId !== id || !driver.atRest) driver.jump(id);
   }, [live, lightbox, visibleLightboxBatch, feed, driver, stopFollowing]);
   useLayoutEffect(() => { driver.paint(); });
+  // Even a local blob takes a turn to load. Prepare the two adjacent edges
+  // while moving so an arriving group can paint on its first frame. Leave
+  // decoding to the mounted slits and release the old edges on every shift.
+  useEffect(() => {
+    if (!live || !moving) return;
+    const posters = adjacentPosters(feed, mounted).map(src => {
+      const image = new Image();
+      image.src = src;
+      return image;
+    });
+    return () => { for (const image of posters) image.removeAttribute('src'); };
+  }, [live, moving, feed, mounted]);
   useRoom(studio, stage, live && !moving && picture?.tile.status === 'done' ? settled : null);
   useLayoutEffect(() => {
     if (live) reader.take(view, debouncedQ);

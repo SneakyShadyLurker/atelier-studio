@@ -25,7 +25,7 @@ function hit(target: EventTarget) {
 }
 
 function onControl(target: EventTarget) {
-  return target instanceof Element && target.closest('button, a, input');
+  return target instanceof Element && target.closest('button, a, input, [data-actions-for]');
 }
 
 /** Keep pointer intent tied to the press even when an arrival changes the
@@ -68,7 +68,17 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
   }, [driver, enabled]);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (!enabled || press.current || event.button !== 0 || onControl(event.target)) return;
+    if (!enabled || press.current || event.button !== 0) return;
+    const touch = event.pointerType === 'touch';
+    event.currentTarget.toggleAttribute('data-touch', touch);
+    const control = onControl(event.target);
+    if (control) {
+      if (!touch || !control.closest('[data-actions-for]')) return;
+      // On a hybrid device the first tap can land on a previously hovered
+      // action. Give it to the same three touch areas as every other tap.
+      event.preventDefault();
+      if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
+    }
     cancelDwell();
     const box = driver.frontBox();
     if (!box) return;
@@ -83,6 +93,19 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
       press.current.activation = null;
       driver.begin(event.clientX, event.timeStamp);
     }
+  }
+
+  // A mouse or hovering pen can be attached even when the primary input
+  // cannot hover. Tie the additional affordance to actual pointer travel.
+  function onPointerOver(event: PointerEvent<HTMLDivElement>) {
+    if (!enabled || event.pointerType === 'touch' || event.buttons || !driver.atRest) return;
+    const node = event.currentTarget;
+    const bar = node.querySelector('[data-actions-for]');
+    if (!bar || !(event.target instanceof Node) || !node.contains(event.target)) return;
+    node.removeAttribute('data-touch');
+    const over = bar.contains(event.target) || hit(event.target)?.hasAttribute('data-front') === true;
+    bar.toggleAttribute('data-pointing', over);
+    if (!over) bar.removeAttribute('data-dismissed');
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -101,6 +124,7 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
       return;
     }
     const sibling = hit(event.target);
+    if (event.pointerType !== 'touch') event.currentTarget.removeAttribute('data-touch');
     const id = sibling?.dataset.tile;
     if (!id || !sibling.hasAttribute('data-open') || sibling.hasAttribute('data-front')
         || event.pointerType === 'touch' || event.buttons || !driver.atRest) {
@@ -138,6 +162,18 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (!enabled || event.altKey || event.ctrlKey || event.metaKey) return;
     const key = event.key;
+    if (key === 'ArrowDown') {
+      const bar = stage.current?.querySelector('[data-actions-for]');
+      const first = bar?.querySelector<HTMLButtonElement>('button:enabled');
+      if (!bar || !first || !driver.atRest) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelDwell();
+      stage.current?.removeAttribute('data-touch');
+      bar.removeAttribute('data-dismissed');
+      first.focus({ preventScroll: true });
+      return;
+    }
     if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
     event.preventDefault();
     event.stopPropagation();
@@ -153,12 +189,15 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
   return {
     stage,
     gestures: {
-      onPointerDown, onPointerMove,
+      onPointerDown, onPointerOver, onPointerMove,
       onPointerUp: (event: PointerEvent<HTMLDivElement>) => { finish(event, false); },
       onPointerCancel: (event: PointerEvent<HTMLDivElement>) => { finish(event, true); },
       onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => { finish(event, true); },
       onPointerLeave: (event: PointerEvent<HTMLDivElement>) => {
         cancelDwell();
+        const bar = event.currentTarget.querySelector('[data-actions-for]');
+        bar?.removeAttribute('data-pointing');
+        bar?.removeAttribute('data-dismissed');
         if (!event.currentTarget.hasPointerCapture(event.pointerId)) finish(event, true);
       },
     },

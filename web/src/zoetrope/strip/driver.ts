@@ -18,6 +18,7 @@ const snap = (value: number) => value * value * (3 - 2 * value);
 export class StripDriver {
   private indices = new Map<string, number>();
   private nodes = new Map<string, HTMLElement>();
+  private toolbar: HTMLElement | null = null;
   private plans = new Map<number, SlitBox[]>();
   private start = -1;
   private current: Position | null = null;
@@ -85,6 +86,11 @@ export class StripDriver {
       this.nodes.set(tileId, node);
       this.dirty = true;
     }
+  }
+
+  registerToolbar(node: HTMLElement | null) {
+    this.toolbar = node;
+    if (node) this.dirty = true;
   }
 
   resize(view: Viewport) {
@@ -221,6 +227,11 @@ export class StripDriver {
       node.style.height = `${height}px`;
       node.toggleAttribute('data-open', this.items[this.start + i]?.batchId === front?.batchId);
       node.toggleAttribute('data-front', a.tileId === front?.tileId);
+      if (this.toolbar?.dataset.actionsFor === a.tileId) {
+        this.toolbar.style.setProperty('--picture-center', `${x + width / 2}px`);
+        this.toolbar.style.setProperty('--picture-inset', `${(this.view.height - height) / 2}px`);
+        this.toolbar.style.setProperty('--strip-width', `${this.view.width}px`);
+      }
     }
     if (front && this.previous !== front.tileId) this.listener.front?.(front.tileId);
     this.previous = front?.tileId ?? null;

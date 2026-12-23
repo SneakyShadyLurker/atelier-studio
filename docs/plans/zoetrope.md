@@ -563,6 +563,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The gallery balances sets of four as one, two or four columns. At 1280 px the facts move from under the prompt to the right of the gallery. The phone keeps its grid. Inspected 1024 and 1280 px with Search and the dock open. Both exposed clipped scope text and scrolled-off controls. Reproduced 4/4 failures across both engines. Freed space for the scope, kept both columns in their own rows and pinned their contents while at least 380 px of usable feed height remains. Rechecked the running studio and passed 8/8 at 768, 1024, 1279 and 1280 px.
 - Combined navigation, collections, feed, prepend, switch and Line up run passed 102/104 in 4.8 min, including all 32 Line up cases. Direct links exposed a missing scope heading on the strip. Restored the semantic heading and both failing tests passed in 19.4 s. Classic Chromium feed, phone feed and fill flicker passed 38/38 in 1.4 min, with 0 px movement at retention. Typecheck, scoped lint and 260 unit tests across 24 files passed with 33,286 assertions including the unchanged Canvas tests.
 
+#### T2.2 and T2.5 picture actions
+
+- The parity pass found the front row still missing. Extracted the feed action group unchanged first. The row now sits at the bottom of the resting picture, clamped within the stage so all seven actions fit even on a short quartet. It keeps Expand. The single strip stop describes Down to enter, Left and Right move along the row, Up returns and Escape dismisses. Changing pictures unmounts the row. The viewer carries these same actions for the three touch areas.
+- Inspected the running studio at 1440 × 900, 844 × 390 and 360 × 740 with keyboard and mouse. Fixed the button and settled tile types and both lint findings. 229 focused unit tests in 23 files passed with 32,817 assertions, including the original ImageTile and Lightbox tests. Typecheck and scoped lint passed.
+- First run 11/12. Used WebKit's full keyboard navigation shortcut as in the header tests and checked the same Copy prompt focus target. Both engines then passed keyboard, dialog returns and clip controls. Hybrid input failed 2/2 with a mouse on a screen whose primary input could not hover. Track actual mouse or pen travel too. The first touch takes over from the bar, including when it lands on Archive. Tested a held Archive press across motion and checked Undo and reduced motion.
+- Final actions and drag run 22/22 in 1.2 min. The live strip with 2,000 pictures at 4× CPU in Chromium had 247 intervals at p95 and max 16.67 ms, no long tasks, 60 mounted and loaded, 540 MiB decoded. WebKit had 246 intervals at p95 28 ms, max 32 ms, with the same window and no long-task API.
+
 ## Discovered (not approved)
 
 (none yet)

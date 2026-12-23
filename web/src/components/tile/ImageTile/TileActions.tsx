@@ -20,15 +20,17 @@ interface TileActionButtonProps {
    *  state across the returned promise and ignores re-entrant clicks. */
   busy?: boolean;
   onAction: () => Promise<boolean>;
+  tabIndex?: -1 | undefined;
   buttonRef?: Ref<HTMLButtonElement> | undefined;
 }
 
-export function TileActionButton({ className, label, tip, busyTip = 'Preparing…', icon, disabled, busy: externalBusy, onAction, buttonRef }: TileActionButtonProps) {
+export function TileActionButton({ className, label, tip, busyTip = 'Preparing…', icon, disabled, busy: externalBusy, onAction, buttonRef, tabIndex }: TileActionButtonProps) {
   const [pending, setPending] = useState(false);
   const busy = externalBusy ?? pending;
   return (
     <button
       ref={buttonRef}
+      tabIndex={tabIndex}
       type="button"
       className={className ?? buttons.tileAction}
       aria-label={label}
@@ -59,11 +61,12 @@ export function TileActionButton({ className, label, tip, busyTip = 'Preparing�
  *  configured it opens the text-model note under itself (decision 3). Reads the
  *  already-populated query cache on click rather than subscribing every visible
  *  tile to two TanStack Query observers. */
-export function TellStoryAction({ label, disabled, onTellStory, className, host }: {
+export function TellStoryAction({ label, disabled, onTellStory, className, host, tabIndex }: {
   label: string;
   disabled: boolean;
   onTellStory: () => Promise<boolean>;
   className?: string;
+  tabIndex?: -1 | undefined;
   host?: HTMLDialogElement | null;
 }) {
   const queryClient = useQueryClient();
@@ -73,6 +76,7 @@ export function TellStoryAction({ label, disabled, onTellStory, className, host 
     <>
       <TileActionButton
         label={label}
+        tabIndex={tabIndex}
         className={className}
         tip="Tell Story"
         icon={<I.sparkle />}
@@ -132,32 +136,38 @@ export interface PictureActionsProps {
 
 /** One action order and one set of names for the feed and the open picture. */
 export function PictureActions({
-  index, isVideo, disabled = false, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false,
+  index, isVideo, returnToStrip, disabled = false, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false,
   canCreateCard = false, creatingCard = false, onOpen, onDownload, onDelete, onEdit, onAnimate, onTellStory, onExtend, onCreateCard,
-}: PictureActionsProps & { isVideo: boolean }) {
+}: PictureActionsProps & { isVideo: boolean; returnToStrip?: () => void }) {
+  const tabIndex = returnToStrip ? -1 : undefined;
   return <>
     {canEdit && onEdit && !isVideo && (
-      <TileActionButton label={`Edit image ${index + 1}`} tip="Edit" icon={<I.penLine />} disabled={disabled} onAction={onEdit} />
+      <TileActionButton tabIndex={tabIndex} label={`Edit image ${index + 1}`} tip="Edit" icon={<I.penLine />} disabled={disabled} onAction={onEdit} />
     )}
     {canAnimate && onAnimate && (
-      <TileActionButton label={`Animate image ${index + 1}`} tip="Animate" icon={<I.film />} disabled={disabled} onAction={onAnimate} />
+      <TileActionButton tabIndex={tabIndex} label={`Animate image ${index + 1}`} tip="Animate" icon={<I.film />} disabled={disabled} onAction={onAnimate} />
     )}
     {canExtend && onExtend && isVideo && (
-      <TileActionButton label={`Extend video ${index + 1}`} tip="Extend" icon={<I.extend />} disabled={disabled} busy={extending} onAction={onExtend} />
+      <TileActionButton tabIndex={tabIndex} label={`Extend video ${index + 1}`} tip="Extend" icon={<I.extend />} disabled={disabled} busy={extending} onAction={onExtend} />
     )}
     {canTellStory && onTellStory && (
-      <TellStoryAction label={`Tell story from ${isVideo ? 'video' : 'image'} ${index + 1}`} disabled={disabled} onTellStory={onTellStory} />
+      <TellStoryAction tabIndex={tabIndex} label={`Tell story from ${isVideo ? 'video' : 'image'} ${index + 1}`} disabled={disabled} onTellStory={onTellStory} />
     )}
     {canCreateCard && onCreateCard && !isVideo && (
-      <TileActionButton label={`Create character card from image ${index + 1}`} tip="Character card" busyTip="Writing card…" icon={<I.card />} disabled={disabled} busy={creatingCard} onAction={onCreateCard} />
+      <TileActionButton tabIndex={tabIndex} label={`Create character card from image ${index + 1}`} tip="Character card" busyTip="Writing card…" icon={<I.card />} disabled={disabled} busy={creatingCard} onAction={onCreateCard} />
     )}
-    <button type="button" className={buttons.tileAction} aria-label="Download tile" data-tip="Download" disabled={disabled} onClick={(event) => { event.stopPropagation(); onDownload(); }}>
+    <button type="button" tabIndex={tabIndex} className={buttons.tileAction} aria-label="Download tile" data-tip="Download" disabled={disabled} onClick={(event) => { event.stopPropagation(); onDownload(); }}>
       <I.download />
     </button>
-    <button type="button" className={buttons.tileAction} aria-label="Archive tile" data-tip="Archive" disabled={disabled} onClick={(event) => { event.stopPropagation(); focusSuccessor(lastTileSuccessor(event.currentTarget)); onDelete(); }}>
+    <button type="button" tabIndex={tabIndex} className={buttons.tileAction} aria-label="Archive tile" data-tip="Archive" disabled={disabled} onClick={(event) => {
+      event.stopPropagation();
+      if (returnToStrip) returnToStrip();
+      else focusSuccessor(lastTileSuccessor(event.currentTarget));
+      onDelete();
+    }}>
       <I.archive />
     </button>
-    <button type="button" className={buttons.tileAction} aria-label={`Expand tile ${index + 1}`} data-tip="Expand" data-tip-place="above-end" disabled={disabled} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); onOpen(); }}>
+    <button type="button" tabIndex={tabIndex} className={buttons.tileAction} aria-label={`Expand tile ${index + 1}`} data-tip="Expand" data-tip-place="above-end" disabled={disabled} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); onOpen(); }}>
       <I.expand />
     </button>
   </>;

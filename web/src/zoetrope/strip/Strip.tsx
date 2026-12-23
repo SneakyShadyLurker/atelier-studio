@@ -15,6 +15,7 @@ import { useStripInput } from './useStripInput';
 import { DRAFT, OLDER, openingPicture, sameStrip, stripScope, useStripItems, type Picture, type StripContents } from './useStripItems';
 import { useStripFollow } from './useStripFollow';
 import { Slit, type MediaRetry } from './Slit';
+import { FrontActions } from './FrontActions';
 import styles from './Strip.module.css';
 
 function name(picture: Picture) {
@@ -232,11 +233,17 @@ function Reader({ studio, scope, feed, start }: Props) {
     : picture?.tile.status === 'failed' ? 'Failed ' : 'Generating ';
   const label = picture ? verb + name(picture) : settled === DRAFT ? 'New picture'
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
+  const actions = live && !moving && picture?.tile.status === 'done' &&
+    <FrontActions key={settled} driver={driver} studio={studio} tile={picture.tile}
+      batch={picture.batch} index={picture.index} open={open} returnFocus={returnFocus} />;
   return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}>
     <h2 className="srOnly">{scopeTitle(view, studio.collectionsQuery.data?.items ?? [])}</h2>
     <div ref={stage} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
       <button ref={target} data-strip-target="" type="button" className={styles.target} aria-label={label}
+        aria-describedby={actions ? 'picture-keys' : undefined}
+        onFocus={event => { if (event.currentTarget.matches(':focus-visible')) stage.current?.removeAttribute('data-touch'); }}
         onKeyDown={onKeyDown} onClick={() => { open(settled); }} />
+      {actions}
       {mounted.map(item => {
         const rendered = feed.pictures.get(item.tileId);
         return <Slit key={item.tileId} driver={driver} item={item} picture={rendered}

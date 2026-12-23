@@ -56,6 +56,9 @@ if (studioParams.get('modalMotion') === '1') {
       updateBatchTile(queryClient, historyKeys.list(), id, {
         id: `${id}-tile`, seed: 1, status: 'failed', completedAt: Date.now(),
         error: refused ? 'content-policy violation' : 'timed out',
+        ...(refused && studioParams.get('moderation') === '1' ? {
+          moderation: { reason: 'graphic-violence' as const, target: 'text' as const },
+        } : {}),
       });
       updateBatchStatus(queryClient, historyKeys.list(), id, { status: 'done' });
       publish(id);

@@ -1,5 +1,5 @@
 import type { Batch, DoneTile } from '@atelier/shared';
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useDeferredValue, useLayoutEffect, useState } from 'react';
 import { StudioViews } from '../app/ClassicShell';
 import type { Studio } from '../app/useStudio';
 import { runWhenReachable } from '../lib/focus';
@@ -14,7 +14,11 @@ import Strip from './strip/Strip';
 
 export default function Shell({ studio }: { studio: Studio }) {
   const feed = useAtelierStore(state => isFeedView(state.view));
-  const lineup = useAtelierStore(state => state.lineup);
+  const requestedLineup = useAtelierStore(state => state.lineup);
+  // A managed page clears the preference before its deferred view commits.
+  // Keep the outgoing feed intact until that view is ready.
+  const deferredLineup = useDeferredValue(requestedLineup);
+  const lineup = studio.isViewPending ? deferredLineup : requestedLineup;
   const strip = isFeedView(studio.view) && !lineup;
   const { view, debouncedQ } = studio;
   const choosePicture = useCallback((batch: Batch, tile: DoneTile) => {

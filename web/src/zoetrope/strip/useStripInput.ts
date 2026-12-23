@@ -139,7 +139,7 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
       // A pointer parked over another picture must not dismiss a field
       // or unmount the controls that currently hold keyboard focus.
       if (document.querySelector('#atelier-composer:not([data-collapsed]), [aria-haspopup][aria-expanded="true"]')
-          || document.activeElement?.closest('[data-actions-for]')
+          || document.activeElement?.matches('[data-actions-for] :focus-visible')
           || document.activeElement?.matches('[data-desk-batch] :focus-visible')) return;
       if (driver.atRest && sibling.isConnected && sibling.hasAttribute('data-open') && sibling.matches(':hover')) {
         move(id);

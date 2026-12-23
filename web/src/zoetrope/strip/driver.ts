@@ -30,6 +30,7 @@ export class StripDriver {
   private previous: string | null = null;
   private anchor: { id: string; fraction: number; dx: number } | null = null;
   private deferred: readonly StripItem[] | null = null;
+  private deferredTarget: string | null = null;
   private frame = 0;
   private dirty = true;
   private resting = false;
@@ -273,7 +274,13 @@ export class StripDriver {
   private finish() {
     this.lastTick = 0;
     this.resting = true;
+    const next = this.deferredTarget;
+    this.deferredTarget = null;
     if (this.deferred) this.replace(this.deferred);
+    if (next && this.indices.has(next)) {
+      this.seek(next);
+      return;
+    }
     this.paint();
     if (this.current) this.listener.settled?.(this.current.tileId);
   }
@@ -281,7 +288,7 @@ export class StripDriver {
   stop() {
     cancelAnimationFrame(this.frame);
     this.frame = this.speed = this.lastTick = this.wheelUntil = 0;
-    this.target = this.drag = null;
+    this.target = this.deferredTarget = this.drag = null;
   }
 
   jump(tileId: string) {
@@ -297,7 +304,12 @@ export class StripDriver {
   }
 
   seek(tileId: string) {
-    if (!this.indices.has(tileId)) return;
+    // An arrival between the two pictures in a glide has no index yet.
+    // Finish that interpolation, then follow the latest such request.
+    if (!this.indices.has(tileId)) {
+      if (this.deferred?.some(item => item.tileId === tileId)) this.deferredTarget = tileId;
+      return;
+    }
     this.stop();
     this.target = tileId;
     this.resting = false;
@@ -345,7 +357,7 @@ export class StripDriver {
 
   wheel(delta: number, time: number) {
     if (this.drag) return;
-    this.target = null;
+    this.target = this.deferredTarget = null;
     this.speed = 0;
     this.resting = false;
     this.wheelUntil = time + 140;

@@ -24,6 +24,7 @@ export default function Strip({ studio }: { studio: Studio }) {
   const { batches, historyQuery: history, effectiveRatio, view, debouncedQ, reader, isFeedStale } = studio;
   const feed = useStripItems(batches, history.hasNextPage, effectiveRatio);
   const scope = stripScope(view, debouncedQ);
+  const replayFocusRef = useRef<string | null>(null);
   const saved = useAtelierStore(state => state.stripAnchors.get(scope));
   if (history.isLoading) return <p role="status">Loading pictures</p>;
   if (!batches.length && history.isError) return <div role="status">
@@ -31,7 +32,7 @@ export default function Strip({ studio }: { studio: Studio }) {
   </div>;
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
   const start = reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, saved);
-  return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={start} />;
+  return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={start} replayFocusRef={replayFocusRef} />;
 }
 
 interface Props {
@@ -39,9 +40,10 @@ interface Props {
   scope: string;
   feed: StripContents;
   start: string;
+  replayFocusRef: React.RefObject<string | null>;
 }
 
-function Reader({ studio, scope, feed, start }: Props) {
+function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
   const {
     view, debouncedQ, isFeedStale, isViewPending, canvasHandleRef, reader, handleOpenTile,
     setComposerExpanded, onHistoryLoadMore, onHistoryRetry, historyQuery: history,
@@ -53,6 +55,13 @@ function Reader({ studio, scope, feed, start }: Props) {
   const [retry, setRetry] = useState<MediaRetry | null>(null);
   const target = useRef<HTMLButtonElement>(null);
   const returnFocus = useCallback(() => { target.current?.focus({ preventScroll: true }); }, []);
+  // A replay can change both scope and search. Only the live destination
+  // can transfer keyboard focus from the reader that was just unmounted.
+  useLayoutEffect(() => {
+    if (!live || replayFocusRef.current !== scope) return;
+    replayFocusRef.current = null;
+    if (document.activeElement === document.body && useAtelierStore.getState().followingSubmissions) returnFocus();
+  }, [live, replayFocusRef, scope, returnFocus]);
   const [moving, setMoving] = useState(false);
   const [nearStart, setNearStart] = useState(false);
   const [mounted, setMounted] = useState(() => {
@@ -245,7 +254,13 @@ function Reader({ studio, scope, feed, start }: Props) {
   const actions = live && !moving && picture?.tile.status === 'done' &&
     <FrontActions key={settled} driver={driver} studio={studio} tile={picture.tile}
       batch={picture.batch} index={picture.index} open={open} returnFocus={returnFocus} />;
-  return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}>
+  return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}
+    onClick={event => {
+      if (event.detail !== 0 || !event.currentTarget.contains(event.target as Node)) return;
+      const state = useAtelierStore.getState();
+      const next = stripScope(state.view, state.q);
+      if (state.followingSubmissions && next !== scope) replayFocusRef.current = next;
+    }}>
     <h2 className="srOnly">{scopeTitle(view, studio.collectionsQuery.data?.items ?? [])}</h2>
     <div ref={stage} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
       <button ref={target} data-strip-target="" type="button" className={styles.target} aria-label={label}

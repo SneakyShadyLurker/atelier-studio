@@ -257,3 +257,36 @@ test('the published window keeps the exact neighbours under a finger through an 
   advance(120);
   expect(windows.at(-1)).toEqual(['1', '2', draft.tileId]);
 });
+
+test('a seek follows the newest deferred arrival without publishing a stale stop', () => {
+  const draft: StripItem = { ...make(10), boundary: 'draft' };
+  const settled: string[] = [];
+  const driver = new StripDriver([make(1), draft], view, '10', { settled: id => settled.push(id) });
+  driver.seek('1');
+  advance(3);
+  for (const id of [2, 3]) {
+    driver.replace([...Array.from({ length: id }, (_, i) => make(i + 1)), draft]);
+    expect(driver.visibleItems.some(item => item.tileId === String(id))).toBe(false);
+    driver.seek(String(id));
+    advance(1);
+  }
+  advance(100);
+  expect(driver.position).toEqual({ tileId: '3', fraction: 0 });
+  expect(settled).toEqual(['3']);
+});
+
+test('a user step or a removed target supersedes a deferred seek', () => {
+  for (const manual of [true, false]) {
+    const draft: StripItem = { ...make(10), boundary: 'draft' };
+    const driver = new StripDriver([make(1), draft], view, '10');
+    driver.seek('1');
+    advance(3);
+    driver.replace([make(1), make(2), draft]);
+    driver.seek('2');
+    if (manual) driver.step(1);
+    else driver.replace([make(1), draft]);
+    advance(100);
+    expect(driver.atRest).toBe(true);
+    expect(driver.position).toEqual({ tileId: manual ? '10' : '1', fraction: 0 });
+  }
+});

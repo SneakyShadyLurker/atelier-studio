@@ -11,6 +11,7 @@ import { useDownload } from '../../hooks/useTileMedia';
 import { useModerationNotice } from '../../lib/moderationNotice';
 import { queueLabel } from '../../lib/queueLabel';
 import { describeEta, formatEta, isFinishing, remainingMs } from '../../lib/stepEta';
+import { stopFollowing } from './useStripFollow';
 import styles from './SlitState.module.css';
 
 interface Actions {
@@ -99,7 +100,11 @@ export function Failure({ tile, batch, front, returnFocus, onAction }: Failed) {
     <p>{message}</p>
     {front && <div>
       {moderation && <button type="button" aria-label="Details" data-tip="Details"
-        onClick={() => { useModerationNotice.getState().show(moderation); }}><I.info /><span>Details</span></button>}
+        onClick={event => {
+          stopFollowing();
+          event.currentTarget.focus({ preventScroll: true });
+          useModerationNotice.getState().show(moderation);
+        }}><I.info /><span>Details</span></button>}
       {showRetry && <button type="button" aria-label="Retry failed tile" data-tip="Retry"
         onClick={() => { returnFocus(); onAction('retry', batch, tile); }}><I.reroll /><span>Retry</span></button>}
       <button type="button" aria-label="Dismiss failed tile" data-tip="Dismiss"

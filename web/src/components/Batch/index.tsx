@@ -194,7 +194,7 @@ function TileRowImpl({
       seen={seen}
       entered={entered}
       disabled={readOnlyActions}
-      promptPreview={batch.prompt}
+      promptPreview={onChoosePicture ? captionText(batch.prompt) ?? batch.prompt : batch.prompt}
       preview={lastPreview}
       onPreviewDone={() => { setLastPreview(undefined); }}
       videoSrc={inlineVideoSrc}
@@ -248,7 +248,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   const ratio = getRatioDefinition(batch.ratio);
   const aspectRatio = `${ratio.w} / ${ratio.h}`;
   const modelName = batchModel?.name ?? batch.modelLabel;
-  const promptLabel = batchPromptLabel(batch);
+  const promptLabel = (onChoosePicture && captionText(batch.prompt)) ?? batchPromptLabel(batch);
   const headingPrompt = promptLabel.length > 80 ? `${promptLabel.slice(0, 77)}…` : promptLabel;
   const batchIsVideo = batchModel?.outputsVideo === true;
   const sequenceLabel = sequenceChipLabel(batch);
@@ -310,7 +310,7 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
         moreFocusRef.current = null;
       }}>
         <BatchPrompt
-          prompt={onChoosePicture ? captionText(batch.prompt) ?? promptLabel : promptLabel}
+          prompt={promptLabel}
           {...(onChoosePicture && batch.prompt ? { storedPrompt: batch.prompt } : {})}
           open={promptOpen}
           onClose={() => { setPromptOpen(false); }}

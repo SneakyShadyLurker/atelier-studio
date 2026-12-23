@@ -115,3 +115,87 @@ test('choosing the active scope keeps the Composer docked', async ({ page }) => 
   await page.getByRole('menuitemradio', { name: /^Unsorted/ }).click();
   await expect(action(page, 'Expand composer')).toBeVisible();
 });
+
+for (const from of ['Pinned', 'search']) {
+  test('keyboard Re-roll restores the strip after leaving ' + from, async ({ page }) => {
+    await start(page);
+    if (from === 'Pinned') {
+      await action(page, 'Scope, Unsorted').click();
+      await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
+      await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
+    } else {
+      await action(page, 'Search prompts').click();
+      await page.getByRole('searchbox').fill('courtyard');
+      await expect(strip(page).locator('[data-tile="studio-extra-tile-4-2"]')).toHaveCount(0);
+    }
+    await action(page, 'Re-roll').press('Enter');
+    await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
+    await expect(target(page)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(strip(page)).toHaveAttribute('data-rest', latest);
+  });
+}
+
+test('a later roll preserves refusal Details and its opener', async ({ page }) => {
+  await start(page, '&moderation=1');
+  await page.evaluate(() => {
+    window.__studioMotion?.insert('refused');
+    window.__studioMotion?.fail('refused', true);
+  });
+  await action(page, 'Newer pictures').click();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'refused-tile');
+  await queue(page, 'following');
+  const opener = action(page, 'Details');
+  await opener.press('Enter');
+  const close = action(page, 'Close content check');
+  await expect(close).toBeVisible();
+  await queue(page, 'accepted');
+  await expect(strip(page).locator('[data-tile="queued-tile"]')).toHaveCount(1);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'refused-tile');
+  await expect(close).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(close).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test('Line up names the row and its pictures from the caption', async ({ page }) => {
+  await start(page, '&desk=caption');
+  await action(page, 'Line up').click();
+  const row = page.locator('section[data-batch-id="studio-batch-4"]');
+  const caption = batches[2]?.prompt ?? '';
+  expect(caption.length).toBeGreaterThan(0);
+  await expect(row.getByRole('heading', { level: 2 })).toContainText(caption);
+  await expect(row.getByRole('button', { name: 'Go to picture 2: ' + caption, exact: true })).toHaveCount(1);
+});
+
+test('Line up leaves for Collections without mounting a strip', async ({ page }) => {
+  await start(page);
+  await action(page, 'Line up').click();
+  await expect(strip(page)).toHaveCount(0);
+  await expect(page.getByTestId('lineup-pictures').first()).toBeVisible();
+  await page.evaluate(() => {
+    const observer = new MutationObserver(list => {
+      for (const change of list) {
+        for (const node of change.addedNodes) {
+          if (node instanceof Element && (node.matches('[data-strip]') || node.querySelector('[data-strip]'))) {
+            document.body.dataset.intermediateStrip = 'yes';
+          }
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await action(page, 'Collections').click();
+  await expect(page.getByRole('heading', { name: 'Collections', exact: true }).first()).toBeVisible();
+  await expect(strip(page)).toHaveCount(0);
+  expect(await page.locator('body').getAttribute('data-intermediate-strip')).toBeNull();
+});
+
+test('mouse dwell still selects a sibling after Download', async ({ page }) => {
+  await start(page);
+  await strip(page).locator('[data-front]').hover();
+  const download = page.getByRole('toolbar', { name: /Actions for picture/ }).getByRole('button', { name: 'Download tile' });
+  await download.click();
+  await strip(page).locator('[data-tile="studio-tile-4-1"]').hover();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+});

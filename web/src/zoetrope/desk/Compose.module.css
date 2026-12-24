@@ -634,6 +634,15 @@
 }
 
 @media (width < 360px) {
+  /* All five settings fit without scrolling. */
+  .settings {
+    gap: 5px;
+  }
+
+  .settings button {
+    gap: 0.14em;
+  }
+
   .desk[data-hall]:not([data-keyboard]) > .arrival:has(> div > :is(button, p)) {
     grid-area: message;
   }

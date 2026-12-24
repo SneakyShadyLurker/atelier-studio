@@ -145,8 +145,8 @@ volume they live on.
 - **Gemini BYOK**: each user brings their own Google key, encrypted on the server
 - **Ephemera character cards**: turn a finished image into a character card in
   [Ephemera](#sister-project-ephemera)
-- **Viewing pictures** with zoom, keyboard shortcuts and a background you
-  can set to black, white or **Follow the picture** on desktop and mobile
+- **Viewing pictures** with zoom and keyboard shortcuts in a dark concrete
+  gallery, on desktop and mobile
 
 ## Sister project: Ephemera
 

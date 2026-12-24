@@ -3,7 +3,7 @@ import { useQuery, useQueryClient, type Query, type QueryClient } from '@tanstac
 import { useEffect } from 'react';
 import { historyKeys } from '../api/history';
 import { collectionKeys } from '../api/collections';
-import { refreshHistory } from '../api/historyRefresh';
+import { historyRefreshKeys, refreshHistory } from '../api/historyRefresh';
 import type { HistoryData } from './historyCache';
 import { isHistoryScope } from './historyRetention';
 import { HISTORY_WRITE_MUTATION_KEY, lastHistoryWriteId } from './historyWrites';
@@ -69,6 +69,12 @@ export function mergeWork(client: QueryClient, previous: Jobs = []): Jobs {
   return [...rows.values()];
 }
 
+// A query write can copy unchanged rows when an earlier job leaves the list.
+function unchanged(before: Job | undefined, row: Job) {
+  return before === row || (before?.status === row.status && before.modelId === row.modelId &&
+    before.pending.length === row.pending.length && before.pending.every((id, i) => row.pending[i] === id));
+}
+
 export function followWork(client: QueryClient) {
   const key = collectionKeys.list();
   // The initial collections query can finish before the studio mounts.
@@ -84,7 +90,7 @@ export function followWork(client: QueryClient) {
       for (const [id, row] of current) {
         const fresh = found.get(id);
         if (fresh) current.set(id, later(row, fresh));
-        else if (before.get(id) === row) current.set(id, { ...row, status: 'done', pending: [] });
+        else if (unchanged(before.get(id), row)) current.set(id, { ...row, status: 'done', pending: [] });
       }
       for (const row of active) {
         // A job that finished locally during the request stays finished.
@@ -134,7 +140,10 @@ export async function refreshWork(client: QueryClient, signal: AbortSignal, read
   if (writing()) return;
   const snapshot = readJobs(client) ?? [];
   const visible = new Set<string>();
-  for (const [, data] of client.getQueriesData<HistoryData>({ queryKey: historyKeys.all(), type: 'active' })) {
+  // Collections thumbnails observe history without polling it. Only an
+  // enabled refresh for the same scope and search owns the feed's jobs.
+  for (const [key] of client.getQueriesData({ queryKey: historyRefreshKeys.all(), type: 'active' })) {
+    const data = client.getQueryData<HistoryData>([...historyKeys.all(), key[1]]);
     for (const page of data?.pages ?? []) for (const batch of page.items) visible.add(batch.id);
   }
   // The viewed feed has its own refresh. Local streams also report directly.

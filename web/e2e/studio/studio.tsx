@@ -9,6 +9,15 @@ import '../../src/styles/global.css';
 
 if (!import.meta.env.DEV) throw new Error('Studio preview is dev-only');
 const studioParams = new URLSearchParams(window.location.search);
+// Keep historical studio scenarios explicit. The fresh-profile lane mounts
+// App without seeding a preference. Preserve a choice across reloads.
+if (!studioParams.has('defaultLook')) {
+  try {
+    if (localStorage.getItem('atelier.ui') === null) localStorage.setItem('atelier.ui', 'classic');
+  } catch {
+    // The blocked-storage scenario exercises the real startup fallback.
+  }
+}
 const benchmark = studioParams.get('stripBench') === '1' ? await import('../zoetrope/liveHistory') : null;
 const generatedRows = installOfflineResponses(studioParams, await benchmark?.liveHistory());
 if (studioParams.get('toast') === '1') {

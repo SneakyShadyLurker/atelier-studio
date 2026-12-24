@@ -3,8 +3,9 @@ import { lastTone, readRoom, readUi, saveUi } from './uiChoice';
 
 afterEach(() => { localStorage.clear(); });
 
-test('Classic is the default and only an explicit new look opts in', () => {
-  expect(readUi()).toBe('classic');
+test('fresh storage opens the desk and explicit preferences still win', () => {
+  localStorage.removeItem('atelier.ui');
+  expect(readUi()).toBe('zoetrope');
   localStorage.setItem('atelier.ui', 'expired');
   expect(readUi()).toBe('classic');
   expect(saveUi('zoetrope')).toBe(true);

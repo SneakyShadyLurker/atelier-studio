@@ -191,6 +191,10 @@ test('the actual inline script chooses the room before the app loads', async ({ 
   await page.route('**/api/**', route => route.abort());
   await page.goto('/');
   const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-ui', 'zoetrope');
+  expect(await page.evaluate(() => localStorage.getItem('atelier.ui'))).toBeNull();
+  await page.evaluate(() => { localStorage.setItem('atelier.ui', 'classic'); });
+  await page.reload();
   await expect(root).toHaveAttribute('data-ui', 'classic');
   for (const [room, tone, expected] of [['follow', 'black', 'black'], ['follow', 'white', 'white'],
     ['white', 'black', 'white'], ['black', 'white', 'black']] as const) {
@@ -206,6 +210,22 @@ test('the actual inline script chooses the room before the app loads', async ({ 
     await expect(root).toHaveAttribute('data-room', expected);
     await expect(page.locator('#root')).toBeEmpty();
   }
+});
+
+test('fresh profiles open the strip and a switch back survives a reload', async ({ page }) => {
+  await page.goto(studio + '?defaultLook=1');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-ui', 'zoetrope');
+  await expect(page.locator('[data-strip][data-rest]')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('atelier.ui'))).toBeNull();
+  await page.getByRole('button', { name: zoetrope }).click();
+  await expect(root).toHaveAttribute('data-ui', 'classic');
+  await page.reload();
+  await expect(root).toHaveAttribute('data-ui', 'classic');
+  await page.getByRole('button', { name: classic }).click();
+  await expect(root).toHaveAttribute('data-ui', 'zoetrope');
+  await page.reload();
+  await expect(page.locator('[data-strip][data-rest]')).toBeVisible();
 });
 
 test('blocked storage keeps Classic operable with feedback', async ({ page }) => {

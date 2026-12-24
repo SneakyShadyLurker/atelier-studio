@@ -9,8 +9,15 @@ import { assets } from './proofAssets';
 /** The same decoded artwork as the isolated benchmark, served as real
  * history through the studio fixture. Keep the validation and query path. */
 export async function liveHistory(): Promise<Batch[]> {
-  const sequence = new URLSearchParams(location.search).get('sequence');
+  const scenario = new URLSearchParams(location.search).get('sequence');
+  const sequence = scenario === 'actions' ? 'ready' : scenario;
   const tiles = await assets('video/mp4');
+  if (scenario === 'actions') {
+    // Serve the rig's own silent clip as the stored master and its download.
+    const url = tiles[960]?.clip;
+    if (!url) throw new Error('Missing fixture master');
+    window.__stripMaster = await (await fetch(url)).blob();
+  }
   const base = batches[3];
   if (!base) throw new Error('Missing fixture batch');
   useAtelierStore.getState().rememberStrip(stripScope({ kind: 'unsorted' }, ''), '960');
@@ -31,6 +38,7 @@ export async function liveHistory(): Promise<Batch[]> {
 
 declare global {
   interface Window {
+    __stripMaster?: Blob;
     __stripCounts?: () => { batches: number; pictures: number; clips: number };
   }
 }

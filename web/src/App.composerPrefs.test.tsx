@@ -50,6 +50,7 @@ async function boot(models: readonly Model[], prefs: Record<string, unknown>) {
 beforeEach(() => {
   useAtelierStore.setState(initialAtelierState, true);
   window.localStorage.clear();
+  window.localStorage.setItem('atelier.ui', 'classic');
   window.matchMedia = mock((media: string) => ({ matches: false, media, onchange: null, addEventListener: mock(), removeEventListener: mock(), addListener: mock(), removeListener: mock(), dispatchEvent: () => true }));
 });
 

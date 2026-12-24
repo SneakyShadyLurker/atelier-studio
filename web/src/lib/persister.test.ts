@@ -393,6 +393,21 @@ function storedHistoryData(client: PersistedClient): { pages: unknown[]; pagePar
 const DEFAULT_SCOPE_KEY: QueryKey = ['history', { view: { kind: 'unsorted' }, q: '' }];
 
 describe('boundPersistedHistory (via persistClient)', () => {
+  test('the stored collections exclude transient jobs without changing the live response', async () => {
+    const persister = createIDBPersister('scope-a');
+    const input = clientWithHistory(['collections', 'list'], 0);
+    const query = input.clientState.queries[0];
+    if (!query) throw new Error('Missing fixture');
+    const inventory = { items: [], summary: { totalCount: 2 } };
+    const activeWork = [{ id: 'preview', pending: ['tile'], modelId: 'test', status: 'queued' }];
+    query.state.data = { ...inventory, activeWork };
+    await persister.persistClient(input);
+    await flushPersisterForTests();
+    const stored = await get<PersistedClient>(IDB_KEY);
+    expect(stored?.clientState.queries[0]?.state.data).toEqual(inventory);
+    expect(query.state.data).toEqual({ ...inventory, activeWork });
+  });
+
   test('caps the persisted default-Unsorted slice to the newest 5 pages', async () => {
     const persister = createIDBPersister('scope-a');
     const input = clientWithHistory(DEFAULT_SCOPE_KEY, 8);

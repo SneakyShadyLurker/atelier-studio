@@ -10,8 +10,8 @@ const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors = ''
   values: new Map([...body.matchAll(/--([\w-]+):\s*([^;}]+)/g)].map(([, name = '', value = '']) => [name, value.trim()])),
 }));
 
-function room(theme: 'dark' | 'light', inverse: boolean) {
-  const match = [root, root + '[data-theme]', root + "[data-theme='" + theme + "']"];
+function palette(inverse: boolean) {
+  const match = [root, root + '[data-theme]', root + "[data-theme='dark']"];
   const tokens = new Map<string, string>();
   // The child inherits resolved root values before applying its own rules,
   // even when a parent selector occurs later in the file.
@@ -51,7 +51,7 @@ test('the palette is scoped and contains no chroma, including translucent edges 
   // An inherited Classic shadow or scrim can reintroduce a hue.
   for (const [, name = '', value = ''] of read('tokens.css').matchAll(/--([\w-]+):\s*([^;}]+)/g)) {
     if (/(?:#[\da-f]+|oklch\(|rgba\()/i.test(value) && !/^(?:glass-on-dark-|shadow-(?:photo|text-on-image))/.test(name)) {
-      for (const theme of ['dark', 'light'] as const) expect(room(theme, false).has(name), name).toBe(true);
+      expect(palette(false).has(name), name).toBe(true);
     }
   }
 });
@@ -78,12 +78,11 @@ function luminance(tokens: Map<string, string>, name: string, seen = new Set<str
   return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
-for (const theme of ['dark', 'light'] as const) {
-  test(theme + ' room and its inverse surfaces meet AA', () => {
-    const tokens = room(theme, false);
-    const opposite = room(theme === 'dark' ? 'light' : 'dark', true);
-    expect(opposite).toEqual(tokens);
-    expect(tokens.get('bg')).toBe(theme === 'dark' ? '#000000' : '#ffffff');
+for (const inverse of [false, true]) {
+  test((inverse ? 'surfaces filled with light' : 'the shaded building') + ' meets AA', () => {
+    const tokens = palette(inverse);
+    // There is no second room to fall into.
+    expect(css).not.toContain("[data-theme='light']");
     function check(front: string, back: string, minimum: number) {
       const a = luminance(tokens, front);
       const b = luminance(tokens, back);

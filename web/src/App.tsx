@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { LazyFallback } from './components/LazyFallback';
 import { PromptDraftProvider } from './components/PromptManager/draftStore';
 import { useHistoryHeadProbe } from './hooks/useHistoryHeadProbe';
 import { ViewTransitionGuard } from './components/ViewTransitionGuard';
@@ -32,7 +31,7 @@ function AppContent() {
       <HistoryHeadProbe view={view} q={debouncedQ} />
       {studio.ui === 'classic' ? <ClassicShell studio={studio} /> : (
         <ErrorBoundary fallback={<button type="button" onClick={studio.switchUi}>Back to the old look</button>}>
-          <Suspense fallback={<LazyFallback label="Loading studio" />}>
+          <Suspense fallback={<p role="status" className={styles.opening}>Loading studio</p>}>
             <Zoetrope studio={studio} />
           </Suspense>
         </ErrorBoundary>

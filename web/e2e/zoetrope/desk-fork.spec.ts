@@ -7,11 +7,11 @@ test('a locked picture requires unlocking a word before Roll can replace the dra
   await openDesk(page, '&fork=words');
   await editDraft(page, 'Keep this draft');
   await step(page, 'ArrowLeft', 'studio-tile-4-1');
-  await expect(word(page)).toHaveAttribute('data-locked', 'true');
+  await expect(word(page)).toHaveAttribute('aria-valuetext', /, locked$/);
   await expect(button(page, 'Roll')).toHaveCount(0);
   await expect(desk(page)).toHaveAttribute('data-source', 'front');
   await button(page, 'Unlock all').click();
-  await expect(word(page)).not.toHaveAttribute('data-locked');
+  await expect(word(page)).toHaveAttribute('aria-valuetext', /, unlocked$/);
   await expect(button(page, 'Roll')).toBeEnabled();
 });
 

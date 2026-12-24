@@ -24,6 +24,8 @@ for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768],
     expect(dimensions.bar.bottom).toBeLessThanOrEqual(dimensions.strip.top + 1);
     expect(dimensions.desk.bottom).toBeLessThanOrEqual(height + 1);
     if (height < 510 && width >= 640) expect(dimensions.strip.right).toBeLessThanOrEqual(dimensions.desk.left + 1);
+    // Wide windows stand the slab left of the hall.
+    else if (width >= 1024 && height >= 620) expect(dimensions.strip.left).toBeGreaterThanOrEqual(dimensions.desk.right - 1);
     else expect(dimensions.strip.bottom).toBeLessThanOrEqual(dimensions.desk.top + 1);
     if (width < 768) {
       await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
@@ -96,13 +98,17 @@ for (const promptKind of ['caption', 'long']) {
     for (const [width, height] of [[1024, 768], [360, 640], [390, 844], [667, 375], [720, 395], [844, 390], [1440, 900]] as const) {
       await page.setViewportSize({ width, height });
       await expect(button(page, 'Show full prompt')).toBeVisible();
-      const bounds = await sentence.evaluate(slot => {
+      const measure = () => sentence.evaluate(slot => {
         const rendered = slot.querySelector(':scope > div > span');
         if (!rendered) throw new Error('Missing prompt');
         return { slot: slot.clientHeight, lines: rendered.clientHeight };
       });
-      expect(bounds.lines).toBeGreaterThan(0);
-      expect(bounds.lines, String(width) + ' by ' + String(height)).toBeLessThanOrEqual(bounds.slot);
+      // The type is fitted when the new size has been laid out.
+      await expect.poll(async () => {
+        const { slot, lines } = await measure();
+        return lines > 0 && lines <= slot;
+      }, String(width) + ' by ' + String(height)).toBe(true);
+      const bounds = await measure();
       if (width < 768 && height < 560) {
         expect(bounds.slot).toBeGreaterThanOrEqual(44);
         await expect(sentence).toBeInViewport({ ratio: 0.99 });

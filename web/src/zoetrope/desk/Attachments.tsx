@@ -52,7 +52,7 @@ export function Attachments({ controls, desk }: { controls: ComposerController; 
     </button>
     <DialogShell label={isI2VMode ? 'Source still' : 'References'} open={open} onCancel={close}>
       <div className={styles.panel}>
-        <div className={styles.tools}>
+        <div className={styles.tools} data-lit="">
           <button type="button" onClick={close}>Done</button>
           <button ref={change} type="button" onClick={() => { input.current?.click(); }} disabled={sourceUploading}>{action}</button>
           <input ref={input} hidden type="file" multiple={!isI2VMode && !full} accept={ACCEPTED_REF_ACCEPT}

@@ -203,3 +203,26 @@
   inset: calc(var(--visible-bottom) - var(--visible-height)) 0 auto;
   height: var(--visible-height);
 }
+
+/* Before the building stands: a line of light in the dark, and only when
+   loading takes long enough to notice. */
+.opening {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  animation: global(atelier-fade-in) var(--dur-overlay) 400ms var(--ease-out) backwards;
+}
+
+.opening::before {
+  content: '';
+  width: 180px;
+  height: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 14px #ffffff80;
+}

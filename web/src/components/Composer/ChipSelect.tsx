@@ -270,7 +270,7 @@ export default function ChipSelect<TValue extends string | number>({
         <span className={styles.chipVal} data-tip={valueTitle}>
           {valueDisplay}
         </span>
-        {!textClass && <I.caret className={styles.chipCaret} />}
+        <I.caret className={textClass ? undefined : styles.chipCaret} />
       </button>
       {open && createPortal(
         <div ref={menuRootRef} data-chip-menu-root="true">

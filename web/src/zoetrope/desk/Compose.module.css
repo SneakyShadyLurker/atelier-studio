@@ -1,7 +1,16 @@
 :global(:root[data-ui='zoetrope']) {
   /* The desk rows follow the same control size on every device. */
   --desk-control: 44px;
-  --desk-height: clamp(272px, 35svh, 344px);
+  --desk-height: clamp(412px, 43svh, 500px);
+}
+
+@media (height < 620px) {
+  :global(:root[data-ui='zoetrope']) {
+    --desk-height: clamp(236px, 44svh, 272px);
+    --block-h: 0px;
+    --block-lip: 0px;
+    --sun-y: -900px;
+  }
 }
 
 .desk {
@@ -26,11 +35,14 @@
   text-align: left;
 }
 
+/* A file held over the desk: the light comes to meet it. */
 .desk[data-drag] {
-  box-shadow: inset 0 0 0 2px var(--ink);
+  background: radial-gradient(80% 70% at 50% 50%, #ffffff47, transparent);
 }
 
 .arrival {
+  position: relative;
+  z-index: 1;
   grid-area: arrival;
 }
 
@@ -42,6 +54,17 @@
 .status:has([data-word-preview]) .readouts:not([data-inventory]),
 .status:has([data-inventory]) > :first-child {
   display: none;
+}
+
+/* These rows scroll. Light that reaches past the last word would count as
+   more to scroll to, so here it stays within its word. */
+.tools,
+.settings,
+.readouts,
+.bed {
+  --glow-reach: 0px;
+  --slot-grow: 1;
+  --ring-offset: -2px;
 }
 
 .tools,
@@ -61,13 +84,16 @@
 
 .tools {
   grid-area: tools;
-  gap: 18px;
+  gap: 26px;
 }
 
 .settings {
   grid-area: settings;
-  gap: 0.35em;
-  font-size: var(--text-lg);
+  gap: 0.36em;
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-size: var(--text-display);
+  line-height: 1;
 }
 
 .readouts [data-danger] {
@@ -96,33 +122,10 @@
 .tools button,
 .settings button,
 .readouts button {
-  display: inline-flex;
+  --slot-inset: 7px;
   flex: none;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
   min-width: var(--desk-control);
   min-height: var(--desk-control);
-  padding: 0;
-  border: none;
-  color: var(--ink);
-  background: transparent;
-  font-size: inherit;
-  font-weight: 500;
-}
-
-.settings button,
-.readouts button,
-.tools button[aria-expanded='true'] {
-  text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.24em;
-}
-
-.tools button:disabled,
-.tools button[aria-disabled='true'],
-.settings button:disabled {
-  color: var(--ink-3);
 }
 
 .choice {
@@ -150,35 +153,79 @@
   text-overflow: ellipsis;
 }
 
+/* An opening in the block, filled with light. The pointer moves the bright
+   spot inside it (--gx, --gy); a press shuts it to a slit and lets go. */
 .generate {
+  --gx: 50%;
+  --gy: 120%;
+  --text-display: 3rem;
   grid-area: generate;
-  place-self: end;
-  display: grid;
-  place-content: center;
+  position: relative;
+  align-self: center;
+  display: flex;
   align-items: center;
-  width: clamp(110px, 17svh, 164px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: none;
-  padding: 0;
-  color: var(--bg);
-  background: var(--ink);
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 3px 20px 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--cut-sun);
+  background: radial-gradient(240px 130px at var(--gx) var(--gy), #ffffff, transparent), linear-gradient(100deg, #ffffff 30%, #ededed);
+  box-shadow: 0 0 6px #ffffffd9, 0 0 34px 5px #ffffff73, 0 0 110px 22px #ffffff3d;
   font-family: var(--serif);
-  --text-display: clamp(1.75rem, 3.6svh, 2.25rem);
   font-size: var(--text-display);
+  font-weight: 600;
   line-height: 1;
-  font-weight: 400;
+  letter-spacing: -0.022em;
+  text-align: left;
+  white-space: nowrap;
+  transition: box-shadow var(--dur-settle) var(--ease-out), filter var(--dur-settle) var(--ease-out),
+    clip-path var(--dur-hover) var(--ease-view);
+}
+
+/* The thickness of the block above the opening. */
+.generate::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(#6f6f6f, #c9c9c9);
 }
 
 .generate:disabled,
 .generate[aria-disabled='true'] {
-  background: var(--ink-3);
+  color: #8d8d8d;
+  background: #121212;
+  box-shadow: inset 0 6px 10px #000000;
+}
+
+.generate:is(:disabled, [aria-disabled='true'])::before {
+  background: #000000;
+}
+
+.generate:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 6px;
+}
+
+.generate:active:not(:disabled, [aria-disabled='true']) {
+  filter: brightness(0.74);
+  box-shadow: 0 0 10px #ffffff66;
+  transition-duration: 0ms;
 }
 
 .count {
-  padding-top: 5px;
-  font-family: var(--sans);
-  font-size: var(--text-sm);
+  --text-display: 1.5rem;
+  color: #2b2b2b;
+  font-size: var(--text-display);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.generate:is(:disabled, [aria-disabled='true']) .count {
+  color: inherit;
 }
 
 .editing {
@@ -197,11 +244,11 @@
   padding: 4px;
   resize: none;
   border: none;
-  background: var(--bg-sunk);
+  background: #090909e6;
   font-family: var(--sans);
   font-size: var(--text-base);
   color: var(--ink);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 .resolved {
@@ -220,9 +267,8 @@
   overflow-y: auto;
   padding: 20px;
   color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line-control);
-  border-radius: var(--radius-panel);
+  background: linear-gradient(#101010d9, #0b0b0be0), url('../../assets/concrete/slab.avif') 0 0 / 543px auto;
+  box-shadow: 0 -1px 0 #ffffffd9, 0 30px 90px #000000;
 }
 
 .panel img {
@@ -231,33 +277,72 @@
 }
 
 @media (hover: hover) {
-  .tools button:hover:not(:disabled) {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
-
-  .generate:hover:not(:disabled) {
-    background: var(--ink-2);
+  .generate:hover:not(:disabled, [aria-disabled='true']) {
+    box-shadow: 0 0 26px 6px #ffffff, 0 0 110px 34px #ffffffa6;
   }
 }
 
-@media (width < 1024px) {
-  .desk {
-    gap: 0 8px;
+/* Low windows and the docked desk of Line up: Generate beside the rows. */
+.desk:not([data-hall]) .generate {
+  align-self: end;
+  width: clamp(180px, 22cqw, 260px);
+}
+
+@media (height < 620px) {
+  .generate {
+    align-self: end;
+    width: 200px;
+    --text-display: 2.25rem;
+  }
+}
+
+/* The hall: the desk is the slab, one row per course of concrete, with
+   Generate in the block at its foot. */
+@media (height >= 620px) {
+  .desk[data-hall] {
+    grid-template-areas:
+      'actions actions arrival'
+      'message message message'
+      'sentence sentence sentence'
+      'facts full status'
+      'alert alert alert'
+      'settings settings settings'
+      'tools tools tools'
+      'generate generate generate';
+    grid-template-columns: minmax(0, 1fr) auto fit-content(62%);
+    /* The rows for a message and an alert only open while they hold one. */
+    grid-template-rows: 48px auto minmax(0, 1fr) var(--desk-control) auto var(--desk-control) var(--desk-control) calc(var(--block-h) + var(--block-lip) + 4px);
+    gap: 0 12px;
+    padding-block: 0;
   }
 
-  .settings {
-    font-size: var(--text-md);
+  .desk[data-hall] .generate {
+    align-self: end;
+    margin-bottom: calc((var(--block-h) - 56px) / 2);
   }
 }
 
 @media (width < 768px) {
   :global(:root[data-ui='zoetrope']) {
-    --desk-height: clamp(302px, 41svh, 360px);
+    --desk-height: clamp(376px, 50svh, 470px);
   }
 
-  .desk {
-    grid-template-columns: minmax(0, 1fr) var(--desk-control) 56px;
+  .settings,
+  .tools {
+    --text-display: 1.4375rem;
+  }
+
+  .generate {
+    --text-display: 2.75rem;
+    padding-inline: 16px;
+  }
+}
+
+/* The docked desk of Line up stays compact: its rows and Generate share
+   the foot of a phone. */
+@media (width < 768px) {
+  .desk:not([data-hall]) {
+    grid-template-columns: minmax(0, 1fr) var(--desk-control) 60px;
     grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
     grid-template-areas:
       'actions actions arrival'
@@ -267,24 +352,171 @@
       'settings settings settings'
       'tools generate generate';
     padding-block: 4px 8px;
-    gap: 0 4px;
+    gap: 0 8px;
   }
 
-  /* Only the strip can give an empty actions row to the prompt. Line up
-     always needs the full row for its Minimize button. */
-  .desk[data-source='draft']:not([data-desk-batch]):not([data-keyboard]):not(:has(.fold, .arrival button, .arrival p)) {
-    grid-template-rows: 0 minmax(0, 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
+  .desk:not([data-hall]) .generate {
+    --text-display: 1.75rem;
+    justify-content: center;
+    width: 112px;
+    min-height: var(--desk-control);
+    padding-inline: 8px;
   }
 
-  .tools {
+}
+
+/* With a message and an alert at once a phone's desk is full: the words keep
+   one line and the desk scrolls. */
+@media (width < 768px) and (height >= 620px) {
+  .desk[data-hall] {
+    grid-template-rows: 48px auto minmax(var(--desk-control), 1fr) var(--desk-control) auto var(--desk-control) var(--desk-control) calc(var(--block-h) + var(--block-lip) + 4px);
+    overflow-y: auto;
+  }
+}
+
+@media (width < 768px) and (620px <= height < 720px) {
+  :global(:root[data-ui='zoetrope']) {
+    --block-h: 68px;
+    --block-lip: 8px;
+    --desk-height: clamp(352px, 55svh, 384px);
+  }
+
+  .desk[data-hall] {
+    grid-template-rows: var(--desk-control) auto minmax(var(--desk-control), 1fr) var(--desk-control) auto var(--desk-control) var(--desk-control) calc(var(--block-h) + var(--block-lip) + 2px);
+  }
+}
+
+/* Wide windows: the slab holds the words, the floor holds the picture's own
+   controls, and the desk itself draws nothing. */
+@media (width >= 1024px) and (height >= 620px) {
+  .desk[data-hall] {
+    /* The row of controls under the picture, measured at each step of
+       Desk.module.css. The history buttons keep clear of it. */
+    --front-controls: 530px;
+    position: static;
+    height: auto;
+    align-self: stretch;
+    padding: calc(var(--bar-h) * 0.62 + clamp(4.5rem, 6.35vw, 7.5rem) + 38px - var(--bar-h)) 20px 0 max(var(--page-margin), env(safe-area-inset-left));
+    grid-template-areas:
+      'sentence sentence sentence'
+      'facts full status'
+      'alert alert alert'
+      'settings settings settings'
+      'tools tools tools'
+      'generate generate generate';
+    grid-template-rows: minmax(0, 1fr) 38px auto var(--desk-control) 64px calc(var(--block-h) + var(--block-lip) + 28px);
+    row-gap: 4px;
+  }
+
+  .desk[data-hall] .settings button {
+    --slot-inset: 8px;
+  }
+
+  .desk[data-hall] .generate {
+    width: min(430px, 100% - 170px);
+    min-height: 70px;
+    margin-bottom: calc((var(--block-h) - 70px) / 2);
+    padding-inline: 24px;
+    --text-display: 3.75rem;
+  }
+
+  .desk[data-hall] .settings {
+    --text-display: 1.375rem;
+  }
+
+  .desk[data-hall] .settings button {
+    gap: 0.22em;
+  }
+
+  .desk[data-hall] .settings button > svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .desk[data-hall] > .arrival {
+    position: absolute;
+    left: calc(var(--slab-w) + var(--page-margin));
+    bottom: calc(var(--floor-h) - 60px);
+    max-width: calc(100vw - var(--slab-w) - 2 * var(--page-margin) - var(--front-controls) - 12px);
+  }
+
+  .desk[data-hall] > [role='group'][aria-label='Batch actions'] {
+    position: absolute;
+    right: max(var(--page-margin), env(safe-area-inset-right));
+    bottom: calc(var(--floor-h) - 60px);
+  }
+
+  /* The channel cast into the slab: it runs in from the building's edge. */
+  .desk[data-hall] .tray {
+    position: relative;
+    z-index: 0;
+    align-self: center;
+    height: 56px;
+    margin-right: 20px;
+  }
+
+  .desk[data-hall] .tray::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 -20px 0 calc(-1 * max(var(--page-margin), env(safe-area-inset-left)));
+    background: linear-gradient(#000000, #0c0c0c 30%, #101010);
+    box-shadow: inset 0 9px 10px -4px #000000, inset -1px 0 0 #ffffff24, 0 1.5px 0 #ffffffb8, 0 2px 8px #ffffff2e;
+  }
+
+  .desk[data-hall] .tools {
+    position: static;
+    height: 100%;
+    gap: 22px;
+    overflow-x: auto;
+  }
+
+  .desk[data-hall] .extra {
+    display: contents;
+  }
+
+  .desk[data-hall] .tools .moreTools {
+    display: none;
+  }
+
+  .desk[data-hall] .tools .shortIcon {
+    display: block;
+  }
+
+  /* Enhance generates too, so it stands beside Generate on the block. */
+  .desk[data-hall] .tools [data-enhance] {
+    --text-display: 1.8125rem;
+    position: absolute;
+    top: calc(56px + 33px + var(--block-lip) + var(--block-h) / 2 - 22px);
+    left: min(478px, 100% - 122px);
+    height: var(--desk-control);
+  }
+
+  .desk[data-hall] .tools button {
+    --slot-inset: 0px;
+    height: 100%;
+  }
+}
+
+@media (1024px <= width < 1560px) and (height >= 620px) {
+  .desk[data-hall] {
+    --front-controls: 460px;
+  }
+}
+
+@media (1024px <= width < 1400px) and (height >= 620px) {
+  .desk[data-hall] {
+    --front-controls: 354px;
+  }
+}
+
+@media (1024px <= width < 1200px) and (height >= 620px) {
+  .desk[data-hall] {
+    --front-controls: 284px;
+  }
+
+  .desk[data-hall] .tools {
     gap: 12px;
-  }
-
-  .generate {
-    width: 104px;
-    height: 48px;
-    border-radius: var(--radius-panel);
-    --text-display: 1.5rem;
   }
 }
 
@@ -316,34 +548,186 @@
   }
 }
 
+/* Short, narrow windows keep the same courses, with Generate at the end of
+   the tools. Both stand in one row, so its width never depends on the row
+   of facts above. What does not fit scrolls. From 640 px on, windows below
+   510 px stand the desk beside the picture instead. */
+@media (width < 768px) and (510px <= height < 620px), (width < 640px) and (height < 620px) {
+  .desk[data-hall]:not([data-keyboard]) {
+    grid-template-areas:
+      'actions actions arrival'
+      'message message message'
+      'sentence sentence sentence'
+      'facts full status'
+      'alert alert alert'
+      'settings settings settings'
+      'tools tools tools'
+      'generate generate generate';
+    grid-template-columns: minmax(0, 1fr) auto fit-content(46%);
+    grid-template-rows: var(--desk-control) auto minmax(var(--desk-control), 1fr) var(--desk-control) auto var(--desk-control) 48px auto;
+    gap: 0 12px;
+    overflow-y: auto;
+  }
+
+  .desk[data-hall]:not([data-keyboard]) .generate {
+    --text-display: 1.75rem;
+    grid-area: tools;
+    justify-self: end;
+    align-self: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100px;
+    min-height: var(--desk-control);
+    padding-inline: 4px;
+  }
+
+  .desk[data-hall]:not([data-keyboard]) .tray {
+    margin-inline-end: 106px;
+  }
+
+  /* More tools opens inside the part of the desk above it. */
+  .desk[data-hall] .extra {
+    max-height: 168px;
+  }
+}
+
+@media (width < 768px) and (510px <= height < 620px) {
+  :global(:root[data-ui='zoetrope']) {
+    --desk-height: clamp(276px, 50svh, 300px);
+  }
+}
+
+/* Where the page has to scroll, the wall still starts under the pictures. */
+@media (width < 360px) {
+  :global(:root[data-ui='zoetrope']) {
+    --slab-top: max(100svh - var(--desk-height), var(--bar-h) + 128px);
+  }
+}
+
+/* The narrowest phones have no room for Generate beside five tools. */
+@media (width < 360px) and (height < 620px) {
+  .desk[data-hall]:not([data-keyboard]) .generate {
+    grid-area: generate;
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .desk[data-hall]:not([data-keyboard]) .tray {
+    margin-inline-end: 0;
+  }
+}
+
+@media (width < 360px) and (510px <= height < 620px) {
+  :global(:root[data-ui='zoetrope']) {
+    --desk-height: 316px;
+  }
+}
+
+/* A sentence never fits beside the picture's controls on a phone, and on the
+   narrowest not even a word does. */
+@media (width < 768px), (height < 510px) {
+  .desk[data-hall]:not([data-keyboard]) > .arrival:has(> div > p) {
+    grid-area: message;
+    /* On the left, out of the sunbeam. */
+    justify-self: start;
+  }
+}
+
+@media (width < 360px) {
+  .desk[data-hall]:not([data-keyboard]) > .arrival:has(> div > :is(button, p)) {
+    grid-area: message;
+  }
+
+  .desk[data-hall]:not([data-keyboard]) > [role='group'][aria-label='Batch actions'] {
+    grid-column-end: -1;
+  }
+}
+
+@media (width < 768px) {
+  .desk[data-hall]:not([data-keyboard], :has(> .arrival > div > button)) > [role='group'][aria-label='Batch actions'] {
+    grid-column-end: -1;
+  }
+}
+
+/* A strip of a window: the field and Generate share a row, so both show. */
+@media (360px <= width < 640px) and (height < 420px) {
+  .desk[data-hall]:not([data-keyboard]) .generate {
+    grid-area: sentence;
+    align-self: end;
+  }
+
+  .desk[data-hall]:not([data-keyboard]) .tray {
+    margin-inline-end: 0;
+  }
+
+  .desk[data-hall]:not([data-keyboard]) [data-sentence] {
+    margin-inline-end: 124px;
+  }
+}
+
+@media (height >= 620px), (width < 768px) and (510px <= height < 620px), (width < 640px) and (height < 620px) {
+  /* What stops a generation gets a row of its own. */
+  .desk[data-hall]:not([data-keyboard]) > .status:has([data-inventory]) {
+    grid-area: alert;
+  }
+
+  /* A draft has no picture to describe: its messages take that place.
+     Beside Show full prompt they keep clear of it. */
+  .desk[data-hall]:not([data-desk-batch], [data-keyboard], :has([data-inventory])) .status,
+  .desk[data-hall]:not([data-keyboard]):has([data-word-preview]) .status {
+    grid-column-start: 1;
+  }
+
+  .desk[data-hall]:not([data-keyboard], :has([data-inventory])):has([data-draft-full]) .status {
+    grid-column: 1 / 2;
+  }
+}
+
+.desk[data-hall]:has([data-draft-full]) > [data-runs-out] {
+  display: none;
+}
+
 .bed {
+  /* Lower than the hall's slab: the pictures behind it matter more. */
+  --desk-height: clamp(272px, 35svh, 344px);
   position: fixed;
   inset: auto 0 var(--keyboard-inset, 0px);
   z-index: var(--z-composer);
   padding-block-end: env(safe-area-inset-bottom);
-  background: var(--bg);
-  border-top: 1px solid var(--line);
+  background: linear-gradient(#0c0c0ccc, #090909e0), url('../../assets/concrete/face.avif') 0 0 / 1006px auto;
+  box-shadow: 0 -1px 0 #ffffffb3, 0 -2px 14px #ffffff26, 0 -30px 60px #000000a6;
+}
+
+/* No sunbeam reaches the docked desk, so none of its letters turn dark. */
+.bed [data-cut] {
+  --cut-sun: var(--cut-shade);
+}
+
+/* The tools keep the 600 px that show their words. */
+.desk:not([data-hall]) .generate {
+  max-width: 240px;
+}
+
+/* A nearer light than on the block: the row it stands in is lower. */
+.bed .generate:not(:disabled, [aria-disabled='true']) {
+  box-shadow: 0 0 6px #ffffffb3, 0 0 24px 2px #ffffff4d;
 }
 
 .bed .desk {
-  width: min(920px, 100% - 48px);
+  /* The desk scrolls, so the light around Generate needs room inside it. */
+  width: min(920px, 100%);
   margin-inline: auto;
-  padding-inline: 0;
+  padding-inline: 12px 28px;
   max-height: var(--keyboard-available-height, 100dvh);
   overflow-y: auto;
 }
 
 .fold {
-  display: flex;
-  align-items: center;
+  z-index: 1;
+  --text-display: 1.375rem;
+  --slot-inset: 6px;
+  justify-self: end;
   gap: 12px;
-  min-height: var(--desk-control);
-  min-width: var(--desk-control);
-  padding: 0;
-  background: transparent;
-  color: var(--ink);
-  border: none;
-  font-size: var(--text-md);
   grid-area: actions;
 }
 
@@ -365,11 +749,6 @@
   min-height: var(--desk-control);
   padding-inline: 12px 0;
   white-space: nowrap;
-  border: none;
-  border-inline-start: 1px solid var(--line-control);
-  background: transparent;
-  color: var(--ink);
-  font-size: var(--text-md);
 }
 
 .bed [data-collapsed='true'] > :not(.fold, .foldQueue) {
@@ -396,8 +775,12 @@
 }
 
 @media (width < 768px) {
+  .bed {
+    --desk-height: clamp(302px, 41svh, 360px);
+  }
+
   .bed .desk {
-    width: calc(100% - 32px);
+    padding-inline: 16px;
   }
 
   /* The caption row is empty while editing. After Done it must fit
@@ -408,10 +791,14 @@
   }
 }
 
-@media (width >= 768px) and (height < 560px) {
+@media (width >= 768px) and (height < 620px) {
   /* The short desk normally leaves 56px for editing. A resolved line
      needs room below the field. Keep specificity low so the side-by-side
      strip layout below 510px can still use its full-height rows. */
+  :global(:root[data-ui='zoetrope']):has([data-hall] [data-resolved]) {
+    --desk-height: 268px;
+  }
+
   .desk:has([data-resolved]):where(:not([data-collapsed], [data-keyboard])) {
     grid-template-rows: var(--desk-control) minmax(min-content, 1fr) var(--status-row) var(--desk-control) var(--desk-control);
     height: auto;
@@ -465,10 +852,11 @@
 @media (width >= 640px) and (height < 510px) {
   .desk[data-desk-batch],
   .desk[data-source='draft']:not(:has(.fold)) {
-    grid-template-columns: minmax(0, 1fr) var(--desk-control) 56px;
-    grid-template-rows: var(--desk-control) minmax(56px, 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
+    grid-template-columns: minmax(0, 1fr) var(--desk-control) minmax(60px, max-content);
+    grid-template-rows: var(--desk-control) auto minmax(56px, 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
     grid-template-areas:
       'actions actions arrival'
+      'message message message'
       'sentence sentence sentence'
       'facts full full'
       'status status status'
@@ -480,12 +868,20 @@
     overflow-y: auto;
   }
 
-  .desk:not(:has(.fold)) .generate {
-    width: 104px;
-    height: 48px;
-    border-radius: var(--radius-panel);
-    --text-display: 1.5rem;
+  /* Messages have their own row here, so the facts can use all of theirs. */
+  .desk[data-desk-batch] > [data-runs-out] {
+    grid-column: 1 / -1;
   }
+
+  .desk:not(:has(.fold)) .generate {
+    --text-display: 1.75rem;
+    align-self: center;
+    justify-content: center;
+    width: 100%;
+    min-height: var(--desk-control);
+    padding-inline: 8px;
+  }
+
 }
 
 /* Position against the panned visual viewport. Keep every editing tool
@@ -517,17 +913,75 @@
 }
 
 .desk[data-keyboard] .generate {
+  align-self: center;
+  justify-content: center;
   width: 108px;
   height: 48px;
-  border-radius: var(--radius-panel);
+  min-height: 0;
+  margin: 0;
+  padding: 3px 8px 0;
   --text-display: 1.5rem;
+}
+
+/* Compact buttons drop the number of images, which the settings line has.
+   How many prompts a press sends stands nowhere else, so its number stays. */
+.desk[data-keyboard] .count:not([data-prompts]),
+.desk[data-keyboard] .count > span {
+  display: none;
+}
+
+@media (width < 768px) {
+  .desk:not([data-hall]) .count:not([data-prompts]),
+  .desk:not([data-hall]) .count > span {
+    display: none;
+  }
+}
+
+@media (width < 768px) and (height < 620px), (height < 510px) {
+  .count:not([data-prompts]),
+  .count > span {
+    display: none;
+  }
+}
+
+/* Room for three digits, the most a queue can hold. */
+.desk[data-keyboard] .generate:has([data-prompts]) {
+  --text-display: 1.4375rem;
+  gap: 5px;
+}
+
+.desk[data-keyboard] .count[data-prompts] {
+  --text-display: 1.125rem;
+}
+
+@media (width < 768px) {
+  .desk:not([data-hall]) .generate:has([data-prompts]) {
+    --text-display: 1.4375rem;
+    gap: 5px;
+  }
+
+  .desk:not([data-hall]) .count[data-prompts] {
+    --text-display: 1.125rem;
+  }
+}
+
+@media (360px <= width < 768px) and (height < 620px), (height < 510px) {
+  .desk.desk[data-hall] .generate:has([data-prompts]) {
+    --text-display: 1.4375rem;
+    gap: 5px;
+  }
+
+  .desk .count[data-prompts] {
+    --text-display: 1.125rem;
+  }
 }
 
 .desk[data-keyboard='short'][data-source='draft']:not([data-collapsed]) {
   grid-template-areas:
-    'sentence generate'
-    'settings tools'
-    'status status';
+    'sentence sentence generate'
+    'settings tools tools'
+    'status status status';
+  grid-template-columns: minmax(0, 1fr) min(20vw, 104px) 108px;
   grid-template-rows: minmax(48px, 1fr) var(--desk-control) var(--status-row);
 }
 
@@ -613,18 +1067,17 @@
 }
 
 @container desk-settings (width < 480px) {
-  .settings [data-qualifier] {
+  .settings [data-qualifier],
+  .settings [data-joint] {
     display: none;
+  }
+
+  .settings {
+    gap: 14px;
   }
 
   .settings > button {
-    max-width: 32cqi;
-  }
-}
-
-@container desk-settings (width < 290px) {
-  .settings [data-with] {
-    display: none;
+    max-width: 44cqi;
   }
 }
 
@@ -666,10 +1119,10 @@
     max-height: min(210px, 45dvh);
     overflow: auto;
     overscroll-behavior: contain;
-    padding: 4px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-panel);
-    background: var(--bg);
+    padding: 4px 16px 10px;
+    background: linear-gradient(#0d0d0de6, #0d0d0de6), url('../../assets/concrete/face.avif') 0 0 / 1006px auto;
+    box-shadow: 0 -1px 0 #ffffffcc, 0 18px 50px #000000d9;
+    animation: global(open-slot-up) var(--dur-settle) var(--ease-view) backwards;
   }
 
   .extra > button {
@@ -680,11 +1133,10 @@
 @container desk-tools (width < 440px) {
   .tools[data-desk-tools] {
     gap: 0;
+    justify-content: space-between;
   }
 
   .tools[data-desk-tools] > button {
-    flex: 1 1 var(--desk-control);
-    max-width: 60px;
     gap: 2px;
   }
 
@@ -709,8 +1161,6 @@
   }
 
   .extra > [data-enhance]:only-child {
-    flex: 1 1 var(--desk-control);
-    max-width: 60px;
     justify-content: center;
   }
 }

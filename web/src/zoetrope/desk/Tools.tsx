@@ -69,11 +69,11 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
       }}>Done</button>
         : <>
           {(desk.front !== undefined || !storedDraft) && <button type="button" aria-label="Expand composer" data-tip="Edit your draft" onClick={resumeDraft}>
-            {storedDraft ? <I.layers /> : <I.plus />}<span className={styles.wordLabel}>{desk.front && storedDraft ? 'Draft' : null}</span>
+            {storedDraft ? <I.layers /> : <I.plus />}<span className={styles.wordLabel}>{storedDraft ? 'Draft' : 'New'}</span>
           </button>}
           {(desk.front !== undefined || storedDraft) && <button type="button" aria-label="Edit prompt" data-edit-sentence="" inert={desk.changing || undefined}
             data-tip={desk.front ? 'Edit this picture’s prompt' : 'Edit your draft'} onClick={desk.edit}>
-            {desk.front ? <><I.pencil className={styles.shortIcon} /><span className={styles.wordLabel}>Edit</span></> : <I.pencil />}
+            <I.pencil className={styles.shortIcon} /><span className={styles.wordLabel}>Edit</span>
           </button>}
         </>}
       <Attachments desk={desk} controls={controls} />

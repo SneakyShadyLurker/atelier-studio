@@ -147,9 +147,15 @@
   }
 }
 
+/* A menu is an opening in the wall, filled with light. */
 :global(:root[data-ui='zoetrope']) .panel {
-  background: var(--bg);
-  border-color: var(--line-control);
+  background: linear-gradient(#a8a8a8, transparent) 0 0 / 100% 4px no-repeat, var(--bg);
+  border: 0;
+  box-shadow: 0 0 6px #ffffffb3, 0 0 70px 14px #ffffff47, 0 24px 60px #000000b3;
+}
+
+:global(:root[data-ui='zoetrope']) .popover:not([data-closing]) {
+  animation: global(open-slot) var(--dur-settle) var(--ease-view) backwards;
 }
 
 :global(:root[data-ui='zoetrope']) .backdrop {
@@ -158,11 +164,37 @@
 }
 
 :global(:root[data-ui='zoetrope']) .row {
-  font-size: var(--text-md);
+  border-radius: 0;
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+/* The row under the pointer closes: dark, with light letters. */
+:global(:root[data-ui='zoetrope']) .row:focus-visible:not(:disabled, [aria-disabled='true']),
+:global(:root[data-ui='zoetrope']) .row:active:not(:disabled, [aria-disabled='true']) {
+  --ink: #f7f7f7;
+  --ink-2: #cfcfcf;
+  --ink-3: #b0b0b0;
+  --focus-ring: #070707;
+  color: var(--ink);
+  background: #070707;
+  transform: none;
+}
+
+@media (hover: hover) {
+  :global(:root[data-ui='zoetrope']) .row:hover:not(:disabled, [aria-disabled='true']) {
+    --ink: #f7f7f7;
+    --ink-2: #cfcfcf;
+    --ink-3: #b0b0b0;
+    color: var(--ink);
+    background: #070707;
+  }
 }
 
 :global(:root[data-ui='zoetrope']) .row:is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
-  background: var(--soft);
+  background: transparent;
   color: var(--ink-3);
   opacity: 1;
 }
@@ -170,4 +202,10 @@
 :global(:root[data-ui='zoetrope']) .row[aria-busy='true'] {
   opacity: 1;
   cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(:root[data-ui='zoetrope']) .popover:not([data-closing]) {
+    animation: none;
+  }
 }

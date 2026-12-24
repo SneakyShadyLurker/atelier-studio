@@ -31,7 +31,8 @@ test('Classic never opens the collections manager, including on a switch', async
   await start(page);
   await expect(button(page, campaign)).toBeVisible();
   await expect(page).toHaveURL(/\?view=collections$/);
-  await page.getByRole('button', { name: 'Back to the old look' }).click();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('menuitem', { name: 'Back to the old look' }).click();
   await expect(page.getByTestId('canvas-scroller')).toBeVisible();
   await expect(page).toHaveURL(/index\.html$/);
 });
@@ -69,7 +70,9 @@ test('scopes load near the viewport and keyboard selection opens the chosen pict
 
 test('Back restores the search, New collection focuses a blank name, and edits and delete keep their target', async ({ page }) => {
   await start(page, 1440, studio + '&q=brass');
-  await page.getByRole('button', { name: 'Collections', exact: true }).click();
+  // An open search moves the page links into the Menu.
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('menuitemradio', { name: 'Collections' }).click();
   await expect(page).toHaveURL(/\?view=collections$/);
   await expect(button(page, 'Archive all')).toBeVisible();
   await page.goBack();

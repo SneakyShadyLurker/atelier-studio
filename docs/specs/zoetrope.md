@@ -4,6 +4,10 @@ New browsers open Zoetrope by default. Classic remains available during the [M7 
 Visual reference: `docs/plans/zoetrope-mockup/index.html` (open the file in a browser; `overview.png` for a glance). It is kept locally and not in the repository.
 Base commit: `a9a98a5`.
 
+## Changed on 2026-12-24
+
+The look became one dark concrete building. This replaces R20 (there is no white room and nothing samples the picture's brightness), the white room in R21, the plain sans for controls in R22, and the room and theme controls in R24. The switch back to Classic (R37) moved into the Menu, except in very wide windows. See "The building" in [web conventions](../web-conventions.md#the-building-zoetrope). Everything else below still holds.
+
 ## Why
 
 The operator called the current UI "too uninspired, standard and boring" and asked for something artistic, premium, polished and seamless that loses no functionality. They chose the Zoetrope mockup, in black, white and greys, and rejected its circular 3D carousel ("so oldschool 2000s"). The flat slits replaced it.

@@ -56,6 +56,8 @@ test('dragging over the text model note does not move the strip', async ({ page 
   const note = page.getByRole('dialog', { name: 'Tell Story needs a text model.' });
   const sentence = note.getByText('Tell Story needs a text model.', { exact: true });
   await expect(sentence).toBeVisible();
+  // The note opens like a slot. Until then the strip is still in reach there.
+  await note.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => undefined));
   const box = await sentence.boundingBox();
   if (!box) throw new Error('Missing text model note');
   await page.mouse.move(box.x + 5, box.y + box.height / 2);

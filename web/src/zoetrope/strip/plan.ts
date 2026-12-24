@@ -39,20 +39,22 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
   const focus = items[index];
   if (!focus) return [];
   const { width, height, touch } = view;
-  const phone = width < 768;
+  const phone = width < 480;
   const gutter = touch ? 44 : phone ? 16 : Math.min(width * 0.03, 44);
   const ratio = getRatioDefinition(focus.ratio);
   const aspect = ratio.w / ratio.h;
-  const front = Math.min(height * aspect, width * (phone ? 0.7 : 0.58), width - gutter * 2);
+  const front = Math.min(height * aspect, width * (phone ? 0.7 : width < 900 ? 0.66 : 0.58), width - gutter * 2);
   let first = index;
   let last = index;
   while (items[first - 1]?.batchId === focus.batchId) first--;
   while (items[last + 1]?.batchId === focus.batchId) last++;
   const siblings = last - first;
-  const budget = width * (phone ? 0.88 : 0.66);
-  const sibling = Math.min(front, Math.max(phone ? 14 : 46, (budget - front) / Math.max(1, siblings) - 8));
-  const openWidth = front + siblings * (sibling + 8);
-  const localFront = (index - first) * (sibling + 8);
+  // The pier of concrete left between two openings.
+  const openGap = phone ? 8 : 14;
+  const budget = width * (phone ? 0.88 : width < 900 ? 0.76 : 0.66);
+  const sibling = Math.min(front, Math.max(phone ? 14 : 54, (budget - front) / Math.max(1, siblings) - openGap));
+  const openWidth = front + siblings * (sibling + openGap);
+  const localFront = (index - first) * (sibling + openGap);
   const half = (width - openWidth) / 2;
   const base = width * (phone ? 0.075 : 0.05);
   const floor = phone ? 2.5 : 4;
@@ -81,7 +83,7 @@ export function planAt(items: readonly StripItem[], index: number, view: Viewpor
 
   function gap(i: number) {
     if (i === first || i === last + 1) return batchGap;
-    if (i > first && i <= last) return 8;
+    if (i > first && i <= last) return openGap;
     return items[i - 1]?.batchId === items[i]?.batchId ? 3 : 7;
   }
   const closed = (rate: number, distance: number) => Math.max(floor, base * rate ** (distance - 1));

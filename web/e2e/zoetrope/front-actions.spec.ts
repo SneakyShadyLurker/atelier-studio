@@ -15,10 +15,11 @@ async function start(page: Page, width = 1440, height = 900, params = '') {
   await page.evaluate(async () => { await document.fonts.ready; });
 }
 
-test('mouse reaches the real actions from a narrow front picture and expand returns to it', async ({ page }) => {
-  await start(page, 844, 390);
+for (const [width, height] of [[844, 390], [640, 480]] as const) test('mouse reaches the real actions from a narrow front picture and expand returns to it at ' + String(width), async ({ page }) => {
+  await start(page, width, height);
   await expect(toolbar(page)).toHaveCSS('opacity', '0');
-  await front(page).hover();
+  // Its middle can be under the controls that this brings up.
+  await front(page).hover({ position: { x: 24, y: 16 } });
   await expect(toolbar(page)).toHaveCSS('opacity', '1');
   for (const name of ['Edit image 4', 'Animate image 4', 'Tell story from image 4', 'Create character card from image 4', 'Download tile', 'Archive tile', 'Expand tile 4']) {
     await expect(action(page, name)).toBeInViewport({ ratio: 1 });
@@ -28,6 +29,22 @@ test('mouse reaches the real actions from a narrow front picture and expand retu
   await page.keyboard.press('Escape');
   await expect(target(page)).toBeFocused();
   await expect(stage(page)).toHaveAttribute('data-rest', latest);
+});
+
+test('all seven actions stand inside the strip of a very small window', async ({ page }) => {
+  await start(page, 320, 450);
+  await target(page).press('ArrowDown');
+  await expect(toolbar(page)).toHaveCSS('opacity', '1');
+  const clipped = await toolbar(page).evaluate(bar => {
+    const strip = bar.closest('[data-strip]')?.getBoundingClientRect();
+    if (!strip) throw new Error('Missing strip');
+    return Array.from(bar.querySelectorAll('button')).filter(node => {
+      const box = node.getBoundingClientRect();
+      return box.top < strip.top || box.bottom > strip.bottom || box.left < strip.left || box.right > strip.right;
+    }).length;
+  });
+  expect(clipped).toBe(0);
+  await expect(toolbar(page).getByRole('button')).toHaveCount(7);
 });
 
 test('one keyboard stop, roving selection and a predictable exit', async ({ page }) => {

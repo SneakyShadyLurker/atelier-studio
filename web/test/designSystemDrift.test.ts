@@ -144,6 +144,8 @@ describe('design system drift guards', () => {
       if (path.startsWith('web/src/components/Etching/')) continue;
       const css = read(path).replace(/\/\*[\s\S]*?\*\//g, '');
       for (const match of css.matchAll(declaration)) {
+        // Zoetrope cuts these three glyphs with the same light as its letters.
+        if (path.startsWith('web/src/zoetrope/') && /url\('\.\/(?:down|choose|locked)\.svg'\)/.test(match[1] ?? '')) continue;
         if ((match[1] ?? '').includes('url(')) offenders.push(`${path}: ${match[0].trim()}`);
       }
     }
@@ -532,7 +534,8 @@ describe('design system drift guards', () => {
   test('press transitions live on the resting rule, so a release eases back', () => {
     const offenders = webStylesheets().flatMap((path) => cssBlocks(stripCssComments(read(path)))
       .filter((block) => /:active[^{]*\{/.test(block))
-      .filter((block) => /(?:^|[;{\s])transition(?:-[a-z-]+)?\s*:/.test(block.slice(block.lastIndexOf('{'))))
+      // A press may cut its own easing: letting go still uses the resting rule.
+      .filter((block) => /(?:^|[;{\s])transition(?:-[a-z-]+)?\s*:/.test(block.slice(block.lastIndexOf('{')).replace(/transition-duration: 0ms;/g, '')))
       .map((block) => `${path}: ${block.slice(0, block.lastIndexOf('{')).trim().split('\n').at(-1) ?? ''}`));
     expect(offenders).toEqual([]);
   });

@@ -1,77 +1,43 @@
 .controls {
+  position: relative;
+  /* Over the margin that the light around the letters needs. */
+  z-index: 1;
   grid-area: actions;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 12px;
+  gap: 18px;
 }
 
 .controls button,
 .facts button,
 .draftFull button {
-  display: inline-flex;
+  --slot-inset: 7px;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  border: none;
-  padding: 0;
-  background: transparent;
-  color: var(--ink);
-  font-weight: 500;
-  font-size: var(--text-md);
 }
 
-.controls button:disabled {
-  color: var(--ink-3);
+.controls svg {
+  display: block;
 }
 
 .controls button[aria-pressed='true'] svg {
   fill: currentColor;
 }
 
-.controls svg {
-  display: none;
-}
-
-.controls button[aria-expanded='true'],
-.controls button[aria-pressed='true'],
-.facts button,
-.draftFull button {
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
-
-@media (hover: hover) {
-  .controls button:hover:not(:disabled) {
-    text-decoration: underline;
-    text-underline-offset: 0.18em;
-  }
-
-  .facts button:hover,
-  .draftFull button:hover {
-    color: var(--ink-2);
-  }
-}
-
+/* useFittedType sets the size and the number of lines. What stands here is
+   only the first guess. */
 .sentence {
+  --text-display: 2.5rem;
   grid-area: sentence;
-  min-width: 0;
   position: relative;
-  max-width: 100%;
-  --text-display: clamp(2rem, min(5vw, 6.25svh), 3.5rem);
-  min-height: 0;
-  overflow: clip;
   align-self: stretch;
-}
-
-.sentence[data-long] {
-  --text-display: clamp(2.25rem, 3.35vw, 3rem);
-}
-
-.sentence[data-wide] {
-  --text-display: 1.75rem;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  overflow: clip;
+  /* The light leaking out of the letters may cross the row's edge. */
+  overflow-clip-margin: 24px;
+  cursor: text;
 }
 
 .sentence > div {
@@ -80,10 +46,25 @@
 }
 
 .sentence > div > span {
-  display: block;
+  /* Keeps the lead's margins inside, so this height is the lines' height. */
+  display: flow-root;
   white-space: normal;
+  overflow: visible;
   overflow-wrap: anywhere;
   -webkit-line-clamp: unset;
+}
+
+/* A clamped line keeps its descenders inside its own box, so nothing of
+   the next line shows under it. */
+.sentence[data-clamped] .lead {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  line-height: 1.18;
+}
+
+/* Small letters have thinner walls. */
+.sentence[data-fine] .lead {
+  filter: url(#cut-small);
 }
 
 .lead,
@@ -91,29 +72,45 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+}
+
+.lead {
+  -webkit-line-clamp: var(--lead-lines, none);
+  /* Descenders and the light around a letter stay inside the clip. */
+  margin: -0.12em 0 -0.2em -0.14em;
+  padding: 0.12em 0 0.2em 0.14em;
+  color: var(--cut-shade);
   font-family: var(--serif);
   font-size: var(--text-display);
-  line-height: 1.06;
-  font-weight: 400;
-  letter-spacing: -0.012em;
+  font-weight: 600;
+  line-height: 0.98;
+  letter-spacing: -0.018em;
   text-wrap: balance;
 }
 
 .sentence[data-wide] .lead {
   font-family: var(--sans);
-  line-height: 1.3;
+  font-weight: 600;
+  line-height: 1.24;
 }
 
 .rest {
-  margin-top: 4px;
+  -webkit-line-clamp: var(--rest-lines, 2);
+  margin-top: 10px;
   max-width: 68ch;
+  color: var(--ink);
   font-family: var(--sans);
   font-size: var(--text-lg);
-  line-height: 1.24;
+  line-height: 1.32;
   letter-spacing: normal;
   text-wrap: wrap;
-  -webkit-line-clamp: 2;
+}
+
+/* Not display: none. BatchPrompt measures what is lost here, which is what
+   offers Show full prompt. */
+.rest[data-none] {
+  height: 0;
+  margin: 0;
 }
 
 .draftFull {
@@ -121,9 +118,14 @@
   justify-self: end;
 }
 
+.controls,
+.facts {
+  transition: opacity var(--dur-overlay) var(--ease-out);
+}
+
 .controls[inert],
 .facts[inert] {
-  opacity: 0.5;
+  opacity: 0.35;
 }
 
 .facts {
@@ -131,199 +133,85 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 20px;
-  min-height: 44px;
-  padding-top: 0;
+  gap: 22px;
   color: var(--ink-2);
   font-size: var(--text-md);
-}
-
-.facts > button {
+  --glow-reach: 0px;
+  --slot-grow: 1;
+  --ring-offset: -2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   white-space: nowrap;
 }
 
-.facts > div:first-child:not(:last-child) {
-  flex: 0 1 auto;
+/* One row that scrolls as a whole, also where a card gives its prompt the
+   full width. */
+.facts.facts > * {
+  flex: none;
   min-width: 0;
-  color: var(--ink);
 }
 
 .facts > div:last-child {
   display: flex;
-  min-width: 0;
   gap: 2px 18px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
-  white-space: nowrap;
 }
 
-.sentence {
-  cursor: text;
+/* A word under the pointer shows its neighbours in the same row. */
+[data-desk]:has([data-word-preview]) .facts {
+  visibility: hidden;
 }
 
-[data-desk] .sentence {
-  container: sentence / size;
+/* Where the row is short, the way to the full prompt comes first. */
+@media (width < 768px), (height < 620px) {
+  .facts > button {
+    order: -1;
+  }
 }
 
-.sentence:not([data-long]) .lead {
-  -webkit-line-clamp: 2;
-}
-
-@media (width < 1024px), (height < 650px) {
+@media (width < 1024px), (height < 620px) {
   .controls {
     gap: 0;
+    justify-content: space-between;
   }
 
   .controls button span {
     display: none;
   }
 
-  .controls button svg {
-    display: block;
-    width: 18px;
-    height: 18px;
-  }
-
   .facts {
-    gap: 10px;
+    gap: 14px;
     font-size: var(--text-sm);
   }
-
-  .sentence[data-long],
-  .sentence {
-    --text-display: 2rem;
-  }
-
-  .rest {
-    --text-lg: 1rem;
-    line-height: 1.2;
-    -webkit-line-clamp: 1;
-  }
 }
 
-@media (width < 768px) {
+@media (768px <= width < 1024px) and (height >= 510px) {
   .controls {
-    justify-content: space-between;
-  }
-
-  .draftFull button {
-    line-height: 1.15;
-  }
-
-  .facts {
-    max-width: 100%;
-  }
-
-  .sentence[data-long],
-  .sentence {
-    --text-display: 1.75rem;
-  }
-
-  .sentence:not([data-long]) .lead {
-    -webkit-line-clamp: 3;
-  }
-
-  .rest {
-    -webkit-line-clamp: 2;
+    justify-content: flex-start;
+    gap: 14px;
   }
 }
 
-@media (height < 560px) {
-  .sentence[data-long],
-  .sentence {
-    --text-display: 1.5rem;
-  }
-
-  .rest {
-    display: block;
-    margin: 0;
-    height: 0;
+/* The floor beside the slab has room for words only on wide windows. */
+@media (width < 1560px) {
+  .controls button:nth-last-child(-n + 2) span {
+    display: none;
   }
 }
 
-/* Fit whole lines in the grid track left by the controls. A cropped
-   continuation still has its full text in the prompt card. */
-@container sentence (height < 120px) {
-  .sentence:not([data-long]) .lead {
-    -webkit-line-clamp: 1;
+@media (width < 1400px) {
+  .controls button span {
+    display: none;
   }
 }
 
-@container sentence (height < 102px) {
-  .rest {
-    -webkit-line-clamp: 1;
-  }
-}
-
-@media (width >= 1024px) and (height >= 650px) {
-  @container sentence (height < 78px) {
-    .rest {
-      height: 0;
-      margin: 0;
-    }
-  }
-}
-
-@media (width < 1024px), (height < 650px) {
-  @container sentence (height >= 69px) {
-    .sentence:not([data-long]) .lead {
-      -webkit-line-clamp: 2;
-    }
-  }
-}
-
-@media (width < 768px) {
-  @container sentence (height >= 61px) {
-    .sentence:not([data-long]) .lead {
-      -webkit-line-clamp: 2;
-    }
-  }
-
-  @container sentence (height >= 92px) {
-    .sentence:not([data-long]) .lead {
-      -webkit-line-clamp: 3;
-    }
-  }
-}
-
-/* A word reserves a full touch target even in the smaller reading type. */
-@media (hover: none), (any-pointer: coarse) {
-  @container sentence (height < 148px) {
-    .sentence:not([data-long]) .lead:has([data-word]) {
-      -webkit-line-clamp: 2;
-    }
-
-    .rest:has([data-word]) {
-      -webkit-line-clamp: 1;
-    }
-  }
-
-  @container sentence (height < 100px) {
-    .sentence:not([data-long]) .lead:has([data-word]) {
-      -webkit-line-clamp: 1;
-    }
-
-    [data-words] .rest {
-      margin: 0;
-      height: 0;
-    }
+@media (width >= 1024px) and (width < 1200px) {
+  .controls {
+    gap: 4px;
   }
 }
 
 [data-keyboard] > .facts,
 [data-keyboard] > .draftFull {
   display: none;
-}
-
-@media (width < 768px), (height < 510px) {
-  [data-desk]:not(:has(.draftFull)) > .facts {
-    grid-column: 1 / -1;
-    gap: 12px;
-  }
-
-  .facts > div:first-child:not(:last-child) {
-    flex: none;
-    white-space: nowrap;
-  }
 }

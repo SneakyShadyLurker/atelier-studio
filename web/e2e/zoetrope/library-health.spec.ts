@@ -52,6 +52,8 @@ for (const writer of [true, false]) {
       await expect.poll(() => calls.evaluate(paths => paths.slice())).toEqual([
         '/api/prompts/dimensions/infer', '/api/prompts/dimensions/diagnose-selection',
       ]);
+      // The diagnosis leaves in its own transition once the fix is on its way.
+      await expect(action(/^Cancel$/)).toHaveCount(1);
       await action(/^Cancel$/).click();
       await expect(action(/^Apply 1 of 1$/)).toHaveCount(0);
       expect(await calls.evaluate(paths => paths.length)).toBe(2);

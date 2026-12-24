@@ -138,7 +138,7 @@ test('a refused picture waits for its own Try again without losing the next sent
   await prompt(page).press('Control+Enter');
   await button(page, 'Queue (1)').click();
   const dialog = page.getByRole('dialog', { name: 'Roll queue' });
-  await expect(dialog.getByText(/^Not sent/)).toBeVisible();
+  await expect(dialog.getByText(/Not sent\. /)).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Resume' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Done' }).click();
   await button(page, 'Generate').click();

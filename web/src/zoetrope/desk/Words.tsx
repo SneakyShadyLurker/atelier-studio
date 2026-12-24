@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { PromptLibraryResponse } from '@atelier/shared';
 import { stepChoice, evaluateWord, chooseWord } from '../../lib/wordChoice';
@@ -9,6 +9,7 @@ import { stopFollowing } from '../strip/useStripFollow';
 import { Word } from './Word';
 import { WordIndex, type WordCursor } from './WordIndex';
 import { useVisibleWords } from './useVisibleWords';
+import { cut } from '../scene/cuts';
 import { WordMenu } from './WordMenu';
 import styles from './Word.module.css';
 
@@ -33,6 +34,15 @@ export function Words({ pictured, shown, library, leadLength, preview, change, l
   const anchor = useRef<HTMLElement>(null);
   const words = sentence.parts.filter((part): part is WordPart => part.kind === 'word');
   const all = useRef<HTMLButtonElement>(null);
+  // Its label and its line are both split at the button's place on the wall.
+  const placeAll = useCallback((node: HTMLButtonElement | null) => {
+    all.current = node;
+    const release = cut(node);
+    return () => {
+      all.current = null;
+      release?.();
+    };
+  }, []);
   const [cursor, setCursor] = useState<WordCursor | null>(null);
   const hidden = useVisibleWords(group, sentence);
   const visible = words.filter(word => !hidden.includes(word.address.index));
@@ -134,9 +144,12 @@ export function Words({ pictured, shown, library, leadLength, preview, change, l
         }}
         focusWord={offset => { focusWord(part, offset); }}
         choose={id => { choose(part, id); }} open={filter => { hold(); reveal(part, filter); }} />;
-      to.push(before || after
-        ? <span key={index} className={styles.cluster}>{before}{control}{after}</span>
-        : control);
+      to.push(<span key={index} className={styles.cluster}>{before}{control}{after}
+        {/* The words of a finished picture are all fixed: a lock says nothing there. */}
+        <span className={styles.tie} aria-hidden="true"><span ref={cut} className={styles.mark} data-cut="shape" data-word-mark=""
+          data-locked={part.locked && !pictured || undefined}
+          onClick={event => { event.stopPropagation(); hold(); reveal(part, ''); }} /></span>
+      </span>);
     } else if (part.kind === 'fill') {
       to.push(<span key={'fill-' + String(offsetInText)} className={styles.fill}>{part.instruction}</span>);
     } else if (offsetInText < boundary && offsetInText + text.length > boundary) {
@@ -149,9 +162,9 @@ export function Words({ pictured, shown, library, leadLength, preview, change, l
   const previous = inspected && stepChoice(options, inspected.option.id, -1);
   const next = inspected && stepChoice(options, inspected.option.id, 1);
   return <span ref={group} data-words="" className={showIndex ? styles.withIndex : undefined}>
-    <span className={leadClass}>{lead}</span>
-    {rest.length > 0 && <span className={restClass}>{rest}</span>}
-    {showIndex && <button type="button" ref={all} className={styles.all} data-all-words=""
+    <span ref={cut} className={leadClass} data-lead="" data-cut="wall">{lead}</span>
+    {rest.length > 0 && <span ref={cut} className={restClass} data-rest="" data-cut="">{rest}</span>}
+    {showIndex && <button type="button" ref={placeAll} className={styles.all} data-all-words=""
       aria-haspopup="dialog" aria-expanded={!!cursor} aria-label={label} onClick={showWords}
       onKeyDown={event => {
         if (event.key === 'ArrowDown') showWords();
@@ -161,7 +174,7 @@ export function Words({ pictured, shown, library, leadLength, preview, change, l
         } else return;
         event.preventDefault();
         event.stopPropagation();
-      }} />}
+      }}><span data-label={label} data-cut="" /></button>}
     {cursor && !menu && showIndex && <WordIndex anchor={all} words={words} label={label} cursor={cursor}
       filter={query => { setCursor({ ...cursor, query }); }}
       select={word => { setOpen({ index: word.address.index, filter: '' }); }}

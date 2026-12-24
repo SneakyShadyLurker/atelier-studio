@@ -174,7 +174,7 @@ for (const lines of [true, false]) {
   test('streaming one batch leaves other pictures alone in ' + (lines ? 'Line up' : 'the strip'), async () => {
     localStorage.setItem('atelier.ui', 'zoetrope');
     // Happy DOM lacks the FontFaceSet used by the desk caption.
-    if (!('fonts' in document)) Object.defineProperty(document, 'fonts', { configurable: true, value: new EventTarget() });
+    if (!('fonts' in document)) Object.defineProperty(document, 'fonts', { configurable: true, value: Object.assign(new EventTarget(), { check: () => true }) });
     // Resolve the lazy view before timing its commits.
     await import('./zoetrope/Shell');
     const client = renderStream(lines);

@@ -7,6 +7,7 @@ import ConfirmDialog from '../../components/ConfirmDialog';
 import { appViewEquals, useAtelierStore } from '../../store/atelier';
 import type { Picture } from '../strip/useStripItems';
 import { timeLeft } from './timeLeft';
+import { cut } from '../scene/cuts';
 import styles from './Archive.module.css';
 
 interface Props {
@@ -40,13 +41,13 @@ export function ArchiveDesk({ studio, picture, now, moving, returnFocus, childre
       setBusy(false);
     });
   }
-  if (!picture) return <div className={styles.desk}>{children}</div>;
+  if (!picture) return <div className={styles.desk} data-lit="">{children}</div>;
   const { batch } = picture;
   const countdown = timeLeft(batch.createdAt, now);
   const disabled = busy || purgeArchive.isPending;
-  return <div className={styles.desk} data-archive-desk={picture.tile.id} inert={moving || undefined}>
+  return <div className={styles.desk} data-lit="" data-archive-desk={picture.tile.id} inert={moving || undefined}>
     <div className={styles.info}>
-      <span className={styles.time}>{countdown.label}</span>
+      <span ref={cut} className={styles.time} data-cut="wall">{countdown.label}</span>
       <span>{batch.modelLabel}</span>
       <span>{batch.ratio}</span>
     </div>

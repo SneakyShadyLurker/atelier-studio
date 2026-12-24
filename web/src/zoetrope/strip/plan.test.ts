@@ -22,7 +22,7 @@ for (const ratio of RATIO_VALUES) {
         expect(front.height).toBeLessThanOrEqual(view.height);
         for (const [i, box] of boxes.entries()) {
           const prior = boxes[i - 1];
-          if (prior) expect(box.x - prior.x - prior.width).toBeCloseTo(8);
+          if (prior) expect(box.x - prior.x - prior.width).toBeCloseTo(14);
           expect(box.width).toBeLessThanOrEqual(front.width);
           expect(box.height).toBe(front.height);
         }

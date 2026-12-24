@@ -7,8 +7,8 @@ or [Deployment](deployment.md).
 ## Switch layouts
 
 New browsers open the picture strip. From Classic, choose **Try the new
-look** in the sidebar. To return, choose **Back to the old look** at the
-top (**Old look** in a narrow window) or open the menu on a phone.
+look** in the sidebar. To return, open **Menu** and choose **Back to the
+old look**. A very wide window shows it at the top.
 The switch keeps your draft, queue and place. Each browser remembers
 its choice. If browser storage is blocked, Atelier starts in Classic.
 The steps below use the new look. Screenshots show Classic.
@@ -90,8 +90,7 @@ history. Change the prompt and generate again to create a new batch.
 
 To compare batches in a vertical feed, choose **Line up**. Choose it again to
 return to the strip. On a phone, look in **Menu** for this and other
-controls that don’t fit across the top. Under **Room**, choose **Always
-black**, **Always white** or **Follow the picture**.
+controls that don’t fit across the top.
 
 The strip follows a batch you start in this tab. Work from another tab or
 device appears on the right without moving the picture you're looking at.

@@ -52,7 +52,7 @@ export function Readouts({ studio, controls, desk }: { studio: Studio; controls:
     : warning ?? progress ?? (motion && !controls.dangerTint && !controls.generateDisabled
       ? [controls.statusMessage, motion].filter(Boolean).join('. ') : controls.statusMessage);
   const danger = missing ? unavailable : controls.dangerTint || !!warning;
-  return <div className={styles.readouts} data-inventory={missing || undefined}>
+  return <div className={styles.readouts} data-runs-out="" data-inventory={missing || undefined}>
     <span id={controls.statusId} role={unavailable ? 'alert' : 'status'} data-tone={loading ? 'info' : danger ? 'danger' : controls.statusTone}
       data-danger={danger || undefined}>{message}</span>
     {missing && (unavailable || modelsQuery.isFetched) && <button type="button" ref={retryRef} aria-label="Retry loading models"

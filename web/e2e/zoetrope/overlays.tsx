@@ -127,7 +127,6 @@ const root = document.querySelector('main');
 if (!root) throw new Error('Missing controls root');
 const dark = location.search.startsWith('?black');
 document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-document.documentElement.dataset.room = dark ? 'black' : 'white';
 createRoot(root).render(<QueryClientProvider client={client}>
   {location.search.includes('examples') ? <Examples /> : <Controls />}
 </QueryClientProvider>);

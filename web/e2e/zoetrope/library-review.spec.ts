@@ -27,8 +27,9 @@ for (const width of [390, 1440]) {
     if (width === 1440) {
       const use = page.getByRole('button', { name: 'Save and use', exact: true });
       await expect(use).toBeDisabled();
-      await expect(use).toHaveCSS('color', 'rgb(255, 255, 255)');
-      await expect(use).toHaveCSS('background-color', 'rgb(94, 94, 94)');
+      // No light behind it, but still legible.
+      await expect(use).toHaveCSS('color', 'rgb(168, 168, 168)');
+      await expect(use).toHaveCSS('background-color', 'rgb(17, 17, 17)');
     }
     await page.screenshot({ path: info.outputPath('template-review.png'), animations: 'disabled' });
     await page.keyboard.press('r');

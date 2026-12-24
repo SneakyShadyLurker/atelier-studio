@@ -39,5 +39,5 @@
 }
 
 :global(:root[data-ui='zoetrope']) .sheet {
-  --sheet-border: var(--line-control);
+  --sheet-border: transparent;
 }

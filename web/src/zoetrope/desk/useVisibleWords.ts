@@ -17,10 +17,12 @@ export function useVisibleWords(group: RefObject<HTMLElement | null>, sentence: 
       const missing: number[] = [];
       for (const block of host.children) {
         const box = block.getBoundingClientRect();
+        // The box of a word is taller than its tight display line.
+        const slack = 1 + parseFloat(getComputedStyle(block).fontSize) * 0.24;
         for (const word of block.querySelectorAll<HTMLElement>('[data-word]')) {
           const rect = word.getBoundingClientRect();
-          if (!rect.width || !rect.height || rect.bottom > Math.min(bounds.bottom, box.bottom) + 1
-            || rect.top < Math.max(bounds.top, box.top) - 1 || rect.right > box.right + 1 || rect.left < box.left - 1) {
+          if (!rect.width || !rect.height || rect.bottom > Math.min(bounds.bottom, box.bottom) + slack
+            || rect.top < Math.max(bounds.top, box.top) - slack || rect.right > box.right + 1 || rect.left < box.left - 1) {
             missing.push(Number(word.dataset.word));
           }
         }

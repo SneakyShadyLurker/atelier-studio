@@ -76,7 +76,7 @@ export function BatchRow({ studio, picture, returnFocus, first, moving, editing,
           setMoreOpen(!moreOpen);
         }}><I.more /><span>More</span></button>
     </div>
-    <div className={styles.facts} inert={moving || undefined}>
+    <div className={styles.facts} data-runs-out="" inert={moving || undefined}>
       {!card && batch.prompt && <BatchPrompt prompt={'Picture ' + String(picture.index + 1) + ' of ' + String(batch.tiles.length)}
         storedPrompt={batch.prompt} open={promptOpen} onClose={() => { setPromptOpen(false); }}
         onTruncatedChange={setPromptTruncated} returnFocusRef={fromFull ? full : moreBtnRef} />}

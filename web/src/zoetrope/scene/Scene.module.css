@@ -1,0 +1,304 @@
+/* Every part keeps its texture's own scale: none is ever stretched. */
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #050505;
+}
+
+.scene > * {
+  position: absolute;
+}
+
+/* The wall the pictures stand in: deep shade, daylight grazing its top. */
+.screen {
+  inset: calc(var(--bar-h) + 9px) 0 calc(100svh - var(--slab-top));
+  background:
+    linear-gradient(#ffffff52, #ffffff14 14px, transparent 54px),
+    linear-gradient(#00000033, transparent 30%, #00000059),
+    url('../../assets/concrete/screen.avif') 0 0 / auto max(100%, 420px);
+  box-shadow: 0 -1px 0 #ffffffb3, 0 -1px 9px #ffffff59;
+}
+
+.floor {
+  inset: auto 0 0;
+  height: var(--floor-h);
+  background:
+    linear-gradient(#0000004d, #0000001a 24%, #0000008c),
+    linear-gradient(#080808a6, #080808a6),
+    url('../../assets/concrete/floor.avif') 50% 0 / max(100%, 1100px) auto;
+  box-shadow: inset 0 2px 0 #000;
+}
+
+.beam {
+  inset: 0 0 auto;
+  height: var(--bar-h);
+  background:
+    linear-gradient(#00000080, #00000059 60%, #0000008c),
+    linear-gradient(#0b0b0b8c, #0b0b0b8c),
+    url('../../assets/concrete/face.avif') 30% 40% / 1006px auto;
+  box-shadow: 0 9px 0 #040404, 0 10px 16px 6px #000000b3;
+}
+
+.slab {
+  inset: var(--slab-top) auto 0 0;
+  width: var(--slab-w);
+  overflow: hidden;
+  background: url('../../assets/concrete/slab.avif') 0 0 / max(100%, 543px) auto;
+  box-shadow: 0 -1px 0 #ffffffd9;
+}
+
+/* The sun reaches the slab where this shade is missing. */
+.shade {
+  --at: calc(50% + cos(var(--sun)) * (var(--sun-y) - (var(--slab-top) + 100svh) / 2) - sin(var(--sun)) * (var(--sun-x) - var(--slab-w) / 2));
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#090909a6, #090909c2);
+  mask-image: linear-gradient(calc(180deg + var(--sun)), transparent calc(var(--at) - 5px), #000 calc(var(--at) + 6px));
+}
+
+/* Formwork: joints and tie holes, clear of the lettering. */
+.form {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#00000040, transparent 52px);
+}
+
+/* Tall windows: the hall's wall throws its shadow on the top of the slab,
+   where the picture's actions are. */
+.slab::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 66px;
+  background: linear-gradient(#080808bf 76%, transparent);
+}
+
+.edge {
+  display: none;
+}
+
+.block {
+  inset: auto 0 0;
+  height: var(--block-h);
+}
+
+.block > * {
+  position: absolute;
+}
+
+.top {
+  inset: auto 0 100%;
+  height: var(--block-lip);
+  background:
+    linear-gradient(#00000094, #0000001a 70%),
+    url('../../assets/concrete/slab.avif') 30% 60% / 543px 210px;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 100%, 0 100%);
+}
+
+/* The front turns away from the sun, so an opening in it can glow. */
+.face {
+  inset: 0;
+  background:
+    linear-gradient(#00000040, #00000085),
+    linear-gradient(#0a0a0a94, #0a0a0a94),
+    url('../../assets/concrete/face.avif') 0 20% / 1006px auto;
+  box-shadow: 0 -1px 0 #ffffff8c;
+}
+
+.end,
+.cast {
+  display: none;
+}
+
+.stripe {
+  position: absolute;
+  inset: 0;
+  --lean: calc(9deg + (var(--sun) - 46deg) / 4);
+  /* The light enters at the slab, just below the picture's controls, so it
+     never washes them out, however wide the floor is. */
+  --at: calc(50% + sin(var(--lean)) * (100vw - var(--slab-w) - 8px) / 2 + cos(var(--lean)) * (76px - var(--floor-h) / 2));
+  background: url('../../assets/concrete/floor.avif') 50% 0 / max(100%, 1100px) auto;
+  filter: brightness(1.35);
+  mask-image: linear-gradient(calc(180deg + var(--lean)), transparent var(--at), #000 calc(var(--at) + 4px) calc(var(--at) + 52px), transparent calc(var(--at) + 64px));
+}
+
+/* The light Generate lets go: along the lip of the slab in tall windows,
+   across the floor in wide ones. */
+.pulse {
+  top: calc(var(--slab-top) - 3px);
+  left: 0;
+  width: 62vw;
+  height: 5px;
+  background: radial-gradient(50% 50% at 50% 50%, #ffffff, transparent);
+  box-shadow: 0 0 26px 4px #ffffff80;
+  opacity: 0;
+}
+
+.torch {
+  top: -340px;
+  left: -340px;
+  width: 680px;
+  height: 680px;
+  background: radial-gradient(closest-side, #ffffff17, #ffffff0a 45%, transparent);
+  opacity: 0;
+  transition: opacity var(--dur-rise) var(--ease-out);
+  will-change: transform;
+}
+
+.torch[data-lit] {
+  opacity: 1;
+}
+
+@media (width >= 1024px) and (height >= 620px) {
+  .screen {
+    inset: calc(var(--bar-h) + 38px) 0 var(--floor-h) calc(var(--slab-w) + 21px);
+  }
+
+  .floor {
+    left: calc(var(--slab-w) + 8px);
+  }
+
+  .beam {
+    left: var(--slab-w);
+    box-shadow: 0 1px 0 #ffffff1a, 0 38px 0 #060606;
+  }
+
+  .slab {
+    bottom: calc(var(--block-h) + var(--block-lip));
+    box-shadow: none;
+  }
+
+  .shade {
+    --at: calc(50% + cos(var(--sun)) * (var(--sun-y) - (100svh - var(--block-h) - var(--block-lip)) / 2) - sin(var(--sun)) * (var(--sun-x) - var(--slab-w) / 2));
+  }
+
+  .slab::after {
+    height: auto;
+    inset: 0;
+    /* A second, soft shadow keeps the top corner from glaring. */
+    background: radial-gradient(52% 30% at 62% 4%, #0b0b0b8f, transparent 78%), linear-gradient(90deg, transparent 88%, #0000002e);
+  }
+
+  .form {
+    --course: calc(var(--bar-h) * 0.62 + clamp(4.5rem, 6.35vw, 7.5rem) + 19px);
+    background:
+      linear-gradient(90deg, #0000008c 0 1.5px, #ffffff2e 1.5px 2.5px, transparent 2.5px) 52% 0 / 2.5px var(--course) no-repeat,
+      linear-gradient(#0000008c 0 1.5px, #ffffff2e 1.5px 2.5px, transparent 2.5px) 0 var(--course) / 100% 2.5px no-repeat,
+      linear-gradient(#0000008c 0 1.5px, #ffffff2e 1.5px 2.5px, transparent 2.5px) 0 calc(100% - 143px) / 100% 2.5px no-repeat,
+      url('./tie.svg') 60% 42px / 14px no-repeat, url('./tie.svg') 94% 42px / 14px no-repeat,
+      url('./tie.svg') 60% calc(var(--course) - 38px) / 14px no-repeat, url('./tie.svg') 94% calc(var(--course) - 38px) / 14px no-repeat;
+  }
+
+  .pulse {
+    top: auto;
+    bottom: 0;
+    left: calc(var(--slab-w) + 20px);
+    width: 46vw;
+    height: var(--floor-h);
+    background: radial-gradient(50% 46% at 50% 62%, #ffffff8c, #ffffff26 46%, transparent);
+    box-shadow: none;
+  }
+
+  /* The slab is as thick as it looks. */
+  .edge {
+    display: block;
+    inset: 0 auto calc(var(--block-h) + var(--block-lip)) var(--slab-w);
+    width: 21px;
+    background: linear-gradient(90deg, #1a1a1a, #070707 70%, #020202);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--block-lip) / 2), 0 100%);
+  }
+
+  .block {
+    right: auto;
+    width: calc(var(--slab-w) + 30px);
+  }
+
+  .top {
+    right: calc(var(--block-lip) * -1.9);
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--block-lip) * 1.9) 100%, 0 100%);
+  }
+
+  .end {
+    display: block;
+    left: 100%;
+    top: calc(var(--block-lip) * -1);
+    bottom: 0;
+    width: calc(var(--block-lip) * 1.9);
+    background:
+      linear-gradient(90deg, #0000009e, #000000c7),
+      url('../../assets/concrete/face.avif') 70% 0 / 1006px auto;
+    clip-path: polygon(0 var(--block-lip), 100% 0, 100% calc(100% - var(--block-lip)), 0 100%);
+  }
+
+  .cast {
+    display: block;
+    left: 100%;
+    bottom: 0;
+    width: calc(var(--block-h) * 1.7);
+    height: calc(var(--block-h) - var(--block-lip) * 0.4);
+    background: linear-gradient(90deg, #000000eb 40%, #000000b3);
+    clip-path: polygon(0 100%, calc(var(--block-lip) * 1.9) 24%, 100% 24%, 62% 100%);
+    filter: blur(1px);
+  }
+}
+
+@media (width >= 640px) and (height < 510px) {
+  .screen {
+    inset: calc(var(--bar-h) + 9px) var(--slab-w) 0 0;
+  }
+
+  .slab {
+    left: auto;
+    right: 0;
+    box-shadow: -1px 0 0 #ffffff66, -18px 0 24px #000000b3;
+  }
+
+  .slab::after,
+  .block {
+    display: none;
+  }
+}
+
+/* Pages other than the hall: the reader stands close to a slab in the
+   shade, with one faint blade of the same sun on it. */
+.scene[data-scene='wall'] {
+  .slab {
+    inset: 0;
+    width: 100vw;
+    /* Never shorter than the window, so the streaks start only once. */
+    background-size: max(50vw, 543px, 76svh) auto;
+    box-shadow: none;
+  }
+
+  .shade {
+    background: linear-gradient(#0c0c0cc7, #0a0a0ad6);
+    mask-image: none;
+  }
+
+  .slab::after {
+    --at: calc(50% + cos(var(--sun)) * (46svh - 50svh) - sin(var(--sun)) * (88vw - 50vw));
+    display: block;
+    inset: 0;
+    height: auto;
+    background: linear-gradient(calc(180deg + var(--sun)), transparent calc(var(--at) - 9vw), #ffffff0f calc(var(--at) - 8.700vw) calc(var(--at) + 5vw), transparent calc(var(--at) + 5.300vw));
+  }
+
+  .form {
+    display: none;
+  }
+
+  .beam {
+    left: 0;
+    z-index: 1;
+    box-shadow: 0 1px 0 #ffffff1a, 0 9px 0 #040404, 0 14px 26px 6px #000000b3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .torch {
+    display: none;
+  }
+}

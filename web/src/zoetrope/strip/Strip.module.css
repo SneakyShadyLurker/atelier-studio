@@ -1,6 +1,7 @@
 .page {
+  position: relative;
   display: grid;
-  grid-template-rows: minmax(88px, 1fr) auto;
+  grid-template-rows: minmax(var(--strip-min, 88px), 1fr) auto;
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -9,7 +10,14 @@
 
 .page:has([data-front] [data-reason-below]),
 .page:has(> .notice) {
-  grid-template-rows: minmax(88px, 1fr) auto auto;
+  grid-template-rows: minmax(var(--strip-min, 88px), 1fr) auto auto;
+}
+
+/* Here the actions on the picture need two rows. */
+@media (width < 360px) {
+  .page {
+    --strip-min: 128px;
+  }
 }
 
 .notice {
@@ -32,10 +40,9 @@
   margin-inline-start: 10px;
   padding: 0;
   color: var(--ink);
-  font: var(--text-base) var(--sans);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  background: transparent;
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  background: var(--slot);
   border: 0;
 }
 
@@ -48,8 +55,9 @@
 
 .empty span {
   position: relative;
-  padding: 2px 0.3em;
-  background: var(--bg);
+  padding: 2px 0.3em 0.12em;
+  font-weight: 600;
+  background: var(--slot);
 }
 
 .slit:not([data-front]) .empty span {
@@ -68,6 +76,7 @@
 
 .strip {
   position: relative;
+  margin-block: 25px 2px;
   min-width: 0;
   min-height: 88px;
   isolation: isolate;
@@ -87,6 +96,18 @@
   background: var(--bg-sunk);
   contain: strict;
   container: slit / size;
+}
+
+/* The wall is thick: its edge shades the picture, never covers it. */
+.slit[data-open]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#000000d1, #00000052 7px, transparent 20px),
+    linear-gradient(90deg, #00000094, transparent 9px, transparent calc(100% - 9px), #00000094);
+  box-shadow: inset 0 0 0 1px #00000099;
 }
 
 .slit img,
@@ -109,7 +130,13 @@
 }
 
 .slit:not([data-open]) {
-  filter: grayscale(1);
+  filter: grayscale(1) brightness(0.74) contrast(1.08);
+  box-shadow: inset 0 9px 9px -5px #000000d9, inset 2px 0 0 #00000099;
+}
+
+/* Only at rest: a moving strip changes these filters many times a second. */
+.strip[data-rest] .slit:not([data-open]) {
+  transition: filter var(--dur-settle) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -122,9 +149,10 @@
   }
 }
 
+/* An opening nobody has lit yet. */
 .boundary {
-  box-shadow: inset 0 0 0 1px var(--line-control);
-  background: var(--bg);
+  box-shadow: inset 0 16px 22px -8px #000000, inset 0 0 0 1px #ffffff52;
+  background: linear-gradient(#0a0a0a, #151515);
   color: var(--ink);
   font-family: var(--serif);
   font-size: var(--text-display);
@@ -172,28 +200,37 @@
 }
 
 .actions button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  color: var(--ink);
-  font-size: var(--text-base);
-  font-weight: 500;
-  background: transparent;
-  border: 0;
+  --slot-inset: 7px;
 }
 
-@media (hover: hover) {
-  .actions button:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.2em;
-  }
+/* A tap beside the picture steps on a phone; there is no room for keys. */
+.steps {
+  display: flex;
+  gap: 10px;
+  margin-inline-end: 20px;
 }
 
-@media (width < 768px) {
+@media (width < 768px), (height < 510px) {
   .actions {
     justify-content: flex-end;
   }
 
+  .actions button > span,
+  .steps {
+    display: none;
+  }
+}
+
+/* The floor beside the slab is short here: a message or a way back takes the
+   place of the two arrows, which the wheel and the arrow keys repeat. */
+@media (1024px <= width < 1560px) and (height >= 620px), (width >= 768px) and (510px <= height < 620px) {
+  .steps:has(~ :not([data-newer])) {
+    display: none;
+  }
+}
+
+@media (1024px <= width < 1200px) and (height >= 620px) {
+  .steps:has(~ *),
   .actions button > span {
     display: none;
   }
@@ -212,7 +249,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .print[data-ready] img[data-develop] {
-    animation: open-print var(--dur-entrance) var(--ease-out);
+    animation: open-print calc(2 * var(--dur-rise)) var(--ease-view);
   }
 }
 
@@ -228,8 +265,9 @@
 }
 
 @keyframes open-print {
-  from { clip-path: inset(0 46%); }
-  to { clip-path: inset(0); }
+  from { clip-path: inset(0 46%); filter: brightness(3.2) saturate(0.2); }
+  55% { clip-path: inset(0); filter: brightness(1.7) saturate(0.7); }
+  to { clip-path: inset(0); filter: none; }
 }
 
 /* A short, wide viewport has room alongside the picture. Keep the
@@ -238,7 +276,7 @@
 @media (width >= 640px) and (height < 510px) {
   .page:not([data-archive]) {
     grid-template-columns: minmax(0, 1fr) max(360px, 45%);
-    grid-template-rows: minmax(88px, 1fr) auto;
+    grid-template-rows: minmax(var(--strip-min, 88px), 1fr) auto;
     align-items: center;
   }
 
@@ -271,4 +309,28 @@
   position: fixed;
   inset: var(--visible-bottom) 0 auto;
   visibility: hidden;
+}
+
+/* The strip stands in the hall's wall, on the floor. */
+@media (width >= 1024px) and (height >= 620px) {
+  .page {
+    grid-template-columns: var(--slab-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) var(--floor-h);
+    overflow: hidden;
+  }
+
+  .page > .strip {
+    grid-area: 1 / 2;
+    margin: 58px 0 0 21px;
+  }
+
+  .page > [data-desk],
+  .page > [data-archive-desk] {
+    grid-area: 1 / 1 / 3;
+  }
+
+  .page > :is(.reason, .notice) {
+    grid-area: 2 / 2;
+    align-self: center;
+  }
 }

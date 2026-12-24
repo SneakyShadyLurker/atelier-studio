@@ -1,7 +1,5 @@
+/* The mark is glued to the last letter; the words themselves may wrap. */
 .cluster {
-  display: inline-flex;
-  align-items: last baseline;
-  max-width: 100%;
   white-space: nowrap;
 }
 
@@ -9,44 +7,105 @@
   white-space: normal;
 }
 
+/* Outside the word, or the line could still break after its last letter. */
+.tie::before {
+  content: '\2060' / '';
+}
+
 .word {
-  display: inline-block;
+  display: inline;
   max-width: 100%;
   line-height: inherit;
-  vertical-align: baseline;
-  color: var(--ink);
   overflow-wrap: anywhere;
+  /* The colour comes from the light behind the wall ([data-cut]). */
+  color: inherit;
   text-decoration: underline;
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.1em;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 0.045em;
+  text-underline-offset: 0.09em;
   cursor: ns-resize;
   user-select: none;
   touch-action: pan-y pinch-zoom;
 }
 
-.word[data-locked] {
-  text-decoration-thickness: 0.08em;
+/* Firefox leaves decorations out of a text-clipped background. */
+@supports (-moz-appearance: none) {
+  .word {
+    text-decoration-color: var(--cut-shade);
+  }
 }
 
-.word svg {
+/* A rolled value slides into its slot. Position, not transform: a
+   transformed run leaves the shared [data-cut] light. */
+.word > [data-turn] {
+  position: relative;
+  animation: word-turn var(--dur-settle) var(--ease-view);
+}
+
+.word > [data-turn='up'] {
+  --from: -0.46em;
+}
+
+@keyframes word-turn {
+  from { top: var(--from, 0.46em); }
+  to { top: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word > [data-turn] {
+    animation: none;
+  }
+}
+
+/* Up and down: this word can be changed. Cut by the same light as the
+   letters. No taller than the line, so it never moves one. */
+.mark {
   display: inline-block;
-  width: 0.5em;
+  width: max(0.19em, 11px);
   height: 0.5em;
-  margin-left: 0.08em;
-  vertical-align: 0.32em;
+  margin-inline: 0.09em 0.1em;
+  vertical-align: -0.02em;
+  mask: url('./choose.svg') center / contain no-repeat;
+  cursor: pointer;
+  transition: scale var(--dur-transform) var(--ease-view);
+}
+
+.mark[data-locked] {
+  mask-image: url('./locked.svg');
 }
 
 @media (hover: hover) {
   .word:hover {
-    text-decoration-style: double;
+    text-decoration-thickness: 0.08em;
+  }
+
+  .cluster:hover .mark {
+    scale: 1 1.25;
   }
 }
 
 @media (hover: none), (any-pointer: coarse) {
   .word {
-    min-height: 44px;
-    min-width: 44px;
     line-height: max(44px, 1.05em);
+  }
+
+  /* A short word is narrower than a fingertip. With its mark it takes 44 px
+     of the line, so two of them never share a touch area. */
+  .cluster:has(> .word[data-short]) {
+    position: relative;
+    display: inline-block;
+    min-width: 44px;
+  }
+
+  .word[data-short]::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 0;
+    width: 100%;
+    height: 44px;
+    translate: 0 -50%;
   }
 }
 
@@ -89,13 +148,13 @@
   width: 100%;
   height: min(var(--desk-height, 264px), 100dvh);
   border: none;
-  border-top: 1px solid var(--line);
-  background: var(--bg);
+  background: linear-gradient(#0f0f0fe0, #0a0a0aeb), url('../../assets/concrete/slab.avif') 0 0 / 543px auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 4px 24px;
-  box-shadow: none;
+  box-shadow: 0 -1px 0 #ffffffd9, 0 -2px 16px #ffffff33, 0 -24px 80px #000000;
+  animation: global(open-slot-up) var(--dur-settle) var(--ease-view) backwards;
   overflow-y: auto;
 }
 
@@ -123,14 +182,35 @@
   border: none;
   background: transparent;
   color: var(--ink);
-  font-size: var(--text-md);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
+  background: var(--slot), var(--rise);
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  transition: background-size var(--dur-settle) var(--ease-view);
 }
 
 .tools button:disabled {
   color: var(--ink-3);
-  text-decoration: none;
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .tools button:enabled:hover {
+    background: var(--slot-wide), var(--risen);
+  }
+}
+
+/* In wide windows the values open in the slab, under the word, and leave
+   the pictures alone. */
+@media (width >= 1024px) and (height >= 620px) {
+  .panel:popover-open,
+  .panel[data-axis-menu] {
+    inset: auto auto 0 0;
+    width: var(--slab-w);
+    height: min(calc(var(--block-h) + var(--block-lip) + 230px), 60dvh);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    padding: 14px 24px 14px var(--page-margin);
+  }
 }
 
 @media (width < 768px) {
@@ -147,26 +227,26 @@
 
 .withIndex {
   display: block;
-  padding-inline-end: 7rem;
+  padding-inline-end: 7.5rem;
 }
 
-.all {
+/* A control, not part of the inscription: it keeps its own size. */
+.all.all {
+  --text-display: 1.375rem;
+  font-size: var(--text-display);
   position: absolute;
   inset: 0 0 auto auto;
-  width: 6.8rem;
-  min-height: 44px;
-  padding: 0;
-  background: transparent;
-  border: none;
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-  font: 500 var(--text-md) var(--sans);
+}
+
+/* It hangs where the beam often falls, so its line is cut like its word. */
+.all.all::after {
+  --at: calc(50% + cos(var(--sun)) * (var(--sun-y) - var(--cy, 0px) - 18px) - sin(var(--sun)) * (var(--sun-x) - var(--cx, 0px)));
+  background: linear-gradient(calc(180deg + var(--sun)), var(--cut-sun) var(--at), var(--cut-shade) var(--at));
 }
 
 /* Keep the action out of the sentence's copyable text. */
-.all::before {
-  content: attr(aria-label);
+.all > span::before {
+  content: attr(data-label);
 }
 
 .index[data-axis-menu] {
@@ -174,13 +254,22 @@
   inset: auto 0 0;
   margin: 0;
   border: none;
-  border-top: 1px solid var(--line);
   padding: 8px var(--page-margin) max(8px, env(safe-area-inset-bottom));
   width: 100%;
   height: min(460px, 100dvh);
   color: var(--ink);
-  background: var(--bg);
+  background: linear-gradient(#0f0f0fe0, #0a0a0aeb), url('../../assets/concrete/slab.avif') 0 0 / 543px auto;
+  box-shadow: 0 -1px 0 #ffffffd9, 0 -24px 80px #000000;
+  animation: global(open-slot-up) var(--dur-settle) var(--ease-view) backwards;
   font-size: var(--text-md);
+}
+
+@media (width >= 1024px) and (height >= 620px) {
+  .index[data-axis-menu] {
+    inset: auto auto 0 0;
+    width: var(--slab-w);
+    padding-top: 14px;
+  }
 }
 
 .index:popover-open,

@@ -70,7 +70,10 @@ function InFlightIndicator({
       ? { kind: 'tile' as const, label, count, cap, queueText, atCap }
       : null), [showPreparing, preparingLabel, preparing, backendLabel, tileVisible, label, count, cap, queueText, atCap]);
   const chip = useDeferredValue(liveChip);
-  if (plain) return <span aria-live="polite">{liveChip?.label.replaceAll(' — ', ', ')}</span>;
+  if (plain) return <>
+    <span className="srOnly" aria-live="polite">{liveText}</span>
+    {liveChip && <span>{liveChip.label.replaceAll(' — ', ', ')}</span>}
+  </>;
   return (
     <>
       <span className="srOnly" aria-live="polite">{liveText}</span>

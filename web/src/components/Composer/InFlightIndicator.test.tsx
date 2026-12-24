@@ -69,6 +69,7 @@ function renderIndicator(
   batches: readonly Batch[],
   preparing = 0,
   aiFillActive: Readonly<Record<string, number>> = noActive,
+  plain = false,
 ) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -80,6 +81,7 @@ function renderIndicator(
   return render(
     <QueryClientProvider client={client}>
       <InFlightIndicator
+        plain={plain}
         pool="shared"
         cap={4}
         modelById={modelById}
@@ -262,4 +264,13 @@ describe('InFlightIndicator deferred pill', () => {
     expect(urgent.at(-1)).toEqual({ live: '', pill: true });
     expect(screen.queryByLabelText('Preparing 2 more…')).toBeNull();
   });
+});
+
+test('desk shows tile counts without announcing each slot change', () => {
+  const ordinary = renderIndicator([batch('one', sharedModel.id, 'running', 2)], 0, noActive, true);
+  expect(ordinary.container.textContent).toContain('2 of 4 tile slots in use');
+  expect(ordinary.container.querySelector('[aria-live="polite"]')?.textContent).toBe('');
+  ordinary.unmount();
+  const full = renderIndicator([batch('two', sharedModel.id, 'running', 4)], 0, noActive, true);
+  expect(full.container.querySelector('[aria-live="polite"]')?.textContent).toContain('All slots busy');
 });

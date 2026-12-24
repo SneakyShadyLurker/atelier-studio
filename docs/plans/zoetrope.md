@@ -833,6 +833,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Save the frozen press in order before an admission wait and keep a source roll in the drain. Stop and reload preserve the words, blanks, settings and request key. Resume sent the four prompts once in their original order. A successful wait put the pressed sentence between earlier and later stashes. The four Stop and retry checks passed with 39 assertions, nine neighbouring drain cases with 33 assertions, and the two final wait cases with 15 assertions.
 - All three minor issues reproduced in Chromium. Animate now keeps the motion editor when the parked image contains words. Wheeling from the desk returns focus to the strip. A picture with all list choices locked offers Unlock all before Roll, unless a macro can vary. Six checks passed across Chromium and WebKit in 20.4 s. Scoped types passed. Lint caught a test promise type, corrected to use the project's explicit empty result. The test and scoped lint and typing rechecks passed.
 
+#### M3 seventh review and corrections, 2026-12-24
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous corrections and rejected a new case of wrong settings. With three requests streaming, choosing Queue one of each on a different picture caused three more requests immediately. Desk sweeps now wait for a fresh Generate or Resume. That press binds the displayed settings before any earlier queue can take them. The wait survives reload. The existing library queue keeps its behavior.
+- Fixed three observations. Stop saves a frozen variation during Enhance, during a grouped writer call and while waiting to send. Keep paid work and its key, respect Clear and never recover a sent request twice. The second word keeps its menu when selected before the first closes. Only preparation and capacity use the live region.
+- Four unit reproductions failed before the changes. The first menu fixture covered the whole sentence, so the regression test uses the real desk at 1000 by 480, where the second menu closed early. Both browser regressions and two neighboring cases passed in Chromium (4 in 31.1 s) and WebKit (4 in 16.4 s). The queue test saw three requests until Resume, then three with the pictured model, ratio, count and both references. Focused units passed (4 and 14, 138 assertions), including a paid fill behind an unanswered request. Added a missing two-prompt guard in the test after the scoped type check. That case, types and lint passed.
+
 ## Discovered (not approved)
 
 (none yet)

@@ -59,7 +59,7 @@ export function WordMenu({ anchor, word, shown, library, filter, choose, close }
     }
     const state = useAtelierStore.getState();
     for (const item of sweep.rolls) {
-      if (!state.stashRoll(item)) return;
+      if (!state.stashRoll({ ...item, awaitingPress: true })) return;
     }
     state.addToast('Queued ' + String(count) + (count === 1 ? ' prompt' : ' prompts'));
     close();

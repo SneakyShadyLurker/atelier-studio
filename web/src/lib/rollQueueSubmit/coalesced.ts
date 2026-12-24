@@ -109,6 +109,7 @@ export async function runCoalescedFlush(
   const failureMessages = new Map<BufferedFireItem, string>();
   const contextFor = (buffered: BufferedFireItem): PrepareContext => ({
     ...flushCtx,
+    onFilled: item => { buffered.rememberUnsent?.(item); },
     recordHeadError: (message, untyped) => {
       if (!untyped || items.length === 1) failureMessages.set(buffered, message);
     },
@@ -201,7 +202,9 @@ export async function runCoalescedFlush(
               complete(entry.buffered, failure);
             }
           } else {
-            const finished = await finishItem(itemCtx, withFilledText(entry.buffered.item, outcome.prompt), null);
+            const filled = withFilledText(entry.buffered.item, outcome.prompt);
+            itemCtx.onFilled?.(filled);
+            const finished = await finishItem(itemCtx, filled, null);
             // Quota from the rewrite stops the flush, as quota from a fill does.
             if (finished !== null && 'preserve' in finished) fast.quotaStopped = true;
             complete(entry.buffered, finished);
@@ -232,8 +235,9 @@ export async function runCoalescedFlush(
       const outcome = await prepared.get(buffered)?.promise;
       // Stop retires a press still waiting for its turn at once.
       await turnOrAbort(buffered.turn, flushSignal);
-      // Stop, Clear or a template switch since the press: nothing is sent or queued.
+      // Stop already recovered any owned desk sentence. Never replay a sent POST.
       if (flushSignal.aborted || outcome === undefined || !buffered.live()) return;
+      buffered.rememberUnsent?.(null);
       if (outcome === null) {
         ctx.addToast(failureMessages.get(buffered) ?? PREPARE_FAILED_TOAST, 'error');
         return;

@@ -102,7 +102,7 @@ export function Word({ word, active, expanded, eligible, inspect, focusWord, cho
     event.stopPropagation();
   }
   return <span ref={ref} className={styles.word} tabIndex={active ? 0 : -1} role="spinbutton"
-    data-word={word.address.index} data-locked={word.locked || undefined}
+    data-axis-trigger="" data-word={word.address.index} data-locked={word.locked || undefined}
     aria-label={word.list.name} aria-valuenow={position} aria-valuemin={1} aria-valuemax={max}
     aria-valuetext={word.text + ', ' + String(position) + ' of ' + String(max) + (word.locked ? ', locked' : ', unlocked')}
     aria-haspopup="dialog" aria-expanded={expanded}

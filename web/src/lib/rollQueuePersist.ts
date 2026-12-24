@@ -187,6 +187,7 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
     text: value.text,
     seed: value.seed,
     source: value.source as QueuedRoll['source'],
+    ...(value.awaitingPress === true ? { awaitingPress: true as const } : {}),
     ...(resolved !== undefined ? { resolved } : {}),
     ...(provenance ? { provenance } : {}),
     ...(submission ? { submission } : {}),

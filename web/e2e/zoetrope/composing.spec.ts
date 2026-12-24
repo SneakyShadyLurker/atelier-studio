@@ -169,3 +169,50 @@ test.describe('compact desk', () => {
     });
   }
 });
+
+test('a sweep on another picture waits for its own press during an earlier stream', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto('/e2e/studio/index.html?generate=1&generateDelay=35&handoffs=1&modalMotion=1&fork=words&refs=1');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
+  await queueLighting(page);
+  await button(page, 'Queue (3)').click();
+  await page.getByRole('button', { name: 'Resume' }).click();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-3-tile');
+  for (const id of ['studio-generated-2-tile', 'studio-generated-1-tile', 'studio-tile-4-2']) {
+    await step(page, 'ArrowLeft', id);
+  }
+  await expect(button(page, 'Stop')).toBeVisible();
+  await desk(page).getByRole('spinbutton', { name: 'lighting' }).click();
+  await page.getByRole('button', { name: 'Queue one of each (3)' }).click();
+  await button(page, 'Queue (3)').click();
+  const dialog = page.getByRole('dialog', { name: 'Roll queue' });
+  await expect(dialog).toContainText('An editorial portrait in');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await button(page, 'Stop').click();
+  expect(await requests(page)).toHaveLength(3);
+  await button(page, 'Queue (3)').click();
+  await dialog.getByRole('button', { name: 'Resume' }).click();
+  await expect.poll(async () => (await requests(page)).length).toBe(6);
+  for (const request of (await requests(page)).slice(3)) {
+    expect(request).toMatchObject({
+      modelId: 'local-test-alpha', ratio: '4:5', count: 1, refImageIds: ['studio-ref-1', 'studio-ref-2'],
+    });
+    expect(request.prompt).toContain('An editorial portrait in ');
+  }
+});
+
+test('the second word keeps its menu after the first one closes', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 480 });
+  await openDesk(page);
+  await editDraft(page, '{{var::lighting}} and {{var::lighting}}');
+  await button(page, 'Done').click();
+  const words = desk(page).getByRole('spinbutton');
+  const second = words.nth(1);
+  await words.first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await second.click();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 250)));
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+});

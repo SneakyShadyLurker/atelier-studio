@@ -146,6 +146,8 @@ export interface ComposerDraft {
 }
 
 export interface QueuedRoll {
+  /** A desk sweep waits for the next explicit Generate or Resume, even mid-drain. */
+  readonly awaitingPress?: true;
   /** Absent on legacy items. A frozen sentence is never parsed again. */
   readonly resolved?: FrozenRoll;
   readonly id: string;

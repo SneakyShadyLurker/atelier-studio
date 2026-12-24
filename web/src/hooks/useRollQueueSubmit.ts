@@ -122,6 +122,8 @@ interface SubmitDraftOptions {
    * whatever the composer now shows.
    */
   readonly queueOnly?: boolean;
+  /** A press on Resume in the queue, distinct from automatic restarts and retry toasts. */
+  readonly explicitResume?: boolean;
   /** Buffered presses to flush, each with its own settings and turn. */
   readonly coalescedItems?: readonly BufferedFireItem[];
   /** The feed pin of the press an internal restart continues. */
@@ -261,6 +263,10 @@ export function useRollQueueSubmit({
     const { coalescedItems } = options;
     const store = useAtelierStore.getState;
     const currentDraft = options.target || options.shown ? store().draft : draftPropRef.current ?? store().draft;
+    // A replay can still own an unanswered POST. Never bind a sweep added
+    // during that wait to settings from before the reader queued it.
+    const deskSweeps = new Set((!queueOnly || options.explicitResume) && !coalescedItems
+      ? store().draft.rollQueue.filter(roll => roll.awaitingPress).map(roll => roll.id) : []);
     // Clear or a template switch retires this press, including while Resume
     // waits to adopt a standalone replay's unanswered POST.
     const pressEpoch = store().queueEpoch;
@@ -387,10 +393,20 @@ export function useRollQueueSubmit({
       && effectiveModel?.supportsI2V !== true
       && !requiresKey
       && canSubmitDraft(currentDraft, effectiveModel);
+    // Only a new user press may submit desk sweeps. Bind before waking a
+    // running pump so an earlier press cannot supply its own references.
+    if (libraryRollsBindable && deskSweeps.size) {
+      const rollQueue = store().draft.rollQueue.map(roll => {
+        if (!roll.awaitingPress || !deskSweeps.has(roll.id)) return roll;
+        const { awaitingPress: _held, ...ready } = roll;
+        return { ...ready, submission };
+      });
+      store().setDraft({ rollQueue });
+    }
     // Historical replay never resumes paused work, even when old rolls carry
     // bound settings. It joins an active owner, or admits only its own click.
     const canTake = (roll: QueuedRoll): boolean => preparedRequest === undefined
-      && (roll.submission !== undefined || libraryRollsBindable);
+      && (roll.submission !== undefined || (!roll.awaitingPress && libraryRollsBindable));
     // Snapshot the queue from the LIVE store, not the closed-over draft prop, so
     // a rapid double-submit can't re-fire rolls the first invocation already
     // cleared (the prop closure would still show the stale, full queue). A
@@ -597,6 +613,16 @@ export function useRollQueueSubmit({
         if (queue.some((roll) => roll.submission === undefined)) store().setDraft({ rollQueue: [...queue] });
       }
     }
+    // What the head of a drain this press starts follows, fixed now, before
+    // any wait: the rolls queued or still held by a stopped drain (its
+    // in-flight copies), and earlier presses not yet finished, which a
+    // capacity refusal may requeue later. Rolls stashed while this press waits
+    // for its turn or for that drain to settle go after its head.
+    const queuedBeforeHead: ReadonlySet<string> = new Set(byok || activeItem === null ? [] : [
+      ...inFlightRollIds(),
+      ...liveQueue.map((roll) => roll.id),
+      ...earlierPressKeys,
+    ]);
     let savedFill = false;
     // Keep the original seed, settings and identity if this page reloads
     // while waiting for an earlier POST or this submission's receipt.
@@ -608,7 +634,22 @@ export function useRollQueueSubmit({
       beginInFlight([composerRoll(item)], after);
       return true;
     };
+    // The desk already shows the next variation. Until admission takes
+    // ownership, Stop must return this one, including any paid fill, to
+    // its original position. A sent POST owns its own recovery instead.
+    let unsent: FireItem | null = null;
+    const rememberUnsent = (item: FireItem | null) => { unsent = item; };
+    const keepOnStop = (item: FireItem) => {
+      if (!committed) return;
+      unsent = item;
+      pressController.signal.addEventListener('abort', () => {
+        if (!unsent || !owned()) return;
+        waitingAfter = queuedBeforeHead;
+        enqueue(unsent, true);
+      }, { once: true });
+    };
     const finishPress = () => {
+      unsent = null;
       if (savedFill) settleInFlight([pressKey]);
       libraryPressesRef.current.delete(pressKey);
       pressControllersRef.current.delete(pressController);
@@ -644,8 +685,10 @@ export function useRollQueueSubmit({
       // also ends the press's upload hold.
       const turn = sequencer.reserve();
       pressControllersRef.current.add(pressController);
+      keepOnStop(activeItem);
       coalescedItemsRef.current.push({
         item: activeItem,
+        rememberUnsent,
         settle,
         turn: {
           ready: turn.ready,
@@ -680,16 +723,6 @@ export function useRollQueueSubmit({
     // Non-BYOK, NO QUEUE: prepared at once, then POSTed at this press's turn.
     const direct = !byok && !queueOnly && queuedRolls.length === 0
       && !store().draining && drainSettledRef.current === null;
-    // What the head of a drain this press starts follows, fixed now, before
-    // any wait: the rolls queued or still held by a stopped drain (its
-    // in-flight copies), and earlier presses not yet finished, which a
-    // capacity refusal may requeue later. Rolls stashed while this press waits
-    // for its turn or for that drain to settle go after its head.
-    const queuedBeforeHead: ReadonlySet<string> = new Set(byok || activeItem === null ? [] : [
-      ...inFlightRollIds(),
-      ...liveQueue.map((roll) => roll.id),
-      ...earlierPressKeys,
-    ]);
     // Every direct press takes a turn, and so does any press made while turns
     // are still held: it must not pass an earlier press that is preparing or
     // waiting for its answer. A queue-only press takes ownership immediately
@@ -849,7 +882,8 @@ export function useRollQueueSubmit({
         savedFill = savePendingFill(activeItem, queuedBeforeHead);
         let head: SingleFillOutcome;
         try {
-          head = await prepareItem(prepareContext(pressController.signal), activeItem);
+          keepOnStop(activeItem);
+          head = await prepareItem({ ...prepareContext(pressController.signal), onFilled: rememberUnsent }, activeItem);
         } catch (error) {
           // Retired by Stop or unmount mid-preparation: nothing is sent.
           if (isAbortError(error)) return;
@@ -859,8 +893,9 @@ export function useRollQueueSubmit({
         // The working state covers preparation, not the wait for earlier presses.
         endResolvingOnce();
         await turnOrAbort(turn, pressController.signal);
-        // Stop, Clear or a template switch since the press: nothing is sent or queued.
+        // Stop has already saved the unsent variation. Clear or unmount discards it.
         if (!live()) return;
+        rememberUnsent(null);
         if (head === null) { addToast(fillError.message ?? "Couldn't prepare the prompt — nothing to generate.", 'error'); return; }
         if ('preserve' in head) return;                                    // quota: toast already shown
         if (turn.paused() && !store().draining) {
@@ -982,7 +1017,7 @@ export function useRollQueueSubmit({
         makeRequest: makeReq,
         // Read every pass: a Generate press met while the drain runs lifts a
         // bound-only limit (drainLibraryRef).
-        canTake: (roll) => roll.submission !== undefined || drainLibraryRef.current !== null,
+        canTake: (roll) => roll.submission !== undefined || (!roll.awaitingPress && drainLibraryRef.current !== null),
         get defaultSubmission() { return drainLibraryRef.current ?? undefined; },
         generate,
         addToast,
@@ -1055,7 +1090,7 @@ export function useRollQueueSubmit({
     void submitDraftAsync(target?.model.supportsI2V ? { target } : { shown, enhance, target });
   }, [submitDraftAsync]);
   const resumeQueue = useCallback((target?: SentenceTarget) => {
-    void submitDraftAsyncRef.current({ queueOnly: true, target });
+    void submitDraftAsyncRef.current({ queueOnly: true, explicitResume: true, target });
   }, []);
   const submitDraft = useCallback(() => { void submitDraftAsync(); }, [submitDraftAsync]);
   const submitEnhanced = useCallback(() => { void submitDraftAsync({ enhance: true }); }, [submitDraftAsync]);

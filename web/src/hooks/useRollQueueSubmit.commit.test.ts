@@ -296,3 +296,77 @@ for (const family of ['moss', 'ideogram'] as const) {
     }
   });
 }
+
+for (const kind of ['Enhance', 'buffered writer', 'writer preparing']) {
+  test('Stop retains a frozen ' + kind + ' before its POST and Resume sends it once', async () => {
+    const enhance = kind === 'Enhance';
+    const h = mount(enhance ? normal : normal + ' at {{ai-fill: time}}');
+    let display = '';
+    const fetch = globalThis.fetch;
+    try {
+      if (kind === 'writer preparing') {
+        let began = false;
+        globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+          began = true;
+          init?.signal?.addEventListener('abort', () => { reject(new DOMException('Stopped', 'AbortError')); });
+        })) as typeof fetch;
+        act(() => { display = h.press(); });
+        await waitFor(() => { expect(began).toBe(true); });
+      } else {
+        act(() => { display = h.press(enhance); });
+      }
+      act(() => { h.result.current.stopDraining(); });
+      await waitFor(() => { expect(state().preparing).toBe(0); });
+      expect(h.requests).toHaveLength(0);
+      expect(h.shown().sentence.text).not.toBe(display);
+      const saved = loadRollQueue();
+      expect(saved.map(item => item.text)).toEqual([display]);
+      expect(state().draft.rollQueue).toEqual(saved);
+      globalThis.fetch = fetch;
+      act(() => { h.result.current.resumeQueue(); });
+      await waitFor(() => { expect(h.requests).toHaveLength(1); });
+      expect(h.requests[0]?.prompt).toBe(enhance ? 'Paint ' + display : display.replace('{{ai-fill: time}}', 'sunset'));
+      expect(h.requests[0]?.idempotencyKey).toBe(saved[0]?.id);
+      await waitFor(() => { expect(loadRollQueue()).toHaveLength(0); });
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+}
+
+test('Stop while waiting for an answer recovers only the later paid variation in press order', async () => {
+  const receipt = Promise.withResolvers<undefined>();
+  const h = mount(normal + ' at {{ai-fill: time}}', { post: () => receipt.promise });
+  const displays: string[] = [];
+  try {
+    act(() => { displays.push(h.press(), h.press()); });
+    await waitFor(() => { expect(h.requests).toHaveLength(1); });
+    expect(fills.flat()).toHaveLength(2);
+    const later = { id: crypto.randomUUID(), text: 'Later', source: 'sweep' as const, seed: 1, awaitingPress: true as const };
+    state().stashRoll(later);
+    act(() => { h.result.current.stopDraining(); });
+    const [first, second] = displays.map(display => display.replace('{{ai-fill: time}}', 'sunset'));
+    if (!first || !second) throw new Error('Expected two displayed prompts');
+    expect(h.requests[0]?.prompt).toBe(first);
+    const saved = loadRollQueue();
+    expect(saved.map(r => r.text)).toEqual([second, 'Later']);
+    expect(saved[1]?.awaitingPress).toBe(true);
+    receipt.resolve(undefined);
+    act(() => { h.result.current.resumeQueue(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(3); });
+    expect(h.requests.map(r => r.prompt)).toEqual([first, second, 'Later']);
+    expect(fills.flat()).toHaveLength(2);
+    expect(h.requests.slice(1).map(r => r.idempotencyKey)).toEqual(saved.map(item => item.id));
+    await waitFor(() => { expect(loadRollQueue()).toHaveLength(0); });
+  } finally {
+    receipt.resolve(undefined);
+  }
+});
+
+test('Stop cannot restore a frozen variation discarded by Clear', () => {
+  const h = mount(normal + ' at {{ai-fill: time}}');
+  act(() => { h.press(); state().clearRollQueue(); h.result.current.stopDraining(); });
+  expect(state().draft.rollQueue).toEqual([]);
+  expect(loadRollQueue()).toEqual([]);
+  expect(h.requests).toEqual([]);
+});

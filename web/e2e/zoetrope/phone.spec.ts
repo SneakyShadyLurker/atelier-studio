@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { button, desk, editDraft, openDesk, prompt, requests, strip } from './deskPage';
 
 test.use({ hasTouch: true });
@@ -253,3 +253,75 @@ test('search folds an expanded Line up desk on a short screen without losing the
   await expect(prompt(page)).toHaveValue('Cobalt glass');
   await expect(desk(page)).toHaveAttribute('data-keyboard', 'short');
 });
+
+async function expectFullTouchRow(control: Locator) {
+  await expect(control).toBeVisible();
+  const hit = await control.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    let reachable = 0;
+    for (let y = 0.5; y < 44; y++) {
+      const target = document.elementFromPoint(box.left + box.width / 2, box.top + y);
+      if (node.contains(target)) reachable++;
+    }
+    return { reachable, height: box.height };
+  });
+  expect(hit.height).toBeGreaterThanOrEqual(44);
+  expect(hit.reachable).toBe(44);
+}
+
+for (const [width, height] of [[390, 844], [360, 640], [667, 375], [568, 320]] as const) {
+  test('the Line up minimize button keeps its full touch row at ' + String(width), async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+    await page.goto('/e2e/studio/session.html?layout=lines');
+    const expand = button(page, 'Expand composer');
+    await expand.tap();
+    await prompt(page).fill('A lighthouse at dusk');
+    const generate = button(page, 'Generate');
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    await generate.tap();
+    const picture = page.locator('[data-feed-tile="studio-generated-1-tile"] [data-media-ready="true"]');
+    await expect(picture).toBeInViewport();
+    const minimize = button(page, 'Minimize composer');
+    await expectFullTouchRow(minimize);
+    await expect.poll(() => picture.evaluate(node => {
+      const feed = node.closest('[data-testid="canvas-scroller"]')?.getBoundingClientRect();
+      const desk = document.querySelector('[data-desk]')?.getBoundingClientRect();
+      if (!feed || !desk) return 0;
+      const frame = node.getBoundingClientRect();
+      return Math.min(frame.bottom, desk.top) - Math.max(frame.top, feed.top);
+    })).toBeGreaterThan(0);
+    await minimize.tap();
+    await expect(expand).toContainText('A lighthouse at dusk');
+    await expand.tap();
+    await expect(prompt(page)).toHaveValue('A lighthouse at dusk');
+    await button(page, 'More tools').tap();
+    const enhance = button(page, 'Enhance and generate');
+    await expect(enhance).toBeInViewport({ ratio: 1 });
+    expect(await enhance.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+    })).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(prompt(page)).toHaveValue('A lighthouse at dusk');
+
+    const raw = 'A lighthouse by the sea in {{var::lighting}}, where slate grey roofs lead toward a small bay and distant mountains reflect the setting sun.';
+    await prompt(page).fill(raw);
+    const resolved = desk(page).locator('[data-resolved]');
+    await expect(resolved).toBeInViewport({ ratio: 1 });
+    expect(await resolved.evaluate(node => node.clientHeight > 0 && node.clientHeight >= node.scrollHeight)).toBe(true);
+    await expect(minimize).toBeInViewport({ ratio: 1 });
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    await expect(prompt(page)).toHaveValue(raw);
+
+    const long = 'Grey sandstone steps descend past the lighthouse to a sheltered bay. '.repeat(9).trim();
+    await prompt(page).fill(long);
+    await button(page, 'Done').tap();
+    const show = button(page, 'Show full prompt');
+    await expectFullTouchRow(show);
+    await expectFullTouchRow(minimize);
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    await show.tap();
+    await expect(page.getByRole('dialog', { name: 'Full prompt' })).toHaveText(long);
+  });
+}

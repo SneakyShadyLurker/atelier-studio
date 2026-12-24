@@ -124,6 +124,27 @@ test('a missing template shows the historic text without selecting a substitute'
   await expect(desk(page)).toHaveAttribute('data-desk-batch', 'studio-batch-4');
 });
 
+test('scene and subject groups keep separate locks on the same list', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await openDesk(page, '&rollWords=3');
+  await visit(page);
+  const body = page.getByRole('textbox', { name: 'Body', exact: true });
+  await expect(body).toHaveAccessibleDescription(/Tokens:.*var::name/);
+  await body.fill('{{var::lighting@2}} beside {{var::lighting@1}} in {{var::lighting}}');
+  const groups = roll(page).locator('details').filter({ has: page.getByRole('listitem') });
+  await expect(groups.locator('summary')).toHaveText([/^Scene/, /^Subject 1/, /^Subject 2/]);
+  const second = groups.last();
+  await second.getByRole('button', { name: /^Lock / }).click();
+  const locked = second.getByRole('button', { name: /^lighting/ });
+  const value = await locked.innerText();
+  await action(page, 'Roll again').click();
+  await expect(locked).toHaveText(value);
+  await expect(groups.locator('summary')).toHaveText([/1 word, 0 locked/, /1 word, 0 locked/, /1 word, 1 locked/]);
+  await action(page, 'Save and use').click();
+  await expect(desk(page).getByRole('spinbutton')).toHaveCount(3);
+  expect(await requests(page)).toEqual([]);
+});
+
 test('stashing and a sweep add to the same queue and keep its existing entries', async ({ page }) => {
   await openDesk(page, '&rollWords=3');
   await visit(page);
@@ -178,6 +199,11 @@ for (const [width, openSaved] of [[1024, true], [1920, false]] as const) {
 
 for (const width of [360, 1024, 1920]) {
   test('the simulated sentence stays separate from a saved roll at ' + String(width), async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: (value: string) => { sessionStorage.setItem('copied', value); return Promise.resolve(); },
+      } });
+    });
     await page.setViewportSize({ width, height: width === 360 ? 740 : 1000 });
     await openDesk(page, '&rollWords=3&aiFillDelay=900');
     await visit(page);
@@ -205,6 +231,8 @@ for (const width of [360, 1024, 1920]) {
     await expect(preview).toHaveText('A boat in warm dusk light');
     await expect(copy).toBeVisible();
     await expect(roll(page)).toContainText('The desk and queue keep the AI instructions.');
+    await copy.click();
+    expect(await page.evaluate(() => sessionStorage.getItem('copied'))).toBe('A boat in warm dusk light');
     await preview.press('ControlOrMeta+a');
     expect(await page.evaluate(() => getSelection()?.toString())).toBe('A boat in warm dusk light');
     await again.click();

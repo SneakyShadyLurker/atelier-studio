@@ -5,7 +5,15 @@ export type Tone = 'black' | 'white';
 export type Room = Tone | 'follow';
 
 export function readUi(storage = localStorageOrUndefined()): Ui {
-  return storageGet(storage, 'atelier.ui') === 'zoetrope' ? 'zoetrope' : 'classic';
+  // A fresh profile gets the desk. A blocked read keeps the recovery
+  // path to Classic, exactly as the first-paint script does.
+  if (!storage) return 'classic';
+  try {
+    const saved = storage.getItem('atelier.ui');
+    return saved === null || saved === 'zoetrope' ? 'zoetrope' : 'classic';
+  } catch {
+    return 'classic';
+  }
 }
 
 export function saveUi(choice: Ui, storage = localStorageOrUndefined()): boolean {

@@ -6,6 +6,9 @@ import compilerPkg from 'babel-plugin-react-compiler/package.json' with { type: 
 
 GlobalRegistrator.register();
 
+// The pre-cutover App suites exercise the explicit Classic preference.
+localStorage.setItem('atelier.ui', 'classic');
+
 // No unit test reaches the network. Components fetch on mount (the session
 // media cache reads every thumbnail with `fetch`), and an unstubbed call would
 // open a real connection to the page origin. A test that cares about a

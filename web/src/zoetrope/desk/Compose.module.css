@@ -254,7 +254,9 @@
     gap: 0 4px;
   }
 
-  .desk[data-source='draft']:not([data-desk-batch]):not([data-keyboard]):not(:has(.arrival button, .arrival p)) {
+  /* Only the strip can give an empty actions row to the prompt. Line up
+     always needs the full row for its Minimize button. */
+  .desk[data-source='draft']:not([data-desk-batch]):not([data-keyboard]):not(:has(.fold, .arrival button, .arrival p)) {
     grid-template-rows: 0 minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
   }
 
@@ -369,8 +371,51 @@
     width: calc(100% - 32px);
   }
 
-  .bed .desk[data-source='draft']:not([data-collapsed]) {
-    grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
+  /* The caption row is empty while editing. After Done it must fit
+     Show full prompt. Leave a gap between adjacent touch targets. */
+  .bed .desk:not([data-collapsed], [data-keyboard]) {
+    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) auto var(--desk-control) var(--desk-control) 48px;
+    row-gap: 1px;
+  }
+}
+
+@media (560px <= width < 768px) and (height < 510px) {
+  /* Keep the same field mounted. Minimize and Generate sit at opposite
+     corners, leaving the bottom of the newest picture above the desk. */
+  .bed .desk:not([data-collapsed], [data-keyboard]) {
+    grid-template-areas:
+      'actions sentence sentence full'
+      'status status tools tools'
+      'settings settings settings generate';
+    grid-template-columns: max-content minmax(0, 1fr) 124px 104px;
+    grid-template-rows: minmax(min-content, 1fr) var(--desk-control) 48px;
+    height: clamp(152px, 100svh - 212px - env(safe-area-inset-bottom), 204px);
+    min-height: min-content;
+    gap: 4px 8px;
+    padding-block: 4px;
+    /* More tools opens upward into the gallery. */
+    overflow: visible;
+  }
+
+  .bed .desk:not([data-collapsed], [data-keyboard]):not(:has([data-draft-full])) [data-sentence] {
+    grid-column-end: -1;
+  }
+
+  .bed .desk:not([data-collapsed], [data-keyboard]) .fold {
+    align-self: start;
+  }
+
+  .bed .desk:not([data-collapsed], [data-keyboard]) .editing {
+    height: auto;
+    align-self: stretch;
+  }
+
+  .bed .desk:not([data-collapsed], [data-keyboard]) .editing textarea {
+    height: var(--desk-control);
+  }
+
+  .bed .arrival:empty {
+    display: none;
   }
 }
 

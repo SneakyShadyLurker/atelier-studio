@@ -58,7 +58,7 @@ export function RollWords(props: Props) {
       const entries = axes.filter(axis => axis.subject === group.subject);
       const locks = entries.filter(axis => pinAt(draft.pins, axis.key) !== undefined).length;
       return <details key={group.label} open>
-        <summary>{group.label} <span>{entries.length} words, {locks} locked</span></summary>
+        <summary>{group.label} <span>{entries.length} {entries.length === 1 ? 'word' : 'words'}, {locks} locked</span></summary>
         <ul>{entries.map(axis => <Choice key={axis.key} axis={axis} {...props} />)}</ul>
       </details>;
     })}

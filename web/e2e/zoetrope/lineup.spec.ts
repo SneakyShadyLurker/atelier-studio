@@ -35,6 +35,11 @@ test('Line up opens at the newest end, keeps the old strip position and retains 
   await row.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Pin batch' }).click();
   await expect(row.getByRole('button', { name: 'Unpin batch' })).toBeVisible();
+  await row.getByRole('button', { name: 'Unpin batch' }).click();
+  await expect(row.getByRole('button', { name: 'Unpin batch' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Pin batch' })).toBeEnabled();
+  await page.keyboard.press('Escape');
   await expect(row.getByRole('button', { name: 'Copy prompt' })).toBeEnabled();
   await expect(row.getByRole('button', { name: 'Re-roll' })).toBeEnabled();
   await expect(row.getByRole('button', { name: 'Move to collection' })).toBeEnabled();

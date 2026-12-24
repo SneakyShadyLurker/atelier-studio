@@ -258,8 +258,14 @@ function persistedPageCount(pages: readonly unknown[]): number {
 function boundPersistedHistory(client: PersistedClient): PersistedClient {
   const original = client.clientState.queries;
   const queries = original.flatMap((entry) => {
-    if (!isDefaultHistoryScopeKey(entry.queryKey)) return [entry];
     const data = entry.state.data;
+    // Keep only the durable collection inventory. The initial fetch
+    // supplies fresh work counts, including jobs in unopened scopes.
+    if (isCollectionsKey(entry.queryKey) && isRecord(data) && 'activeWork' in data) {
+      const { activeWork: _jobs, ...inventory } = data;
+      return [{ ...entry, state: { ...entry.state, data: inventory } }];
+    }
+    if (!isDefaultHistoryScopeKey(entry.queryKey)) return [entry];
     if (!isRecord(data) || !Array.isArray(data.pages)) return [entry];
     const keep = persistedPageCount(data.pages);
     // A first page over the bound: the scope is not persisted at all.

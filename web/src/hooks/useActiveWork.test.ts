@@ -1,7 +1,8 @@
 import type { Batch } from '@atelier/shared';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { expect, test } from 'bun:test';
 import { historyKeys } from '../api/history';
+import { historyRefreshKeys } from '../api/historyRefresh';
 import { collectionKeys } from '../api/collections';
 import { readActiveWork } from './useActiveWork';
 import { followWork, noteWorkEvent, noteWorkReceipt, refreshWork } from './workRegistry';
@@ -64,6 +65,52 @@ test('a prefetched inventory counts unopened work and a sibling refetch retires 
   expect(readActiveWork(client).working).toBe(true);
   await client.query({ queryKey, queryFn: () => Promise.resolve({ activeWork: [] }) });
   expect(readActiveWork(client).working).toBe(false);
+  stop();
+  client.clear();
+});
+
+test('a late inventory retires unchanged work even when a preceding job left the list', async () => {
+  const client = new QueryClient();
+  const queryKey = collectionKeys.list();
+  const activeWork = ['first', 'second', 'third'].map(id => ({
+    id, modelId: 'test', pending: [id + '-1'], status: 'queued',
+  }));
+  client.setQueryData(queryKey, { activeWork });
+  const stop = followWork(client);
+  const loading = client.query({ queryKey, queryFn: () => Promise.resolve({ activeWork: [] }) });
+  noteWorkEvent(client, 'first', 'done');
+  noteWorkEvent(client, 'third', 'running');
+  client.setQueryData(historyKeys.list(), pages());
+  await loading;
+  expect(readActiveWork(client).byModel.get('test')).toEqual({ queuedTiles: 0, queuedBatches: 0, runningTiles: 1 });
+  stop();
+  client.clear();
+});
+
+test('a Collections thumbnail still polls until a feed takes over the same work', async () => {
+  const client = new QueryClient();
+  const stop = followWork(client);
+  const key = historyKeys.scoped(collection, '');
+  const running = row('clip', 'running', 2);
+  client.setQueryData(key, pages(running));
+  const thumbnail = new QueryObserver(client, {
+    queryKey: key, queryFn: () => Promise.reject(new Error('Unexpected thumbnail read')), staleTime: Infinity,
+  }).subscribe(() => undefined);
+  const reads: string[][] = [];
+  const refresh = () => refreshWork(client, new AbortController().signal, targets => {
+    reads.push([...targets.batchIds]);
+    return Promise.resolve({ items: [running], missingBatchIds: [] });
+  });
+  await refresh();
+  const feed = new QueryObserver(client, {
+    queryKey: historyRefreshKeys.scoped(collection, ''), queryFn: () => Promise.resolve(null),
+    initialData: null, staleTime: Infinity,
+  }).subscribe(() => undefined);
+  await refresh();
+  feed();
+  await refresh();
+  expect(reads).toEqual([['clip'], ['clip']]);
+  thumbnail();
   stop();
   client.clear();
 });

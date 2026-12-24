@@ -267,11 +267,11 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - `useActiveWork` counts running and queued pictures over every cached scope, each batch once, although Pinned and searches mirror it. It replaces the Unsorted-only reads behind the working state, the slot count and the queue count, in both looks.
   - Classic sends no destination and keeps landing in Unsorted.
   - Covers: R40, R41. Depends on: T6.1. → verify: `useGenerate` tests, new collection cases for press, queue, Enhance, replay and a collection deleted mid-queue; `useActiveWork` with collection-only work, mixed scopes and a pinned duplicate; `destination.spec.ts`
-- [ ] **Ship point M6.** The API ships with or before the web client that uses it.
+- [x] **Ship point M6.** The API ships with or before the web client that uses it.
 
 ## M7 Cutover
 
-- [ ] **T7.1 New look by default**
+- [x] **T7.1 New look by default**
   - Files: `web/src/lib/uiChoice.ts`, `web/index.html`, `infra/docker/web.nginx.conf`
   - "Back to the old look" stays. The parity list below is walked item by item in the running app first.
   - Tests and fixtures written for Classic choose it explicitly before mounting `App` (`web/test/setup.ts`, `web/e2e/studio/studio.tsx`, the harness), so the new default does not break them. Fresh-storage tests check the default itself.
@@ -301,40 +301,42 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 
 Walked in the running app at T7.1. Each line must work in the new look; the task is where it is built.
 
-| Today | In the new look | Task |
-|---|---|---|
-| Unsorted, Pinned, collections, counts | Scope menu, Collections | T1.5, T1.6 |
-| Create, rename, reorder, delete a collection | Collections | T1.6 |
-| Archive all for a scope | Collections | T1.6 |
-| History rail, unpin from the rail | Strip, Line up | T2.1, T2.6 |
-| Search prompts, shareable URLs | Top bar | T4.2 |
-| Jump to latest, refresh error, end of history | Strip | T2.1 |
-| Models and backends readout, API keys, theme | Top bar menu, settings line | T1.5, T3.5 |
-| Copy prompt, Re-roll, Move, Archive, Pin | Batch row | T2.3 |
-| More: Review MOSS or Ideogram images, Reopen in picker, Save to templates, Show full prompt | Batch row | T2.3, T5.2 |
-| More: Play, Download, Extend, Discard tail of a sequence; Cancel story | Batch row | T2.3 |
-| "Rolled from" and collection labels on a batch | Batch row | T2.3 |
-| Tile: Edit, Animate, Extend, Tell story, Character card, Download, Archive, Expand | Viewer; the front picture's own row on hover, focus or touch | T2.2, T2.5 |
-| Loading: queue place, steps, refine pass, time left, elapsed, preview, cancel | Slit | T2.2 |
-| Failed: reason, Retry, Dismiss. Media: Retry | Slit | T2.2 |
-| Clips: poster, autoplay rules, pause behind viewer | Front picture | T2.2 |
-| Viewer: step, swipe, zoom, pan, size, references, master playback, delete variants | Viewer | T2.5 |
-| Archived toast with Undo, focus after removal | Everywhere | T2.3 |
-| Prompt field: tokens, limits, shortcuts, saved draft, IME | Sentence editor | T3.4 |
-| Templates picker, words, subjects, pins, coherence reasons | Desk words, Prompt Library | T3.3, T5.2 |
-| Lock seed, Re-roll, Simulate, Stash and roll, Sweep, Brainstorm, Copy preview | Prompt Library | T5.2 |
-| Roll queue: list, reorder, remove, clear with Undo, Stop, Resume, 60-batch limit, uncertain submission | Desk | T3.6 |
-| Enhance: its button, shortcut, progress and text-model note | Desk | T3.6 |
-| Model menu: Local, Cloud, offline re-check, key needed | Settings line | T3.5 |
-| Ratio, count, clip length | Settings line | T3.5 |
-| MOSS and Ideogram composition, preview, boxes | Settings line, same dialogs | T3.5 |
-| References: attach, paste, drop, replace, remove, errors, limits | Desk, empty frame | T3.6, T3.7 |
-| Source still, motion prompt, back to image, Tell story | Desk | T3.6 |
-| Moderation notice, text-model note, all toasts | Shared | T1.4, T3.6 |
-| Archive: scopes, open, restore, delete, empty, full prompt | Archive strip | T4.1 |
-| Prompt Library: four tabs, reviews, coverage, diagnosis, proposals, help, notes | Prompt Library | T5.1 to T5.4 |
-| Text models: three tabs, dialogs, tests, locks, effort | Text models | T5.5 |
-| Session change, load errors, per-area recovery, other tabs in step | Shell | T1.1, T1.5 |
+The last column names the browser specs in `web/e2e/zoetrope`. It combines the milestone walks with targeted cutover checks against the running app and synthetic services. Phone checks used browser emulation.
+
+| Today | In the new look | Task | Running check |
+|---|---|---|---|
+| Unsorted, Pinned, collections, counts | Scope menu, Collections | T1.5, T1.6 | Opened each scope and checked the selected row and counts on desktop and phone. (`navigation`, `collections`) |
+| Create, rename, reorder, delete a collection | Collections | T1.6 | Created, renamed, moved by drag and keyboard, cancelled an edit by touch and deleted. (`collections`) |
+| Archive all for a scope | Collections | T1.6 | Changed history during confirmation. Only the captured scope was archived. (`collections`) |
+| History rail, unpin from the rail | Strip, Line up | T2.1, T2.6 | Pinned and unpinned from Line up, then returned to the older strip picture. (`lineup`, `batch-row`) |
+| Search prompts, shareable URLs | Top bar | T4.2 | Opened and cleared shared searches and returned to the matching picture. (`search`, `phone`) |
+| Jump to latest, refresh error, end of history | Strip | T2.1 | Jumped to newer pictures, retried older pages and retried a failed refresh at the oldest picture without moving. (`strip`, `session-parity`) |
+| Models and backends readout, API keys, theme | Top bar menu, settings line | T1.5, T3.5 | Checked three models, two backends, API keys and both room tones. (`details-parity`, `navigation`, `room`) |
+| Copy prompt, Re-roll, Move, Archive, Pin | Batch row | T2.3 | Copied the stored caption, rolled again, moved, archived and toggled the pin. (`batch-row`, `destination`) |
+| More: Review MOSS or Ideogram images, Reopen in picker, Save to templates, Show full prompt | Batch row | T2.3, T5.2 | Reviewed both models, reopened the roll, saved a template and read the complete caption. (`composition-parity`, `library-roll`, `batch-row`) |
+| More: Play, Download, Extend, Discard tail of a sequence; Cancel story | Batch row | T2.3 | Played and downloaded the master clip, extended, confirmed the tail and stopped the displayed story. (`sequence-actions`, `handoff`) |
+| "Rolled from" and collection labels on a batch | Batch row | T2.3 | Checked roll name and seed, then the collection on changing scope. (`details-parity`) |
+| Tile: Edit, Animate, Extend, Tell story, Character card, Download, Archive, Expand | Viewer; the front picture's own row on hover, focus or touch | T2.2, T2.5 | Used photo and clip actions with pointer, touch and keyboard. Checked focus on return. (`front-actions`, `viewer`, `handoff`) |
+| Loading: queue place, steps, refine pass, time left, elapsed, preview, cancel | Slit | T2.2 | Checked queue position, elapsed time, step and refine estimates, preview through decode and cancellation. (`strip-states`) |
+| Failed: reason, Retry, Dismiss. Media: Retry | Slit | T2.2 | Retried a failure, dismissed another and reloaded a failed image without submitting. (`strip-states`) |
+| Clips: poster, autoplay rules, pause behind viewer | Front picture | T2.2 | Checked poster contrast and front-only playback under the viewer and in a hidden tab. (`strip-states`, `room`) |
+| Viewer: step, swipe, zoom, pan, size, references, master playback, delete variants | Viewer | T2.5 | Stepped, zoomed, panned and fit, opened references and played the master. Checked swipe in Chromium and keyboard navigation in both engines. Archived with Undo. In the archive viewer, confirmed permanent deletion of the selected id and keyboard focus on its surviving sibling. (`viewer`, `viewer-input`, `viewer-archive`, `sequence-actions`, `archive-strip`) |
+| Archived toast with Undo, focus after removal | Everywhere | T2.3 | Removed middle and final batches, followed focus and undid to the exact picture. (`batch-row`, `archive-strip`) |
+| Prompt field: tokens, limits, shortcuts, saved draft, IME | Sentence editor | T3.4 | Restored tokens and selection, held submit during composition and accepted exactly 6,000 characters. (`desk`, `composing`, `details-parity`) |
+| Templates picker, words, subjects, pins, coherence reasons | Desk words, Prompt Library | T3.3, T5.2 | Separated scene and subject locks on one list, filtered choices and checked a blocked choice’s reason. (`words`, `library-roll`) |
+| Lock seed, Re-roll, Simulate, Stash and roll, Sweep, Brainstorm, Copy preview | Prompt Library | T5.2 | Kept the seed, simulated, copied the exact preview, stashed, swept and queued streamed ideas. (`library-roll`, `queue-parity`) |
+| Roll queue: list, reorder, remove, clear with Undo, Stop, Resume, 60-batch limit, uncertain submission | Desk | T3.6 | Reordered, removed, cleared and undid. Stopped and resumed. Simulated the server’s 60-batch refusal and a lost response, checking for duplicates. (`composing`, `queue-parity`, `destination`) |
+| Enhance: its button, shortcut, progress and text-model note | Desk | T3.6 | Used both Enhance shortcuts and button paths, checked missing writer feedback and typed through a delayed reply. (`desk`, `composing`, `desk-return`) |
+| Model menu: Local, Cloud, offline re-check, key needed | Settings line | T3.5 | Selected model families, rechecked an offline host and opened the missing-key dialog. (`settings-line`) |
+| Ratio, count, clip length | Settings line | T3.5 | Checked ratio and count on the next press and supported clip lengths in motion mode. (`settings-line`) |
+| MOSS and Ideogram composition, preview, boxes | Settings line, same dialogs | T3.5 | Cleared existing boxes, previewed, edited and checked the coordinates sent for both models. (`composition-parity`) |
+| References: attach, paste, drop, replace, remove, errors, limits | Desk, empty frame | T3.6, T3.7 | Attached, pasted, dropped and removed. Replaced only the last of four, then checked unavailable references. (`composing`, `details-parity`, `desk`) |
+| Source still, motion prompt, back to image, Tell story | Desk | T3.6 | Kept the source visible while editing motion, returned to images and followed the chosen story. (`handoff`, `desk-fork`, `settings-line`) |
+| Moderation notice, text-model note, all toasts | Shared | T1.4, T3.6 | Opened moderation details and writer help, checked notices and returned focus to the opener. (`strip-choice`, `library-health`, `overlays-look`) |
+| Archive: scopes, open, restore, delete, empty, full prompt | Archive strip | T4.1 | Switched scopes, viewed the full caption, restored, deleted and checked the reach of Empty archive. (`archive-strip`) |
+| Prompt Library: four tabs, reviews, coverage, diagnosis, proposals, help, notes | Prompt Library | T5.1 to T5.4 | Walked the four tabs, opened coverage and diagnosis, reviewed edits and proposals and checked notes and help. (`library-health`, `library-review`, `library-dimensions`, `library-roll`) |
+| Text models: three tabs, dialogs, tests, locks, effort | Text models | T5.5 | Walked three tabs and four dialogs, checked Always, chose effort and exercised saved provider and model tests. (`text-models-look`, `details-parity`) |
+| Session change, load errors, per-area recovery, other tabs in step | Shell | T1.1, T1.5 | Recovered startup and area errors, changed session with a draft and synchronized a pin across two tabs. (`session-parity`, `search`, `library-health`) |
 
 ## Risks
 
@@ -1004,6 +1006,38 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The second review confirmed the navigation fixes and found three counting errors. Canceling one queued picture now leaves the rest queued. A confirmed tile, batch or scope cancellation releases the count without waiting for a poll. A refused partial cancel kept only one of two slots in a new regression test. The count now survives the optimistic removal until confirmation.
 - Applied R40 to unopened collections as well as cached scopes. The existing collections read can include the signed-in user's unfinished tile ids per batch and model. Older clients receive the same fields as before. After a reload or a write in another tab, the readouts reconcile without opening other collections. No new request on startup.
 - Five API tests passed with 15 assertions. Twelve targeted web tests passed with 30 assertions. Both browsers passed the pool switch and completion check. The initial reload test lost its simulated server state when the app cleaned the URL. The fixture now survives a clean reload, and both engines passed. Four further browser checks passed for cancellation, focus, progress and reduced motion. Scoped types, lint and CSP passed. Web build 3.06 s.
+
+#### M6 ship decision
+
+- The third review by Claude Code Opus 5.6 at xhigh approved the change after five material corrections and a Resume navigation fix. The integration tree matches the reviewed tree. The collection API must be released with or before the client. No deployment took place.
+- Carry three low observations into T7.1. Collections thumbnails can delay a work count update. A snapshot can miss the cancellation of a job that shifted in the list. Transient job ids should stay out of the stored collections cache.
+
+#### T7.1 Choose Zoetrope before first paint
+
+- Walked all 32 parity rows using the running browser fixtures. The table names each source of evidence. A fresh browser opens the strip with no saved preference. An explicit choice wins, including after reload. Blocked storage and an invalid value retain the recovery path. The earlier studio fixture and unit mounts now request Classic explicitly.
+- Used the real startup path for an unavailable session, recovery, an account change and two open tabs. A failed refresh at the oldest picture recovered with the other tab's pin and focus intact. At 390 px a switch in either direction preserved a queued roll, an older search result and the draft. The phone viewer handled full size, pan and fit. Chromium also received native touch swipes. WebKit exercised touch and keyboard controls.
+- Played a synthetic master clip, saved its download and checked the exact tail removed after confirmation. The queue checks simulated a server refusal at 60 and an unanswered request. Resume reused the request without duplicating work. Tested both composition models, both provider tests, the writer lock and a 6,001-character prompt shortened to 6,000. Confirmed the original composition test bodies are unchanged after sharing their fixture.
+- All three low M6 issues reproduced in targeted tests. Poll jobs on the Collections page unless the matching feed refresh already owns them. Compare snapshots by value across list shifts. Store the original inventory shape without active jobs. The three regressions passed, including an intervening status change and a comparison with the live response. Fixed the test observer's query dependency lint error by rejecting any unexpected thumbnail read.
+- Verified that copying a simulated preview copies the writer's actual answer and that a pin can be removed from Line up. The new subject case first looked for Use prompt on a changed template. Verified Save and use with separate scene and subject locks instead. Corrected the singular word count. React logged an interrupted view transition during quick template changes. Both browsers retained the right selection and locks.
+- Scoped type checks and lint passed. 29 distinct focused unit tests passed, including the three regressions. Six small groups on the integration branch passed 44 browser cases, 22 per engine. The groups took 16.7, 32.6, 25.7, 47.2, 16.6 and 23.1 seconds. Web build took 4.95 seconds. CSP verification passed for the inline script, nginx header, 11 directives and four security headers. No production use or physical phone check is claimed.
+
+#### T7.1 phone reload correction
+
+- The first review identified one missed caller. The two phone reload checks open the session page, bypassing the studio entry. Chromium reproduced the failure. It showed the new strip while the test waited for a vertical feed row. Set the preference in this file alone. The real session page remains unseeded. Every assertion stayed in place.
+- Scoped type checking and lint passed. Both cases passed in Chromium and WebKit, four checks in 28.5 seconds, covering offscreen rows and images, two submissions, scrolling, exact draft recovery and clearing without another submission.
+
+#### T7.1 Line up on phones and viewer deletion
+
+- The second review approved the default change. It also identified a missing check in the viewer parity row. In Chromium and WebKit, Cancel held focus, no request went out before confirmation, and confirmation deleted only the selected id. The viewer closed and keyboard focus returned to the surviving picture.
+- In Line up, the prompt intercepted 40 of 44 vertical tap points on Minimize. Restoring the row recovered 43 points. A one-pixel gap restored the last one. On short landscape phones, Minimize now sits beside the field and the tools share a row with status. Generate and the newest picture stay in view. The open menu can extend above the desk. Before this change only 6.8% of its Enhance button was visible at the failing size.
+- Chromium and WebKit passed the full 44-point check, collapse and reopen, menu hit, long variable preview and draft retention at 390 × 844, 360 × 640, 667 × 375 and 568 × 320 (eight cases in 33.3 seconds). Six search, keyboard and layout cases passed in 28.4 seconds. Two breakpoint tests, scoped type checks and lint passed. The web build took 10.49 seconds and CSP verification passed.
+- Keep the switch after this merge. The production interval at M7a is still outstanding. The operator owns deployment.
+
+#### T7.1 Reading long prompts in Line up
+
+- Review of the phone changes found that after Done the sentence overlapped Show full prompt. Chromium at 390 × 844 reproduced it with only 23 of 44 vertical tap points reaching the button. The row now fits its contents. In short landscape the button shares the top row with Minimize and the sentence. Without the button the sentence can use the full remaining width.
+- Extended the four phone cases to measure all 44 points on both buttons after Done, tap Show full prompt and compare the entire dialog with the draft. All eight passed in 48.9 seconds. Both breakpoint checks, scoped types, lint, build (6.39 seconds) and CSP passed. Across T7.1 the targeted runs covered 31 distinct unit cases and 64 browser cases, counting each engine separately.
+- Before this last layout adjustment, three fresh local origins on the built app opened the new bar, strip and desk with synthetic data. Median first paint was 56 ms and first contentful paint 72 ms. The warmup page took 9,768 ms, so these numbers say little about cold startup. With both looks included, the final T7.1 entry is 449,625 bytes. The initial scripts linked in HTML total 338,039 bytes gzip against 308,260 at the base. Linked CSS totals 40,991 bytes gzip against 34,535. T7.5 still needs the replacement-only build and comparison.
 
 ## Discovered (not approved)
 

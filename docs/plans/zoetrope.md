@@ -209,23 +209,23 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: new `web/src/zoetrope/strip/EmptyFrame.tsx`; `useEditFromTile`, `useAnimateFromTile`, `useExtendFromTile` (focus target only); `Shell.tsx` (the old Composer leaves the new look)
   - The frame takes the draft's ratio, shows its first reference, reads New or Draft, and accepts dropped images. Edit, Animate and Extend land there with the right field focused.
   - Covers: R11, R17, R19. Depends on: T3.6. → verify: `handoff.spec.ts`, `composer-typing` cases repeated for the desk in both engines
-- [ ] **Ship point M3.** From here the new look is meant for daily use. Ask the operator for a few days of real use before M5.
+- [x] **Ship point M3.** From here the new look is meant for daily use. Ask the operator for a few days of real use before M5.
 
 ## M4 Archive, search, phone
 
-- [ ] **T4.1 Archive as a strip**
+- [x] **T4.1 Archive as a strip**
   - Files: new `web/src/zoetrope/ArchiveView.tsx`; `strip/useStripItems.ts` (archive source); reuse `useArchiveQuery`, `useRestore`, `usePermanentDelete`, `usePurgeArchive`
   - Days left come from `archivedAt` and the server's 30-day limit, which moves to `shared` as one constant used by both. Restoring or deleting moves on to the next picture. Fading never drops below what is needed to recognise the picture.
   - Covers: R28. Depends on: M3. → verify: `test/archive.test.tsx` unedited, api unit tests, `archive-strip.spec.ts`
-- [ ] **T4.2 Search and empty states**
+- [x] **T4.2 Search and empty states**
   - Files: `TopBar.tsx`, `Strip.tsx`; reuse `q`, the 250 ms debounce and the URL
   - First run, empty collection, nothing pinned, no matches, load error, offline.
   - Covers: R24, R26. Depends on: T4.1. → verify: `search.spec.ts`
-- [ ] **T4.3 Phone, tablet and short windows**
+- [x] **T4.3 Phone, tablet and short windows**
   - Files: styles across `web/src/zoetrope/`; `useComposerViewportInsets.ts`
   - The desk stays above the keyboard with Generate reachable; swipe does not fight browser back; 360, 390, 768 and 1024 px, landscape at 390 px high, 1440 by 620, 1920; safe areas.
   - Covers: R27. Depends on: T4.2. → verify: `phone.spec.ts` in both engines. A real phone check by the operator is asked for at the ship point, because emulation does not cover the iOS keyboard.
-- [ ] **T4.4 Keyboard, screen reader and reduced motion pass**
+- [x] **T4.4 Keyboard, screen reader and reduced motion pass**
   - Files: as found; `web/src/hooks/useKeyboard.ts` (new scope for the strip, arrows ignored in fields, menus and dialogs)
   - Accept: compose, generate, find, open, file, archive and restore work by keyboard alone; focus is never dropped to the page; reduced motion shows every state.
   - Covers: R2, R23. Depends on: T4.3. → verify: `keyboard.spec.ts`, `reduced-motion.spec.ts`
@@ -877,6 +877,54 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Moving from the strip to Line up lost the pending still indicator and exposed Animate with the previous still. Both desks now subscribe to the same upload. An older response cannot finish a newer ticket. Verified that the shortcut sends nothing during replacement and that the only request contains the new upload.
 - The initial load error also needs the full row at 844 by 390. Retry is hittable at its upper edge, centre and lower edge at both 360 and 844 px.
 - Scoped types passed. Fixed the lint finding on the stored prompt fallback and passed affected-file lint. Twelve focused unit cases passed with 37 assertions in 1.51 s. All seven affected browser cases passed in Chromium (36.0 s) and WebKit (26.9 s).
+
+#### M3 ship decision
+
+- Approved the opt-in desk for daily use and merged PR #91 at 5149d58. The merged tree matches the reviewed head 3adb4f0. Classic remains the default. The operator delegated this decision and requested immediate progress. No multi-day operator trial or production session is claimed.
+- Claude Code Opus 5.6 on xhigh approved the cumulative change in round 14. The review confirmed the motion script, pending still and landscape Retry fixes. Across the rounds, fixed all 27 material findings and 31 minor observations. Two display observations carry into T4.1 and T4.3. The last targeted runs passed 12 unit tests and seven scenarios in each new browser lane. The earlier broad run remained stopped per the updated scope.
+
+### M4 Archive, search, phone
+
+#### T4.1 Read and restore pictures in the archive strip
+
+- The archive uses the strip reader without a draft. Archive events stay in time order and siblings stay in tile order. A shared 30-day server constant and each tile’s archive time drive the label and fade. A restore or deletion returns focus to the strip. A failed operation leaves its target available.
+- Followed Claude Code Opus 5.6 on xhigh on deletion scope. Empty archive always describes all scopes. It shows a count only with a current server total consistent with the visible scope. Verified two pinned pictures against eight total. Restore now distinguishes a cached empty feed from a completed read.
+- A streaming batch had caused two unrelated slit renders in the preview. Stable batch and slot props brought the count to zero. Kept the original stability assertions and added strip and Line up probes. Replaced an invalid DOM type check in the test fixture with a property check after lint flagged it. Both added tests passed again.
+- Reproduced the final desk review’s failed replacement notice on a healthy historical clip. The notice now stays on the draft. The test visits both siblings and returns to the failed draft. The first probe had assumed the editor physically moved to the draft slot. Corrected its route to start on the pictured tile.
+- Scoped API and web types and changed-file lint passed. 32 web tests passed with 856 assertions, including the unedited archive tests. The API boot purge passed with two assertions. Chromium and WebKit passed all ten archive scenarios in 29.3 s including the 60-picture window, plus four upload cases in 20.5 s.
+
+#### T4.2 Keep the reader and draft steady during prompt search
+
+- Resolve the current picture against each completed result. Carry a matching front within its scope, otherwise start at the newest match. Clearing search returns to the original position and focuses the opener. Keep the 250 ms delay, commit on Enter and hold unfinished input method text outside the URL and the query. A failed read offers Retry or recovers on reconnect. Keep the draft available in every empty state.
+- The phone preview showed two clear controls. Following Claude Code Opus 5.6 on xhigh, kept one named close control and suppressed the browser’s duplicate. Verified a single control at 390 and 1440 px in the offline preview.
+- Web types and changed-file lint passed. Both browsers passed the five search, input, retry, reconnect and focus cases in 48.6 s. The five first-run, empty and no-match cases passed in 18.6 s in Chromium. Each accepted typing in the draft.
+
+#### T4.3 Keep typing and Generate visible through phone keyboard movement
+
+- Claude Code Opus 5.6 on xhigh advised using the visible height and offset without remounting the input. Follow late viewport movement for 500 ms. The strip shares its inset with the settings sheet. Line up keeps its own inset. A gesture starting within 24 px of either edge can tap to step, but leaves swiping to the browser.
+- The mock keyboard left the model sheet at 874 px when the visible bottom moved to 638. At a window height of 150 px the first editor disappeared and a first layout fix left Generate 20 px above the edge. Fixed the grid and put Generate beside the prompt for that height. Confirmed selection, access to the last model, dismissal and a real button press with a simulated response.
+- Used whole lines as advised. Before the fix a caption measured 102 px in an 80 px space at 1024 by 768. A long prompt took 72 of 66 px at 360 by 640 and 87 of 80 at 1024 by 768. The corrected readings were 51 of 80, 53 of 66 and 64 of 80. The last M3 review also found an 8 px sentence row below 768 by 560. Now it reserves at least 44 px, with scrolling where needed. Checked both prompt lengths at 667 by 375 and 720 by 395 and verified Generate remains reachable.
+- Scoped types and lint passed. Chromium and WebKit passed 16 focused keyboard, rotation and gesture cases in 40.0 s. Chromium passed seven frame and touch checks from 360 to 1920 px in 25.3 s. These were browser simulations. No physical iOS keyboard was tested. Preserved the two newer composing tests missing from an early draft.
+
+#### T4.4 Keep keyboard focus on pictures and make Undo reachable
+
+- Only lend a background navigation key to a live strip. Keep the keys in fields, menus, dialogs and selections. Announce the settled tile once, including a change between siblings. After a keyboard archive, pause the Undo timer while tabbing toward it. Another action or leaving the reader releases the pause.
+- The word panel used to disappear at full opacity. Applied the shared fade and kept the closing panel inert. Moving an actionable notice through a hidden popover also replayed its entrance. Open the popover before attaching the notice host. The fixture checks focus, pointer handling and exit frames with motion on and reduced. The earlier preview also checked native and fallback notice transfers, four passes in 14.1 s.
+- A live 667 by 375 check caught only 7 px of Generate visible before scrolling. Followed fresh guidance from Claude Code Opus 5.6 on xhigh. A 280 px strip and 360 px desk can sit side by side from 640 px wide when under 510 px tall. Kept the 768 px phone breakpoint for controls. Replaced the scroll step with a first-view assertion, checked nine hit points, both prompt lengths and the 44 px controls. Ten focused Chromium and WebKit checks passed in 21.9 s. In the running fixture, rotated 720 by 395 through portrait to 667 by 375 while typing, then submitted the exact edited text. At 390 px, opened the full archive prompt, cancelled Delete and restored the front picture. Focus returned to the remaining sibling.
+- Scoped types and lint passed. Six keyboard tests and two CSS guards passed. Chromium and WebKit passed the 12 keyboard and motion cases in 1.4 min. Two Firefox anchored menu and nested Undo cases passed in 13.5 s using the pinned browser in a temporary cache. The offline anchor harness logged unavailable text providers. The web build passed in 2.86 s and CSP verification passed. No production deployment.
+
+#### M4 review corrections
+
+- Claude Code Opus 5.6 on xhigh found three material problems and two smaller ones. All six initial reproductions failed on the reviewed code. Real offline events paused a search with a previous result still present. The draft now remains available and Archive waits for a successful read before reporting an empty scope.
+- A trace showed that Retry briefly reinstated stale pictures and removed focus from the reader. Keep the matching anchor until a result arrives, withhold that placeholder during retry and transfer focus to a safe destination after Archive commands. Cancel still returns to the opener. The viewer now steps through archived siblings in strip order even when their archive dates differ.
+- Both Chromium and WebKit passed the five search and seven archive scenarios in targeted runs. This includes failed Delete and Empty archive, recovery after reconnect, ordinary loading and the split-date viewer case. Nine focused unit tests passed with 36 assertions. After the final history change, four targeted streaming and refresh tests passed with 12 assertions. Changed-file lint and scoped types passed (311 files with imports). The web build took 3.15 s and all CSP checks passed.
+
+#### M4 review, round 2
+
+- The reviewer confirmed the first fixes and identified one material phone issue and two smaller issues. Reproduced all three. Search now sizes the pictures to the visible area while the keyboard is up. Keep the same prompt field, its selection and the unsent text. In Line up, fold an expanded desk and keep the existing Expand control reachable in its normal dock. This follows the priorities from Claude Code Opus 5.6 on xhigh while keeping the control in its familiar position.
+- Checked search at 390 by 844, 360 by 640 and 844 by 390 with 508, 240 and 182 px visible and a late 16 px pan. In a separate live check at 360 px wide, the top bar occupied y 16 to 76 and the picture occupied 76 to 256. The no-match message fit above the keyboard and closing search returned to the same field with its text. Keyboard geometry was simulated, with no physical device claim.
+- Forget the temporary search position after the result records its own. Moving the archive with the wheel now returns focus to the reader before its commands become inert. All seven new regressions first failed, then passed in both Chromium and WebKit. Five existing keyboard and sheet cases passed in each. Five focused unit and guard tests passed with 19 assertions, scoped types passed across 297 files and changed-file lint passed. The web build took 4.99 s and all CSP checks passed.
+- Continue independent confirmation after the second round under the operator's requirement to correct failures and obtain approval before merging.
 
 ## Discovered (not approved)
 

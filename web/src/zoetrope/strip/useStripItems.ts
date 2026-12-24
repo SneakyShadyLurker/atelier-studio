@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { Batch, Ratio, Tile } from '@atelier/shared';
+import type { ArchivedTile, Batch, Ratio, Tile } from '@atelier/shared';
 import { captionText } from '../../lib/captionText';
 import { batchPromptLabel } from '../../lib/queueLabel';
 import type { AppView } from '../../store/atelier';
@@ -33,12 +33,13 @@ export interface StripContents {
 }
 
 export function stripScope(view: AppView, q: string): string {
+  if (view.kind === 'archive') return JSON.stringify(['archive', view.scope.kind, view.scope.kind === 'collection' ? view.scope.id : null]);
   return JSON.stringify([view.kind, view.kind === 'collection' ? view.id : null, q.trim()]);
 }
 
 /** useHistory has already put batches in reading order. Never reverse the
  * individual pictures. The two boundary cells don't belong to any batch. */
-export function stripContents(batches: readonly Batch[], more: boolean, ratio: Ratio): StripContents {
+export function stripContents(batches: readonly Batch[], more: boolean, ratio: Ratio | null): StripContents {
   const items: StripItem[] = [];
   const pictures = new Map<string, Picture>();
   const firstInBatch = new Map<string, string>();
@@ -53,8 +54,28 @@ export function stripContents(batches: readonly Batch[], more: boolean, ratio: R
       newest = tile.id;
     }
   }
-  items.push({ tileId: DRAFT, batchId: DRAFT, ratio, boundary: 'draft' });
+  if (ratio) items.push({ tileId: DRAFT, batchId: DRAFT, ratio, boundary: 'draft' });
   return { items, pictures, firstInBatch, newest };
+}
+
+/** The API pages newest events first but returns siblings within an
+ * event in picture order. Reverse the events only. Archiving another
+ * picture of an older batch later is a separate event on this timeline. */
+export function archiveContents(rows: readonly ArchivedTile[], more: boolean): StripContents {
+  const events: Batch[] = [];
+  for (const tile of rows) {
+    const last = events.at(-1);
+    if (last?.id === tile.batchId && last.createdAt === tile.archivedAt) {
+      events[events.length - 1] = { ...last, tiles: [...last.tiles, tile] };
+    } else {
+      events.push({
+        id: tile.batchId, prompt: tile.prompt, ratio: tile.ratio, modelId: 'archive',
+        modelLabel: tile.modelLabel, createdAt: tile.archivedAt, collectionId: null,
+        pinned: false, status: 'done', tiles: [tile],
+      });
+    }
+  }
+  return stripContents(events.reverse(), more, null);
 }
 
 /** A one-shot switch or Collections jump wins over a remembered position.

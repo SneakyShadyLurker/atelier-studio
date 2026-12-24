@@ -21,7 +21,7 @@ export function Attachments({ controls, desk }: { controls: ComposerController; 
   const attach = useAttachRefImages();
   const { refImages, isI2VMode, i2vSourceUploadId, maxRefImages, sourceUploading } = controls;
   const caption = controls.isExtendMode ? 'Handoff frame' : 'Source still';
-  const notice = sourceUploading ? 'Uploading source still' : controls.sourceFailed ? 'Source still upload failed' : '';
+  const notice = sourceUploading ? 'Uploading source still' : !desk.front && controls.sourceFailed ? 'Source still upload failed' : '';
   const composing = Boolean(i2vSourceUploadId && controls.resolving > 0);
   const status = notice || (composing ? 'Composing motion…' : '');
   const full = refImages.length >= maxRefImages;

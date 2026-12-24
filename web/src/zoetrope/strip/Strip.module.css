@@ -7,8 +7,36 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-.page:has([data-front] [data-reason-below]) {
+.page:has([data-front] [data-reason-below]),
+.page:has(> .notice) {
   grid-template-rows: minmax(88px, 1fr) auto auto;
+}
+
+.notice {
+  margin: 8px var(--page-margin);
+  font-family: var(--serif);
+  font-size: var(--text-lg);
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice button {
+  min-height: 44px;
+  min-width: 44px;
+  margin-inline-start: 10px;
+  padding: 0;
+  color: var(--ink);
+  font: var(--text-base) var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  background: transparent;
+  border: 0;
 }
 
 .empty {
@@ -70,6 +98,14 @@
   height: 100%;
   object-fit: cover;
   pointer-events: none;
+}
+
+.page[data-archive] .slit :is(img, video) {
+  opacity: calc(0.5 + 0.42 * var(--retention));
+}
+
+:global(:root[data-theme='light']) .page[data-archive] .slit :is(img, video) {
+  opacity: calc(0.45 + 0.47 * var(--retention));
 }
 
 .slit:not([data-open]) {
@@ -198,7 +234,8 @@
 
 /* A short, wide viewport has room alongside the picture. Keep the
    explanation with the picture and let the desk use the full height. */
-@media (width >= 768px) and (height < 510px) {
+/* 280 px of picture beside the 360 px desk, including landscape phones. */
+@media (width >= 640px) and (height < 510px) {
   .page:not([data-archive]) {
     grid-template-columns: minmax(0, 1fr) max(360px, 45%);
     grid-template-rows: minmax(88px, 1fr) auto;
@@ -214,7 +251,21 @@
     grid-area: 1 / 2 / 3;
   }
 
-  .page:not([data-archive]) > .reason {
+  .page:not([data-archive]) > :is(.reason, .notice) {
     grid-area: 2 / 1;
   }
+}
+
+/* Search owns the visible area. Keep the same editing field mounted
+   below it so selection, history and the unsent draft survive. */
+:global(:root[data-search-keyboard]) .page:not([data-archive]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(88px, 1fr) auto;
+  overflow: clip;
+}
+
+:global(:root[data-search-keyboard]) .page:not([data-archive]) > [data-desk] {
+  position: fixed;
+  inset: var(--visible-bottom) 0 auto;
+  visibility: hidden;
 }

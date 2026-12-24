@@ -196,3 +196,10 @@
   grid-template-rows: auto minmax(0, 1fr);
   transition: none;
 }
+
+/* Keyboard panning changes the visible origin as well as the height. */
+:global(:root[data-search-keyboard]) .app {
+  position: fixed;
+  inset: calc(var(--visible-bottom) - var(--visible-height)) 0 auto;
+  height: var(--visible-height);
+}

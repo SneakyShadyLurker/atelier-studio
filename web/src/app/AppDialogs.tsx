@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { flushSync } from 'react-dom';
 import { scopeTitle } from '../lib/viewChrome';
+import { archiveFocusAfterConfirm } from '../lib/focus';
 import Lightbox from '../components/Lightbox';
 import { batchSuccessor, focusSuccessor } from '../lib/focusSuccessor';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -30,6 +31,13 @@ export function AppDialogs({ studio }: { studio: Studio }) {
     download, emptyArchiveCount, clearAllMutate, visibleLightboxBatch, lightboxMaster,
     pendingLightboxDeleteTileId,
   } = studio;
+  // The purge always applies across scopes. The visible page and its
+  // count may cover only one collection, or only the pinned pictures.
+  const globalTotal = collectionsQuery.data?.summary.archivedTotalCount;
+  const purgeMessage = globalTotal && globalTotal >= studio.archiveQuery.total
+    && !collectionsQuery.isError && !collectionsQuery.isFetching
+    ? `This permanently deletes all ${globalTotal} archived ${globalTotal === 1 ? 'picture' : 'pictures'} across all scopes. You can’t undo this.`
+    : 'This permanently deletes every archived picture in all scopes. You can’t undo this.';
   // The shell retains app-level containment as well as its inner body boundary.
   // A shell failure must not tear down the whole SPA, losing composer
   // draft + scroll position. Closing keeps the underlying view with all state
@@ -122,11 +130,13 @@ export function AppDialogs({ studio }: { studio: Studio }) {
       {confirmOpen && (
         <ConfirmDialog
           open
-          title="Empty archive?"
-          body={
-            `This permanently deletes ${emptyArchiveCount} ${emptyArchiveCount === 1 ? 'image' : 'images'} from disk. This cannot be undone.`
+          title={studio.ui === 'zoetrope' ? 'Empty the whole archive?' : 'Empty archive?'}
+          body={studio.ui === 'zoetrope'
+            ? purgeMessage
+            : `This permanently deletes ${emptyArchiveCount} ${emptyArchiveCount === 1 ? 'image' : 'images'} from disk. This cannot be undone.`
           }
           confirmLabel="Delete all"
+          focusOnConfirm={studio.ui === 'zoetrope' ? archiveFocusAfterConfirm : undefined}
           cancelLabel="Cancel"
           danger
           closeOnBackdrop={false}

@@ -17,6 +17,7 @@ import { SentenceEditor } from './SentenceEditor';
 import { SettingsLine } from './SettingsLine';
 import { Tools } from './Tools';
 import { useDesk } from './useDesk';
+import { useDeskViewport } from './useDeskViewport';
 import styles from './Compose.module.css';
 
 interface Props {
@@ -43,6 +44,7 @@ export function Desk({ studio, picture, first, moving, source, intent, returnFoc
   const expanded = useAtelierStore(state => state.composerExpanded);
   const openPicker = useAtelierStore(state => state.pickerOpen);
   const root = useRef<HTMLDivElement>(null);
+  useDeskViewport(root, desk.editing && !lineup?.collapsed, lineup ? 'lineup' : 'strip', lineup?.toggle);
   const placed = useRef(new WeakSet<HTMLTextAreaElement>());
   const edit = { desk, preview };
   const card = usePromptCard();

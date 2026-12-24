@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from 'react';
-import { runWhenReachable } from '../../lib/focus';
 import { useRootClickRescue } from '../../components/Composer/useRootClickRescue';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import type { Studio } from '../../app/useStudio';
@@ -8,6 +7,7 @@ import TextModelNote from '../../components/TextModelNote';
 import { I } from '../../components/icons/I';
 import type { ComposerController } from '../../hooks/useComposerController';
 import { promptPickerAvailable } from '../../lib/modelSelection';
+import { runWhenReachable } from '../../lib/focus';
 import { goToTextModels } from '../../lib/textModelsNav';
 import { useAtelierStore } from '../../store/atelier';
 import { Attachments } from './Attachments';

@@ -659,6 +659,9 @@ export interface HistoryPage<T> {
 
 // ─── Archive (public) ──────────────────────────────────────────────────
 
+/** Archive cleanup and the time remaining on each picture share this limit. */
+export const ARCHIVE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 export type ArchivedTile = ArchivedTileWire;
 
 export type ArchivePage = ArchivePageWire;

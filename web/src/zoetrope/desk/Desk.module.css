@@ -311,6 +311,11 @@
   }
 }
 
+[data-keyboard] > .facts,
+[data-keyboard] > .draftFull {
+  display: none;
+}
+
 @media (width < 768px), (height < 510px) {
   [data-desk]:not(:has(.draftFull)) > .facts {
     grid-column: 1 / -1;

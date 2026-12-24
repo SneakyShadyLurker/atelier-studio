@@ -177,8 +177,11 @@ export class PromptDraftStore {
     this.rolls.set(key, value);
     this.notify();
   }
-  getParkedName = (): string | null =>
-    this.templates.has('new') || this.templateReviews.has('new') ? this.parkedName : null;
+  getParkedName = (): string | null => {
+    if (this.parkedName === null) return null;
+    const name = this.templates.get('new')?.name.trim();
+    return name?.length ? name : this.parkedName;
+  };
   resumeNew(): void {
     const name = this.getParkedName();
     if (name === null) return;

@@ -252,16 +252,16 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: `web/src/components/TextModels/*`
   - Shared setup, Your picks, Providers and the four dialogs. Inherited values are lighter and named as inherited. Effort keeps its real names.
   - Covers: R30, R36. Depends on: T5.1. → verify: `TextModels` tests unedited, Classic `text-models.spec.ts`, `text-models-look.spec.ts`
-- [ ] **Ship point M5.**
+- [x] **Ship point M5.**
 
 ## M6 Choosing where a batch lands
 
-- [ ] **T6.1 API**
+- [x] **T6.1 API**
   - Files: `shared/src/index.ts` (`GenerateRequest.collectionId?`, `GenerateResponse.collectionId`), `api/src/routes/generate.schema.ts`, `api/src/routes/generate.ts`, `api/src/routes/generate.replay.ts`, `api/src/orchestrator/createBatch.ts`, their tests, `docs/architecture.md`
   - Ownership is checked in the transaction that inserts the row, as the template id is today. An unknown or foreign id stores null and answers null, with the same status and timing path as a deleted one. A replayed idempotency key answers with the stored batch's collection. Both acceptance paths always state where the batch is. No migration.
   - Accept: old clients that omit the field behave as today; a foreign id is indistinguishable from a missing one.
   - Covers: R40, R41. Depends on: M3. → verify: `bun run --cwd api test`, static
-- [ ] **T6.2 Web**
+- [x] **T6.2 Web**
   - Files: `web/src/api/generate.ts`, `web/src/hooks/useGenerate.ts`, `useRollQueueSubmit.ts`, `web/src/hooks/useHistoryWorkRunning.ts`, `web/src/components/Composer/InFlightIndicator.tsx`, `useComposerController.ts`, new `web/src/hooks/useActiveWork.ts` and test, `web/src/lib/rollQueuePersist.ts`, `web/src/lib/historicalGeneration.ts`, `web/src/app/useStudio.ts`, `SettingsLine.tsx`
   - The destination is part of a press's bound settings, so queued rolls keep it through Stop and reload. `GenerateAcceptance` carries the server's answer, and the first cached row uses that answer, never the request; today the row is pinned to Unsorted. A server that does not answer the field is read as Unsorted. The view stays when the reader is already in that scope. A changed destination in the response shows one notice. Re-roll and Retry stay with their batch's collection.
   - `useActiveWork` counts running and queued pictures over every cached scope, each batch once, although Pinned and searches mirror it. It replaces the Unsorted-only reads behind the working state, the slot count and the queue count, in both looks.
@@ -975,6 +975,35 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The editor and both submission guards now resolve the same visible template. Brainstorm uses an image model for its own request. Use prompt leaves a draft's image preferences alone. A picture keeps its exact model, count, ratio and checked references through an outage. The library explains the outage and the desk waits for a successful recheck.
 - Fixed five smaller issues too. An image lock follows the new roll and stays out of clips. Phone creation opens the list after the last deletion. A failed reference check offers Check again. A late save retires the old draft name.
 - Three new focused unit cases failed before the fixes and passed after them with seven assertions. Five Chromium regressions reproduced. All six cases including Animate passed in 32.9 s. WebKit passed five and returned to the front picture in the sixth. Chromium returned to Draft, so an assumption about the return position also failed there. The final test steps left to an image and explicitly resumes the parked draft. Both engines verified the still and exact text in 11.9 s. Both also passed the separate global handoff case. Scoped types (321 files), lint, build (3.35 s) and CSP passed.
+
+### M5 ship decision
+
+- Approved in the third independent review. All seven findings from rounds one and two were fixed. The reviewer confirmed the three latest corrections and all sections read. Both offline scans passed across 68 changed files. The targeted checks and build above passed. Merged as #93, `681a9fb`. The merged tree matches `06961b2`. No deployment.
+- Carry six minor observations into the next web task. Check image locks during queue restarts, missing references on Use prompt, first-roll retention, Line up Reopen with parked video, a renamed draft's Resume label and the source of a shared default. The default preview also exposed a phone focus conflict after closing a writer note. Keep the explicit opener.
+
+#### T6.1 Record the accepted collection for each generation
+
+- Resolve the requested collection against the owner inside the batch insert transaction. Omission, deletion just before insert, an unknown id and a foreign id land in Unsorted. Return the actual stored destination on creation and replay, including after a later move. No migration.
+- Scoped API types passed across 294 files. Nine focused acceptance and replay tests passed with 59 assertions in 486 ms. One shared type fixture lacked the new field. Added it and a nullable destination check. The focused shared type check (12 files) and two wire tests passed, as did lint on the changed files.
+
+#### T6.2 Bind new pictures to their chosen collection
+
+- A desk press captures the destination before any writing or queue delay. Pinned starts in Unsorted. A history action uses the batch's collection. Changing the destination leaves the shown picture and draft alone. Stop, reload and Resume preserve the original choice. Acceptance selects the first cache row and missing or stale collections produce one generic notice. A shared snapshot counts ongoing pictures once across searches, Pinned and collections.
+- Took all six small M5 follow-ups. A restarted queue uses the desk lock. The initial template roll persists across tabs. Line up can reopen a template with parked motion. Use prompt warns before omitting deleted references and copies those still available. Resume uses the edited name. Shared setup names the Default model, while Your picks names shared setup. Fixed a separate WebKit focus conflict. The missing-writer note's own focus return now runs last.
+- Twelve destination and count tests passed (54 assertions), plus five slot tests (8 assertions). Reproduced two other failures in focused unit tests and three in Chromium. Eight follow-up unit tests passed (27 assertions). Scoped type checks through 295 files and lint passed after handling an empty renamed draft explicitly.
+- Initial destination checks passed 8/8. Another 8/10 passed for sweeps, delayed writers, Stop, Resume and Retry after Enhance. Both engines showed a queued destination but hid the next one after Stop. The dialog now separates saved rolls from new prompts. At 360 px the new destination fits and all three saved rolls resume in the original collection. Both engines passed the correction and reference case (4/4), library handoff (6/6), diagnosis, coverage, focus and model labels (8/8), and Pinned Re-roll with and without a collection (8/8). Updated the exact queue sentence check to include Unsorted alongside model, ratio, count and references, and checked both inherited labels. Web build (3.27 s) and CSP passed.
+
+#### M6 review corrections
+
+- Confirmed two medium findings and one small navigation issue. Three Chromium regressions reproduced losing the next choice after a slow Enhance, resetting it on a visit to Templates and failing to show the results of Resume. All three passed in both engines after the changes. A single destination opens on the first accepted roll. A mixed queue keeps the reader's search. At 360 px the settings line reveals a selected destination outside the open scope.
+- Unfinished ids now survive page eviction and moves. The session follows their streams and checks background jobs without a stream through the existing unscoped refresh. Completed jobs cannot reappear through older copies in Pinned. A browser check caught another gap when switching models. The desk now counts the other queues separately, including unknown models, so local work cannot make the cloud slots look full. Both engines passed the switch and completion check.
+- Focused validation included 15 receipt, stream and count tests (55 assertions), two Resume cases (16 assertions) and five indicator tests (14 assertions). The Resume fixture now waits for the first admission before releasing the next one. Eight browser cases passed for unavailable destinations, the disappearing collection and Retry. Six more passed across Chromium and WebKit after wiring receipts, including the next press after Enhance. Scoped types covered 261 files, lint passed and the web build took 8.96 s with CSP verified.
+
+#### M6 counters after cancellation and reload
+
+- The second review confirmed the navigation fixes and found three counting errors. Canceling one queued picture now leaves the rest queued. A confirmed tile, batch or scope cancellation releases the count without waiting for a poll. A refused partial cancel kept only one of two slots in a new regression test. The count now survives the optimistic removal until confirmation.
+- Applied R40 to unopened collections as well as cached scopes. The existing collections read can include the signed-in user's unfinished tile ids per batch and model. Older clients receive the same fields as before. After a reload or a write in another tab, the readouts reconcile without opening other collections. No new request on startup.
+- Five API tests passed with 15 assertions. Twelve targeted web tests passed with 30 assertions. Both browsers passed the pool switch and completion check. The initial reload test lost its simulated server state when the app cleaned the URL. The fixture now survives a clean reload, and both engines passed. Four further browser checks passed for cancellation, focus, progress and reduced motion. Scoped types, lint and CSP passed. Web build 3.06 s.
 
 ## Discovered (not approved)
 

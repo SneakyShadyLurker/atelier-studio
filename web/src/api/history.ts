@@ -80,9 +80,9 @@ export const __resetStuckToastDedupeForTest = (): void => {
 export const historyKeys = {
   all: () => ['history'] as const,
   scoped: (view: AppView, q: string) => [...historyKeys.all(), { view, q }] as const,
-  // The single specific scope SSE writes target and the persister whitelists:
-  // default Unsorted feed, empty search. NOT broad — use all() to invalidate
-  // every scoped variant.
+  // Persist only the default Unsorted feed with an empty search. A stream
+  // starts in the accepted destination and follows the batch if it moves.
+  // Use all() to invalidate every scoped variant.
   list: () => historyKeys.scoped({ kind: 'unsorted' }, ''),
 };
 

@@ -59,6 +59,7 @@ describe('buildReplayResponse', () => {
 
     expect(buildReplayResponse(db, batch)).toEqual({
       batchId: 'q1',
+      collectionId: null,
       tiles: [
         { tileId: 'q1-t0', tileIndex: 0, seed: 100 },
         { tileId: 'q1-t1', tileIndex: 1, seed: 101 },

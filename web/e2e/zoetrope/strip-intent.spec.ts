@@ -25,9 +25,10 @@ async function edit(page: Page) {
   return field;
 }
 
-for (const pinned of [false, true]) {
-  test((pinned ? 'Re-roll from Pinned' : 'Generate from Unsorted') + ' follows a fast acceptance across clearing a search', async ({ page }) => {
-    await start(page);
+for (const origin of ['Unsorted', 'Pinned', 'Pinned in a collection']) {
+  const pinned = origin !== 'Unsorted';
+  test((pinned ? 'Re-roll from ' + origin : 'Generate from Unsorted') + ' follows a fast acceptance across clearing a search', async ({ page }) => {
+    await start(page, origin === 'Pinned' ? '&pinnedUnsorted' : '');
     await page.locator('[data-strip-target]').press('ArrowLeft');
     await expect(strip(page)).toHaveAttribute('data-rest', prior);
     if (pinned) {
@@ -45,7 +46,8 @@ for (const pinned of [false, true]) {
       await edit(page);
       await action(page, 'Generate').click();
     }
-    await expect(action(page, 'Scope, Unsorted')).toBeVisible();
+    if (origin === 'Pinned in a collection') await expect(action(page, 'Scope, Campaign studies')).toBeVisible();
+    else await expect(action(page, 'Scope, Unsorted')).toBeVisible();
     await expect(page).not.toHaveURL(/q=/);
     await expect(strip(page)).toHaveAttribute('data-rest', generated);
     await expect(strip(page).locator('[data-front] img')).toBeVisible();

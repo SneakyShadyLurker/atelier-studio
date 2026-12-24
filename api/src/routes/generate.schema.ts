@@ -10,6 +10,7 @@ import { MAX_PROMPT_CHARS, MAX_TILE_COUNT, RATIO_VALUES, VIDEO_DURATION_FRAMES }
 // the route handler against the live Config-derived registry — the schema
 // stays config-free so it isn't tempted to reach for module-scope state.
 export const GenerateRequestSchema = z.object({
+  collectionId: z.string().min(1).optional(),
   ideogram: z.optional(IdeogramOptionsSchema),
   moss: z.optional(MossOptionsSchema),
   prompt: z.string().trim().check(maxUtf16Length(MAX_PROMPT_CHARS)),

@@ -316,6 +316,48 @@ for (const entry of ['Reopen', 'Templates', 'Prompt Library']) {
   });
 }
 
+test('an untouched roll survives a visit to another tab and Brainstorm', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDesk(page, '&rollWords=3');
+  await visit(page);
+  const before = await roll(page).innerText();
+  await page.getByRole('tab', { name: /Variable lists/ }).click();
+  await expect(roll(page)).toHaveCount(0);
+  await page.getByRole('tab', { name: /Templates/ }).click();
+  await expect(roll(page)).toHaveText(before, { useInnerText: true });
+  await action(page, 'Brainstorm').click();
+  await expect(roll(page)).toHaveCount(0);
+  await page.locator('[data-brainstorm]').getByRole('button', { name: 'Back' }).click();
+  await expect(roll(page)).toHaveText(before, { useInnerText: true });
+});
+
+test('Line up can reopen a roll with a clip parked', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDesk(page, '&reopen=editorial&video=1&rollWords=3');
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  await desk(page).getByRole('textbox', { name: 'Motion prompt' }).fill('Quiet waves');
+  await action(page, 'Line up').click();
+  await page.locator('section[data-batch-id="studio-batch-4"]').getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: /Reopen in picker/ }).click();
+  await expect(roll(page)).toContainText('2921');
+  await action(page, 'Use prompt').click();
+  await expect(roll(page)).toContainText('Replace your video draft with an image prompt?');
+  await action(page, 'Keep desk prompt').click();
+  expect(await requests(page)).toEqual([]);
+});
+
+test('a missing picture reference keeps the others and explains the omission before Use prompt', async ({ page }) => {
+  await openDesk(page, '&fork=words&refs=1&missingRef=studio-ref-1');
+  await visit(page);
+  await expect(roll(page)).toContainText('1 reference was deleted. Use prompt copies the rest.');
+  await action(page, 'Use prompt').click();
+  await expect(page.getByText(/Prompt on the desk.*reference/)).toBeVisible();
+  expect(await requests(page)).toEqual([]);
+  await button(page, 'Generate').click();
+  await expect.poll(async () => (await requests(page))[0]?.refImageIds).toEqual(['studio-ref-2']);
+});
+
 test('Brainstorm model choices leave the parked clip untouched', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openDesk(page, '&video=1&textModels=1');

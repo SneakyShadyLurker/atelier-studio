@@ -114,6 +114,20 @@
   max-width: max(160px, 33vw);
 }
 
+.destination {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35em;
+  max-width: 66%;
+}
+
+.destination button {
+  min-width: var(--desk-control);
+  max-width: 100%;
+  flex-shrink: 1;
+}
+
 .choice span {
   white-space: nowrap;
   overflow: hidden;
@@ -619,4 +633,9 @@
 
 .desk:not(:has([data-all-words])) .wordsShortcut {
   display: none;
+}
+.queueSettings {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
 }

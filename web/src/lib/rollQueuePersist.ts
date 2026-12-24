@@ -73,6 +73,8 @@ function optionalField<T>(value: unknown, valid: (candidate: unknown) => candida
 function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefined {
   if (!isRecord(value)) return undefined;
   const { modelId, ratio, count } = value;
+  const collectionId = optionalField(value.collectionId, isNonEmptyString);
+  if (collectionId === INVALID) return undefined;
   if (!isNonEmptyString(modelId) || !isRatio(ratio) || !isTileCount(count)) return undefined;
   const ideogram = value.ideogram === undefined ? undefined : IdeogramOptionsSchema.safeParse(value.ideogram);
   if (ideogram && !ideogram.success) return undefined;
@@ -97,6 +99,7 @@ function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefin
     modelId,
     ratio,
     count,
+    ...(collectionId !== undefined ? { collectionId } : {}),
     ...(ideogram ? { ideogram: ideogram.data } : {}),
     ...(moss ? { moss: moss.data } : {}),
     ...(aiFill ? { aiFill } : {}),

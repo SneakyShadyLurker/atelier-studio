@@ -20,6 +20,16 @@ import {
   type WeightRestore,
 } from './draftStore';
 
+test('Resume follows a renamed unsaved template', () => {
+  const store = new PromptDraftStore();
+  store.setSelection({ ...store.getSelection(), newTemplateName: 'Glass' });
+  store.setTemplate('new', { name: 'Silk', body: 'A new scarf' });
+  store.setSelection({ ...store.getSelection(), templateId: 'other', newTemplateName: null });
+  expect(store.getParkedName()).toBe('Silk');
+  store.resumeNew();
+  expect(store.getSelection().newTemplateName).toBe('Silk');
+});
+
 test('a late create cannot donate its parked name to a later template', () => {
   for (const move of [true, false]) {
     const store = new PromptDraftStore();

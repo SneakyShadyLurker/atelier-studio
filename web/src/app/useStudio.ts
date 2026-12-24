@@ -30,8 +30,10 @@ import { useDeleteTile } from '../hooks/useDeleteTile';
 import { useDownload } from '../hooks/useDownload';
 import { useDownloadSequenceMaster } from '../hooks/useDownloadSequenceMaster';
 import { useDiscardSequenceTail } from '../hooks/useDiscardSequenceTail';
+import { useDestination } from '../hooks/useDestination';
 import { useGenerate } from '../hooks/useGenerate';
 import { useHistory } from '../hooks/useHistory';
+import { useWorkRegistry } from '../hooks/workRegistry';
 import { useIsPhone } from '../hooks/useIsPhone';
 import { useKeyboard } from '../hooks/useKeyboard';
 import { useInputModality } from '../hooks/useInputModality';
@@ -225,6 +227,7 @@ export function useStudio() {
   // Canvas reconcile without subscribing AppContent to every search keystroke.
   const [debouncedQ, searchNow] = useDebouncedStoreQ(250);
   const historyQuery = useHistory(view, debouncedQ, ui === 'zoetrope');
+  useWorkRegistry();
   const archiveScope = view.kind === 'archive' ? view.scope : undefined;
   const archiveQuery = useArchiveQuery(archiveScope, view.kind === 'archive');
   const collectionsQuery = useCollections();
@@ -243,7 +246,8 @@ export function useStudio() {
   const onArchiveLoadMore = useCallback(() => {
     void fetchNextArchive({ cancelRefetch: false });
   }, [fetchNextArchive]);
-  const generate = useGenerate(modelById);
+  const destination = useDestination(ui === 'zoetrope', collectionsQuery.data);
+  const generate = useGenerate(modelById, destination.changed);
   const stripExtension = useExtendFromTile('strip');
   const editFromTile = useEditFromTile();
   const animateFromTile = useAnimateFromTile();
@@ -435,18 +439,7 @@ export function useStudio() {
   }, []);
 
   const generateFn = generate.generate;
-  // Put the feed on the scope the generation stream writes into (useGenerate
-  // pins its cache writes to historyKeys.list(), the default Unsorted scope) so
-  // the user lands where the new batch appears. Callers own the "is this still
-  // what the user wants?" decision and must invoke it from the gesture itself —
-  // never from an async fire callback. A queued burst fires over many seconds,
-  // and re-pinning per fire yanked the user out of whatever view they had
-  // navigated to since (the Prompt Library, a collection, a search).
-  const pinGenerationScope = useCallback(() => {
-    const state = useAtelierStore.getState();
-    if (state.view.kind !== 'unsorted') state.setView(APP_VIEW_UNSORTED);
-    if (state.q !== '') state.setQ('');
-  }, []);
+  const pinGenerationScope = destination.replay;
   // `mutateAsync` rejects when mutationFn throws (NeedsKeyError, server-side
   // 429/4xx wrapped in ApiError, etc.) and the rejection is "unhandled"
   // unless the caller catches. The hook's onError is the canonical failure
@@ -457,6 +450,8 @@ export function useStudio() {
   }, [generateFn]);
 
   const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitSentence: sendSentence, resumeQueue: resume, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
+    collectionId: ui === 'zoetrope' ? destination.id : undefined,
+    openDestination: destination.replay,
     effectiveModel,
     effectiveRatio,
     effectiveDuration,
@@ -611,10 +606,10 @@ export function useStudio() {
       });
       return;
     }
-    pinGenerationScope();
+    pinGenerationScope(batch.collectionId);
     beginFollowing();
-    submitPrepared(buildHistoricalRequest(batch, replay));
-  }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared]);
+    submitPrepared(buildHistoricalRequest(batch, replay, ui === 'zoetrope'));
+  }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared, ui]);
 
   const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch, canOpenPicker = pickerAvailable, fromFront = false) => {
     if (action === 'cancelStory') {
@@ -644,16 +639,18 @@ export function useStudio() {
     }
     if (action === 'reopen') {
       if (batch.provenance) {
+        // The library is independent of the parked draft. Only the old
+        // picker requires switching away from a video model first.
+        if (ui === 'zoetrope' && promptsEnabled) {
+          openLibrary({ ...batch.provenance, prompt: batch.prompt }, fromFront ? batch : undefined);
+          return;
+        }
         // The picker renders only behind the library gate and outside video
         // mode; opening it there would report success with nothing visible,
         // then pop the stale template open on the next image-model switch.
         // The video draft is kept: the user chooses when to leave it.
-        if (!canOpenPicker) {
+        if (!promptsEnabled || !canOpenPicker) {
           addToast(promptsEnabled ? 'Switch to an image model to reopen templates' : 'Templates aren’t available right now', 'soft', 1800);
-          return;
-        }
-        if (ui === 'zoetrope') {
-          openLibrary({ ...batch.provenance, prompt: batch.prompt }, fromFront ? batch : undefined);
           return;
         }
         reopenBatchInPicker(batch.provenance);
@@ -774,7 +771,7 @@ export function useStudio() {
     setClearTarget, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
     storySource, setStorySource, cardTile, setCardTile, composerResetKey, setComposerResetKey,
     canvasResetKey, modelsQuery, models, modelById, debouncedQ, searchNow, historyQuery, archiveQuery,
-    collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, stripExtension, ephemera,
+    destination, collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, stripExtension, ephemera,
     createCardFromTile, handleCreateCardTile, handleAnimateTile, handleTellStoryTile, deleteBatch,
     deleteTile, discardTailMutate, permanentDelete, purgeArchive, download, theme, toggleTheme,
     sidebarCollapsed, toggleSidebarCollapsed, isPhone, batches, archivedCount, emptyArchiveCount,

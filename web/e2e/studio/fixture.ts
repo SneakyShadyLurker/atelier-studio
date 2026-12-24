@@ -274,12 +274,15 @@ export function installOfflineResponses(
     })), ...batches]
     : batches;
   // Four square pictures change size with the feed when the sidebar goes away.
+  const filing: readonly Batch[] = motionParams.has('pinnedUnsorted')
+    ? sourceFeed.map(batch => batch.pinned ? { ...batch, collectionId: null } : batch)
+    : sourceFeed;
   const feedItems: readonly Batch[] = motionParams.get('fourUp') === '1'
-    ? sourceFeed.map(batch => ({
+    ? filing.map(batch => ({
       ...batch, ratio: '1:1',
       tiles: [...batch.tiles, ...batch.tiles.map(tile => ({ ...tile, id: tile.id + '-extra' }))],
     }))
-    : sourceFeed;
+    : filing;
   const feedWithRefs: readonly Batch[] = withRefs
     ? feedItems.map((batch) => (batch.id !== 'studio-batch-4' ? batch : {
       ...batch,
@@ -479,14 +482,18 @@ export function installOfflineResponses(
       const batchId = `studio-generated-${String(studioWindow.__studioGenerated)}`;
       const request = JSON.parse(typeof init?.body === 'string' ? init.body : '') as GenerateRequest;
       studioWindow.__studioRequests?.push(request);
+      const olderServer = motionParams.get('legacyDestination') === '1';
+      const deleted = studioWindow.__studioGenerated > Number(motionParams.get('destinationGoneAfter') ?? Infinity);
+      const collectionId = !olderServer && !deleted && scopes.items.some(item => item.id === request.collectionId)
+        ? request.collectionId ?? null : null;
       generatedRows.set(batchId, {
         id: batchId, prompt: request.prompt, ratio: request.ratio, modelId: request.modelId,
         modelLabel: models.find((model) => model.id === request.modelId)?.name ?? request.modelId,
-        createdAt: Date.now(), collectionId: null, pinned: false, status: 'queued',
+        createdAt: Date.now(), collectionId, pinned: false, status: 'queued',
         tiles: [{ id: `${batchId}-tile`, status: 'loading', seed: request.seed ?? 1 }],
       });
       return new Promise((resolve) => {
-        window.setTimeout(() => { resolve(json({ batchId }, 201)); }, generateDelay);
+        window.setTimeout(() => { resolve(json(olderServer ? { batchId } : { batchId, collectionId }, 201)); }, generateDelay);
       });
     }
     const generatedEvents = generates ? /^\/api\/batches\/(studio-generated-\d+)\/events$/.exec(url.pathname) : null;
@@ -508,11 +515,15 @@ export function installOfflineResponses(
           window.setTimeout(() => {
             const completedAt = Date.now();
             const url = stills[0];
+            const failed = batchId === 'studio-generated-1' && motionParams.get('failFirstGeneration') === '1';
+            const result = failed
+              ? { status: 'failed', error: 'timed out', completedAt } as const
+              : { status: 'done', url, ext: 'png', mime: 'image/png', completedAt } as const;
             generatedRows.set(batchId, {
               ...running, status: 'done',
-              tiles: [{ id: tileId, status: 'done', url, ext: 'png', mime: 'image/png', seed, completedAt }],
+              tiles: [{ id: tileId, seed, ...result }],
             });
-            controller.enqueue(encoder.encode(`event: tile\ndata: ${JSON.stringify({ tileId, tileIndex: 0, status: 'done', url, ext: 'png', mime: 'image/png', completedAt })}\n\n`));
+            controller.enqueue(encoder.encode(`event: tile\ndata: ${JSON.stringify({ tileId, tileIndex: 0, ...result })}\n\n`));
             controller.enqueue(encoder.encode(`event: done\ndata: ${JSON.stringify({ batchId })}\n\n`));
             controller.close();
           }, generateFinish);
@@ -640,7 +651,15 @@ export function installOfflineResponses(
     if (url.pathname === '/api/models') return modelsDelay > 0
       ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(inventory)); }, modelsDelay); })
       : Promise.resolve(json(inventory));
-    if (url.pathname === '/api/collections') return Promise.resolve(json(scopes));
+    if (url.pathname === '/api/collections') {
+      if ('__studioUnopenedWork' in window && new Headers(init?.headers).get('X-Atelier-Work') === '1') {
+        return Promise.resolve(json({ ...scopes, activeWork: [
+          { id: 'campaign-active', modelId: 'local-test-alpha', status: 'running', pending: ['campaign-1'] },
+          { id: 'campaign-queued', modelId: 'local-test-alpha', status: 'queued', pending: ['campaign-2'] },
+        ] }));
+      }
+      return Promise.resolve(json(scopes));
+    }
     if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : studioLibrary));
     if (url.pathname === '/api/history') {
       if (historyError || historyDown) {

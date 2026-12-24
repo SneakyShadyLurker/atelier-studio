@@ -669,6 +669,8 @@ export type ArchivePage = ArchivePageWire;
 // ─── Generate request (client → server) ─────────────────────────────────
 
 export interface GenerateRequest {
+  /** Omit to start in Unsorted. A stale destination also falls back to Unsorted. */
+  collectionId?: string;
   ideogram?: IdeogramOptions;
   moss?: MossOptions;
   /** Empty only while the server must fill the prompt before rendering. */
@@ -710,6 +712,8 @@ export interface GenerateRequest {
 }
 
 export interface GenerateResponse {
+  /** Stored destination at acceptance or replay. Null means Unsorted. */
+  collectionId: string | null;
   batchId: string;
   tiles: readonly BatchTileDescriptor[];
   /**

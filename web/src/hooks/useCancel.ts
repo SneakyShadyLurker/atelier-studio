@@ -1,6 +1,5 @@
-// A cancel removes the tile or batch from every cached history scope that
-// shows it (the acted-on scope, the canonical Unsorted feed the SSE stream
-// writes, and any other cached scope holding the row).
+// Cancel removes the tile or batch from every cached scope holding it,
+// including the stream destination and any pinned or filtered copies.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteBatch, deleteTile, historyKeys } from '../api/history';
 import { useAtelierStore } from '../store/atelier';
@@ -10,6 +9,7 @@ import { invalidateLibrary } from './invalidateLibrary';
 import { activeScopeKey, liveActiveScopeKey, type ActiveScope } from './scopedHistoryMutation';
 import { getBatch } from './inFlightBatches';
 import { HISTORY_WRITE_MUTATION_KEY } from './historyWrites';
+import { noteWorkEvent } from './workRegistry';
 
 type CancelInput =
   | { kind: 'tile'; batchId: string; tileId: string }
@@ -86,7 +86,9 @@ export function useCancel(scope: Partial<ActiveScope> = {}): {
     // Only a confirmed cancel tombstones: a history read sent before the
     // DELETE committed must not show those tiles again. A failed cancel
     // writes nothing, so the settle re-read brings a surviving tile back.
-    onSuccess: (_data, _input, context) => {
+    onSuccess: (_data, input, context) => {
+      if (input.kind === 'batch') noteWorkEvent(queryClient, input.batchId, 'done');
+      else noteWorkEvent(queryClient, input.batchId, 'canceled', input.tileId);
       tombstoneCanceledTiles(context.canceledTileIds);
     },
     // The optimistic removal hid the tile, so a failed DELETE would otherwise

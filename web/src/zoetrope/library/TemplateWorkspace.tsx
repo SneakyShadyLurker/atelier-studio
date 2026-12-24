@@ -122,7 +122,7 @@ export function TemplateWorkspace({ studio, store, library, template, arrival, c
   const front = pictured ? origin : undefined;
   const refs = useReferences(front);
   const unavailable = !model ? 'No image model available' : refs.pending ? 'Checking references…'
-    : refs.error ? 'Could not check references.' : refs.missing.size ? 'Some references are no longer available.' : null;
+    : refs.error ? 'Could not check references.' : null;
   const choices = imageModels.map(model => ({
     label: model.name, value: model.id, group: model.backend === 'local' ? 'Local' : 'Cloud',
     mossLayout: (model.mossLayout === true || model.ideogramLayout === true) && !model.requiresReferenceImages,
@@ -175,7 +175,7 @@ export function TemplateWorkspace({ studio, store, library, template, arrival, c
     </div> : <>
       {template && <TemplateRoll key={template.id} template={template} library={library} store={store}
         saved={arrival.saved} onSaved={arrival.setSaved} modelId={model?.id ?? effectiveModelId}
-        target={model ? { model, replaceVideo, ...(front ? { front } : {}) } : undefined} unavailable={unavailable}
+        target={model ? { model, replaceVideo, ...(front ? { front, missing: refs.missing } : {}) } : undefined} unavailable={unavailable}
         retryReferences={refs.error ? refs.retry : undefined}
         historical={arrival.historical} />}
       {children && <div className={styles.edit} data-template-editor="">{children}</div>}

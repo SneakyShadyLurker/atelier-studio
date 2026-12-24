@@ -1,4 +1,4 @@
-// Unsorted (historyKeys.list()) is the canonical SSE channel scope — every mutation touching batch tiles must mirror the optimistic patch into Unsorted in addition to the active scope.
+// Mirror the optimistic removal in every cached scope that holds the batch.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { describeError } from '../lib/errorCopy';
 import { deleteBatch } from '../api/history';

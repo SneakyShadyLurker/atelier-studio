@@ -1,4 +1,3 @@
-// Unsorted (historyKeys.list()) is the canonical SSE channel scope — every mutation touching batch tiles must mirror the optimistic patch into Unsorted in addition to the active scope.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
 import { isAbortError } from '../lib/abort';
@@ -16,6 +15,7 @@ import { HISTORY_WRITE_MUTATION_KEY, lastHistoryWriteId } from './historyWrites'
 import { invalidateLibrary, reReadHistory } from './invalidateLibrary';
 import { findBatchInCache, findTileInAnyScope, findTileInCache, historyScopesWithBatch, removeBatchFromCache, removeTileFromCache, tombstoneCanceledTiles, updateBatchStatus, updateBatchTile, upsertNewBatch } from './historyCache';
 import { refreshHistory } from '../api/historyRefresh';
+import { noteWorkEvent, noteWorkReceipt } from './workRegistry';
 import { replaceBatchInScope } from './scopedHistoryMutation';
 import { getBatch, registerBatch, unregisterBatch } from './inFlightBatches';
 import { isPhoneViewport } from './useIsPhone';
@@ -75,18 +75,24 @@ function isNeedsKeyApiError(error: unknown): boolean {
 export interface GenerateOptions {
   // Called once the server has accepted the batch (a billable row exists),
   // before the events stream attaches. Local only; never sent to the server.
-  readonly onAccepted?: (batchId: string) => void;
+  readonly onAccepted?: (batchId: string, collectionId: string | null) => void;
 }
 
-interface GenerateVariables {
+interface GenerateVariables extends GenerateOptions {
   readonly request: GenerateRequest;
-  readonly onAccepted?: (batchId: string) => void;
 }
 
 // `modelById` is REQUIRED with no list-scan fallback — same philosophy as the
 // modelById prop lock on Batch/Canvas/Lightbox: if it's missing, the caller is
 // buggy, and a silent fallback would mask that instead of surfacing it.
-export function useGenerate(modelById: ReadonlyMap<string, Model>) {
+function destinationKey(id: string | null) {
+  return id === null ? historyKeys.list() : historyKeys.scoped({ kind: 'collection', id }, '');
+}
+
+export function useGenerate(
+  modelById: ReadonlyMap<string, Model>,
+  onDestinationChange?: (requested: string | null, actual: string | null) => void,
+) {
   const queryClient = useQueryClient();
   const setActiveBatchId = useAtelierStore((state) => state.setActiveBatchId);
   const followBatch = useAtelierStore((state) => state.followBatch);
@@ -227,14 +233,10 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
       if (selectedModel?.requiresKey) {
         throw new NeedsKeyError();
       }
-      // App's submit/reroll/retry handlers force Unsorted/empty-q before
-      // invoking the mutation, so every cache write/read for this stream is
-      // pinned to that scope's key. It must NOT follow later navigation.
-      const writeKey = historyKeys.list();
-      // Tile and status events reach every cached scope that shows the batch
-      // (Unsorted, Pinned, a collection it was moved into, a search), so the
-      // scope the user is looking at converges with the stream instead of
-      // waiting for the poll. Only the insert is pinned to Unsorted.
+      // Only a receipt can choose the insertion key. Subsequent events reach
+      // every cached mirror of the new row, even after a move or navigation.
+      let writeKey = historyKeys.list();
+      let destination: string | null = null;
       const scopesWithBatch = (id: string): QueryKey[] => historyScopesWithBatch(queryClient, historyKeys.all(), id);
       const controller = new AbortController();
       pendingControllersRef.current.add(controller);
@@ -261,7 +263,12 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
       const acceptBatch = (id: string, acceptance: GenerateAcceptance) => {
         if (accepted.batchId !== null) return;
         accepted.batchId = id;
+        noteWorkReceipt(queryClient, id);
         accepted.replayed = acceptance.replayed;
+        destination = acceptance.collectionId ?? null;
+        writeKey = destinationKey(destination);
+        const requested = request.collectionId ?? null;
+        if (destination !== requested) onDestinationChange?.(requested, destination);
         // The persisted batch already contributes to the Library counts,
         // even if its events stream has not attached or rendering is queued.
         void queryClient.invalidateQueries({ queryKey: collectionKeys.list() });
@@ -272,7 +279,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
           useAtelierStore.getState().noteSubmission(id);
           emitHistoryInvalidate(id);
         }
-        onAccepted?.(id);
+        onAccepted?.(id, destination);
       };
       // The request's references describe the batch only when this request
       // created it; a replay's batch keeps whatever the server stored.
@@ -329,7 +336,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
                 ...(event.data.startedAt === undefined ? {} : { startedAt: event.data.startedAt }),
                 // A row a server read already cached (a sibling tab's read, the
                 // acceptance re-read) keeps its collection and pin.
-                collectionId: cachedRow?.collectionId ?? null,
+                collectionId: cachedRow ? cachedRow.collectionId : destination,
                 pinned: cachedRow?.pinned ?? false,
                 status: event.data.status ?? 'running',
                 ...(event.data.queueLengthAhead === undefined ? {} : { queueLengthAhead: event.data.queueLengthAhead }),
@@ -358,6 +365,9 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
               // insert, once the row exists server-side, so no writer's read
               // is silently dropped; so is an invalidation the insert would
               // otherwise clear.
+              // A Move that has already reached the cache takes precedence
+              // over the earlier receipt, including a move back to Unsorted.
+              writeKey = destinationKey(batch.collectionId);
               const writeState = queryClient.getQueryState(writeKey);
               const hadHistory = writeState?.data !== undefined;
               // A next-page load is not re-issued: the pagination sentinel
@@ -367,9 +377,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
               await queryClient.cancelQueries({ queryKey: writeKey, exact: true });
               // A sibling-tab cancel or unmount during the await: no phantom row.
               controller.signal.throwIfAborted();
-              // A row filed in a collection does not belong in Unsorted; its
-              // cached scopes still receive every tile and status event.
-              if (batch.collectionId === null) upsertNewBatch(queryClient, writeKey, batch);
+              upsertNewBatch(queryClient, writeKey, batch);
               // A cancelled first load leaves only this row; read the rest now.
               // The re-issued read waits behind a pending history write like
               // every other re-read (the stale mark the settle fallback left
@@ -378,6 +386,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
               setActiveBatchId(batch.id);
               followBatch(batch.id);
             } else if (event.event === 'queue' && batchId) {
+              noteWorkEvent(queryClient, batchId, 'running');
               for (const key of scopesWithBatch(batchId)) {
                 updateBatchStatus(queryClient, key, batchId, {
                   status: 'running',
@@ -426,6 +435,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
                 seenTerminalTileIds.add(event.data.tileId);
                 // The server confirmed it: no read sent before this may show the tile again.
                 tombstoneCanceledTiles([event.data.tileId]);
+                noteWorkEvent(queryClient, batchId, 'canceled', event.data.tileId);
                 for (const key of scopesWithBatch(batchId)) removeTileFromCache(queryClient, key, batchId, event.data.tileId);
                 clearTilePreview(event.data.tileId);
                 clearTileProgress(event.data.tileId);
@@ -437,6 +447,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
                   continue;
                 }
                 seenTerminalTileIds.add(event.data.tileId);
+                noteWorkEvent(queryClient, batchId, 'tile', event.data.tileId);
                 if (event.data.status === 'done') doneTileCount += 1;
                 else failedTileCount += 1;
                 const tile: Tile = event.data.status === 'done'
@@ -473,6 +484,7 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
               }
             } else if (event.event === 'done') {
               sawDone = true;
+              if (batchId) noteWorkEvent(queryClient, batchId, 'done');
               if (batchId) for (const key of scopesWithBatch(batchId)) updateBatchStatus(queryClient, key, batchId, { status: 'done' });
               if (selectedModel?.outputsVideo === true && doneTileCount > 0) markBackgroundCompletion();
               if (batchId) announceBatchSettled(batchId, doneTileCount, failedTileCount);

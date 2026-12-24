@@ -6,6 +6,7 @@ import { tagHistoryPageItems, withTaggedPages, writeHistoryScope, type HistoryDa
 import { invalidateLibrary } from './invalidateLibrary';
 import { useToastMutation } from './useToastMutation';
 import { HISTORY_WRITE_MUTATION_KEY } from './historyWrites';
+import { retireWork } from './workRegistry';
 
 export interface ClearTarget {
   readonly scope: Exclude<ClearScope, { kind: 'pinned' }>;
@@ -51,6 +52,7 @@ function removeArchived(client: QueryClient, scope: ClearTarget['scope'], before
   const ids = knownBatches(client, scope);
   for (const id of ids) if (!before.has(id)) ids.delete(id);
   if (!ids.size) return;
+  retireWork(client, ids);
   const tiles = new Set<string>();
   for (const [key, data] of client.getQueriesData<HistoryData>({ queryKey: historyKeys.all() })) {
     if (!data?.pages.some(page => page.items.some(batch => ids.has(batch.id)))) continue;

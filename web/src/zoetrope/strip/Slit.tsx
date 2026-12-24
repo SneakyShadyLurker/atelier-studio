@@ -1,9 +1,10 @@
 import type { DoneTile } from '@atelier/shared';
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useState } from 'react';
 import type { Studio } from '../../app/useStudio';
 import ClipFrame from '../../components/tile/ClipFrame';
 import { useTileMedia } from '../../hooks/useTileMedia';
 import { useAtelierStore } from '../../store/atelier';
+import type { DownloadSignal } from './downloads';
 import type { StripDriver } from './driver';
 import type { StripItem } from './plan';
 import { Failure, Rendering } from './SlitState';
@@ -16,8 +17,8 @@ export interface MediaRetry {
 }
 
 interface Media {
+  downloads: DownloadSignal | true;
   front: boolean;
-  moving: boolean;
   onRetry: (value: MediaRetry | null) => void;
 }
 
@@ -36,10 +37,10 @@ interface PosterProps extends Media {
   onDeveloped: () => void;
 }
 
-function Poster({ tile, preview, front, moving, onRetry, develop, onDeveloped }: PosterProps) {
+function Poster({ tile, preview, front, downloads, onRetry, develop, onDeveloped }: PosterProps) {
   const {
     source, attachImage, ready, mediaFailed, mediaAttempt, isVideo, poster, retryMedia, videoFailed,
-  } = useTileMedia(tile, front, moving);
+  } = useTileMedia(tile, front, downloads);
   if (mediaFailed) return front ? <MediaError id={tile.id} retry={retryMedia} onRetry={onRetry} /> : null;
   if (isVideo) return <>
     {poster && <img src={poster} alt="" draggable={false} decoding="async" />}
@@ -54,6 +55,7 @@ function Poster({ tile, preview, front, moving, onRetry, develop, onDeveloped }:
 }
 
 interface Props extends Media {
+  moving: boolean;
   item: StripItem;
   picture: Picture | undefined;
   driver: StripDriver;
@@ -63,7 +65,7 @@ interface Props extends Media {
   onAction: Studio['handleTileAction'];
 }
 
-export function Slit({ item, picture, driver, front, moving, pagingError, isVideo, returnFocus, onAction, onRetry }: Props) {
+export const Slit = memo(function Slit({ item, picture, driver, front, moving, downloads, pagingError, isVideo, returnFocus, onAction, onRetry }: Props) {
   const id = item.tileId;
   const register = useCallback((node: HTMLDivElement | null) => { driver.register(id, node); }, [driver, id]);
   const tile = picture?.tile;
@@ -87,7 +89,7 @@ export function Slit({ item, picture, driver, front, moving, pagingError, isVide
       isVideo={isVideo} preview={preview} moving={moving} front={front} returnFocus={returnFocus} />}
     {picture && tile?.status === 'failed' && <Failure batch={picture.batch} tile={tile} front={front}
       returnFocus={returnFocus} onAction={onAction} />}
-    {tile?.status === 'done' && <Poster tile={tile} preview={preview} front={front} moving={moving}
+    {tile?.status === 'done' && <Poster downloads={downloads} tile={tile} preview={preview} front={front}
       develop={develop} onDeveloped={onDeveloped} onRetry={onRetry} />}
   </div>;
-}
+});

@@ -1,5 +1,6 @@
 import type { Batch, DoneTile } from '@atelier/shared';
-import { useCallback, useDeferredValue, useLayoutEffect, useState } from 'react';
+import { useCallback, useDeferredValue, useLayoutEffect, useRef, useState } from 'react';
+import { requestComposerYield } from '../components/Composer/composerYield';
 import { StudioViews } from '../app/ClassicShell';
 import type { Studio } from '../app/useStudio';
 import { runWhenReachable } from '../lib/focus';
@@ -30,8 +31,14 @@ export default function Shell({ studio }: { studio: Studio }) {
     state.navigate(view, state.q, false);
     runWhenReachable(() => { document.querySelector<HTMLElement>('[data-strip-target]')?.focus({ preventScroll: true }); });
   }, [view, debouncedQ]);
+  const inStrip = useRef(false);
   useLayoutEffect(() => {
-    if (strip) useAtelierStore.getState().setComposerMinimized(true);
+    // Fold on entry. Within the strip the submit path can change scope
+    // while the author is already typing the next prompt. Leave that
+    // editor alone and let the mounted Composer guard other scope changes.
+    if (strip && !inStrip.current) useAtelierStore.getState().setComposerMinimized(true);
+    else if (strip && !document.activeElement?.closest('#atelier-composer')) requestComposerYield('strip');
+    inStrip.current = strip;
   }, [strip, studio.stageKey]);
   const [create, setCreate] = useState(false);
   const openCollections = (newCollection: boolean) => {

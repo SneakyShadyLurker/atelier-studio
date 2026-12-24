@@ -5,7 +5,8 @@ import { batchPromptLabel } from '../../lib/queueLabel';
 import type { AppView } from '../../store/atelier';
 import type { ReaderPosition } from '../../lib/readerPosition';
 import { getMediaSnapshot, isMediaCacheable } from '../../lib/mediaCache';
-import { WINDOW_BUFFER, WINDOW_SIZE, windowStart, type StripItem } from './plan';
+import { WINDOW_SIZE, type StripItem } from './plan';
+import { enteringWindow } from './posters';
 
 export const DRAFT = ':draft';
 export const OLDER = ':older';
@@ -83,12 +84,8 @@ export function adjacentPosters(feed: StripContents, mounted: readonly StripItem
   const first = mounted[0];
   if (!first || mounted.length < WINDOW_SIZE || feed.items.length <= WINDOW_SIZE) return [];
   const start = feed.items.findIndex(item => item.tileId === first.tileId);
-  if (start < 0) return [];
-  const end = start + WINDOW_SIZE;
-  const left = windowStart(start + WINDOW_BUFFER - 1, feed.items.length);
-  const right = windowStart(end - WINDOW_BUFFER, feed.items.length) + WINDOW_SIZE;
   const urls: string[] = [];
-  for (const item of [...feed.items.slice(left, start), ...feed.items.slice(end, right)]) {
+  for (const item of enteringWindow(feed.items, start)) {
     const tile = feed.pictures.get(item.tileId)?.tile;
     if (tile?.status !== 'done' || !tile.thumbUrl) continue;
     const url = tile.thumbUrl;

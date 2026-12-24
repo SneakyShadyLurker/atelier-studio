@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
@@ -9,13 +9,16 @@ import { failureInfo } from '../../components/tile/FailedTile';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
 import { getDoneTiles } from '../../hooks/lightboxNav';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
+import { runWhenReachable } from '../../lib/focus';
 import { scopeTitle } from '../../lib/viewChrome';
 import { useAtelierStore } from '../../store/atelier';
 import { StripDriver } from './driver';
-import { WINDOW_SIZE, windowStart } from './plan';
+import { WINDOW_SIZE, windowStart, type StripItem } from './plan';
 import { useStripInput } from './useStripInput';
 import { DRAFT, OLDER, adjacentPosters, openingPicture, pictureName, promptSummary, sameStrip, stripScope, useStripItems, type StripContents } from './useStripItems';
 import { stopFollowing, useStripFollow } from './useStripFollow';
+import { createDownloadSignal } from './downloads';
+import { preparePosters } from './posters';
 import { Slit, type MediaRetry } from './Slit';
 import { FrontActions } from './FrontActions';
 import styles from './Strip.module.css';
@@ -68,11 +71,13 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
     const first = windowStart(feed.items.findIndex(item => item.tileId === opening), feed.items.length);
     return feed.items.slice(first, first + WINDOW_SIZE);
   });
+  const [downloads] = useState(createDownloadSignal);
   const [driver] = useState(() => new StripDriver(feed.items, { width: 1, height: 1, touch: false }, opening, {
     nearStart: setNearStart,
     window: (_start, _end, items) => { setMounted(current => sameStrip(current, items) ? current : items.slice()); },
     settled: id => {
       setSettled(id);
+      downloads.set(false);
       setMoving(false);
     },
   }));
@@ -88,8 +93,9 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
     // motion frame. Transfer focus before the row goes inert or unmounts.
     if (document.activeElement?.closest('[data-desk-batch]')) returnFocus();
     atEndRef.current = false;
+    downloads.set(true);
     setMoving(true);
-  }, [returnFocus]);
+  }, [downloads, returnFocus]);
   const move = useCallback((id: string) => {
     const from = feed.items.findIndex(item => item.tileId === driver.position?.tileId);
     const to = feed.items.findIndex(item => item.tileId === id);
@@ -103,8 +109,10 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
     if (!live || !driver.atRest || driver.position?.tileId !== id) return;
     if (id === OLDER && history.isFetchNextPageError) onHistoryLoadMore();
     else if (retry?.id === id) retry.retry();
-    else if (id === DRAFT) setComposerExpanded(true);
-    else {
+    else if (id === DRAFT) {
+      setComposerExpanded(true);
+      runWhenReachable(() => { document.querySelector<HTMLElement>('#atelier-composer textarea')?.focus(); });
+    } else {
       const current = feed.pictures.get(id);
       if (current?.tile.status === 'done') {
         returnFocus();
@@ -191,12 +199,7 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
   // decoding to the mounted slits and release the old edges on every shift.
   useEffect(() => {
     if (!live || !moving) return;
-    const posters = adjacentPosters(feed, mounted).map(src => {
-      const image = new Image();
-      image.src = src;
-      return image;
-    });
-    return () => { for (const image of posters) image.removeAttribute('src'); };
+    return preparePosters(adjacentPosters(feed, mounted));
   }, [live, moving, feed, mounted]);
   useRoom(studio, stage, live && !moving && picture?.tile.status === 'done' ? settled : null);
   useLayoutEffect(() => {
@@ -251,15 +254,38 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
     : picture?.tile.status === 'failed' ? 'Failed ' : 'Generating ';
   const label = picture ? verb + pictureName(picture) : settled === DRAFT ? 'New picture'
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
+  // Keep the side pictures intact when a gesture starts and ends. Only
+  // the resting picture and any loading indicators change at release.
+  const renderSlit = useCallback((item: StripItem, front: boolean, paused: boolean) => {
+    const rendered = feed.pictures.get(item.tileId);
+    return <Slit key={item.tileId} driver={driver} downloads={live ? downloads : true} item={item} picture={rendered}
+      front={front} pagingError={history.isFetchNextPageError}
+      moving={rendered?.tile.status === 'loading' && paused} onRetry={setRetry} onAction={studio.handleTileAction} returnFocus={returnFocus}
+      isVideo={rendered?.tile.status === 'loading' && studio.modelById.get(rendered.batch.modelId)?.outputsVideo === true} />;
+  }, [feed.pictures, driver, downloads, live, history.isFetchNextPageError, studio.handleTileAction, returnFocus, studio.modelById]);
+  const sides = useMemo(() => mounted.map(item => renderSlit(item, false, true)), [mounted, renderSlit]);
+  const slits = !live || moving ? sides : mounted.map((item, index) =>
+    item.tileId === settled || feed.pictures.get(item.tileId)?.tile.status === 'loading'
+      ? renderSlit(item, item.tileId === settled, false) : sides[index]);
   const actions = live && !moving && picture?.tile.status === 'done' &&
     <FrontActions key={settled} driver={driver} studio={studio} tile={picture.tile}
       batch={picture.batch} index={picture.index} open={open} returnFocus={returnFocus} />;
   return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}
     onClick={event => {
-      if (event.detail !== 0 || !event.currentTarget.contains(event.target as Node)) return;
+      if (event.detail !== 0) return;
       const state = useAtelierStore.getState();
+      if (!state.followingSubmissions) return;
       const next = stripScope(state.view, state.q);
-      if (state.followingSubmissions && next !== scope) replayFocusRef.current = next;
+      // React also delivers the Review dialog's Generate again here.
+      // Its button lives in a portal, outside the strip's DOM subtree.
+      if (next !== scope) replayFocusRef.current = next;
+      else if (event.target instanceof Element) {
+        // A fast response can replace More during the dialog's exit.
+        // Leave any successful native focus restore or manual move intact.
+        event.target.closest('dialog')?.addEventListener('close', () => {
+          if (document.activeElement === document.body && useAtelierStore.getState().followingSubmissions) returnFocus();
+        }, { once: true });
+      }
     }}>
     <h2 className="srOnly">{scopeTitle(view, studio.collectionsQuery.data?.items ?? [])}</h2>
     <div ref={stage} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
@@ -268,13 +294,7 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
         onFocus={event => { if (event.currentTarget.matches(':focus-visible')) stage.current?.removeAttribute('data-touch'); }}
         onKeyDown={onKeyDown} onClick={() => { open(settled); }} />
       {actions}
-      {mounted.map(item => {
-        const rendered = feed.pictures.get(item.tileId);
-        return <Slit key={item.tileId} driver={driver} item={item} picture={rendered}
-          front={live && !moving && item.tileId === settled} pagingError={history.isFetchNextPageError}
-          moving={moving || !live} onRetry={setRetry} onAction={studio.handleTileAction} returnFocus={returnFocus}
-          isVideo={rendered?.tile.status === 'loading' && studio.modelById.get(rendered.batch.modelId)?.outputsVideo === true} />;
-      })}
+      {slits}
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{promptSummary(picture.batch)}</span>}</div>
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}

@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { StripDriver } from '../../src/zoetrope/strip/driver';
 import { WINDOW_SIZE, windowStart } from '../../src/zoetrope/strip/plan';
+import { enteringWindow, preparePosters } from '../../src/zoetrope/strip/posters';
 import { assets } from './proofAssets';
 import { ProofDesk } from './proof-desk';
 
@@ -18,6 +19,7 @@ function viewport() {
 
 function Proof({ items }: { items: Awaited<ReturnType<typeof assets>> }) {
   const press = useRef<{ x: number; hit: string | null } | null>(null);
+  const [moving, setMoving] = useState(false);
   const [row, setRow] = useState(items);
   const [start, setStart] = useState(windowStart(startIndex, items.length));
   const [driver] = useState(() => new StripDriver(items, viewport(), String(startIndex), {
@@ -28,8 +30,12 @@ function Proof({ items }: { items: Awaited<ReturnType<typeof assets>> }) {
         else video.pause();
       }
     },
-    settled(id) { document.body.dataset.settled = id; },
+    settled(id) { setMoving(false); document.body.dataset.settled = id; },
   }));
+  useEffect(() => {
+    if (!moving) return;
+    return preparePosters(enteringWindow(row, start).map(item => item.src));
+  }, [moving, row, start]);
   useLayoutEffect(() => {
     driver.paint();
   });
@@ -52,6 +58,7 @@ function Proof({ items }: { items: Awaited<ReturnType<typeof assets>> }) {
         press.current = { x: event.clientX, hit: hit?.dataset.tile ?? null };
         if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
         delete document.body.dataset.settled;
+        setMoving(true);
         driver.begin(event.clientX, event.timeStamp);
       }}
       onPointerMove={event => { driver.dragTo(event.clientX, event.timeStamp); }}
@@ -70,6 +77,7 @@ function Proof({ items }: { items: Awaited<ReturnType<typeof assets>> }) {
         if (event.ctrlKey) return;
         const { deltaMode, deltaX, deltaY } = event;
         const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+        setMoving(true);
         driver.wheel(delta * (deltaMode === 1 ? 40 : deltaMode === 2 ? innerWidth : 1), event.timeStamp);
       }}
     >

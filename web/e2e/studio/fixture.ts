@@ -219,7 +219,9 @@ export function installOfflineResponses(
   const emptyLibrary = motionParams.get('emptyLibrary') === '1';
   // `video=1` adds an image-to-video model (the Composer's mode swap).
   const withVideo = motionParams.get('video') === '1';
-  const inventory: readonly Model[] = withVideo ? [...models, videoModel] : models;
+  const inventory: readonly Model[] = motionParams.has('review')
+    ? models.map(model => ({ ...model, ideogramLayout: true }))
+    : withVideo ? [...models, videoModel] : models;
   // `modelsFail=N` fails the first N model inventory requests (the query
   // retries twice, so 3 reaches the Composer's banner) and answers every
   // later one (its Retry).

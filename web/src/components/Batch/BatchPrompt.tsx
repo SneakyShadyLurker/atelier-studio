@@ -132,8 +132,16 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
     }
     // Display type can paint below the last line box. Compare the lead
     // and continuation with their unclamped heights at this exact width.
+    // The caption is already different from the source. It always needs
+    // the full-prompt action, irrespective of how much space it occupies.
+    if (storedPrompt !== prompt) {
+      reportTruncated(true);
+      return;
+    }
     let active = true;
+    let frame = 0;
     const measure = () => {
+      frame = 0;
       if (!active || !text.isConnected) return;
       const copy = text.cloneNode(true) as HTMLElement;
       copy.style.cssText = 'position:absolute;visibility:hidden;width:100%;height:auto';
@@ -151,10 +159,22 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
       copy.remove();
       reportTruncated(lost);
     };
-    measure();
-    void document.fonts.ready.then(measure);
-    const stop = observePromptResize(text, measure);
-    return () => { active = false; stop(); };
+    // A picture change, its first resize observation and font readiness
+    // can all arrive together. Measure the settled text once, after React
+    // has finished inserting the picture actions and the desk.
+    const schedule = () => {
+      if (active && !frame) frame = requestAnimationFrame(measure);
+    };
+    const stop = observePromptResize(text, schedule);
+    if (typeof ResizeObserver === 'undefined') schedule();
+    // Reading fonts.ready here can force the very layout we are batching.
+    document.fonts.addEventListener('loadingdone', schedule);
+    return () => {
+      active = false;
+      document.fonts.removeEventListener('loadingdone', schedule);
+      if (frame) cancelAnimationFrame(frame);
+      stop();
+    };
   }, [prompt, storedPrompt]);
 
   const requestCardClose = useEffectEvent(() => { onClose?.(); });

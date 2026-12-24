@@ -42,8 +42,20 @@ async function draft(page: Page, seed = false) {
       });
     }
     const { view, q, draft: { prompt, rollQueue } } = useAtelierStore.getState();
-    return { view, q, prompt, rollQueue, timeOrigin: performance.timeOrigin };
+    return { view, q, prompt, rollQueue };
   }, seed);
+}
+
+// WebKit can return adjacent milliseconds for two timeOrigin reads in
+// one document. Keep the actual document and reject even a round trip
+// through the back/forward cache. A reload also destroys this JS handle.
+async function watchDocument(page: Page) {
+  return page.evaluateHandle(() => {
+    const original = document;
+    let left = false;
+    window.addEventListener('pagehide', () => { left = true; }, { once: true });
+    return () => document === original && !left;
+  });
 }
 
 async function change(page: Page, destination: 'classic' | 'zoetrope') {
@@ -91,6 +103,7 @@ for (const width of [1440, 390]) {
     const scroller = page.getByTestId('canvas-scroller');
     await expect(scroller.locator('[data-feed-tile]').first()).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+    const sameDocument = await watchDocument(page);
     const before = await draft(page, true);
     expect(before.view).toEqual({ kind: 'unsorted' });
     expect(before.q).toBe('harbour');
@@ -111,6 +124,7 @@ for (const width of [1440, 390]) {
       await change(page, to);
       await expect(tile).toBeInViewport({ ratio: 0.6 });
       await expect(scroller.locator('[data-batch-id="studio-extra-1"]').first()).toBeVisible();
+      expect(await sameDocument.evaluate(check => check())).toBe(true);
       expect(await draft(page)).toEqual(before);
       expect(new URL(page.url()).searchParams.get('q')).toBe('harbour');
       const focus = width === 390 ? 'Open menu' : to === 'classic' ? classic : zoetrope;
@@ -152,6 +166,7 @@ test('a failed shell download keeps the older picture and draft when going back'
   await page.goto(studio + '?batches=20');
   const scroller = page.getByTestId('canvas-scroller');
   await expect(scroller.locator('[data-feed-tile]').first()).toBeVisible();
+  const sameDocument = await watchDocument(page);
   const before = await draft(page, true);
   await page.mouse.move(700, 220);
   await page.mouse.wheel(0, -180);
@@ -165,6 +180,7 @@ test('a failed shell download keeps the older picture and draft when going back'
   await page.getByRole('button', { name: zoetrope, exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
   await expect(tile).toBeInViewport({ ratio: 0.6 });
+  expect(await sameDocument.evaluate(check => check())).toBe(true);
   expect(await draft(page)).toEqual(before);
 });
 

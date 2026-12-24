@@ -1,20 +1,34 @@
 import { isVideoMime, type DoneTile } from '@atelier/shared';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { getMediaSnapshot, isMediaCacheable } from '../lib/mediaCache';
 import { useCachedMedia } from './useCachedMedia';
+
+// A strip pauses new network requests while it moves. Only a picture
+// waiting for a URL needs to subscribe. A loaded poster should not render
+// again at both ends of every drag. The feed never supplies a pause signal.
+interface Pause {
+  subscribe: (listener: () => void) => () => void;
+  paused: () => boolean;
+}
+
+const noSubscription = () => () => undefined;
+const running = () => false;
 
 // Once requested, keep the same resource throughout a gesture. Newly
 // mounted slits may paint local bytes, but a cold URL (including a fallback
 // that became necessary during the drag) waits until the strip settles.
-export function useDownload(url: string | undefined, moving: boolean) {
-  const [started, setStarted] = useState(url && !moving ? url : undefined);
+export function useDownload(url: string | undefined, moving: boolean | Pause) {
+  const [started, setStarted] = useState(!moving || !url || !isMediaCacheable(url) ? url : undefined);
+  const pending = url !== started && url && isMediaCacheable(url);
+  const signal = pending && typeof moving !== 'boolean' ? moving : undefined;
+  const paused = useSyncExternalStore(signal?.subscribe ?? noSubscription, signal?.paused ?? running, running);
   if (started === url) return url;
-  if (url && moving && isMediaCacheable(url) && getMediaSnapshot(url)?.status !== 'ready') return undefined;
+  if (pending && (moving === true || paused) && getMediaSnapshot(url)?.status !== 'ready') return undefined;
   setStarted(url);
   return url;
 }
 
-export function useTileMedia(tile: DoneTile, isAboveFold: boolean, moving = false) {
+export function useTileMedia(tile: DoneTile, isAboveFold: boolean, moving: boolean | Pause = false) {
   const isVideo = isVideoMime(tile.mime);
   // Thumbnail first, then the full image, then a designed failure state the
   // user can retry (a clip fails from its own media error).

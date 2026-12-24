@@ -2,6 +2,7 @@ import { isVideoMime } from '@atelier/shared';
 import type { ArchivedTile, Batch, Collection, DoneTile, GenerateRequest, Ratio, Tile, VideoDurationFrames } from '@atelier/shared';
 import { resolveDuration } from '../lib/durations';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import { HISTORY_WRITE_MUTATION_KEY } from '../hooks/historyWrites';
@@ -300,7 +301,9 @@ export function useStudio() {
       addToast(describeError(source.error, "Couldn't prepare the story source."), 'error');
       return false;
     }
-    if (opener) closeLightbox();
+    // Give the viewer its own close commit. Its opener must be reachable
+    // before the story dialog captures focus and makes the main view inert.
+    if (opener) flushSync(() => { closeLightbox(); });
     setStorySource(source.value);
     return true;
   }, [addToast, closeLightbox, uploadTileSource]);

@@ -199,3 +199,70 @@ test('mouse dwell still selects a sibling after Download', async ({ page }) => {
   await strip(page).locator('[data-tile="studio-tile-4-1"]').hover();
   await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
 });
+
+test('Generate from Pinned keeps the active editor and the next keystrokes', async ({ page }) => {
+  await start(page);
+  await action(page, 'Scope, Unsorted').click();
+  await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
+  await action(page, 'Expand composer').click();
+  const field = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  await field.fill('Paper lantern');
+  await field.press('Control+Enter');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
+  await expect(field).toBeFocused();
+  await page.keyboard.type(' in snow');
+  await expect(field).toHaveValue('Paper lantern in snow');
+});
+
+test('the New frame accepts keyboard text on activation', async ({ page }) => {
+  await start(page);
+  await target(page).press('ArrowRight');
+  await expect(strip(page)).toHaveAttribute('data-rest', ':draft');
+  await page.keyboard.press('Enter');
+  const field = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Winter');
+  await expect(field).toHaveValue('Winter');
+});
+
+for (const lineup of [false, true]) {
+  test('viewer Tell story returns focus after Escape in ' + (lineup ? 'Line up' : 'the strip'), async ({ page }) => {
+    await start(page, '&video=1&handoffs=1');
+    if (lineup) await action(page, 'Line up').click();
+    const opener = lineup ? page.locator('section[data-batch-id="studio-batch-4"]')
+      .getByRole('button', { name: 'Expand tile 2', exact: true }) : target(page);
+    await opener.press('Enter');
+    await action(page, 'Tell story from this image').press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Tell Story', exact: true })).toBeVisible();
+    await expect(action(page, 'Close lightbox')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    if (!lineup) {
+      await page.keyboard.press('ArrowLeft');
+      await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+    }
+  });
+}
+
+for (const pinned of [true, false]) {
+  test('Review Generate again keeps keyboard navigation from ' + (pinned ? 'Pinned' : 'Unsorted'), async ({ page }) => {
+    await start(page, '&review=1');
+    if (pinned) {
+      await action(page, 'Scope, Unsorted').click();
+      await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
+      await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
+    }
+    await action(page, 'More actions').press('Enter');
+    await page.getByRole('menuitem', { name: 'Review Ideogram images' }).press('Enter');
+    const review = page.getByRole('dialog', { name: 'Review Ideogram images' });
+    await review.getByRole('checkbox', { name: 'Image 1' }).press('Space');
+    await review.getByRole('button', { name: 'Generate 1 again' }).press('Enter');
+    await expect(review).toHaveCount(0);
+    await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
+    await expect(target(page)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(strip(page)).toHaveAttribute('data-rest', latest);
+  });
+}

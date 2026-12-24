@@ -38,6 +38,7 @@ export interface ChipSelectOption<TValue extends string | number> {
 
 interface ChipSelectProps<TValue extends string | number> {
   ariaLabel: string;
+  textClass?: string | undefined;
   valueDisplay: ReactNode;
   valueTitle?: string;
   iconLeft?: ReactNode;
@@ -68,6 +69,7 @@ interface ChipSelectProps<TValue extends string | number> {
 // no typeahead here, so Space is a selection key, not a passthrough).
 export default function ChipSelect<TValue extends string | number>({
   ariaLabel,
+  textClass,
   valueDisplay,
   valueTitle,
   iconLeft,
@@ -240,7 +242,7 @@ export default function ChipSelect<TValue extends string | number>({
       <button
         ref={triggerRef}
         type="button"
-        className={styles.chip}
+        className={textClass ?? styles.chip}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listboxId : undefined}
@@ -264,11 +266,11 @@ export default function ChipSelect<TValue extends string | number>({
           }
         }}
       >
-        {iconLeft}
+        {!textClass && iconLeft}
         <span className={styles.chipVal} data-tip={valueTitle}>
           {valueDisplay}
         </span>
-        <I.caret className={styles.chipCaret} />
+        {!textClass && <I.caret className={styles.chipCaret} />}
       </button>
       {open && createPortal(
         <div ref={menuRootRef} data-chip-menu-root="true">

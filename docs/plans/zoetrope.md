@@ -193,7 +193,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Before a fork overwrites a draft that holds text, that draft is offered back through an Undo toast.
   - Accept: a batch arriving between pointer down and click never changes what is sent.
   - Covers: R11, R12, R13, R17. Depends on: T3.2, T3.3. → verify: unit (files), `desk.spec.ts`
-- [ ] **T3.5 Settings line**
+- [x] **T3.5 Settings line**
   - Files: new `web/src/zoetrope/desk/SettingsLine.tsx`; `Composer/ChipSelect.tsx`, `RatioChip.tsx`, `DurationChip.tsx` (a text appearance); `Moss/Composition.tsx`, `Moss/IdeogramComposition.tsx` (same)
   - Covers: R18. Depends on: T3.4. → verify: `ChipSelect`, `DurationChip`, `Moss` tests unedited, `settings-line.spec.ts`
 - [ ] **T3.6 Everything else the Composer does**
@@ -741,6 +741,11 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Extract the shared controller with the first mounted desk so the draft has one owner. Remove the strip’s temporary Composer and its phone backdrop at the same time. Line up keeps its existing editor until T3.7.
 - Reproduced the final three M2 observations in both browsers. Click and drag lost arrow focus, a neighbour disappearing during a press left the desk inert, and selecting text in a floating note moved the strip. Focus the strip for a deliberate mouse move, resolve the destination before starting motion and leave pointer events in the note to the note.
 - All eight regressions failed before the fixes. All eight passed after, alongside all 18 desk cases. Both engines passed 13 each in 1.6 min combined. All 11 state, fork and hook tests passed with 68 assertions. Typecheck and changed-file lint passed.
+
+#### T3.5 Settings sentence
+
+- Use the same anchored menus and composition dialogs as Classic. Keep key setup actionable and show unavailable choices with their explanations. The desk builds the layout key from the resolved sentence.
+- All 35 unchanged ChipSelect, DurationChip and Moss tests passed with 162 assertions. The first browser run passed eight of ten. Both engines found the return to images missing because the control arrived one task after clip length. Include it with clip length, then keep it in Tools. The same ten cases passed in both engines combined. Typecheck and changed-file lint passed.
 
 ## Discovered (not approved)
 

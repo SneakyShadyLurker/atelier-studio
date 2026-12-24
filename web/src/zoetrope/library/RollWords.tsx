@@ -34,7 +34,7 @@ function Choice({ axis, axes, sentence, draft, library, patch }: Props & { axis:
   return <li className={styles.slot}>
     <span>{label}</span>
     <button ref={anchor} type="button" className={styles.value} aria-label={label + ', ' + (picked?.value ?? 'Choose')}
-      aria-expanded={open} aria-haspopup="listbox" onClick={() => { setOpen(!open); }}>{picked?.value ?? 'Choose'}</button>
+      data-axis-trigger="" aria-expanded={open} aria-haspopup="dialog" onClick={() => { setOpen(!open); }}>{picked?.value ?? 'Choose'}</button>
     <div>
       <button type="button" aria-pressed={locked} aria-label={'Lock ' + label} disabled={!picked && !locked}
         onClick={() => { choose(locked ? undefined : id); }}>{locked ? 'Unlock' : 'Lock'}</button>
@@ -46,7 +46,7 @@ function Choice({ axis, axes, sentence, draft, library, patch }: Props & { axis:
       evaluations={evaluateAxis(axis, axes, sentence.pins, library.variableLists, library.dimensions)}
       onPickRandom={() => { choose(locked ? undefined : id); }}
       onPickOption={choose}
-      word={{ locked, initialFilter: '', actions: null, panelClass: styles.menu ?? '' }} />}
+      word={{ locked, initialFilter: '', actions: null, panelClass: styles.menu ?? '', inline: true }} />}
   </li>;
 }
 

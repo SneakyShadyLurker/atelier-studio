@@ -2,7 +2,7 @@ import type { RefObject } from 'react';
 import { useEffect, useEffectEvent } from 'react';
 
 interface OutsidePointerOptions {
-  event?: 'pointerdown' | 'mousedown';
+  event?: 'pointerdown' | 'mousedown' | 'click';
   enabled?: boolean;
 }
 
@@ -42,7 +42,9 @@ export function useOutsidePointer(
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    document.addEventListener(eventName, onPointer, { signal: controller.signal });
+    // Completed taps must be classified before a control can unmount its
+    // target or open the next panel in its own click handler.
+    document.addEventListener(eventName, onPointer, { signal: controller.signal, capture: eventName === 'click' });
     return () => { controller.abort(); };
   }, [enabled, eventName]);
 }

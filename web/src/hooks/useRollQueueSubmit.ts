@@ -896,10 +896,19 @@ export function useRollQueueSubmit({
         return;
       }
 
-      // The pump has not taken this head yet. Persist its exact local fill
-      // while an earlier turn or a stopped drain still owns admission.
-      if (activeItem && (turn ?? drainSettledRef.current)) savedFill = savePendingFill(activeItem, queuedBeforeHead);
-      if (savedFill && activeItem) {
+      // A frozen sentence is no longer in the field. Keep it in press
+      // order even before the pump can take it. Leave preparation to the
+      // pump so a stopped press never starts an extra writer request.
+      const waiting = turn ?? drainSettledRef.current;
+      const waitingSentence = waiting && activeItem?.resolved !== undefined ? activeItem : null;
+      if (waitingSentence) {
+        waitingAfter = queuedBeforeHead;
+        beginInFlight([composerRoll(waitingSentence)], queuedBeforeHead);
+        savedFill = true;
+      } else if (activeItem && waiting) {
+        savedFill = savePendingFill(activeItem, queuedBeforeHead);
+      }
+      if (savedFill && activeItem && !waitingSentence) {
         const prepared = await prepareItem(prepareContext(pressController.signal), activeItem);
         if (!live()) return;
         if (prepared && 'text' in prepared) {
@@ -909,18 +918,21 @@ export function useRollQueueSubmit({
       }
       if (turn !== null) {
         await turnOrAbort(turn, pressController.signal);
-        // Stop, Clear or a template switch meanwhile discards this press, as it
-        // would the head of a running drain.
-        if (!live()) return;
+        if (!live()) {
+          // Stop keeps the press. Clear and template switches revoke ownership.
+          if (waitingSentence) enqueue(waitingSentence, true);
+          return;
+        }
       }
 
       // ── Non-BYOK with a QUEUE: the durable single-owner drain (pump.ts) ──
       const previousDrain = !store().draining && !paused() ? drainSettledRef.current : null;
       if (previousDrain) {
         await turnOrAbort({ ready: previousDrain }, pressController.signal);
-        // Clear or a template switch meanwhile discards this press, as it would
-        // the head of a running drain.
-        if (!live()) return;
+        if (!live()) {
+          if (waitingSentence) enqueue(waitingSentence, true);
+          return;
+        }
       }
       // Transfer the saved head exactly once. It already counts towards
       // admission and must not be refused for taking its own last slot.

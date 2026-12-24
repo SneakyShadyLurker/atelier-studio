@@ -3,6 +3,47 @@ import { button, desk, editDraft, openDesk, prompt, requests, step, strip } from
 
 const word = (page: Page) => desk(page).getByRole('spinbutton', { name: 'lighting' });
 
+test('a locked picture requires unlocking a word before Roll can replace the draft', async ({ page }) => {
+  await openDesk(page, '&fork=words');
+  await editDraft(page, 'Keep this draft');
+  await step(page, 'ArrowLeft', 'studio-tile-4-1');
+  await expect(word(page)).toHaveAttribute('data-locked', 'true');
+  await expect(button(page, 'Roll')).toHaveCount(0);
+  await expect(desk(page)).toHaveAttribute('data-source', 'front');
+  await button(page, 'Unlock all').click();
+  await expect(word(page)).not.toHaveAttribute('data-locked');
+  await expect(button(page, 'Roll')).toBeEnabled();
+});
+
+test('a wheel step from the draft leaves keyboard focus on the strip', async ({ page }) => {
+  await openDesk(page);
+  await editDraft(page, 'Continue here');
+  await strip(page).locator('[data-front]').hover();
+  await expect(prompt(page)).toBeFocused();
+  await page.mouse.wheel(-100, 1);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await expect(page.locator('[data-strip-target]')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
+});
+
+test('Animate keeps the motion editor when the parked image prompt has words', async ({ page }) => {
+  await openDesk(page, '&video=1&fork=words');
+  await button(page, 'Edit prompt').click();
+  await expect(prompt(page)).toHaveValue(/\{\{var::lighting\}\}/);
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  const motion = desk(page).getByRole('textbox', { name: 'Motion prompt' });
+  await expect(motion).toBeFocused();
+  await motion.fill('Move slowly');
+  await motion.press('Control+Enter');
+  await expect.poll(async () => (await requests(page))[0]?.prompt).toBe('Move slowly');
+  await expect(motion).toBeFocused();
+  await page.keyboard.type(' now');
+  await expect(motion).toHaveValue('Move slowly now');
+  expect(await requests(page)).toHaveLength(1);
+});
+
 test('opening the Draft frame again returns to the mounted editor', async ({ page }) => {
   await openDesk(page);
   await editDraft(page, 'Awaiting more');

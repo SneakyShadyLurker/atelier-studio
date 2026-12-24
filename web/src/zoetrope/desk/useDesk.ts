@@ -149,7 +149,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   }
   function submit(enhance = false) {
     if (!activate('generate') || !model || settingError || fork?.warning) return;
-    if (shown.sentence.parts.some(part => part.kind === 'word' || part.kind === 'fill')) {
+    if (!model.supportsI2V && shown.sentence.parts.some(part => part.kind === 'word' || part.kind === 'fill')) {
       // Move focus before the field is removed. A change of scope can then
       // carry that same Generate control into the replacement reader.
       const field = document.activeElement;

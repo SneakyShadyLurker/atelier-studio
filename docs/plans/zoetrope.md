@@ -827,6 +827,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Fixed both smaller observations. A missing reference still stops a first press on the picture. After review the draft can resume just the queued prompts with the remaining references. Clear removes the stale notice. Activating an already open Draft frame focuses the mounted field and preserves its selection.
 - All seven cases reproduced before the fixes, including a second activation to distinguish a mounted editor from a fresh one. Seven passed in Chromium and seven in WebKit (1.0 min together). Three focused unit cases passed with 22 assertions. Scoped typing passed. Lint caught a redundant fallback. The queue now shares one eligibility condition and the scoped lint and type recheck passed. Four further Chromium checks passed in 35.4 s, including refusal of a retired model and the exact submitted reference IDs.
 
+#### M3 sixth review and corrections, 2026-12-24
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous fixes and found a lost press. With three rolls queued, Stop retained those three but lost the sentence that started the drain. Both plain text and a writer blank reproduced the loss. A separate check found the same problem while an earlier press awaited its receipt.
+- Save the frozen press in order before an admission wait and keep a source roll in the drain. Stop and reload preserve the words, blanks, settings and request key. Resume sent the four prompts once in their original order. A successful wait put the pressed sentence between earlier and later stashes. The four Stop and retry checks passed with 39 assertions, nine neighbouring drain cases with 33 assertions, and the two final wait cases with 15 assertions.
+- All three minor issues reproduced in Chromium. Animate now keeps the motion editor when the parked image contains words. Wheeling from the desk returns focus to the strip. A picture with all list choices locked offers Unlock all before Roll, unless a macro can vary. Six checks passed across Chromium and WebKit in 20.4 s. Scoped types passed. Lint caught a test promise type, corrected to use the project's explicit empty result. The test and scoped lint and typing rechecks passed.
+
 ## Discovered (not approved)
 
 (none yet)

@@ -256,10 +256,10 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
       const headAt = queuedItems.findLastIndex(({ item }) => queuedBeforeHead.has(item.key)) + 1;
       const passItems: PassItem[] = [...queuedItems];
       if (pendingHead) {
-        // Take a local fill as a real roll in its press position. Its
-        // in-flight copy then follows the same carry/restore/settle lifecycle
-        // as its neighbours, including while it waits for an earlier POST.
-        const sourceRoll = pendingHead.submission?.queueAiFill && hasFill(pendingHead)
+        // The desk already advanced to the next sentence. Save this press
+        // in its original position, just like a local fill. Stop, reload
+        // and capacity waits must preserve both its text and its key.
+        const sourceRoll = pendingHead.resolved !== undefined || (pendingHead.submission?.queueAiFill && hasFill(pendingHead))
           ? composerRoll(pendingHead) : null;
         passItems.splice(headAt, 0, { item: pendingHead, sourceRoll });
         if (sourceRoll) pendingHead = null;
@@ -586,8 +586,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
         // The stopped drain keeps the queue until the unanswered POST answers
         // (bounded by the stream's stall watchdog; offline fails at once), the
         // next drain waits for it, and a roll the server took leaves the queue
-        // again. The composer prompt's POST is waited for too, but stays in
-        // the composer.
+        // again. Only an unfrozen composer head can stay in its field.
         await Promise.all(unanswered.map((s) => s.whenAnswered));
         store().retireQueuedRolls(unanswered.flatMap((s) => {
           const kind = s.answer?.kind;

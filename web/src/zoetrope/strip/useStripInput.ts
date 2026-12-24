@@ -53,6 +53,7 @@ export function useStripInput({ driver, enabled, manual, open, move, returnFocus
       if (!delta) return;
       event.preventDefault();
       cancelDwell();
+      if (document.activeElement?.closest('[data-desk]')) returnFocus();
       manual();
       driver.wheel(delta * (deltaMode === 1 ? 40 : deltaMode === 2 ? innerWidth : 1), event.timeStamp);
     }
@@ -61,7 +62,7 @@ export function useStripInput({ driver, enabled, manual, open, move, returnFocus
       node.removeEventListener('wheel', wheel);
       cancelDwell();
     };
-  }, [enabled, driver, manual]);
+  }, [enabled, driver, manual, returnFocus]);
 
   useLayoutEffect(() => {
     if (!enabled) {

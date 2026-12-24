@@ -131,6 +131,80 @@ test('a loading library blocks the press without changing the displayed roll', (
   expect(h.toasts.join(' ')).toContain('still loading');
 });
 
+test('a frozen queue press waiting for a receipt transfers exactly once in press order', async () => {
+  const first = Promise.withResolvers<undefined>();
+  const h = mount(normal, { post: () => first.promise });
+  try {
+    act(() => { h.press(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(1); });
+    const stash = (text: string) => state().stashRoll({ id: crypto.randomUUID(), text, seed: 1, source: 'sweep', resolved: true });
+    stash('Before');
+    const displayed = h.shown().sentence.text;
+    act(() => { h.press(); });
+    stash('After');
+    const waiting = loadRollQueue();
+    expect(waiting.map(r => r.text)).toEqual(['Before', displayed, 'After']);
+    first.resolve(undefined);
+    await waitFor(() => { expect(h.requests).toHaveLength(4); });
+    expect(h.requests.slice(1).map(r => r.idempotencyKey)).toEqual(waiting.map(r => r.id));
+    await waitFor(() => { expect(loadRollQueue()).toHaveLength(0); });
+    expect(state().draft.rollQueue).toHaveLength(0);
+  } finally {
+    first.resolve(undefined);
+  }
+});
+
+test('Stop keeps a frozen queue press waiting behind an earlier receipt', async () => {
+  const first = Promise.withResolvers<undefined>();
+  const h = mount(normal, { post: () => first.promise });
+  try {
+    act(() => { h.press(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(1); });
+    state().stashRoll({ id: crypto.randomUUID(), text: 'Evening', seed: 1, source: 'sweep', resolved: true });
+    const displayed = h.shown().sentence.text;
+    act(() => { h.press(); });
+    const waiting = loadRollQueue();
+    act(() => { h.result.current.stopDraining(); });
+    first.resolve(undefined);
+    await waitFor(() => { expect(state().draft.rollQueue.map(r => r.text)).toEqual(['Evening', displayed]); });
+    expect(waiting.map(r => r.text)).toEqual(['Evening', displayed]);
+    expect(loadRollQueue().map(r => r.id)).toEqual(waiting.map(r => r.id));
+    expect(h.requests).toHaveLength(1);
+  } finally {
+    first.resolve(undefined);
+  }
+});
+
+for (const suffix of ['', ' at {{ai-fill: time}}']) {
+  test('Stop and reload keep the pressed sentence behind a sweep' + suffix, async () => {
+    const h = mount(normal + suffix);
+    const prior = ['First', 'Second', 'Third'];
+    for (const text of prior) {
+      state().stashRoll({ id: crypto.randomUUID(), text, seed: 1, source: 'sweep', resolved: true });
+    }
+    const displayed = h.shown().sentence.text;
+    act(() => { h.press(); });
+    const during = loadRollQueue();
+    act(() => { h.result.current.stopDraining(); });
+    await waitFor(() => { expect(state().draining).toBe(false); });
+    const after = loadRollQueue();
+    expect(h.requests).toHaveLength(0);
+    expect(h.shown().sentence.text).not.toBe(displayed);
+    expect(during.map(r => r.text)).toEqual([...prior, displayed]);
+    expect(after.map(r => r.id)).toEqual(during.map(r => r.id));
+    expect(state().draft.rollQueue.map(r => r.id)).toEqual(during.map(r => r.id));
+    h.unmount();
+    useAtelierStore.setState(initialAtelierState, true);
+    const resumed = mount('');
+    state().setDraft({ rollQueue: after });
+    act(() => { resumed.result.current.resumeQueue(); });
+    await waitFor(() => { expect(resumed.requests).toHaveLength(4); });
+    expect(resumed.requests.map(r => r.idempotencyKey)).toEqual(during.map(r => r.id));
+    expect(resumed.requests.map(r => r.prompt)).toEqual([...prior, displayed.replace('{{ai-fill: time}}', 'sunset')]);
+    await waitFor(() => { expect(loadRollQueue()).toHaveLength(0); });
+  });
+}
+
 test('capacity requeue, Stop, restore and Resume retain the frozen fill and key', async () => {
   const h = mount(normal + ' at {{ai-fill: time}}', {
     literal: true, model: { ...model, pool: 'local' },

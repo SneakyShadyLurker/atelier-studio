@@ -32,6 +32,8 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
   const { model, modelId, shown, ratio, changeRoll } = desk;
   const storedDraft = useAtelierStore(state => !!state.draft.prompt || !!state.draft.motionPrompt || state.draft.refImages.length > 0);
   const choice = shown.sentence.parts.some(part => part.kind === 'word');
+  const canRoll = shown.sentence.parts.some(part => part.kind === 'word' && !part.locked)
+    || /\{\{(?:random|pick|roll):/i.test(shown.body);
   const pin = shown.roll.locks.length > 0;
   const [more, setMore] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -105,7 +107,7 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
           <I.sparkle /><span>Enhance</span>
         </button>}
         {choice && !isI2VMode && <>
-          <button type="button" onClick={() => { close(); desk.roll(); }}>Roll</button>
+          {canRoll && <button type="button" onClick={() => { close(); desk.roll(); }}>Roll</button>}
           {pin && <button type="button" onClick={() => {
             close();
             changeRoll({

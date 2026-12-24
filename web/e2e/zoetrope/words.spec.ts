@@ -81,3 +81,45 @@ for (const touch of [false, true]) {
     });
   });
 }
+
+for (const length of ['short', 'long']) {
+  test('punctuation stays beside a ' + length + ' word without entering its control', async ({ page }) => {
+    await page.goto(path + '?punctuation=' + length);
+    const value = length === 'long' ? 'golden'.repeat(10) : 'warm dusk light';
+    const light = word(page);
+    await expect(light).toHaveText(value);
+    const words = page.locator('[data-words]');
+    expect(await words.textContent()).toBe('A lighthouse in (' + value + '), describe the sky');
+    await page.evaluate(async () => { await document.fonts.ready; });
+    for (const width of [360, 320, 390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const scale of [100, 200]) {
+        const measured = await light.evaluate((node, size) => {
+          document.documentElement.style.fontSize = String(size) + '%';
+          const area = node.closest('[data-words]')?.parentElement;
+          const before = node.previousSibling;
+          const after = node.nextSibling;
+          if (!area || !before || !after) throw new Error('Missing context for word');
+          const range = document.createRange();
+          range.setStart(before, (before.textContent ?? '').length - 1);
+          range.setEndAfter(before);
+          const start = range.getBoundingClientRect();
+          range.setStart(after, 0);
+          range.setEnd(after, 2);
+          const end = range.getBoundingClientRect();
+          const control = node.getBoundingClientRect();
+          return {
+            start: start.right - control.left, end: control.right - end.left,
+            sameLine: Math.abs(start.top - end.top) < 1 && end.top < control.bottom,
+            overflow: area.scrollWidth - area.clientWidth,
+          };
+        }, scale);
+        const label = String(width) + ' at ' + String(scale) + '%';
+        expect(measured.sameLine, label).toBe(true);
+        expect(Math.abs(measured.start), label).toBeLessThan(1);
+        expect(Math.abs(measured.end), label).toBeLessThan(1);
+        expect(measured.overflow, label).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+}

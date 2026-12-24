@@ -1,3 +1,14 @@
+.cluster {
+  display: inline-flex;
+  align-items: last baseline;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.cluster > .word {
+  white-space: normal;
+}
+
 .word {
   display: inline-block;
   max-width: 100%;

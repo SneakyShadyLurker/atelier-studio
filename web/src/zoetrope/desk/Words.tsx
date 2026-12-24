@@ -49,12 +49,30 @@ export function Words({ shown, library, leadLength, preview, change, leadClass, 
   }
   const lead: ReactNode[] = [];
   const rest: ReactNode[] = [];
+  // Keep adjacent punctuation on the same line, outside the button's
+  // accessible name and hit area. Never edit the text used for a request.
+  const runs = sentence.parts.map(part => ({
+    part, text: part.kind === 'fill' ? part.instruction : part.text, before: '', after: '',
+  }));
+  for (const [i, run] of runs.entries()) {
+    if (run.part.kind !== 'word') continue;
+    const prior = runs[i - 1];
+    const next = runs[i + 1];
+    if (prior?.part.kind === 'plain') {
+      run.before = /[([{"‘“«「（【]+$/u.exec(prior.text)?.[0] ?? '';
+      prior.text = prior.text.slice(0, prior.text.length - run.before.length);
+    }
+    if (next?.part.kind === 'plain') {
+      run.after = /^[)\]}"’”»」）】.,;:!?…。！？、，]+/u.exec(next.text)?.[0] ?? '';
+      next.text = next.text.slice(run.after.length);
+    }
+  }
   let cursor = 0;
-  for (const part of sentence.parts) {
+  for (const { part, text, before, after } of runs) {
     const to = cursor < leadLength ? lead : rest;
     if (part.kind === 'word') {
       const index = part.address.index;
-      to.push(<Word key={index} word={part} active={current === part} expanded={menu === part}
+      const control = <Word key={index} word={part} active={current === part} expanded={menu === part}
         eligible={() => evaluateWord(part, sentence, library)}
         inspect={on => {
           if (on) {
@@ -63,14 +81,17 @@ export function Words({ shown, library, leadLength, preview, change, leadClass, 
           } else setHot(old => old === index ? null : old);
         }}
         focusWord={offset => { focusWord(part, offset); }}
-        choose={id => { choose(part, id); }} open={filter => { reveal(part, filter); }} />);
+        choose={id => { choose(part, id); }} open={filter => { reveal(part, filter); }} />;
+      to.push(before || after
+        ? <span key={index} className={styles.cluster}>{before}{control}{after}</span>
+        : control);
     } else if (part.kind === 'fill') {
       to.push(<span key={'fill-' + String(cursor)} className={styles.fill}>{part.instruction}</span>);
-    } else if (cursor < leadLength && cursor + part.text.length > leadLength) {
-      lead.push(part.text.slice(0, leadLength - cursor));
-      rest.push(part.text.slice(leadLength - cursor));
-    } else to.push(part.text);
-    cursor += part.kind === 'fill' ? part.instruction.length : part.text.length;
+    } else if (cursor < leadLength && cursor + text.length > leadLength) {
+      lead.push(text.slice(0, leadLength - cursor));
+      rest.push(text.slice(leadLength - cursor));
+    } else if (text) to.push(text);
+    cursor += before.length + text.length + after.length;
   }
   const options = inspected ? evaluateWord(inspected, sentence, library) : [];
   const previous = inspected && stepChoice(options, inspected.option.id, -1);

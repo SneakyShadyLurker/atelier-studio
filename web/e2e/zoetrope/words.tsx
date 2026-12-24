@@ -11,20 +11,23 @@ import { promptLibrary } from '../studio/fixture';
 
 const source = promptLibrary.variableLists[0];
 if (!source) throw new Error('Empty lighting fixture');
+const punctuation = new URLSearchParams(location.search).get('punctuation');
 const values = source.options.map(item => item.value);
 const library: PromptLibraryResponse = {
   ...promptLibrary,
   variableLists: [{
     ...source, options: Array.from({ length: 11 }, (_, i) => ({
       id: 'value-' + String(i), listId: source.id, weight: 1, sortOrder: i, tagIds: [i === 1 ? 'luminous' : 'quiet'],
-      value: String(values[i % values.length]) + ' ' + String(i),
+      value: punctuation && i === 0 ? (punctuation === 'long' ? 'golden'.repeat(10) : 'warm dusk light')
+        : String(values[i % values.length]) + ' ' + String(i),
     })),
   }, {
     ...source, id: 'mood', name: 'mood',
     options: [{ id: 'quiet', listId: 'mood', sortOrder: 0, tagIds: ['quiet'], weight: 1, value: 'quiet' }],
   }],
 };
-const body = '{{var::lighting}} and {{var::mood}}';
+const body = punctuation ? 'A lighthouse in ({{var::lighting}}), {{ai-fill: describe the sky}}'
+  : '{{var::lighting}} and {{var::mood}}';
 function Sample() {
   const [roll, change] = useState(() => rollFromPins(body, null, 23, { lighting: 'value-0', mood: 'quiet' }));
   const [preview, host] = useState<HTMLDivElement | null>(null);

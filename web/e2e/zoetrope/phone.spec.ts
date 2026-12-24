@@ -1,0 +1,153 @@
+import { expect, test, type Page } from '@playwright/test';
+import { button, desk, editDraft, openDesk, prompt, requests, strip } from './deskPage';
+
+test.use({ hasTouch: true });
+
+for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768], [844, 390], [1440, 620], [1920, 1080]] as const) {
+  test('the frame, desk and primary controls fit ' + String(width) + ' by ' + String(height), async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openDesk(page);
+    const picture = strip(page).locator('[data-front]');
+    await expect(picture).toBeInViewport({ ratio: 0.99 });
+    await expect(button(page, 'Generate')).toBeInViewport({ ratio: 0.99 });
+    const dimensions = await page.evaluate(() => {
+      const area = (selector: string) => {
+        const node = document.querySelector(selector);
+        if (!node) throw new Error(selector);
+        const { left, right, top, bottom } = node.getBoundingClientRect();
+        return { left, right, top, bottom };
+      };
+      return { bar: area('[data-zoetrope-bar]'), strip: area('[data-strip]'), desk: area('[data-desk]'),
+        width: document.documentElement.scrollWidth };
+    });
+    expect(dimensions.width).toBeLessThanOrEqual(width);
+    expect(dimensions.bar.bottom).toBeLessThanOrEqual(dimensions.strip.top + 1);
+    expect(dimensions.desk.bottom).toBeLessThanOrEqual(height + 1);
+    if (height === 390) expect(dimensions.strip.right).toBeLessThanOrEqual(dimensions.desk.left + 1);
+    else expect(dimensions.strip.bottom).toBeLessThanOrEqual(dimensions.desk.top + 1);
+    if (width < 768) {
+      await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Search prompts' })).toBeVisible();
+    }
+    const small = await page.locator('[data-zoetrope-bar] button, [data-desk] button').evaluateAll(nodes =>
+      nodes.filter(node => {
+        const { width, height } = node.getBoundingClientRect();
+        return width > 0 && height > 0 && (width < 43.99 || height < 43.99);
+      }).map(node => node.getAttribute('aria-label') ?? node.textContent));
+    expect(small).toEqual([]);
+    await editDraft(page, 'Wildflowers by the lake');
+    await expect(prompt(page)).toBeInViewport({ ratio: 0.99 });
+    await expect(button(page, 'Generate')).toBeInViewport({ ratio: 0.99 });
+  });
+}
+
+async function pan(page: Page, height: number, offset: number) {
+  await page.evaluate(({ height, offset }) => {
+    const vv = window.visualViewport;
+    if (!vv) throw new Error('Missing visual viewport');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+    Object.defineProperty(vv, 'height', { configurable: true, value: height });
+    vv.dispatchEvent(new Event('resize'));
+    window.setTimeout(() => {
+      Object.defineProperty(vv, 'offsetTop', { configurable: true, value: offset });
+    }, 80);
+  }, { height, offset });
+}
+
+for (const [width, height, visible, offset] of [[390, 844, 380, 210], [360, 640, 240, 120], [844, 390, 182, 64]] as const) {
+  test('the field, selection and Generate follow a late keyboard pan over ' + String(visible) + ' px', async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openDesk(page);
+    await editDraft(page, 'Blue cliffs');
+    await prompt(page).evaluate((field: HTMLTextAreaElement) => { field.setSelectionRange(2, 4); });
+    await pan(page, visible, offset);
+    await expect.poll(() => desk(page).evaluate(node => Math.round(node.getBoundingClientRect().bottom))).toBe(visible + offset);
+    await expect(prompt(page)).toBeFocused();
+    expect(await prompt(page).evaluate((field: HTMLTextAreaElement) => [field.selectionStart, field.selectionEnd])).toEqual([2, 4]);
+    for (const control of [prompt(page), button(page, 'Generate')]) {
+      const box = await control.boundingBox();
+      if (!box) throw new Error('Missing desk control');
+      expect(box.y).toBeGreaterThanOrEqual(offset);
+      expect(box.y + box.height).toBeLessThanOrEqual(visible + offset + 1);
+    }
+    await button(page, 'Generate').tap();
+    await expect.poll(async () => (await requests(page))[0]?.prompt).toBe('Blue cliffs');
+  });
+}
+
+test('an edge swipe leaves the strip alone and an edge tap steps', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDesk(page);
+  const stage = strip(page);
+  const events = { pointerId: 13, pointerType: 'touch', isPrimary: true, clientY: 165, button: 0 };
+  await stage.dispatchEvent('pointerdown', { ...events, clientX: 9 });
+  await stage.dispatchEvent('pointermove', { ...events, clientX: 110 });
+  await stage.dispatchEvent('pointerup', { ...events, clientX: 252 });
+  await expect(stage).toHaveAttribute('data-rest', 'studio-tile-4-2');
+  await page.touchscreen.tap(9, 165);
+  await expect(stage).toHaveAttribute('data-rest', 'studio-tile-4-1');
+});
+
+for (const promptKind of ['caption', 'long']) {
+  test('the desk uses only whole lines for a ' + promptKind + ' prompt after rotation', async ({ page }) => {
+    await openDesk(page, '&desk=' + promptKind);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const sentence = desk(page).locator('[data-sentence]');
+    for (const [width, height] of [[1024, 768], [360, 640], [390, 844], [667, 375], [720, 395], [844, 390], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(button(page, 'Show full prompt')).toBeVisible();
+      const bounds = await sentence.evaluate(slot => {
+        const rendered = slot.querySelector(':scope > div > span');
+        if (!rendered) throw new Error('Missing prompt');
+        return { slot: slot.clientHeight, lines: rendered.clientHeight };
+      });
+      expect(bounds.lines).toBeGreaterThan(0);
+      expect(bounds.lines, String(width) + ' by ' + String(height)).toBeLessThanOrEqual(bounds.slot);
+      if (width < 768 && height < 560) {
+        expect(bounds.slot).toBeGreaterThanOrEqual(44);
+        await expect(sentence).toBeInViewport({ ratio: 0.99 });
+        await button(page, 'Generate').scrollIntoViewIfNeeded();
+        await expect(button(page, 'Generate')).toBeInViewport({ ratio: 0.99 });
+      }
+    }
+  });
+}
+
+test('the settings menu stays above a panned keyboard and releases its inset', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await openDesk(page);
+  await editDraft(page, 'The coast');
+  await pan(page, 398, 240);
+  await expect.poll(() => desk(page).evaluate(node => Math.round(node.getBoundingClientRect().bottom))).toBe(638);
+  await button(page, 'Model').tap();
+  const menu = page.getByRole('listbox', { name: 'Model' });
+  await expect.poll(() => menu.evaluate(el => Math.round(el.getBoundingClientRect().bottom))).toBe(638);
+  await menu.getByRole('option').last().scrollIntoViewIfNeeded();
+  const box = await menu.getByRole('option').last().boundingBox();
+  if (!box) throw new Error('Missing final model');
+  expect(box.y).toBeGreaterThanOrEqual(240);
+  expect(box.y + box.height).toBeLessThanOrEqual(638);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(prompt(page)).toHaveValue('The coast');
+  await page.evaluate(() => {
+    const vv = window.visualViewport;
+    if (!vv) throw new Error('Missing visual viewport');
+    Reflect.deleteProperty(vv, 'height');
+    Reflect.deleteProperty(vv, 'offsetTop');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 874 });
+    window.dispatchEvent(new Event('resize'));
+  });
+  await expect(desk(page)).not.toHaveAttribute('data-keyboard');
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--keyboard-inset'))).toBe('');
+});
+
+test('the prompt and Generate fit together in a 150px window', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 150 });
+  await openDesk(page);
+  await editDraft(page, 'In the surf');
+  await expect(prompt(page)).toBeInViewport({ ratio: 1 });
+  await expect(button(page, 'Generate')).toBeInViewport({ ratio: 1 });
+  await button(page, 'Generate').tap();
+  await expect.poll(async () => (await requests(page))[0]?.prompt).toBe('In the surf');
+});

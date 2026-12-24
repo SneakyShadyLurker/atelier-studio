@@ -240,7 +240,7 @@
     gap: 0 4px;
   }
 
-  .desk[data-source='draft']:not([data-desk-batch]):not(:has(.arrival button, .arrival p)) {
+  .desk[data-source='draft']:not([data-desk-batch]):not([data-keyboard]):not(:has(.arrival button, .arrival p)) {
     grid-template-rows: 0 minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
   }
 
@@ -269,6 +269,18 @@
 
   .desk {
     padding-block: 0 4px;
+  }
+}
+
+/* Four control rows, Generate and at least one full touch line. */
+@media (width < 768px) and (height < 560px) {
+  :global(:root[data-ui='zoetrope']) {
+    --desk-height: clamp(236px, 100svh - 148px, 276px);
+  }
+
+  .desk {
+    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) repeat(3, var(--desk-control)) 48px;
+    overflow-y: auto;
   }
 }
 
@@ -376,6 +388,53 @@
     border-radius: var(--radius-panel);
     --text-display: 1.5rem;
   }
+}
+
+/* Position against the panned visual viewport. Keep every editing tool
+   and the original textarea. Picture actions return with the picture. */
+.desk[data-keyboard][data-source='draft']:not([data-collapsed]) {
+  position: fixed;
+  inset: auto 0 calc(100% - var(--visible-bottom));
+  z-index: var(--z-composer);
+  height: min(var(--visible-height) - env(safe-area-inset-top), 302px);
+  max-height: none;
+  padding-block: 4px;
+  padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  width: 100%;
+  grid-template-rows: minmax(52px, 1fr) var(--desk-control) var(--desk-control) 48px;
+  grid-template-columns: minmax(0, 1fr) 108px;
+  grid-template-areas:
+    'sentence sentence'
+    'status status'
+    'settings settings'
+    'tools generate';
+  gap: 0 8px;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.desk[data-keyboard] > :is([aria-label='Batch actions'], .arrival, .fold),
+.desk[data-keyboard='short'] .resolved {
+  display: none;
+}
+
+.desk[data-keyboard] .generate {
+  width: 108px;
+  height: 48px;
+  border-radius: var(--radius-panel);
+  --text-display: 1.5rem;
+}
+
+.desk[data-keyboard='short'][data-source='draft']:not([data-collapsed]) {
+  grid-template-areas:
+    'sentence generate'
+    'settings tools'
+    'status status';
+  grid-template-rows: minmax(48px, 1fr) var(--desk-control) var(--desk-control);
+}
+
+.desk[data-keyboard='short'] .generate {
+  align-self: center;
 }
 
 .sourceThumb {

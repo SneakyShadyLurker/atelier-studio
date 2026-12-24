@@ -15,6 +15,11 @@ export function GenerateButton({ changing, lineup, controls, disabled }: { chang
     disabled={disabled} aria-disabled={controls.generateDisabled || undefined}
     aria-describedby={controls.generateDisabled ? controls.statusId : undefined}
     aria-busy={generateWorking || undefined}
+    onMouseDown={event => {
+      // Keep the text selection and keyboard through a press. Keyboard
+      // navigation still reaches the button in the normal tab order.
+      if (event.currentTarget.closest('[data-keyboard]')?.querySelector('textarea:focus')) event.preventDefault();
+    }}
     {...press}>
     <span>{generateBaseLabel}</span>
     {showRollCount && <span className={styles.count}>{totalToFire} {totalToFire === 1 ? 'prompt' : 'prompts'}</span>}

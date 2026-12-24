@@ -221,7 +221,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: `TopBar.tsx`, `Strip.tsx`; reuse `q`, the 250 ms debounce and the URL
   - First run, empty collection, nothing pinned, no matches, load error, offline.
   - Covers: R24, R26. Depends on: T4.1. → verify: `search.spec.ts`
-- [ ] **T4.3 Phone, tablet and short windows**
+- [x] **T4.3 Phone, tablet and short windows**
   - Files: styles across `web/src/zoetrope/`; `useComposerViewportInsets.ts`
   - The desk stays above the keyboard with Generate reachable; swipe does not fight browser back; 360, 390, 768 and 1024 px, landscape at 390 px high, 1440 by 620, 1920; safe areas.
   - Covers: R27. Depends on: T4.2. → verify: `phone.spec.ts` in both engines. A real phone check by the operator is asked for at the ship point, because emulation does not cover the iOS keyboard.
@@ -898,6 +898,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Resolve the current picture against each completed result. Carry a matching front within its scope, otherwise start at the newest match. Clearing search returns to the original position and focuses the opener. Keep the 250 ms delay, commit on Enter and hold unfinished input method text outside the URL and the query. A failed read offers Retry or recovers on reconnect. Keep the draft available in every empty state.
 - The phone preview showed two clear controls. Following Claude Code Opus 5.6 on xhigh, kept one named close control and suppressed the browser’s duplicate. Verified a single control at 390 and 1440 px in the offline preview.
 - Web types and changed-file lint passed. Both browsers passed the five search, input, retry, reconnect and focus cases in 48.6 s. The five first-run, empty and no-match cases passed in 18.6 s in Chromium. Each accepted typing in the draft.
+
+#### T4.3 Keep typing and Generate visible through phone keyboard movement
+
+- Claude Code Opus 5.6 on xhigh advised using the visible height and offset without remounting the input. Follow late viewport movement for 500 ms. The strip shares its inset with the settings sheet. Line up keeps its own inset. A gesture starting within 24 px of either edge can tap to step, but leaves swiping to the browser.
+- The mock keyboard left the model sheet at 874 px when the visible bottom moved to 638. At a window height of 150 px the first editor disappeared and a first layout fix left Generate 20 px above the edge. Fixed the grid and put Generate beside the prompt for that height. Confirmed selection, access to the last model, dismissal and a real button press with a simulated response.
+- Used whole lines as advised. Before the fix a caption measured 102 px in an 80 px space at 1024 by 768. A long prompt took 72 of 66 px at 360 by 640 and 87 of 80 at 1024 by 768. The corrected readings were 51 of 80, 53 of 66 and 64 of 80. The last M3 review also found an 8 px sentence row below 768 by 560. Now it reserves at least 44 px, with scrolling where needed. Checked both prompt lengths at 667 by 375 and 720 by 395 and verified Generate remains reachable.
+- Scoped types and lint passed. Chromium and WebKit passed 16 focused keyboard, rotation and gesture cases in 40.0 s. Chromium passed seven frame and touch checks from 360 to 1920 px in 25.3 s. These were browser simulations. No physical iOS keyboard was tested. Preserved the two newer composing tests missing from an early draft.
 
 ## Discovered (not approved)
 

@@ -9,6 +9,7 @@ interface Press {
   y: number;
   time: number;
   dragging: boolean;
+  edge: boolean;
   activation: string | number | null;
   front: string;
 }
@@ -93,6 +94,7 @@ export function useStripInput({ driver, enabled, manual, open, move, returnFocus
     const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
     press.current = {
       pointer: event.pointerId, start: event.clientX, y: event.clientY,
+      edge: touch && (event.clientX < 24 || event.clientX > window.innerWidth - 24),
       time: event.timeStamp, dragging: false, front: box.tileId,
       activation: tapTarget(event.pointerType, x, box, hit(event.target)?.dataset.tile ?? null),
     };
@@ -123,6 +125,12 @@ export function useStripInput({ driver, enabled, manual, open, move, returnFocus
       if (down.pointer !== event.pointerId) return;
       if (!down.dragging) {
         if (Math.abs(event.clientX - down.start) < 6) return;
+        // An edge tap still steps. Edge swipes belong to the browser.
+        if (down.edge) {
+          press.current = null;
+          driver.release(event.timeStamp, true);
+          return;
+        }
         if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
         down.dragging = true;
         if (event.pointerType !== 'touch') returnFocus();

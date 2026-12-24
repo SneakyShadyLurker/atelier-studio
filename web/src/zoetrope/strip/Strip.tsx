@@ -46,6 +46,10 @@ export default function Strip({ studio }: { studio: Studio }) {
   if (!isFeedStale && !pending && previous.scope !== scope) {
     const carry = debouncedQ.trim() && prior && previous.base === base && feed.pictures.has(prior) ? prior : undefined;
     setPrevious({ scope, base, carry });
+  } else if (previous.carry && previous.carry === prior) {
+    // The destination has recorded its own position. From here on a
+    // return to this search must use its last step, even after a failed read.
+    setPrevious({ ...previous, carry: undefined });
   }
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
   const position = isFeedStale ? prior : previous.carry ?? saved;
@@ -143,7 +147,7 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
   const begin = useCallback(() => {
     // A followed arrival can replace the focused row even without a
     // motion frame. Transfer focus before the row goes inert or unmounts.
-    if (document.activeElement?.closest('[data-desk-batch][data-source="front"], [data-strip] [data-tile]')) returnFocus();
+    if (document.activeElement?.closest('[data-archive-desk], [data-desk-batch][data-source="front"], [data-strip] [data-tile]')) returnFocus();
     atEndRef.current = false;
     downloads.set(true);
     setMoving(true);

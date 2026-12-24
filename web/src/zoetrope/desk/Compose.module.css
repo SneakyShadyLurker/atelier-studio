@@ -413,7 +413,7 @@
   overflow-y: auto;
 }
 
-.desk[data-keyboard] > :is([aria-label='Batch actions'], .arrival, .fold),
+.desk[data-keyboard]:not([data-collapsed]) > :is([aria-label='Batch actions'], .arrival, .fold),
 .desk[data-keyboard='short'] .resolved {
   display: none;
 }

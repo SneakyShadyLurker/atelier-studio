@@ -255,3 +255,17 @@
     grid-area: 2 / 1;
   }
 }
+
+/* Search owns the visible area. Keep the same editing field mounted
+   below it so selection, history and the unsent draft survive. */
+:global(:root[data-search-keyboard]) .page:not([data-archive]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(88px, 1fr) auto;
+  overflow: clip;
+}
+
+:global(:root[data-search-keyboard]) .page:not([data-archive]) > [data-desk] {
+  position: fixed;
+  inset: var(--visible-bottom) 0 auto;
+  visibility: hidden;
+}

@@ -156,3 +156,84 @@ test('the prompt and Generate fit together in a 150px window', async ({ page }) 
   await button(page, 'Generate').tap();
   await expect.poll(async () => (await requests(page))[0]?.prompt).toBe('In the surf');
 });
+
+async function expectAboveKeyboard(page: Page, selector: string, bottom: number, offset = 0) {
+  await expect.poll(() => page.locator(selector).evaluate((node, { bottom, offset }) => {
+    const box = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return box.top >= offset - 1 && box.bottom <= bottom + 1 && box.height >= 44 && node.contains(hit);
+  }, { bottom, offset })).toBe(true);
+}
+
+for (const [width, height, visible] of [[390, 844, 508], [360, 640, 240], [844, 390, 182]] as const) {
+  test('search with an open draft leaves the matching picture visible at ' + String(width), async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openDesk(page, '&batches=4');
+    await editDraft(page, 'Cobalt glass');
+    const original = await prompt(page).elementHandle();
+    await prompt(page).evaluate((field: HTMLTextAreaElement) => { field.setSelectionRange(1, 4); });
+    if (width === 390) {
+      await pan(page, visible, 0);
+      await expect(desk(page)).toHaveAttribute('data-keyboard', 'open');
+    }
+    await page.getByRole('button', { name: 'Search prompts' }).tap();
+    const search = page.getByRole('searchbox', { name: 'Search prompts' });
+    await search.fill('harbour');
+    await pan(page, visible, 16);
+    await search.press('Enter');
+    await expect(strip(page)).toHaveAttribute('data-rest', 'studio-extra-tile-4-2');
+    await expect(search).toBeFocused();
+    await expect(desk(page)).not.toHaveAttribute('data-keyboard');
+    await expectAboveKeyboard(page, '[data-zoetrope-bar] input[type="search"]', visible + 16, 16);
+    await expectAboveKeyboard(page, '[aria-label="Close search"]', visible + 16, 16);
+    await expect.poll(() => strip(page).locator('[data-front]').evaluate((node, height) => {
+      const box = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return box.top >= 16 && box.bottom <= height + 17 && box.height > 44 && !!hit?.closest('[data-strip]');
+    }, visible)).toBe(true);
+    await page.getByRole('button', { name: 'Close search' }).tap();
+    await pan(page, height, 0);
+    await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
+    await expect(page.getByRole('button', { name: 'Search prompts' })).toBeFocused();
+    await expect(prompt(page)).toHaveValue('Cobalt glass');
+    expect(await prompt(page).evaluate((node, prior) => node === prior, original)).toBe(true);
+    await prompt(page).focus();
+    expect(await prompt(page).evaluate((node: HTMLTextAreaElement) => [node.selectionStart, node.selectionEnd])).toEqual([1, 4]);
+  });
+}
+
+test('Line up leaves Expand composer reachable during phone search', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto('/e2e/studio/index.html?layout=lines&batches=4');
+  await expect(button(page, 'Expand composer')).toBeVisible();
+  await page.getByRole('button', { name: 'Search prompts' }).tap();
+  const search = page.getByRole('searchbox', { name: 'Search prompts' });
+  await search.fill('harbour');
+  await pan(page, 240, 16);
+  await search.press('Enter');
+  await expect(page).toHaveURL(/q=harbour/);
+  await expectAboveKeyboard(page, '[data-fold]', 256, 16);
+  await button(page, 'Expand composer').tap();
+  await expect(prompt(page)).toBeFocused();
+  await expect(desk(page)).toHaveAttribute('data-keyboard', 'open');
+});
+
+test('search folds an expanded Line up desk on a short screen without losing the draft', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto('/e2e/studio/index.html?layout=lines&batches=4');
+  await prompt(page).fill('Cobalt glass');
+  await page.getByRole('button', { name: 'Search prompts' }).tap();
+  const search = page.getByRole('searchbox', { name: 'Search prompts' });
+  await search.fill('harbour');
+  await pan(page, 182, 16);
+  await search.press('Enter');
+  await expect(page).toHaveURL(/q=harbour/);
+  await expectAboveKeyboard(page, '[data-zoetrope-bar] input[type="search"]', 198, 16);
+  await expectAboveKeyboard(page, '[data-fold][aria-expanded="false"]', 198, 16);
+  await button(page, 'Expand composer').tap();
+  await expect(prompt(page)).toBeFocused();
+  await expect(prompt(page)).toHaveValue('Cobalt glass');
+  await expect(desk(page)).toHaveAttribute('data-keyboard', 'short');
+});

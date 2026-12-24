@@ -159,3 +159,14 @@ test('older archive pages keep a 60 picture window and omit the draft', async ({
   await expect(strip(page).locator('[data-tile]')).toHaveCount(60);
   await expect(strip(page).locator('[data-tile=":draft"]')).toHaveCount(0);
 });
+
+test('a wheel step from an archive command keeps keyboard focus in the reader', async ({ page }) => {
+  await start(page);
+  await action(page, 'Show full prompt').click();
+  await page.keyboard.press('Escape');
+  await expect(action(page, 'Show full prompt')).toBeFocused();
+  await strip(page).locator('[data-front]').hover();
+  await page.mouse.wheel(-100, 1);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await expect(target(page)).toBeFocused();
+});

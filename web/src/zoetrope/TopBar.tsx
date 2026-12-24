@@ -10,6 +10,7 @@ import { stopFollowing } from './strip/useStripFollow';
 import { replaceUrlState } from '../store/urlState';
 import { MenuSheet, type Choice, type Section } from './MenuSheet';
 import { ScopeMenu } from './ScopeMenu';
+import { useDeskViewport } from './desk/useDeskViewport';
 import styles from './TopBar.module.css';
 
 const back = 'Back to the old look';
@@ -24,6 +25,7 @@ function Search({ phone, searchNow }: { phone: boolean; searchNow: () => void })
   const button = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const open = expanded || (!phone && q.length > 0);
+  useDeskViewport(input, open, 'search');
   const clear = () => {
     useAtelierStore.getState().followSubmissions(false);
     setReading(null);

@@ -919,6 +919,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A trace showed that Retry briefly reinstated stale pictures and removed focus from the reader. Keep the matching anchor until a result arrives, withhold that placeholder during retry and transfer focus to a safe destination after Archive commands. Cancel still returns to the opener. The viewer now steps through archived siblings in strip order even when their archive dates differ.
 - Both Chromium and WebKit passed the five search and seven archive scenarios in targeted runs. This includes failed Delete and Empty archive, recovery after reconnect, ordinary loading and the split-date viewer case. Nine focused unit tests passed with 36 assertions. After the final history change, four targeted streaming and refresh tests passed with 12 assertions. Changed-file lint and scoped types passed (311 files with imports). The web build took 3.15 s and all CSP checks passed.
 
+#### M4 review, round 2
+
+- The reviewer confirmed the first fixes and identified one material phone issue and two smaller issues. Reproduced all three. Search now sizes the pictures to the visible area while the keyboard is up. Keep the same prompt field, its selection and the unsent text. In Line up, fold an expanded desk and keep the existing Expand control reachable in its normal dock. This follows the priorities from Claude Code Opus 5.6 on xhigh while keeping the control in its familiar position.
+- Checked search at 390 by 844, 360 by 640 and 844 by 390 with 508, 240 and 182 px visible and a late 16 px pan. In a separate live check at 360 px wide, the top bar occupied y 16 to 76 and the picture occupied 76 to 256. The no-match message fit above the keyboard and closing search returned to the same field with its text. Keyboard geometry was simulated, with no physical device claim.
+- Forget the temporary search position after the result records its own. Moving the archive with the wheel now returns focus to the reader before its commands become inert. All seven new regressions first failed, then passed in both Chromium and WebKit. Five existing keyboard and sheet cases passed in each. Five focused unit and guard tests passed with 19 assertions, scoped types passed across 297 files and changed-file lint passed. The web build took 4.99 s and all CSP checks passed.
+- Continue independent confirmation after the second round under the operator's requirement to correct failures and obtain approval before merging.
+
 ## Discovered (not approved)
 
 (none yet)

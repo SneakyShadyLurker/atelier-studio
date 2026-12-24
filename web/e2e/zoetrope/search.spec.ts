@@ -152,3 +152,24 @@ test('Close search clears the phone filter and returns focus to the opener', asy
   await expect(page).not.toHaveURL(/[?&]q=/);
   await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
 });
+
+test('a paused follow-up search restores the last step within the previous results', async ({ page, context }) => {
+  await start(page);
+  await target(page).press('ArrowLeft');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await open(page);
+  await search(page).fill('courtyard');
+  await search(page).press('Enter');
+  await expect(strip(page).locator('[data-tile^="studio-extra"]')).toHaveCount(0);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await target(page).press('ArrowRight');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
+  await context.setOffline(true);
+  await search(page).fill('harbour');
+  await search(page).press('Enter');
+  await expect(page.getByText(/You're offline/)).toBeVisible();
+  await search(page).fill('courtyard');
+  await search(page).press('Enter');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
+  await context.setOffline(false);
+});

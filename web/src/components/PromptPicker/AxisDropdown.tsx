@@ -23,6 +23,7 @@ interface AxisDropdownProps {
   label: string;
   anchorRef: RefObject<HTMLElement | null>;
   word?: {
+    readonly inline?: boolean;
     readonly locked: boolean;
     readonly initialFilter: string;
     readonly actions: ReactNode;
@@ -83,9 +84,12 @@ export default function AxisDropdown({
 
   // The sheet/popover branches below replace the panel node on a layout
   // switch; the key moves the trap and the toast host onto the current one.
-  useFocusTrap(panelRef, { active: open, returnFocusTo: anchorRef, containerKey: isSheet });
+  const inline = word?.inline === true;
+  useFocusTrap(panelRef, { active: open, returnFocusTo: anchorRef, containerKey: isSheet, preserveOutsideFocus: inline });
   // Sheet mode owns a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.
+  // Inline choices leave the Library visible. A scroll can start outside
+  // the dialog and must leave the filter intact until a tap completes.
   // Pointing at another axis trigger hands over at once, as before exits
   // existed: an exiting menu that outlives the next one's mount would steal
   // its focus on unmount and clear the picker's shared axis-menu ref.
@@ -93,7 +97,7 @@ export default function AxisDropdown({
     const target = event.target;
     if (target instanceof Element && target.closest('[data-axis-trigger]')) onClose();
     else requestClose();
-  }, { enabled: open && !isSheet });
+  }, { enabled: open && !isSheet, event: inline ? 'click' : 'pointerdown' });
   useNestedDialogEscape(open, requestClose);
 
   // Filtering is the keyboard-first path to a value, so a pointer device gets

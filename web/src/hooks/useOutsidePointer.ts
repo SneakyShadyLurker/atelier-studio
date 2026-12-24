@@ -2,7 +2,7 @@ import type { RefObject } from 'react';
 import { useEffect, useEffectEvent } from 'react';
 
 interface OutsidePointerOptions {
-  event?: 'pointerdown' | 'mousedown';
+  event?: 'pointerdown' | 'mousedown' | 'click';
   enabled?: boolean;
 }
 
@@ -32,17 +32,33 @@ export function useOutsidePointer(
   const enabled = options.enabled ?? true;
   // The listener reads the latest callback and refs without re-binding on
   // every render that passes a fresh closure or array.
-  const onPointer = useEffectEvent((event: Event) => {
+  const isOutside = useEffectEvent((event: Event) => {
     const target = event.target;
-    if (!(target instanceof Node)) return;
-    if (refs.some((ref) => ref.current?.contains(target))) return;
-    onOutside(event);
+    return target instanceof Node && !refs.some((ref) => ref.current?.contains(target));
+  });
+  const onPointer = useEffectEvent((event: Event) => {
+    if (isOutside(event)) onOutside(event);
   });
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    document.addEventListener(eventName, onPointer, { signal: controller.signal });
+    const { signal } = controller;
+    if (eventName === 'click') {
+      // Dragging a selection across an edge can send the click to a common
+      // ancestor. Check both endpoints before a click can replace the panel.
+      const capture = { signal, capture: true };
+      let outside = false;
+      document.addEventListener('pointerdown', event => { outside = isOutside(event); }, capture);
+      document.addEventListener('pointerup', event => { outside = outside && isOutside(event); }, capture);
+      document.addEventListener('pointercancel', () => { outside = false; }, capture);
+      document.addEventListener('click', event => {
+        if (outside || event.detail === 0) onPointer(event);
+        outside = false;
+      }, capture);
+    } else {
+      document.addEventListener(eventName, onPointer, { signal });
+    }
     return () => { controller.abort(); };
   }, [enabled, eventName]);
 }

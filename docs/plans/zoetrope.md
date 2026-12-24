@@ -1050,6 +1050,15 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 - Reproduced the landscape review's remaining observation on the strip at 1024 × 520. Only 8 of 22 pixels were visible. The same row sizing now applies to both desks when there is a resolved line. The strip gives the full line 22 pixels and leaves 191 pixels for the picture. The side-by-side arrangement still takes over below 510 pixels.
 - Verified at 1024 × 520, 768 × 510, 1024 × 559, 1024 × 560 and 1024 × 509. The tests check picture and button visibility, the full preview line, no overlap and retention of the typed draft. The strip and Line up passed in both engines, four cases in 13.1 seconds. Scoped types, lint, both breakpoint tests, the build (11.61 seconds) and CSP passed.
 
+#### T7.1 Focus and touch in the Library
+
+- The strip preview fix merged at `b0a7f60`. While checking the replacement coverage, reproduced two losses in the new Library. Switching from the first lighting word to the second placed focus back on the first after the exit animation. A cancelled touch outside the choices discarded a typed filter.
+- Followed Claude Code Opus 5.6 on xhigh on switching in one press and waiting for a completed outside tap. Kept the existing Tab and Shift+Tab containment required by the keyboard tests. The button now identifies its dialog. Escape returns to the right word, and selecting a search field keeps focus there. Checked the switch in the running studio before and after the change. The phone test uses a dispatched touch cancellation followed by a browser tap.
+- The initial browser test counted the portal wrapper too. After targeting the dialog, a cold page timed out at Loading studio. On the ready fixture Chromium reproduced the focus loss and cancelled filter. Four cases in Chromium and WebKit then passed in 22.7 seconds. Four more checked normal and reduced motion in 9.8 seconds. Scoped types (66 files), lint, seven focused unit tests (22 assertions), web build (30.67 seconds) and CSP passed. No production trial or physical device is claimed.
+
+- Review identified a drag across the dialog edge that still dismissed the choices and a plain label press that returned focus to the entire Templates panel. Both reproduced in Chromium. A completed click now checks the start and end of the press. A focused ancestor gives focus back to the edited word. Verified the full selected text remained in the open filter and the second trigger regained focus in the live app.
+- All eight focused Library cases passed in 27.1 seconds across Chromium and WebKit. All four motion cases passed in 10.8 seconds. Nine focused unit tests, scoped types, changed-file lint, build (31.36 seconds) and CSP passed on the correction.
+
 ## Discovered (not approved)
 
 (none yet)

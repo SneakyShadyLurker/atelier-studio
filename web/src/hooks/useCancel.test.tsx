@@ -9,6 +9,9 @@ import { createHistoryBroadcastMutationCache, resetBroadcastForTests } from './b
 import { resetCancelTombstones, type HistoryData } from './historyCache';
 import { HISTORY_WRITE_MUTATION_KEY } from './historyWrites';
 import { useCancel } from './useCancel';
+import { useClearAll } from './useClearAll';
+import { followWork } from './workRegistry';
+import { readActiveWork } from './useActiveWork';
 
 const originalFetch = globalThis.fetch;
 const originalBroadcastChannel = window.BroadcastChannel;
@@ -102,6 +105,37 @@ describe('cancel convergence', () => {
   }
 
   afterEach(() => { resetCancelTombstones(); });
+
+  test('a refused partial cancel keeps both slots after the server restores the picture', async () => {
+    const { client, wrapper } = setup(500);
+    const stop = followWork(client);
+    const page = pageOf([batchRow(['tile-1', 'tile-2'])]);
+    client.setQueryData(historyKeys.list(), page);
+    const { result } = renderHook(() => useCancel(), { wrapper });
+    await act(async () => { await result.current.cancelTile('batch-1', 'tile-1').catch(() => undefined); });
+    client.setQueryData(historyKeys.list(), page);
+    expect(readActiveWork(client).byModel.get('m')?.runningTiles).toBe(2);
+    stop();
+    client.clear();
+  });
+
+  for (const kind of ['tile', 'batch', 'scope']) {
+    test('cancel without an event stream clears the count immediately for ' + kind, async () => {
+      const { client, wrapper } = setup(204);
+      const stop = followWork(client);
+      client.setQueryData(historyKeys.list(), pageOf([batchRow(['tile-1'])]));
+      const { result } = renderHook(() => ({ cancel: useCancel(), clear: useClearAll() }), { wrapper });
+      expect(readActiveWork(client).working).toBe(true);
+      await act(async () => {
+        if (kind === 'tile') await result.current.cancel.cancelTile('batch-1', 'tile-1');
+        else if (kind === 'batch') await result.current.cancel.cancelBatch('batch-1');
+        else await result.current.clear.mutateAsync({ scope: { kind: 'unsorted' } });
+      });
+      expect(readActiveWork(client).working).toBe(false);
+      stop();
+      client.clear();
+    });
+  }
 
   const historySharing = () => {
     const structuralSharing = historyOpts().structuralSharing;

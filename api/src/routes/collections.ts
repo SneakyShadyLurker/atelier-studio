@@ -63,6 +63,7 @@ export const collectionsRoutes = new Hono<AppEnv>()
       () => ({
         items: listCollections(c.var.db, c.var.userId),
         summary: librarySummary(c.var.db, c.var.userId),
+        ...(c.req.header('X-Atelier-Work') === '1' ? { activeWork: activeWork(c.var.db, c.var.userId) } : {}),
       }),
     );
     return c.json(response);
@@ -133,6 +134,27 @@ export const collectionsRoutes = new Hono<AppEnv>()
     };
     return c.json(response);
   });
+
+// Only unfinished tiles from the owner's live batches.
+// No prompts, collection names, pin state or completed pictures are needed.
+function activeWork(db: AppEnv['Variables']['db'], userId: string) {
+  interface Job { id: string; modelId: string; status: 'queued' | 'running'; pending: string[] }
+  const rows = db.query<Omit<Job, 'pending'> & { tileId: string }, [string]>(
+    `SELECT b.id, b.model_id AS modelId, b.status, t.id AS tileId
+       FROM batches AS b JOIN tiles AS t ON t.batch_id = b.id AND t.user_id = b.user_id
+      WHERE b.user_id = ? AND b.archived_at IS NULL AND b.status IN ('queued', 'running')
+        AND t.status = 'loading' AND t.archived_at IS NULL
+      ORDER BY b.id, t.tile_index`,
+  ).all(userId);
+  const jobs = new Map<string, Job>();
+  for (const { id, modelId, status, tileId } of rows) {
+    const job = jobs.get(id) ?? { id, modelId, status, pending: [] };
+    job.pending.push(tileId);
+    jobs.set(id, job);
+  }
+  return [...jobs.values()];
+}
+
 function listCollections(db: AppEnv['Variables']['db'], userId: string): Collection[] {
   const rows = db
     .query<CollectionWithCountRow, [string, string, string]>(

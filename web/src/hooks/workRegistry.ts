@@ -1,7 +1,8 @@
-import type { Batch } from '@atelier/shared';
+import type { Batch, CollectionsResponse } from '@atelier/shared';
 import { useQuery, useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { historyKeys } from '../api/history';
+import { collectionKeys } from '../api/collections';
 import { refreshHistory } from '../api/historyRefresh';
 import type { HistoryData } from './historyCache';
 import { isHistoryScope } from './historyRetention';
@@ -39,6 +40,7 @@ function later(current: Job | undefined, incoming: Job) {
 
 export function mergeWork(client: QueryClient, previous: Jobs = []): Jobs {
   const rows = new Map(previous.map(item => [item.id, item]));
+  const writing = client.isMutating({ mutationKey: HISTORY_WRITE_MUTATION_KEY }) > 0;
   const live = new Set<string>();
   const finished = new Set<string>();
   for (const [, data] of client.getQueriesData<HistoryData>({ queryKey: historyKeys.all() })) {
@@ -49,7 +51,11 @@ export function mergeWork(client: QueryClient, previous: Jobs = []): Jobs {
           continue;
         }
         live.add(batch.id);
-        rows.set(batch.id, later(rows.get(batch.id), job(batch)));
+        const current = rows.get(batch.id);
+        // A pending DELETE can shrink a cached batch optimistically. Only
+        // a receipt or a terminal event makes that reduction permanent.
+        if (writing && current && current.status !== 'accepted') continue;
+        rows.set(batch.id, later(current, job(batch)));
       }
     }
   }
@@ -64,10 +70,40 @@ export function mergeWork(client: QueryClient, previous: Jobs = []): Jobs {
 }
 
 export function followWork(client: QueryClient) {
+  const key = collectionKeys.list();
+  // The initial collections query can finish before the studio mounts.
+  // Later reads include work in unopened scopes, even on a sibling tab.
+  let atRead = readJobs(client) ?? [];
+  const reconcile = () => {
+    const active = client.getQueryData<CollectionsResponse>(key)?.activeWork;
+    if (!active) return;
+    const found = new Map(active.map(row => [row.id, row]));
+    const before = new Map(atRead.map(row => [row.id, row]));
+    client.setQueryData<Jobs>(workKey, previous => {
+      const current = new Map((previous ?? []).map(row => [row.id, row]));
+      for (const [id, row] of current) {
+        const fresh = found.get(id);
+        if (fresh) current.set(id, later(row, fresh));
+        else if (before.get(id) === row) current.set(id, { ...row, status: 'done', pending: [] });
+      }
+      for (const row of active) {
+        // A job that finished locally during the request stays finished.
+        if (!current.has(row.id) && !before.has(row.id)) current.set(row.id, row);
+      }
+      return mergeWork(client, [...current.values()]);
+    });
+  };
   const sync = () => { client.setQueryData<Jobs>(workKey, previous => mergeWork(client, previous)); };
   sync();
+  reconcile();
   return client.getQueryCache().subscribe(event => {
-    if (event.type === 'updated' && event.action.type === 'success' && isHistoryScope(event.query as Query)) sync();
+    if (event.type !== 'updated') return;
+    const query = event.query as Query;
+    if (isHistoryScope(query) && event.action.type === 'success') sync();
+    if (query.queryKey[0] !== key[0] || query.queryKey[1] !== key[1]) return;
+    if (event.action.type === 'fetch') atRead = readJobs(client) ?? [];
+    // Optimistic collection reorders reuse an old response.
+    if (event.action.type === 'success' && !event.action.manual) reconcile();
   });
 }
 
@@ -78,13 +114,18 @@ export function noteWorkReceipt(client: QueryClient, id: string) {
     ? previous : [...previous, { id, status: 'accepted', modelId: '', pending: [] }]);
 }
 
-export function noteWorkEvent(client: QueryClient, id: string, event: 'running' | 'tile' | 'done', tileId?: string) {
+export function retireWork(client: QueryClient, ids: ReadonlySet<string>) {
+  client.setQueryData<Jobs>(workKey, previous => previous?.map(row =>
+    ids.has(row.id) ? { ...row, status: 'done', pending: [] } : row));
+}
+
+export function noteWorkEvent(client: QueryClient, id: string, event: 'running' | 'tile' | 'canceled' | 'done', tileId?: string) {
   client.setQueryData<Jobs>(workKey, previous => previous?.map(row => {
     if (row.id !== id || row.status === 'done') return row;
     if (row.status === 'accepted' && event !== 'done') return row;
-    const pending = event === 'tile' ? row.pending.filter(key => key !== tileId) : row.pending;
+    const pending = event === 'tile' || event === 'canceled' ? row.pending.filter(key => key !== tileId) : row.pending;
     if (event === 'done' || !pending.length) return { ...row, status: 'done', pending: [] };
-    return { ...row, status: 'running', pending };
+    return { ...row, status: event === 'canceled' ? row.status : 'running', pending };
   }));
 }
 

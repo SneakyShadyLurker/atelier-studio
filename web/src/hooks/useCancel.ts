@@ -9,6 +9,7 @@ import { invalidateLibrary } from './invalidateLibrary';
 import { activeScopeKey, liveActiveScopeKey, type ActiveScope } from './scopedHistoryMutation';
 import { getBatch } from './inFlightBatches';
 import { HISTORY_WRITE_MUTATION_KEY } from './historyWrites';
+import { noteWorkEvent } from './workRegistry';
 
 type CancelInput =
   | { kind: 'tile'; batchId: string; tileId: string }
@@ -85,7 +86,9 @@ export function useCancel(scope: Partial<ActiveScope> = {}): {
     // Only a confirmed cancel tombstones: a history read sent before the
     // DELETE committed must not show those tiles again. A failed cancel
     // writes nothing, so the settle re-read brings a surviving tile back.
-    onSuccess: (_data, _input, context) => {
+    onSuccess: (_data, input, context) => {
+      if (input.kind === 'batch') noteWorkEvent(queryClient, input.batchId, 'done');
+      else noteWorkEvent(queryClient, input.batchId, 'canceled', input.tileId);
       tombstoneCanceledTiles(context.canceledTileIds);
     },
     // The optimistic removal hid the tile, so a failed DELETE would otherwise

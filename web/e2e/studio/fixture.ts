@@ -651,7 +651,15 @@ export function installOfflineResponses(
     if (url.pathname === '/api/models') return modelsDelay > 0
       ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(inventory)); }, modelsDelay); })
       : Promise.resolve(json(inventory));
-    if (url.pathname === '/api/collections') return Promise.resolve(json(scopes));
+    if (url.pathname === '/api/collections') {
+      if ('__studioUnopenedWork' in window && new Headers(init?.headers).get('X-Atelier-Work') === '1') {
+        return Promise.resolve(json({ ...scopes, activeWork: [
+          { id: 'campaign-active', modelId: 'local-test-alpha', status: 'running', pending: ['campaign-1'] },
+          { id: 'campaign-queued', modelId: 'local-test-alpha', status: 'queued', pending: ['campaign-2'] },
+        ] }));
+      }
+      return Promise.resolve(json(scopes));
+    }
     if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : studioLibrary));
     if (url.pathname === '/api/history') {
       if (historyError || historyDown) {

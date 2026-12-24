@@ -999,6 +999,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Unfinished ids now survive page eviction and moves. The session follows their streams and checks background jobs without a stream through the existing unscoped refresh. Completed jobs cannot reappear through older copies in Pinned. A browser check caught another gap when switching models. The desk now counts the other queues separately, including unknown models, so local work cannot make the cloud slots look full. Both engines passed the switch and completion check.
 - Focused validation included 15 receipt, stream and count tests (55 assertions), two Resume cases (16 assertions) and five indicator tests (14 assertions). The Resume fixture now waits for the first admission before releasing the next one. Eight browser cases passed for unavailable destinations, the disappearing collection and Retry. Six more passed across Chromium and WebKit after wiring receipts, including the next press after Enhance. Scoped types covered 261 files, lint passed and the web build took 8.96 s with CSP verified.
 
+#### M6 counters after cancellation and reload
+
+- The second review confirmed the navigation fixes and found three counting errors. Canceling one queued picture now leaves the rest queued. A confirmed tile, batch or scope cancellation releases the count without waiting for a poll. A refused partial cancel kept only one of two slots in a new regression test. The count now survives the optimistic removal until confirmation.
+- Applied R40 to unopened collections as well as cached scopes. The existing collections read can include the signed-in user's unfinished tile ids per batch and model. Older clients receive the same fields as before. After a reload or a write in another tab, the readouts reconcile without opening other collections. No new request on startup.
+- Five API tests passed with 15 assertions. Twelve targeted web tests passed with 30 assertions. Both browsers passed the pool switch and completion check. The initial reload test lost its simulated server state when the app cleaned the URL. The fixture now survives a clean reload, and both engines passed. Four further browser checks passed for cancellation, focus, progress and reduced motion. Scoped types, lint and CSP passed. Web build 3.06 s.
+
 ## Discovered (not approved)
 
 (none yet)

@@ -120,6 +120,21 @@ test('Stop keeps every destination visible and Resume honours the original press
   await expect(scope(page, 'Campaign studies')).toBeVisible();
 });
 
+test('a reload sees work from an unopened collection without putting those pictures in Unsorted', async ({ page }) => {
+  // The app normalises the address on startup, while the simulated server
+  // still has its jobs when the reader reloads that clean address.
+  await page.addInitScript(() => { Object.defineProperty(window, '__studioUnopenedWork', { value: true }); });
+  await openDesk(page);
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(scope(page, 'Unsorted')).toBeVisible();
+    await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
+    await expect(strip(page).locator('[data-tile^="campaign-"]')).toHaveCount(0);
+    await expect(desk(page).locator('span:not([aria-live])').filter({ hasText: /tile slots in use/ }))
+      .toContainText('1 of 1 tile slots in use, 1 queued');
+  }
+});
+
 test('work remains counted outside its collection and a background completion clears it', async ({ page }) => {
   await openDesk(page);
   const slots = desk(page).locator('span:not([aria-live])').filter({ hasText: /tile slots in use/ });

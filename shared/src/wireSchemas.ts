@@ -321,6 +321,14 @@ export type LibrarySummaryWire = JsonFields<z.infer<typeof LibrarySummarySchema>
 export const CollectionsResponseSchema = z.readonly(z.object({
   items: z.readonly(z.array(CollectionSchema)),
   summary: LibrarySummarySchema,
+  // Opt-in across every live collection, including Unsorted. Older servers
+  // omit the field. An empty array confirms no outstanding work.
+  activeWork: z.optional(z.readonly(z.array(z.object({
+    id: z.string(),
+    modelId: z.string(),
+    status: z.enum(['queued', 'running']),
+    pending: z.readonly(z.array(z.string())),
+  })))),
 }));
 export type CollectionsResponseWire = JsonFields<z.infer<typeof CollectionsResponseSchema>>;
 

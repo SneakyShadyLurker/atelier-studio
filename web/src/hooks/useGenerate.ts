@@ -435,7 +435,7 @@ export function useGenerate(
                 seenTerminalTileIds.add(event.data.tileId);
                 // The server confirmed it: no read sent before this may show the tile again.
                 tombstoneCanceledTiles([event.data.tileId]);
-                noteWorkEvent(queryClient, batchId, 'tile', event.data.tileId);
+                noteWorkEvent(queryClient, batchId, 'canceled', event.data.tileId);
                 for (const key of scopesWithBatch(batchId)) removeTileFromCache(queryClient, key, batchId, event.data.tileId);
                 clearTilePreview(event.data.tileId);
                 clearTileProgress(event.data.tileId);

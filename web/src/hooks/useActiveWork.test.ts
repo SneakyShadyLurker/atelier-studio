@@ -2,6 +2,7 @@ import type { Batch } from '@atelier/shared';
 import { QueryClient } from '@tanstack/react-query';
 import { expect, test } from 'bun:test';
 import { historyKeys } from '../api/history';
+import { collectionKeys } from '../api/collections';
 import { readActiveWork } from './useActiveWork';
 import { followWork, noteWorkEvent, noteWorkReceipt, refreshWork } from './workRegistry';
 
@@ -33,6 +34,50 @@ test('collection-only work appears without loading the default feed', () => {
   expect(readActiveWork(client)).toBe(work);
   client.clear();
   expect(readActiveWork(client).working).toBe(false);
+});
+
+test('canceling one queued picture never takes a slot before dispatch', () => {
+  const client = new QueryClient();
+  const stop = followWork(client);
+  const queued = row('later', 'queued', 4);
+  client.setQueryData(historyKeys.list(), pages(row('now', 'running', 4), queued));
+  noteWorkEvent(client, queued.id, 'canceled', 'later-1');
+  client.setQueryData(historyKeys.scoped(pinned, ''), pages(queued));
+  expect(readActiveWork(client).byModel.get('test')).toEqual({ queuedTiles: 3, queuedBatches: 1, runningTiles: 4 });
+  noteWorkEvent(client, queued.id, 'running');
+  noteWorkEvent(client, 'now', 'done');
+  expect(readActiveWork(client).byModel.get('test')).toEqual({ queuedTiles: 0, queuedBatches: 0, runningTiles: 3 });
+  stop();
+  client.clear();
+});
+
+test('a prefetched inventory counts unopened work and a sibling refetch retires it without another poll', async () => {
+  const client = new QueryClient();
+  const queryKey = collectionKeys.list();
+  const queued = { id: 'later', modelId: 'test', pending: ['later-1', 'later-2'], status: 'queued' };
+  client.setQueryData(queryKey, { activeWork: [queued] });
+  const stop = followWork(client);
+  expect(readActiveWork(client).byModel.get('test')).toEqual({ queuedTiles: 2, queuedBatches: 1, runningTiles: 0 });
+  expect(client.getQueriesData({ queryKey: historyKeys.all() })).toHaveLength(0);
+  client.setQueryData(historyKeys.scoped(pinned, ''), pages(row('later', 'queued', 2)));
+  client.setQueryData(queryKey, { activeWork: [] });
+  expect(readActiveWork(client).working).toBe(true);
+  await client.query({ queryKey, queryFn: () => Promise.resolve({ activeWork: [] }) });
+  expect(readActiveWork(client).working).toBe(false);
+  stop();
+  client.clear();
+});
+
+test('a late empty inventory cannot erase work accepted while it was loading', async () => {
+  const client = new QueryClient();
+  const stop = followWork(client);
+  const loading = client.query({ queryKey: collectionKeys.list(), queryFn: () => Promise.resolve({ activeWork: [] }) });
+  noteWorkReceipt(client, 'new');
+  client.setQueryData(historyKeys.list(), pages(row('new', 'running', 2)));
+  await loading;
+  expect(readActiveWork(client).byModel.get('test')?.runningTiles).toBe(2);
+  stop();
+  client.clear();
 });
 
 test('work survives a collected scope and a move to an unopened collection, then settles without a mirror', () => {

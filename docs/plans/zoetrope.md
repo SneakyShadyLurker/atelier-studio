@@ -687,6 +687,15 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - After the correction, typecheck and lint passed, 3,552 web tests passed with 56,830 assertions across 319 files in 123.41 s, build passed in 2.73 s and CSP verified. Both new lanes passed all 179 cases, Chromium in 13.1 min and WebKit in 6.7 min. Chromium at 4× measured 16.67 ms p95 and max on both drags with no long tasks. WebKit measured 25 ms p95 on both, 28 ms max on the proof and 29 ms live. Each crossed 61 pictures with 60 mounted and loaded, 540 MiB decoded bound.
 - Repeated the full UI file in Chromium and WebKit, 306/306 each, and the Chromium feed group, 74/74. Both original reader checks passed in both engines, including holding a reader away from the end. Counted the other groups from the same milestone, including 28 unchanged standalone review cases. Verified all 770 Chromium titles and locations across 30 files. All ten projects together passed 1,897 applicable cases. All seven engine-specific exclusions passed in the corresponding other engine.
 
+#### M2 sixth review, 2026-12-24
+
+- Claude Code Opus 5.6 at xhigh confirmed the shared feed and clip fixes. The review rejected the phone New handoff and noted that the earlier focus transfer covered moving away from a picture but missed a picture finishing in place.
+- Reproduced all eight cases in the offline studio. At 360 and 390 px a tap on New left no prompt in either engine. The expanded dock covers that point with its dismiss button. Wait for the validated touch click to open the draft so the tap cannot dismiss it. The field stayed focused after 600 ms and accepted “Winter lake” in both sizes and engines. No physical device was used.
+- Completing or failing a picture with Cancel focused left the strip target inactive in both engines. When the button leaves, return focus only if the button still owns it. In all four cases the next Left key reached the previous picture. All eight regressions passed in 26.0 s.
+
+- Typecheck and lint passed, 3,552 web tests passed with 56,830 assertions in 319 files in 127.59 s. Build passed in 3.11 s and CSP verified. Both Zoetrope lanes passed all 183 cases each, Chromium in 13.3 min and WebKit in 6.9 min, with no retries. Only strip input and Cancel changed. Retained the unchanged shared project coverage above and checked the titles and locations again. All ten projects passed 1,905 applicable cases with the seven engine-specific exclusions covered in the opposite browser.
+- At 4× Chromium measured 16.67 ms p95 on both drags, 33.335 ms maximum in the proof and 16.67 ms live, no long tasks. WebKit measured 27 and 24 ms p95, 31 and 29 ms maximum. It does not expose a long-task observer. All four crossed 61 pictures, with 60 mounted and loaded, 540 MiB decoded bound.
+
 ## Discovered (not approved)
 
 (none yet)

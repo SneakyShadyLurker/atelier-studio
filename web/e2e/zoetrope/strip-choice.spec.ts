@@ -318,3 +318,49 @@ test('a followed arrival returns keyboard focus when Cancel goes away', async ({
   await page.keyboard.press('ArrowLeft');
   await expect(strip(page)).toHaveAttribute('data-rest', 'working-tile');
 });
+
+test.describe('New on a touch phone', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  for (const width of [360, 390]) {
+    test('a tap on New leaves the prompt ready at ' + String(width), async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 360 ? 740 : 844 });
+      await start(page);
+      await target(page).press('ArrowRight');
+      await expect(strip(page)).toHaveAttribute('data-rest', ':draft');
+      const point = await strip(page).evaluate(node => {
+        const front = node.querySelector('[data-front]')?.getBoundingClientRect();
+        if (!front) throw new Error('Missing New frame');
+        return { x: front.x + front.width / 2, y: node.getBoundingClientRect().top + 8 };
+      });
+      await page.touchscreen.tap(point.x, point.y);
+      const field = page.getByRole('textbox', { name: 'Prompt', exact: true });
+      await expect(field).toBeFocused();
+      // Include the touch click and the full dock transition.
+      await page.evaluate(() => new Promise<void>(resolve => { setTimeout(resolve, 600); }));
+      await expect(field).toBeVisible();
+      await expect(field).toBeFocused();
+      await page.keyboard.type('Winter lake');
+      await expect(field).toHaveValue('Winter lake');
+    });
+  }
+});
+
+for (const state of ['finished', 'failed']) {
+  test('Cancel returns keyboard focus when a picture ' + state + ' in place', async ({ page }) => {
+    await start(page);
+    await page.evaluate(() => { window.__studioMotion?.insert('working', 2); });
+    await action(page, 'Newer pictures').click();
+    await expect(strip(page)).toHaveAttribute('data-rest', 'working-tile');
+    const cancel = action(page, 'Cancel generation');
+    await cancel.focus();
+    await expect(cancel).toBeFocused();
+    await page.evaluate(status => {
+      if (status === 'finished') window.__studioMotion?.complete('working');
+      else window.__studioMotion?.fail('working');
+    }, state);
+    await expect(cancel).toHaveCount(0);
+    await expect(target(page)).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(strip(page)).toHaveAttribute('data-rest', latest);
+  });
+}

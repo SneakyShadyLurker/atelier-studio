@@ -29,7 +29,14 @@ interface Loading extends Actions {
 
 function Cancel({ batch, tileId, returnFocus }: Pick<Loading, 'batch' | 'tileId' | 'returnFocus'>) {
   const { canceling, triggerCancel, onKeyDown } = useTileCancellation(batch.id, tileId, returnFocus);
-  return <button type="button" className={styles.cancel} aria-label="Cancel generation"
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const node = button.current;
+    return () => {
+      if (node && node === document.activeElement) returnFocus();
+    };
+  }, [returnFocus]);
+  return <button ref={button} type="button" className={styles.cancel} aria-label="Cancel generation"
     data-tip={canceling ? 'Canceling…' : 'Cancel generation'} data-tip-place="below-end"
     aria-busy={canceling || undefined} onKeyDown={onKeyDown}
     onClick={event => { event.stopPropagation(); triggerCancel(event.currentTarget); }}>

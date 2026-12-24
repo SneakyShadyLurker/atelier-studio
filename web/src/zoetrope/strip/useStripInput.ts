@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { tapTarget } from './plan';
 import type { StripDriver } from './driver';
+import { DRAFT } from './useStripItems';
 
 interface Press {
   pointer: number;
@@ -33,6 +34,7 @@ function onControl(target: EventTarget) {
 export function useStripInput({ driver, enabled, manual, open, move }: Options) {
   const stage = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
+  const draftTap = useRef(false);
   const dwell = useRef<number | null>(null);
 
   function cancelDwell() {
@@ -63,11 +65,13 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
   useLayoutEffect(() => {
     if (!enabled) {
       press.current = null;
+      draftTap.current = false;
       driver.release(performance.now(), true);
     }
   }, [driver, enabled]);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    draftTap.current = false;
     if (!enabled || press.current || event.button !== 0) return;
     const touch = event.pointerType === 'touch';
     event.currentTarget.toggleAttribute('data-touch', touch);
@@ -156,7 +160,10 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
         || Math.abs(down.start - event.clientX) >= 6) return;
     const target = down.activation;
     if (target === null || driver.position?.tileId !== down.front) return;
-    if (target === down.front) open(target);
+    // On a phone, expanding the draft covers this point with a dismiss
+    // button. Wait for the tap's click so it cannot close its own editor.
+    if (target === DRAFT && target === down.front && event.pointerType === 'touch') draftTap.current = true;
+    else if (target === down.front) open(target);
     else {
       manual();
       if (typeof target === 'number') driver.step(target);
@@ -195,6 +202,13 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
     stage,
     gestures: {
       onPointerDown, onPointerOver, onPointerMove,
+      onClickCapture: (event: MouseEvent<HTMLDivElement>) => {
+        if (!draftTap.current) return;
+        draftTap.current = false;
+        if (!event.detail || !enabled) return;
+        event.stopPropagation();
+        open(DRAFT);
+      },
       onPointerUp: (event: PointerEvent<HTMLDivElement>) => { finish(event, false); },
       onPointerCancel: (event: PointerEvent<HTMLDivElement>) => { finish(event, true); },
       onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => { finish(event, true); },

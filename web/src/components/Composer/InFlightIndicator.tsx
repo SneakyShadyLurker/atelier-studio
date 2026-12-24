@@ -30,7 +30,7 @@ function InFlightIndicator({
   labelById,
 }: InFlightIndicatorProps) {
   const activeByModel = useActiveWork(work => work.byModel);
-  const { count, queueDepth } = countFromActiveByModel(activeByModel, modelById, pool, plain);
+  const { count, queueDepth, other } = countFromActiveByModel(activeByModel, modelById, pool, plain);
 
   const atCap = cap > 0 && count >= cap;
   const queueText = queueDepth > 0 ? `${queueDepth} queued` : null;
@@ -67,7 +67,9 @@ function InFlightIndicator({
   const chip = useDeferredValue(liveChip);
   if (plain) return <>
     <span className="srOnly" aria-live="polite">{liveText}</span>
-    {liveChip && <span>{liveChip.label.replaceAll(' — ', ', ')}</span>}
+    {showPreparing && <span>{preparingLabel}</span>}
+    {tileVisible && <span>{label.replaceAll(' — ', ', ')}</span>}
+    {other && <span>Other queues, {other}</span>}
   </>;
   return (
     <>
@@ -108,17 +110,23 @@ function countFromActiveByModel(
   modelById: ReadonlyMap<string, Model>,
   pool: Model['pool'],
   pictures: boolean,
-): { count: number; queueDepth: number } {
+): { count: number; queueDepth: number; other: string } {
   let runningTiles = 0;
   let queueDepth = 0;
-  for (const [modelId, model] of modelById) {
-    if (model.pool !== pool) continue;
-    const counts = activeByModel.get(modelId);
-    if (!counts) continue;
-    runningTiles += counts.runningTiles;
-    queueDepth += pictures ? counts.queuedTiles : counts.queuedBatches;
+  let otherRunning = 0;
+  let otherQueued = 0;
+  for (const [modelId, counts] of activeByModel) {
+    if (modelById.get(modelId)?.pool === pool) {
+      runningTiles += counts.runningTiles;
+      queueDepth += pictures ? counts.queuedTiles : counts.queuedBatches;
+    } else {
+      otherRunning += counts.runningTiles;
+      otherQueued += counts.queuedTiles;
+    }
   }
-  return { count: runningTiles, queueDepth };
+  const other = [otherRunning && String(otherRunning) + ' working', otherQueued && String(otherQueued) + ' queued']
+    .filter(Boolean).join(', ');
+  return { count: runningTiles, queueDepth, other };
 }
 
 export default memo(InFlightIndicator);

@@ -1,5 +1,6 @@
 import type { CollectionsResponse } from '@atelier/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isFeedView } from '../lib/viewChrome';
 import { appViewEquals, APP_VIEW_UNSORTED, useAtelierStore, type AppView } from '../store/atelier';
 
 export function destinationView(id: string | null): AppView {
@@ -21,7 +22,7 @@ export function useDestination(enabled: boolean, collections: CollectionsRespons
   const notices = useRef(new Set<string>());
   // A new scope resets an override. Search and stepping through pictures
   // leave the view unchanged. Pinned is a filter, never a destination.
-  if (choice && (!enabled || !appViewEquals(view, choice.view))) setChoice(null);
+  if (choice && (!enabled || (isFeedView(view) && !appViewEquals(view, choice.view)))) setChoice(null);
   const wanted = enabled ? choice && appViewEquals(view, choice.view) ? choice.id : destinationOf(view) : null;
   const missing = wanted !== null && collections !== undefined && !collections.items.some(item => item.id === wanted);
   const id = missing ? null : wanted;
@@ -29,7 +30,9 @@ export function useDestination(enabled: boolean, collections: CollectionsRespons
     const current = useAtelierStore.getState().view;
     const selected = value || null;
     if (selected) notices.current.delete(selected);
-    setChoice(selected === destinationOf(current) ? null : { view: current, id: selected });
+    // Choosing the currently open scope is explicit too. An older Enhance
+    // can still open another collection after this choice.
+    setChoice({ view: current, id: selected });
   }, []);
 
   const unavailable = useCallback((requested: string) => {
@@ -48,19 +51,19 @@ export function useDestination(enabled: boolean, collections: CollectionsRespons
     const follow = enabled && state.followingSubmissions && state.q === '' &&
       appViewEquals(state.view, destinationView(requested));
     const next = follow ? destinationView(actual) : state.view;
-    if (follow) state.setView(next);
     setChoice(current => {
       if (!current || current.id === requested) return null;
       return follow ? { ...current, view: next } : current;
     });
+    if (follow) state.setView(next);
   }, [enabled, unavailable]);
 
   useEffect(() => {
     if (missing && wanted) unavailable(wanted);
   }, [missing, wanted, unavailable]);
 
-  // A historical replay follows its original batch, without redirecting the
-  // next new sentence if the author explicitly chose somewhere else.
+  // An automatic move follows this submission without redirecting the
+  // next sentence if the author explicitly chose somewhere else.
   const replay = useCallback((stored: string | null) => {
     const state = useAtelierStore.getState();
     const next = destinationView(enabled ? stored : null);
@@ -71,5 +74,5 @@ export function useDestination(enabled: boolean, collections: CollectionsRespons
     if (state.q !== '') state.setQ('');
   }, [enabled]);
 
-  return { id, choose, replay, changed };
+  return { id, choose, replay, changed, outsideScope: id !== destinationOf(view) };
 }

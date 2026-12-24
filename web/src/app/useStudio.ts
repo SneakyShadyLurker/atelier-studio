@@ -33,6 +33,7 @@ import { useDiscardSequenceTail } from '../hooks/useDiscardSequenceTail';
 import { useDestination } from '../hooks/useDestination';
 import { useGenerate } from '../hooks/useGenerate';
 import { useHistory } from '../hooks/useHistory';
+import { useWorkRegistry } from '../hooks/workRegistry';
 import { useIsPhone } from '../hooks/useIsPhone';
 import { useKeyboard } from '../hooks/useKeyboard';
 import { useInputModality } from '../hooks/useInputModality';
@@ -226,6 +227,7 @@ export function useStudio() {
   // Canvas reconcile without subscribing AppContent to every search keystroke.
   const [debouncedQ, searchNow] = useDebouncedStoreQ(250);
   const historyQuery = useHistory(view, debouncedQ, ui === 'zoetrope');
+  useWorkRegistry();
   const archiveScope = view.kind === 'archive' ? view.scope : undefined;
   const archiveQuery = useArchiveQuery(archiveScope, view.kind === 'archive');
   const collectionsQuery = useCollections();
@@ -449,6 +451,7 @@ export function useStudio() {
 
   const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitSentence: sendSentence, resumeQueue: resume, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
     collectionId: ui === 'zoetrope' ? destination.id : undefined,
+    openDestination: destination.replay,
     effectiveModel,
     effectiveRatio,
     effectiveDuration,

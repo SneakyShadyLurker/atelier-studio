@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { draftForSentence } from '../../lib/commitRoll';
 import ChipSelect from '../../components/Composer/ChipSelect';
@@ -25,6 +26,18 @@ export function SettingsLine({ studio, desk, controls }: Props) {
     ...(collectionsQuery.data?.items ?? []).map(item => ({ value: item.id, label: item.name })),
   ];
   const name = destinations.find(item => item.value === (destination.id ?? ''))?.label ?? 'Loading collection';
+  const line = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = line.current;
+    if (!node) return;
+    const align = () => {
+      node.scrollLeft = destination.outsideScope ? node.scrollWidth : 0;
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(node);
+    return () => { observer.disconnect(); };
+  }, [destination.outsideScope, name]);
   const { sentence } = shown;
   const prompt = sentence.text.trim();
   const references = draft.refImages.flatMap(item => item.serverId ? [item.serverId] : []);
@@ -32,7 +45,7 @@ export function SettingsLine({ studio, desk, controls }: Props) {
     desk: { draft: draftForSentence(draft, prompt), open: () => desk.activate('setting') },
     modelId, ratio, prompt, chip: styles.choice,
   };
-  return <div className={styles.settings} inert={desk.changing || undefined} role="group" aria-label="Generation settings">
+  return <div ref={line} className={styles.settings} inert={desk.changing || undefined} role="group" aria-label="Generation settings">
     <span data-qualifier="">Make</span>
     {countLocked ? <span data-tip={model?.outputsVideo ? 'One clip at a time' : controls.isLocalPool ? 'One tile at a time' : 'One image per batch'}>one<span data-qualifier="">{model?.outputsVideo ? ' clip' : ' image'}</span></span>
       : <ChipSelect textClass={styles.choice} ariaLabel="Count" value={visibleCount}

@@ -15,6 +15,7 @@ import { HISTORY_WRITE_MUTATION_KEY, lastHistoryWriteId } from './historyWrites'
 import { invalidateLibrary, reReadHistory } from './invalidateLibrary';
 import { findBatchInCache, findTileInAnyScope, findTileInCache, historyScopesWithBatch, removeBatchFromCache, removeTileFromCache, tombstoneCanceledTiles, updateBatchStatus, updateBatchTile, upsertNewBatch } from './historyCache';
 import { refreshHistory } from '../api/historyRefresh';
+import { noteWorkEvent, noteWorkReceipt } from './workRegistry';
 import { replaceBatchInScope } from './scopedHistoryMutation';
 import { getBatch, registerBatch, unregisterBatch } from './inFlightBatches';
 import { isPhoneViewport } from './useIsPhone';
@@ -74,12 +75,11 @@ function isNeedsKeyApiError(error: unknown): boolean {
 export interface GenerateOptions {
   // Called once the server has accepted the batch (a billable row exists),
   // before the events stream attaches. Local only; never sent to the server.
-  readonly onAccepted?: (batchId: string) => void;
+  readonly onAccepted?: (batchId: string, collectionId: string | null) => void;
 }
 
-interface GenerateVariables {
+interface GenerateVariables extends GenerateOptions {
   readonly request: GenerateRequest;
-  readonly onAccepted?: (batchId: string) => void;
 }
 
 // `modelById` is REQUIRED with no list-scan fallback — same philosophy as the
@@ -263,6 +263,7 @@ export function useGenerate(
       const acceptBatch = (id: string, acceptance: GenerateAcceptance) => {
         if (accepted.batchId !== null) return;
         accepted.batchId = id;
+        noteWorkReceipt(queryClient, id);
         accepted.replayed = acceptance.replayed;
         destination = acceptance.collectionId ?? null;
         writeKey = destinationKey(destination);
@@ -278,7 +279,7 @@ export function useGenerate(
           useAtelierStore.getState().noteSubmission(id);
           emitHistoryInvalidate(id);
         }
-        onAccepted?.(id);
+        onAccepted?.(id, destination);
       };
       // The request's references describe the batch only when this request
       // created it; a replay's batch keeps whatever the server stored.
@@ -385,6 +386,7 @@ export function useGenerate(
               setActiveBatchId(batch.id);
               followBatch(batch.id);
             } else if (event.event === 'queue' && batchId) {
+              noteWorkEvent(queryClient, batchId, 'running');
               for (const key of scopesWithBatch(batchId)) {
                 updateBatchStatus(queryClient, key, batchId, {
                   status: 'running',
@@ -433,6 +435,7 @@ export function useGenerate(
                 seenTerminalTileIds.add(event.data.tileId);
                 // The server confirmed it: no read sent before this may show the tile again.
                 tombstoneCanceledTiles([event.data.tileId]);
+                noteWorkEvent(queryClient, batchId, 'tile', event.data.tileId);
                 for (const key of scopesWithBatch(batchId)) removeTileFromCache(queryClient, key, batchId, event.data.tileId);
                 clearTilePreview(event.data.tileId);
                 clearTileProgress(event.data.tileId);
@@ -444,6 +447,7 @@ export function useGenerate(
                   continue;
                 }
                 seenTerminalTileIds.add(event.data.tileId);
+                noteWorkEvent(queryClient, batchId, 'tile', event.data.tileId);
                 if (event.data.status === 'done') doneTileCount += 1;
                 else failedTileCount += 1;
                 const tile: Tile = event.data.status === 'done'
@@ -480,6 +484,7 @@ export function useGenerate(
               }
             } else if (event.event === 'done') {
               sawDone = true;
+              if (batchId) noteWorkEvent(queryClient, batchId, 'done');
               if (batchId) for (const key of scopesWithBatch(batchId)) updateBatchStatus(queryClient, key, batchId, { status: 'done' });
               if (selectedModel?.outputsVideo === true && doneTileCount > 0) markBackgroundCompletion();
               if (batchId) announceBatchSettled(batchId, doneTileCount, failedTileCount);

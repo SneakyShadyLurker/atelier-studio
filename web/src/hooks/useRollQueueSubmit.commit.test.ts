@@ -107,6 +107,34 @@ test('a queue restart without a fresh desk target uses the image lock, never an 
   expect(h.requests[0]).toMatchObject({ prompt: 'Northern sky', collectionId: 'night', seed: 157 });
 });
 
+for (const mixed of [true, false]) {
+  test('Resume waits for acceptance and ' + (mixed ? 'keeps a mixed search' : 'opens one saved destination'), async () => {
+    const first = Promise.withResolvers<undefined>();
+    const h = mount(normal, { destination: 'night', post: async (_req, accept) => {
+      await first.promise;
+      accept();
+    } });
+    state().navigate({ kind: 'pinned' }, 'dusk');
+    state().followSubmissions(true);
+    state().setDraft({ rollQueue: [
+      { id: 'saved', text: 'First', source: 'sweep', seed: 1, submission: {
+        request: { modelId: model.id, ratio: '1:1', count: 1, collectionId: mixed ? 'day' : 'night' },
+        lockedSeed: null, wantsMotion: false, motionFields: {},
+      } },
+      { id: 'new', text: 'Second', source: 'brainstorm', seed: 2 },
+    ] });
+    act(() => { h.result.current.resumeQueue(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(1); });
+    expect(state().view).toEqual({ kind: 'pinned' });
+    expect(state().q).toBe('dusk');
+    await act(async () => { first.resolve(undefined); await first.promise; });
+    await waitFor(() => { expect(state().draining).toBe(false); });
+    expect(h.requests.map(r => r.collectionId)).toEqual([mixed ? 'day' : 'night', 'night']);
+    expect(state().view).toEqual(mixed ? { kind: 'pinned' } : { kind: 'collection', id: 'night' });
+    expect(state().q).toBe(mixed ? 'dusk' : '');
+  });
+}
+
 test('ten synchronous presses use the ten displayed sentences and the same locked image seed', async () => {
   const h = mount();
   state().setPickerSeed(87);

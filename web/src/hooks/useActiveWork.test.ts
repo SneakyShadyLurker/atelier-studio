@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { expect, test } from 'bun:test';
 import { historyKeys } from '../api/history';
 import { readActiveWork } from './useActiveWork';
+import { followWork, noteWorkEvent, noteWorkReceipt, refreshWork } from './workRegistry';
 
 const collection = { kind: 'collection', id: 'night' } as const;
 const pinned = { kind: 'pinned' } as const;
@@ -32,6 +33,66 @@ test('collection-only work appears without loading the default feed', () => {
   expect(readActiveWork(client)).toBe(work);
   client.clear();
   expect(readActiveWork(client).working).toBe(false);
+});
+
+test('work survives a collected scope and a move to an unopened collection, then settles without a mirror', () => {
+  const client = new QueryClient();
+  const stop = followWork(client);
+  const key = historyKeys.scoped(collection, '');
+  const running = row('clip', 'running', 2);
+  client.setQueryData(key, pages(running, row('later', 'queued', 3)));
+  client.setQueryData(key, pages(running));
+  // A move removes "later" from the only known page. The inactive query
+  // itself is then collected, just as it is after five minutes away.
+  client.removeQueries({ queryKey: key });
+  expect(client.getQueriesData({ queryKey: historyKeys.all() })).toHaveLength(0);
+  expect(readActiveWork(client).byModel.get('test')).toEqual({ queuedTiles: 3, queuedBatches: 1, runningTiles: 2 });
+  noteWorkEvent(client, 'later', 'running');
+  noteWorkEvent(client, 'clip', 'tile', 'clip-1');
+  noteWorkEvent(client, 'clip', 'tile', 'clip-1');
+  expect(readActiveWork(client).byModel.get('test')).toEqual({ queuedTiles: 0, queuedBatches: 0, runningTiles: 4 });
+  noteWorkEvent(client, 'later', 'done');
+  noteWorkEvent(client, 'clip', 'done');
+  expect(readActiveWork(client).working).toBe(false);
+  stop();
+  client.clear();
+});
+
+test('a receipt without a stream recovers the server counts without loading a collection', async () => {
+  const client = new QueryClient();
+  const stop = followWork(client);
+  noteWorkReceipt(client, 'clip');
+  noteWorkReceipt(client, 'clip');
+  await refreshWork(client, new AbortController().signal, targets => {
+    expect(targets.batchIds).toEqual(['clip']);
+    return Promise.resolve({ items: [row('clip', 'queued', 2)], missingBatchIds: [] });
+  });
+  expect(readActiveWork(client).byModel.get('test')).toEqual({ queuedTiles: 2, queuedBatches: 1, runningTiles: 0 });
+  expect(client.getQueriesData({ queryKey: historyKeys.all() })).toHaveLength(0);
+  stop();
+  client.clear();
+  expect(readActiveWork(client).working).toBe(false);
+});
+
+test('background refresh retires missing work and cannot revive a finished stream or stale Pinned copy', async () => {
+  const client = new QueryClient();
+  const stop = followWork(client);
+  const running = row('clip', 'running', 2);
+  const queued = row('later', 'queued', 3);
+  client.setQueryData(historyKeys.scoped(collection, ''), pages(running, queued));
+  client.setQueryData(historyKeys.scoped(pinned, ''), pages(running, queued));
+  await refreshWork(client, new AbortController().signal, (targets, view, q) => {
+    expect(view).toBeNull();
+    expect(q).toBe('');
+    expect(targets.batchIds).toEqual(['clip', 'later']);
+    noteWorkEvent(client, 'clip', 'done');
+    return Promise.resolve({ items: [running], missingBatchIds: ['later'] });
+  });
+  expect(readActiveWork(client).working).toBe(false);
+  client.removeQueries({ queryKey: historyKeys.scoped(collection, '') });
+  expect(readActiveWork(client).working).toBe(false);
+  stop();
+  client.clear();
 });
 
 test('mirrors in Pinned, searches and collections do not multiply counts', () => {

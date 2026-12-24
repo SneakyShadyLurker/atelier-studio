@@ -266,6 +266,18 @@ describe('InFlightIndicator deferred pill', () => {
   });
 });
 
+test('desk separates other queues from the selected slots, even while preparing', () => {
+  const view = renderIndicator([
+    batch('here', sharedModel.id, 'running', 2),
+    batch('there', byokModel.id, 'running', 4),
+    batch('retired', 'unavailable', 'queued', 3),
+  ], 1, noActive, true);
+  expect(view.container.textContent).toContain('Preparing');
+  expect(screen.getByText('2 of 4 tile slots in use')).toBeTruthy();
+  expect(screen.getByText('Other queues, 4 working, 3 queued')).toBeTruthy();
+  expect(view.container.textContent).not.toContain('All slots busy');
+});
+
 test('desk shows tile counts without announcing each slot change', () => {
   const ordinary = renderIndicator([batch('one', sharedModel.id, 'running', 2)], 0, noActive, true);
   expect(ordinary.container.textContent).toContain('2 of 4 tile slots in use');

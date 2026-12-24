@@ -117,6 +117,72 @@ test('Stop keeps every destination visible and Resume honours the original press
   await expect.poll(async () => (await requests(page)).map(req => req.collectionId))
     .toEqual(['campaign', 'campaign', 'campaign']);
   await expect(destination(page)).toHaveText('Moodboards');
+  await expect(scope(page, 'Campaign studies')).toBeVisible();
+});
+
+test('work remains counted outside its collection and a background completion clears it', async ({ page }) => {
+  await openDesk(page);
+  const slots = desk(page).locator('span:not([aria-live])').filter({ hasText: /tile slots in use/ });
+  const other = desk(page).getByText('Other queues, 1 working, 1 queued', { exact: true });
+  await page.evaluate(() => {
+    window.__studioMotion?.insert('running-job');
+    window.__studioMotion?.insert('waiting-job', 1);
+  });
+  await expect(slots).toContainText('1 of 1 tile slots in use, 1 queued');
+  await expect(other).toHaveCount(0);
+  await scope(page, 'Unsorted').click();
+  await page.getByRole('menuitemradio', { name: /^Campaign studies/ }).click();
+  await expect(scope(page, 'Campaign studies')).toBeVisible();
+  await expect(button(page, 'Model')).toHaveText('GPT Image');
+  await expect(other).toBeVisible();
+  await expect(slots).toHaveCount(0);
+  await button(page, 'Model').click();
+  await page.getByRole('option', { name: /Test Alpha/ }).click();
+  await expect(slots).toContainText('1 of 1 tile slots in use, 1 queued');
+  await expect(other).toHaveCount(0);
+  await page.evaluate(() => {
+    window.__studioMotion?.complete('running-job');
+    window.__studioMotion?.complete('waiting-job');
+  });
+  await expect(slots).toHaveCount(0);
+  await expect(desk(page).getByText(/^Other queues/)).toHaveCount(0);
+});
+
+test('a later choice survives a pending Enhance and determines the next press', async ({ page }) => {
+  await openDesk(page, '&textModels=1');
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (!url.endsWith('/enhance-prompt')) return original(...args);
+      document.documentElement.dataset.writer = 'pending';
+      await new Promise(resolve => { window.addEventListener('writer-ready', resolve, { once: true }); });
+      return new Response('event: delta\ndata: {"text":"A river at dusk"}\n\nevent: done\ndata: {}\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } });
+    }, original);
+  });
+  await choose(page, 'Campaign studies');
+  await button(page, 'Enhance and generate').click();
+  await expect(page.locator('html')).toHaveAttribute('data-writer', 'pending');
+  await choose(page, 'Moodboards');
+  await page.evaluate(() => window.dispatchEvent(new Event('writer-ready')));
+  await expect(scope(page, 'Campaign studies')).toBeVisible();
+  await expect(strip(page)).toHaveAttribute('data-rest', generated);
+  await expect(destination(page)).toHaveText('Moodboards');
+  await button(page, 'Generate').click();
+  await expect.poll(async () => (await requests(page)).map(r => r.collectionId)).toEqual(['campaign', 'moodboards']);
+});
+
+test('Templates returns to the chosen destination at phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openDesk(page, '&rollWords=3');
+  await choose(page, 'Campaign studies');
+  await button(page, 'Templates').click();
+  await expect(page.getByText('Editorial portrait', { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(scope(page, 'Unsorted')).toBeVisible();
+  await expect(destination(page)).toHaveText('Campaign studies');
+  await expect(destination(page)).toBeInViewport({ ratio: 1 });
 });
 
 test('Retry after Enhance follows the failed picture and keeps the next choice', async ({ page }) => {

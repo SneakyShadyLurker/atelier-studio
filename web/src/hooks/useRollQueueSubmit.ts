@@ -67,13 +67,14 @@ interface UseRollQueueSubmitArgs {
   draft?: ComposerDraft | undefined;
   /** Omitted by Classic. Null selects Unsorted explicitly in the desk. */
   collectionId?: string | null | undefined;
+  openDestination?: (id: string | null) => void;
   effectiveModel: Model | undefined;
   effectiveRatio: Ratio;
   /** Resolved clip length; undefined on image models. */
   effectiveDuration: VideoDurationFrames | undefined;
   // `onAccepted` fires once the server accepted (and may bill) the batch, before
   // the stream settles, so a consumed roll can settle durably right away.
-  generate: (request: GenerateRequest, options?: { onAccepted?: (batchId: string) => void }) => Promise<unknown>;
+  generate: (request: GenerateRequest, options?: { onAccepted?: (batchId: string, collectionId?: string | null) => void }) => Promise<unknown>;
   fireGenerate: (request: GenerateRequest) => void;
   addToast: (text: string, tone?: ToastMessage['tone'], durationMs?: number, action?: ToastMessage['action']) => string;
   setComposerExpanded: (expanded: boolean) => void;
@@ -148,6 +149,7 @@ interface SubmitDraftOptions {
 export function useRollQueueSubmit({
   draft,
   collectionId,
+  openDestination,
   effectiveModel: defaultModel,
   effectiveRatio: defaultRatio,
   effectiveDuration: defaultDuration,
@@ -274,6 +276,8 @@ export function useRollQueueSubmit({
     const destination = preparedRequest ? preparedRequest.collectionId : collectionId;
     const { coalescedItems } = options;
     const store = useAtelierStore.getState;
+    const viewAtPress = store().view;
+    const qAtPress = store().q;
     const currentDraft = options.target || options.shown ? store().draft : draftPropRef.current ?? store().draft;
     // A replay can still own an unanswered POST. Never bind a sweep added
     // during that wait to settings from before the reader queued it.
@@ -329,15 +333,22 @@ export function useRollQueueSubmit({
     // the press happened — once they navigate, their choice wins. An internal
     // restart pins as the press it continues would, never by the view current
     // at restart; a flush pins per buffered press.
-    const viewAtPress = store().view;
-    const qAtPress = store().q;
-    const pinFeedScope = options.pinFeedScope ?? (() => {
+    const followDestination = (id: string | null) => {
       const state = store();
       if (!appViewEquals(state.view, viewAtPress)) return;
-      if (collectionId !== undefined && (queueOnly || state.q !== qAtPress || !state.followingSubmissions)) return;
-      const next = destinationView(destination ?? null);
+      if (collectionId !== undefined) {
+        if (state.q !== qAtPress || !state.followingSubmissions) return;
+        if (openDestination) {
+          openDestination(id);
+          return;
+        }
+      }
+      const next = destinationView(id);
       if (!appViewEquals(state.view, next)) state.setView(next);
       if (state.q !== '' && state.q === qAtPress) state.setQ('');
+    };
+    const pinFeedScope = options.pinFeedScope ?? (() => {
+      if (!queueOnly || collectionId === undefined) followDestination(destination ?? null);
     });
     const picker = store().promptPickerDraft;
     // Queue-only restarts lack a new press target. The desk still binds a
@@ -1102,6 +1113,12 @@ export function useRollQueueSubmit({
       // The first fireable item collapses the composer, pins the view to Unsorted,
       // and ends the button working state — triggered by the first actual fire.
       let firstFired = false;
+      // Only a deliberate Resume with one destination opens a strip. Wait
+      // for a receipt so a refusal never moves the reader or clears search.
+      const resumed = options.explicitResume && collectionId !== undefined
+        ? new Set(queuedRolls.map(roll => roll.submission ? roll.submission.request.collectionId ?? null : collectionId))
+        : null;
+      let followResume = resumed?.size === 1;
       await runDrainPump({
         signal: drainController.signal,
         again,
@@ -1113,7 +1130,14 @@ export function useRollQueueSubmit({
         // bound-only limit (drainLibraryRef).
         canTake: roll => requested(roll) && (roll.submission !== undefined || (!roll.awaitingPress && drainLibraryRef.current !== null)),
         get defaultSubmission() { return drainLibraryRef.current ?? undefined; },
-        generate,
+        generate: followResume ? (request, callbacks) => generate(request, {
+          onAccepted: (id, actual) => {
+            callbacks?.onAccepted?.(id);
+            if (!followResume) return;
+            followResume = false;
+            followDestination(actual === undefined ? request.collectionId ?? null : actual);
+          },
+        }) : generate,
         addToast,
         onUncertain: sequencer.pauseWaiting,
         onFirstFire: () => {
@@ -1157,6 +1181,7 @@ export function useRollQueueSubmit({
     }
   }, [
     collectionId,
+    openDestination,
     defaultModel,
     defaultDuration,
     defaultRatio,

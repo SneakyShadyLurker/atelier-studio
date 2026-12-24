@@ -241,7 +241,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: new `web/src/zoetrope/library/TemplateRoll.tsx`; logic moved from `PromptPicker/index.tsx` into `web/src/hooks/useTemplateRoll.ts`, used by both; `BrainstormPhase`, `AdvancedSection`, `subjectDividers.ts`; `SaveTemplateDialog/index.tsx`, `PromptManager/draftStore.tsx`, `store/atelier.ts`, `app/useStudio.ts` (navigation into the library)
   - Roll again, Lock seed, Simulate, Stash and roll, Sweep, Copy, Use prompt, character count, subject groups. Up to four words as columns, more as rows. Use prompt hands template id, seed and locked words to the desk. From this task Reopen in picker and Save to templates arrive here in the new look, and the desk stops hosting the picker popover. The picker's roll and the library's selected template are separate state today: saving passes the created id on, and reopening passes template id, seed and words, to the library's selection and roll. Unsaved edits in the library are kept, and a clash asks first.
   - Covers: R31, R32, R33. Depends on: T5.1. → verify: `PromptPicker` tests unedited, `library-roll.spec.ts` with 3 and 40 words
-- [ ] **T5.3 Editing and reviews**
+- [x] **T5.3 Editing and reviews**
   - Files: `TemplateEditor`, `ListEditor`, `TemplateReview`, `ListReview`, `reviewParts` styles; `ListEditor` weight presentation
   - Weight 0 to 100 maps to type weight 100 to 900 on a curve, with the number beside it. Added text is heavier, removed text is struck.
   - Covers: R30, R31, R34. Depends on: T5.2. → verify: editor and review tests unedited, `webkit-rework` lane, new screenshots
@@ -945,6 +945,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A draft comparison caught Roll again leaving writer instructions unresolved. Both unlocked preview actions now draw and write. Explain the cost before pressing. A locked simulation reuses its result. Early checks passed 21 tests with 133 assertions, plus writer and missing-writer cases in both engines. Inspected the running editor at 1440 and 360 px. Fixed a touching Copy button and the lost edit pane on resize.
 - Separate word choices from the image seed. Two Generate requests reproduced different image seeds with Lock seed on. Bind the lock at handoff and freeze it for queued work. A separate failing reload test caught a plain sentence dropping the lock without rolled words. All five persistence tests passed with 16 assertions after the fix.
 - Scoped types and lint passed. 17 template, picker and persistence tests passed with 97 assertions in 1.84 s. Browser checks included 3 and 40 words at 360 and 1920 px, search, resizing and a held save with newer typing. Chromium passed 10 of 10 and WebKit 9 of 10. The WebKit landscape test typed while the transition still covered the field. Click the field before typing and retain both hit checks. The corrected case and four handoff, locked generation and sweep cases passed in both engines, 10 of 10 in 36.7 s.
+
+#### T5.3 Show option weights and review edits in place
+
+- Show each weight beside the option. A quarter-power curve gives 101 distinct type weights from 100 to 900. A value of 1 displays at 353. No numerical input or roll probability changes. Keep the existing review keyboard commands, emphasize added words and strike removed ones.
+- Scoped checks passed, including 12 unit tests and 40 assertions in 575 ms. Inspected review screenshots at 390 and 1440 px, with four passes in Chromium and WebKit in 14.8 s. The wide view exposed dim disabled text on Save and use. Matched the disabled Generate colors. The first regression locator looked inside the desk. Corrected it to the active library and both desktop color and Apply/Undo checks passed in 8.9 s.
+- Three focused WebKit rework cases passed. Logs revealed the harness had no offline replies for background diagnosis or coverage. Supplied typed fixture responses and verified all three again without proxy errors.
 
 ## Discovered (not approved)
 

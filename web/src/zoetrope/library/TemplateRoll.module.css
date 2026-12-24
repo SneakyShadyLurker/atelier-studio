@@ -110,6 +110,11 @@
   margin-left: auto;
 }
 
+.roll .use:disabled {
+  background: var(--ink-3);
+  color: var(--bg);
+}
+
 .sentence {
   margin: 0 0 12px;
   font-family: var(--serif);

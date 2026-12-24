@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode, type RefObject } from 'react';
+import { weightStyle } from '../optionWeight';
 import type { ListChange } from '@atelier/shared';
 import type { UnplacedListReason } from '@atelier/shared/list-draft';
 import { I } from '../../icons/I';
@@ -40,10 +41,10 @@ function WeightChange({ from, to }: { from: number; to: number }) {
   );
 }
 
-function Line({ value, weight }: { value: ReactNode; weight: ReactNode }) {
+function Line({ value, weight, odds }: { value: ReactNode; weight: ReactNode; odds: number }) {
   return (
     <div className={styles.line}>
-      <span className={styles.value}>{value}</span>
+      <span className={styles.value} style={weightStyle(odds)}>{value}</span>
       {weight}
     </div>
   );
@@ -52,7 +53,7 @@ function Line({ value, weight }: { value: ReactNode; weight: ReactNode }) {
 function SameRow({ row }: { row: ListBaseRow }) {
   return (
     <div className={styles.row}>
-      <Line value={row.value} weight={<Weight weight={row.weight} />} />
+      <Line odds={row.weight} value={row.value} weight={<Weight weight={row.weight} />} />
     </div>
   );
 }
@@ -133,15 +134,15 @@ export default function ListReview({ review, onChange, onApply, scopeRef, shortc
           ? <Weight weight={row.row.weight} />
           : <WeightChange from={row.row.weight} to={row.change.weight} />;
         const value = row.runs === null ? row.row.value : <WordRuns runs={row.runs} accepted={accepted} />;
-        return changeRow(<Line value={value} weight={weight} />, row.change);
+        return changeRow(<Line odds={accepted ? row.change.weight : row.row.weight} value={value} weight={weight} />, row.change);
       }
       case 'remove': {
         const accepted = !rejected.has(row.change.id);
-        return changeRow(<Line value={<Mark kind="del" accepted={accepted} text={row.row.value} />} weight={<Weight weight={row.row.weight} />} />, row.change);
+        return changeRow(<Line odds={row.row.weight} value={<Mark kind="del" accepted={accepted} text={row.row.value} />} weight={<Weight weight={row.row.weight} />} />, row.change);
       }
       case 'add': {
         const accepted = !rejected.has(row.change.id);
-        return changeRow(<Line value={<Mark kind="ins" accepted={accepted} text={row.change.value} />} weight={<Weight weight={row.change.weight} />} />, row.change);
+        return changeRow(<Line odds={row.change.weight} value={<Mark kind="ins" accepted={accepted} text={row.change.value} />} weight={<Weight weight={row.change.weight} />} />, row.change);
       }
     }
   };

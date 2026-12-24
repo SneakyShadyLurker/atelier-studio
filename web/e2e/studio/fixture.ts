@@ -374,6 +374,19 @@ export function installOfflineResponses(
       || (readingBlocked === 'archive' && url.pathname === '/api/archive'))) {
       return Promise.resolve(Response.json({ error: 'Could not load pictures' }, { status: 409 }));
     }
+    if (motionParams.has('rollWords') && url.pathname === '/api/prompts/templates/draft' && method === 'POST') {
+      const { existingBody } = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { existingBody: string };
+      const start = existingBody.indexOf('glass');
+      if (start < 0) return Promise.resolve(json({ error: 'Expected the current draft' }, 400));
+      const answer = {
+        kind: 'changes', baseLength: existingBody.length, warnings: [], unplaced: [],
+        summary: 'Substitute one material.',
+        changes: [{ id: 0, start, end: start + 5, replace: 'silk', why: 'Use a softer material.' }],
+      };
+      return Promise.resolve(new Response('event: done\ndata: ' + JSON.stringify(answer) + '\n\n', {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }));
+    }
     if (motionParams.has('rollWords') && url.pathname === '/api/prompts/templates' && method === 'POST') {
       const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { name: string; body: string };
       const created = { ...body, id: 'template-' + String(studioLibrary.templates.length),

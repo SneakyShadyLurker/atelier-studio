@@ -1045,6 +1045,11 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 - Checked the wider Line up desk against the merged app. At 844 × 390 a variable preview had 8 pixels for a 22-pixel line. The desk now grows to fit it when the keyboard is closed. The line measured 22 of 22 pixels at 844 × 390, 768 × 520 and 1024 × 480. The draft survived closing and reopening the desk.
 - Scoped type checks and lint passed, as did both breakpoint tests and the web build with CSP verification. Four focused browser cases passed in 20.3 seconds across Chromium and WebKit, covering the preview and keyboard search. The production interval remains outstanding.
 
+#### T7.1 Variable preview above the strip controls
+
+- Reproduced the landscape review's remaining observation on the strip at 1024 × 520. Only 8 of 22 pixels were visible. The same row sizing now applies to both desks when there is a resolved line. The strip gives the full line 22 pixels and leaves 191 pixels for the picture. The side-by-side arrangement still takes over below 510 pixels.
+- Verified at 1024 × 520, 768 × 510, 1024 × 559, 1024 × 560 and 1024 × 509. The tests check picture and button visibility, the full preview line, no overlap and retention of the typed draft. The strip and Line up passed in both engines, four cases in 13.1 seconds. Scoped types, lint, both breakpoint tests, the build (11.61 seconds) and CSP passed.
+
 ## Discovered (not approved)
 
 (none yet)

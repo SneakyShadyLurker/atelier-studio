@@ -28,7 +28,7 @@ export function Sentence({ prompt, edit, ...card }: Props) {
     ? <Words library={edit.desk.library} shown={edit.desk.shown} leadLength={lead.length} preview={edit.preview}
         change={edit.desk.changeRoll} leadClass={styles.lead} restClass={styles.rest} />
     : null;
-  return <div data-sentence="" inert={desk?.changing || undefined} role="group" aria-label="Prompt" className={styles.sentence} data-long={rest ? '' : undefined}
+  return <div data-sentence="" inert={desk?.changing} role="group" aria-label="Prompt" className={styles.sentence} data-long={rest ? '' : undefined}
     onClick={event => {
       if (!desk || event.defaultPrevented || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
       if (event.target.closest('[data-word], button') || window.getSelection()?.isCollapsed === false) return;

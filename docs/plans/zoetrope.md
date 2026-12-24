@@ -58,7 +58,9 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 | new browser lanes | `cd web && ATELIER_E2E_PORT=<free port> bunx playwright test --project=zoetrope`, then the same with `--project=webkit-zoetrope` |
 | Classic lanes | the seven or eight existing projects, one at a time |
 
-**Milestone gate:** static, unit (web), build, both new browser lanes, and the Classic lanes that cover the shared files touched. All Classic lanes run at M1 and at T7.1. The Classic lanes are serial and took about two hours in total when last measured (2026-12-19), so they never sit in a task's inner loop, and nothing else heavy runs beside them.
+**Operator update, 2026-12-24, from M3 onward.** Use only small, targeted tests. This replaces the broad runs in the original gate and the task and final checklists below. Keep the existing suites, expectations and thresholds intact. Record the cases actually exercised and resolve failures before the independent review. An interrupted or unrun suite is never a pass.
+
+**Original milestone gate:** static, unit (web), build, both new browser lanes, and the Classic lanes that cover the shared files touched. All Classic lanes run at M1 and at T7.1. The Classic lanes are serial and took about two hours in total when last measured (2026-12-19), so they never sit in a task's inner loop, and nothing else heavy runs beside them.
 
 ---
 
@@ -785,6 +787,11 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The other trace showed New waiting behind the moving picture for almost a second. Follow the picture could change the room before editing began. With the same design guidance, keep New and the independent draft usable throughout motion. Lock only the picture actions until rest. The room still waits 250 ms and changes at most once per second.
 - A transfer check exposed lost Line up presses delivered to the document root during capture. Restored the existing modal-aware handling for Generate, Stop and Enhance in Line up only. A root click over the strip must never submit a picture. All six action cases initially failed across the two engines. Both strip safeguards passed. Four new glide probes also found that role queries match inert buttons. They now require the buttons to exist, check inert ancestry, try focusing each one and require focus to stay on the strip. Enter and Space must open the draft before release, and the caret must work after rest.
 - All 22 focused checks passed across Chromium and WebKit in 1.5 min, including both original failures with their original assertions.
+
+#### M3 targeted checks
+
+- The replacement full run completed typecheck and was stopped during lint at the operator's direction. No Classic project started. The focused run passed 51 tests with 2,283 assertions across the desk, room and two style guards. Changed-file lint found one redundant fallback on the sentence's inert flag. Removed it, linted that file successfully and repeated the six affected keyboard and room cases across both engines. All six passed in 45.7 s.
+- In the earlier browser run, proof and live each crossed 61 pictures with a 540 MiB decoded estimate. Chromium p95 was 16.67 ms for both, with maxima of 33.335 and 16.67 ms and no long tasks. WebKit p95 was 27 ms for both, with maxima of 45 and 67 ms. WebKit had no long task reporting. Those measurements precede the landscape and input fixes.
 
 ## Discovered (not approved)
 

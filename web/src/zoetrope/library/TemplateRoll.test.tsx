@@ -1,4 +1,4 @@
-import { MAX_PROMPT_CHARS, type PromptLibraryResponse, type PromptTemplate, type TagDimension, type VariableList } from '@atelier/shared';
+import { MAX_PROMPT_CHARS, type Model, type PromptLibraryResponse, type PromptTemplate, type TagDimension, type VariableList } from '@atelier/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, test } from 'bun:test';
@@ -60,8 +60,9 @@ const wardrobe: VariableList = {
 function mount({
   body = template.body, missing = false, locked = false, reply = asyncReply,
   variableLists = [list('cloth', 2), list('light', 9)], dimensions = [],
-  pins = {},
+  pins = {}, model,
 }: {
+  model?: Model;
   body?: string;
   missing?: boolean;
   locked?: boolean;
@@ -92,7 +93,8 @@ function mount({
   }, originalFetch);
   client.setQueryData(textModelKeys.all(), { models: missing ? [] : [{ id: 'writer' }], tasks: [], defaults: { byTask: {} }, writers: {} });
   render(<QueryClientProvider client={client}>
-    <TemplateRoll library={library} template={selected} store={store} modelId="studio-image" saved={false} onSaved={() => undefined} />
+    <TemplateRoll library={library} template={selected} store={store} modelId={model?.id ?? 'studio-image'}
+      target={model ? { model } : undefined} saved={false} onSaved={() => undefined} />
   </QueryClientProvider>);
   return { store, draft: () => store.getRoll(selected.id), warm, writes };
 }
@@ -107,6 +109,23 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   resetWarmTextModelForTests();
   useAtelierStore.setState(initial, true);
+});
+
+test('Use prompt after the selected template disappears uses the visible fallback', () => {
+  const { store } = mount();
+  act(() => { store.setSelection({ ...store.getSelection(), templateId: 'deleted' }); });
+  fireEvent.click(button('Use prompt'));
+  expect(useAtelierStore.getState().draft.prompt).toBe(template.body);
+});
+
+test('Use prompt keeps image preferences when the host has a temporary fallback', () => {
+  mount({ model: { id: 'temporary', defaultRatio: '1:1', defaultCount: 1 } as Model });
+  const settings = { modelId: 'offline', ratio: '4:5', count: 2 } as const;
+  act(() => { useAtelierStore.getState().setDraft(settings); });
+  fireEvent.click(button('Use prompt'));
+  const { draft } = useAtelierStore.getState();
+  expect(draft).toMatchObject({ ...settings, prompt: template.body });
+  expect(draft.forkModelId).toBeUndefined();
 });
 
 test('locking after another roll binds the displayed seed to the desk', () => {

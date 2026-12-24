@@ -56,8 +56,7 @@ export function SettingsLine({ studio, desk, controls }: Props) {
       onClick={() => { setting(() => {
         const state = useAtelierStore.getState();
         const previous = state.draft.imageSeed;
-        const value = previous?.locked ? previous.value : desk.front ? desk.front.tiles[0]?.seed ?? shown.roll.seed
-          : previous?.value ?? shown.roll.seed;
+        const value = previous?.locked ? previous.value : desk.front?.tiles[0]?.seed ?? shown.roll.seed;
         state.setDraft({ imageSeed: { value, locked: !previous?.locked } });
       }); }}>
       Lock seed{draft.imageSeed?.locked && ' ' + String(draft.imageSeed.value)}

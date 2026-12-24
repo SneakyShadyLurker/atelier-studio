@@ -316,6 +316,118 @@ for (const entry of ['Reopen', 'Templates', 'Prompt Library']) {
   });
 }
 
+test('Brainstorm model choices leave the parked clip untouched', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDesk(page, '&video=1&textModels=1');
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  await desk(page).getByRole('textbox', { name: 'Motion prompt' }).fill('Quiet waves');
+  await action(page, 'Prompt Library').click();
+  await action(page, 'Brainstorm').click();
+  const model = page.locator('[data-brainstorm]').getByRole('button', { name: /Model/ });
+  await model.click();
+  await page.getByRole('option', { name: /Test Alpha/ }).click();
+  await expect(model).toContainText('Test Alpha');
+  await action(page, 'Atelier').click();
+  // From either the draft or the last picture, one step left opens a
+  // picture. Resume the parked draft explicitly and verify both inputs.
+  await page.locator('[data-strip-target]').press('ArrowLeft');
+  await expect(desk(page)).toHaveAttribute('data-source', 'front');
+  await button(page, 'Expand composer').click();
+  await expect(desk(page)).toHaveAttribute('data-source', 'draft');
+  await expect(button(page, 'Source still, selected')).toBeVisible();
+  await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Quiet waves');
+  expect(await requests(page)).toEqual([]);
+});
+
+test('phone deletion leaves a working fallback and a reachable first template', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDesk(page, '&rollWords=3');
+  await visit(page);
+  for (const last of [false, true]) {
+    await action(page, 'Edit').click();
+    await action(page, 'More template actions').click();
+    await page.getByRole('menuitem', { name: 'Delete template' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete template' }).click();
+    if (!last) {
+      await action(page, 'Rolled').click();
+      await expect(sentence(page)).toHaveText('A thoughtful architectural study at blue hour');
+      await action(page, 'Use prompt').click();
+      await expect(desk(page).locator('[data-sentence]')).toHaveText('A thoughtful architectural study at blue hour');
+      await button(page, 'Templates').click();
+      await page.getByText('Architecture study', { exact: true }).click();
+    }
+  }
+  await action(page, 'New template').click();
+  await expect(page.getByRole('textbox', { name: 'Template name' })).toBeFocused();
+});
+
+test('an offline picture keeps exact settings and references through Use prompt and recheck', async ({ page }) => {
+  await openDesk(page, '&settingsLine&fork=offline&refs=1');
+  await visit(page);
+  await expect(roll(page)).toContainText('Check connection is offline');
+  await action(page, 'Use prompt').click();
+  await expect(button(page, 'Model')).toContainText('Check connection');
+  await expect(button(page, 'Generate')).toBeDisabled();
+  await button(page, 'Check again').click();
+  await button(page, 'Generate').click();
+  await expect.poll(async () => (await requests(page))[0]).toMatchObject({
+    modelId: 'preview-offline', count: 2, ratio: '4:5', refImageIds: ['studio-ref-1', 'studio-ref-2'],
+  });
+});
+
+test('a failed reference check can be retried in place before Use prompt', async ({ page }) => {
+  await openDesk(page, '&refs=1');
+  await page.evaluate(() => {
+    const fetch = window.fetch.bind(window);
+    let failed = false;
+    window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
+      const input = args[0];
+      if (!failed && String(input instanceof Request ? input.url : input).includes('/uploads/studio-ref-')) {
+        failed = true;
+        return Promise.resolve(new Response(null, { status: 503 }));
+      }
+      return fetch(...args);
+    }, fetch);
+  });
+  await visit(page);
+  await expect(roll(page)).toContainText('Could not check references.');
+  await expect(action(page, 'Use prompt')).toBeDisabled();
+  await action(page, 'Check again').click();
+  await action(page, 'Use prompt').click();
+  await button(page, 'Generate').click();
+  await expect.poll(async () => (await requests(page))[0]?.refImageIds).toEqual(['studio-ref-1', 'studio-ref-2']);
+});
+
+test('a hidden image lock does not bind the seed for Animate', async ({ page }) => {
+  await openDesk(page, '&video=1');
+  await button(page, 'Lock seed').click();
+  const seed = Number((await button(page, 'Lock seed').innerText()).replace(/\D/g, ''));
+  expect(seed).toBeGreaterThan(0);
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  await expect(button(page, 'Lock seed')).toHaveCount(0);
+  await desk(page).getByRole('textbox', { name: 'Motion prompt' }).fill('Quiet waves');
+  await button(page, 'Animate').click();
+  await expect.poll(async () => (await requests(page))[0]?.modelId).toBe('studio-i2v');
+  const [request] = await requests(page);
+  expect(request?.seed).toEqual(expect.any(Number));
+  expect(request?.seed).not.toBe(seed);
+});
+
+test('a released seed on the desk locks the new roll', async ({ page }) => {
+  await openDesk(page, '&rollWords=3');
+  await visit(page);
+  await action(page, 'Use prompt').click();
+  await button(page, 'Roll').click();
+  await button(page, 'Lock seed').click();
+  await button(page, 'Generate').click();
+  await expect.poll(async () => (await requests(page)).length).toBe(1);
+  const [request] = await requests(page);
+  expect(request?.provenance?.rollSeed).toEqual(expect.any(Number));
+  expect(request?.seed).toBe(request?.provenance?.rollSeed);
+});
+
 test('Use prompt carries the locked image seed across new word choices', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openDesk(page, '&rollWords=3');

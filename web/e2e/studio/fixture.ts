@@ -394,6 +394,12 @@ export function installOfflineResponses(
       studioLibrary.templates.push(created);
       return Promise.resolve(json(created));
     }
+    if (motionParams.has('rollWords') && url.pathname.startsWith('/api/prompts/templates/') && method === 'DELETE') {
+      const id = url.pathname.split('/').pop();
+      if (!studioLibrary.templates.some(template => template.id === id)) return Promise.resolve(json({}, 404));
+      studioLibrary.templates = studioLibrary.templates.filter(template => template.id !== id);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     if (motionParams.has('rollWords') && url.pathname.startsWith('/api/prompts/templates/') && method === 'PATCH') {
       const id = url.pathname.split('/').at(-1);
       const old = studioLibrary.templates.find(item => item.id === id);

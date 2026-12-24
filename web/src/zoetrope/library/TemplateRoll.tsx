@@ -3,7 +3,7 @@ import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { warmTextModel } from '../../api/warmTextModel';
 import { resolveAiFill } from '../../api/aiFill';
-import type { PromptDraftStore } from '../../components/PromptManager/draftStore';
+import { visibleTemplate, type PromptDraftStore } from '../../components/PromptManager/draftStore';
 import TextModelNote from '../../components/TextModelNote';
 import { useAbortableMutation } from '../../hooks/useAbortableMutation';
 import { usePatchTemplate, useTemplatePatchPending } from '../../hooks/usePromptMutations';
@@ -30,6 +30,7 @@ interface Props {
   modelId: string;
   target?: LibraryTarget | undefined;
   unavailable?: string | null;
+  retryReferences?: (() => void) | undefined;
   historical?: string | undefined;
   saved: boolean;
   onSaved: (saved: boolean) => void;
@@ -37,7 +38,7 @@ interface Props {
 
 const state = useAtelierStore.getState;
 
-export function TemplateRoll({ library, store, template, modelId, target, unavailable, historical, saved, onSaved }: Props) {
+export function TemplateRoll({ library, store, template, modelId, target, unavailable, retryReferences, historical, saved, onSaved }: Props) {
   const id = template.id;
   const [initial] = useState(() => firstRoll(id));
   const edits = useSyncExternalStore(store.subscribe, () => store.getTemplate(id));
@@ -139,7 +140,7 @@ export function TemplateRoll({ library, store, template, modelId, target, unavai
   function selected() {
     const selection = store.getSelection();
     return state().view.kind === 'prompts' && state().promptManagerTab === 'templates'
-      && selection.newTemplateName === null && (selection.templateId ?? library.templates[0]?.id) === id
+      && selection.newTemplateName === null && visibleTemplate(library.templates, selection.templateId)?.id === id
       && (!edited || store.getTemplate(id)?.body === body);
   }
   function live() {
@@ -235,7 +236,7 @@ export function TemplateRoll({ library, store, template, modelId, target, unavai
       store.clearTemplateIfUnchanged(id, edits);
       if (destination.current !== modelId || state().libraryVisit !== visit || state().view.kind !== 'prompts' ||
           (changed && changed.body !== body) || selected.newTemplateName !== null ||
-          (selected.templateId ?? library.templates[0]?.id) !== id || state().promptManagerTab !== 'templates' ||
+          visibleTemplate(library.templates, selected.templateId)?.id !== id || state().promptManagerTab !== 'templates' ||
           (store.getRoll(id) ?? initial) !== draft || !sameDesk(state().draft, before)) {
         state().addToast('Saved. Your current prompt was kept.', 'soft');
         setConfirm(null);
@@ -298,6 +299,9 @@ export function TemplateRoll({ library, store, template, modelId, target, unavai
       {sentence.warnings.map((message, index) => <p role="status" key={String(index)}>{message}</p>)}
       {problem && <p role="alert">{length > MAX_PROMPT_CHARS ? 'Shorten this prompt before using it.' : 'Finish the text to roll.'}</p>}
       {unavailable && <p role="status">{unavailable}</p>}
+      {retryReferences && <button type="button" onClick={retryReferences}>Check again</button>}
+      {!unavailable && target?.front && target.model.availability?.ok === false &&
+        <p role="status">{target.model.name} is offline. You can prepare this edit now and generate when it's back.</p>}
       <RollWords axes={axes} sentence={sentence} library={library} draft={{ ...draft, pins }} patch={patch} />
     </div>
     {confirm ? <div ref={question} className={styles.question} role="group" aria-label="Confirm choice"

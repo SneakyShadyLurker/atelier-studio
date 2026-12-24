@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { PromptPickerDraft } from '../../store/atelier';
-import type { ListOptionDraft } from '@atelier/shared';
+import type { ListOptionDraft, PromptTemplate } from '@atelier/shared';
 import { registerUnsavedWork } from '../../lib/preloadRecovery';
 import type { TemplateReview } from './templateReview';
 import { remapReviewKeys, type ListReview } from './listReviewKeys';
@@ -158,6 +158,12 @@ export interface PromptSelection {
   readonly newTemplateName: string | null;
 }
 
+// A deletion can leave the stored id behind. The editor and all roll
+// actions, including a late save, must agree on the visible template.
+export function visibleTemplate(templates: readonly PromptTemplate[], id: string | null) {
+  return templates.find(template => template.id === id) ?? templates[0] ?? null;
+}
+
 function sameDraft<T>(a: T | undefined, b: T): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
@@ -214,6 +220,7 @@ export class PromptDraftStore {
         (this.templates.has('new') || this.templateReviews.has('new'))) {
       this.parkedName = current.newTemplateName;
     }
+    if (next.newTemplateName !== null) this.parkedName = null;
     this.selection = { ...next };
     this.notify();
   }
@@ -251,7 +258,11 @@ export class PromptDraftStore {
     this.templates.set(id, draft);
     this.notify();
   }
-  deleteTemplate(id: string): void { if (this.templates.delete(id)) this.notify(); }
+  deleteTemplate(id: string): void {
+    if (!this.templates.delete(id)) return;
+    if (id === 'new' && !this.templateReviews.has(id)) this.parkedName = null;
+    this.notify();
+  }
   clearTemplateIfUnchanged(id: string, submitted: TemplateDraft): void {
     if (sameDraft(this.templates.get(id), submitted)) this.deleteTemplate(id);
   }
@@ -261,7 +272,11 @@ export class PromptDraftStore {
     this.templateReviews.set(id, review);
     if (added) this.notify();
   }
-  deleteTemplateReview(id: string): void { if (this.templateReviews.delete(id)) this.notify(); }
+  deleteTemplateReview(id: string): void {
+    if (!this.templateReviews.delete(id)) return;
+    if (id === 'new' && !this.templates.has(id)) this.parkedName = null;
+    this.notify();
+  }
   moveTemplate(from: string, to: string): void {
     const draft = this.templates.get(from);
     if (draft) this.templates.set(to, draft);

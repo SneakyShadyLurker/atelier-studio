@@ -335,7 +335,8 @@ export function useRollQueueSubmit({
     });
     const picker = store().promptPickerDraft;
     const lockedSeed = options.target
-      ? currentDraft.imageSeed?.locked ? currentDraft.imageSeed.value : null
+      ? currentDraft.imageSeed?.locked && !effectiveModel?.outputsVideo && !effectiveModel?.supportsI2V
+        ? currentDraft.imageSeed.value : null
       : picker.lockSeed ? picker.seed : null;
     const shown = options.shown;
     const committed = shown ? commitRoll(shown, currentDraft, library?.templates, lockedSeed) : null;

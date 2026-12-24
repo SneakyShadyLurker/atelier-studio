@@ -102,7 +102,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   const modelId = fork || draft.modelId === draft.forkModelId ? draft.modelId : studio.effectiveModelId;
   const model = modelById.get(modelId);
   const warning = missing && missingInputs(missing.source && !!model?.supportsI2V && !draft.i2vSourceUploadId, missing.references);
-  const ratio = fork ? front?.ratio ?? studio.effectiveRatio : studio.effectiveRatio;
+  const ratio = draft.modelId === draft.forkModelId ? draft.ratio ?? studio.effectiveRatio : studio.effectiveRatio;
   const duration = fork ? front?.durationFrames : studio.effectiveDuration;
   const settingError = modelsQuery.isSuccess && !model ? 'Choose an available model.'
     : model && !model.supportedRatios.includes(ratio) ? 'Choose a supported ratio.' : null;

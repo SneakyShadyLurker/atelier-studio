@@ -109,15 +109,21 @@ export function TemplateWorkspace({ studio, store, library, template, arrival, c
   const { effectiveModelId, models } = studio;
   const origin = useAtelierStore(s => s.libraryVisit?.front);
   const lastImage = useAtelierStore(s => s.draft.lastImageModelId);
-  const images = models.filter(m => !m.outputsVideo && !m.supportsI2V && !m.requiresKey && m.availability?.ok !== false);
-  const pictured = images.find(m => m.id === origin?.modelId);
-  const model = pictured ?? images.find(m => m.id === effectiveModelId)
+  const [ideaModel, setIdeaModel] = useState<string>();
+  const imageModels = models.filter(m => !m.outputsVideo && !m.supportsI2V);
+  const images = imageModels.filter(m => !m.requiresKey && m.availability?.ok !== false);
+  const pictured = imageModels.find(m => m.id === origin?.modelId);
+  const deskModel = images.find(m => m.id === effectiveModelId)
     ?? images.find(m => m.id === lastImage) ?? images[0];
+  const model = pictured ?? deskModel;
+  const ideas = images.find(m => m.id === ideaModel) ?? deskModel;
+  const selected = studio.modelById.get(studio.draftSettings.modelId) ?? studio.effectiveModel;
+  const replaceVideo = !!selected?.outputsVideo || !!selected?.supportsI2V || !!studio.effectiveModel?.outputsVideo;
   const front = pictured ? origin : undefined;
   const refs = useReferences(front);
   const unavailable = !model ? 'No image model available' : refs.pending ? 'Checking references…'
     : refs.error ? 'Could not check references.' : refs.missing.size ? 'Some references are no longer available.' : null;
-  const choices = models.filter(model => !model.outputsVideo).map(model => ({
+  const choices = imageModels.map(model => ({
     label: model.name, value: model.id, group: model.backend === 'local' ? 'Local' : 'Cloud',
     mossLayout: (model.mossLayout === true || model.ideogramLayout === true) && !model.requiresReferenceImages,
     ...(model.requiresKey ? { hint: 'Needs your API key' } : model.availability?.ok === false ? { hint: 'Offline' } : {}),
@@ -158,18 +164,19 @@ export function TemplateWorkspace({ studio, store, library, template, arrival, c
         onClick={() => { choose('roll'); }}>Rolled</button>}
     </div>
     {page === 'brainstorm' ? <div className={styles.brainstorm} data-brainstorm="">
-      <BrainstormPhase library={library} modelOptions={choices} modelId={effectiveModelId}
+      <BrainstormPhase library={library} modelOptions={choices} modelId={ideas?.id ?? ''}
         onModelChange={id => {
           const model = studio.modelById.get(id);
           if (model?.requiresKey) { state().openByok(); return; }
           if (model?.availability?.ok === false) { state().addToast('This model is offline.', 'soft'); return; }
-          studio.onModelChange(id);
+          setIdeaModel(id);
         }}
         navigateToTextModels={goToTextModels} onBack={() => { choose('list'); }} />
     </div> : <>
       {template && <TemplateRoll key={template.id} template={template} library={library} store={store}
         saved={arrival.saved} onSaved={arrival.setSaved} modelId={model?.id ?? effectiveModelId}
-        target={model ? { model, ...(front ? { front } : {}) } : undefined} unavailable={unavailable}
+        target={model ? { model, replaceVideo, ...(front ? { front } : {}) } : undefined} unavailable={unavailable}
+        retryReferences={refs.error ? refs.retry : undefined}
         historical={arrival.historical} />}
       {children && <div className={styles.edit} data-template-editor="">{children}</div>}
       {!children && !template && <div>

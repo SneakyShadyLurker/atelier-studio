@@ -47,7 +47,7 @@ import TextModelNote from '../TextModelNote';
 import ListEditor from './ListEditor';
 import SettingsPanel from './SettingsPanel';
 import TemplateEditor from './TemplateEditor';
-import { PromptDraftStore, usePromptDraftStore, type PromptSelection } from './draftStore';
+import { PromptDraftStore, usePromptDraftStore, visibleTemplate, type PromptSelection } from './draftStore';
 import styles from './index.module.css';
 import btn from '../../styles/buttons.module.css';
 
@@ -234,13 +234,12 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
   };
   const lists = library?.variableLists ?? [];
   const dimensions = library?.dimensions ?? [];
-  const templateById = new Map(templates.map((template) => [template.id, template]));
   const listById = new Map(lists.map((list) => [list.id, list]));
   const dimensionById = new Map(dimensions.map((dimension) => [dimension.id, dimension]));
 
   const selectedTemplate = newTemplateName !== null
     ? null
-    : (selectedTemplateId ? templateById.get(selectedTemplateId) : undefined) ?? templates[0] ?? null;
+    : visibleTemplate(templates, selectedTemplateId);
   const selectedList = (selectedListId ? listById.get(selectedListId) : undefined) ?? lists[0] ?? null;
   const selectedDimension = (selectedDimensionId ? dimensionById.get(selectedDimensionId) : undefined) ?? dimensions[0] ?? null;
 
@@ -635,7 +634,7 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
             )}
             {studio ? (
               <TemplateWorkspace studio={studio} library={library} template={selectedTemplate} store={selectionStore}
-                arrival={arrival} onCreate={() => { startCreate('templates'); }}>
+                arrival={arrival} onCreate={() => { arrival.choose('list'); startCreate('templates'); }}>
                 {templateEditor}
               </TemplateWorkspace>
             ) : templateEditor ?? (templatesEmpty ? (

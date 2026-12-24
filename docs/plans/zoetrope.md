@@ -969,6 +969,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Followed the handoff advice for image selection. Templates, Save and Reopen capture the picture when the desk follows it. A global visit uses the current image draft or an available image model. Block Use prompt when no image model is available. Preserve the existing explicit Save and use action and timed Undo. Confirm a video replacement by name. Undo recovers the prior desk, including source, settings and layout, without rolling the queue back or erasing later edits. Leaving the library ends the visit.
 - The Undo test initially looked for Expand after restoring motion. The active draft already showed Edit prompt. Checked the restored source, opened the actual editor and verified its text. Scoped types, lint, 8 library tests with 45 assertions and 3 compiler and fork tests with 13 assertions passed. Eight WebKit cases passed in 26.6 s. Seven final Chromium cases passed in 40.1 s, in addition to the two scope and seed checks. Reopen sent the displayed text, original ratio, both reference ids and image model. The build took 5.39 s and CSP verification passed.
 
+### M5, second review and corrections
+
+- The second review rejected three paths. The old selection blocked the visible template's actions after deletion. Brainstorm could erase the only copy of a parked clip. A temporary fallback could become a permanent model change. All three reproduced. The lost still and motion warrant a further review for data loss.
+- The editor and both submission guards now resolve the same visible template. Brainstorm uses an image model for its own request. Use prompt leaves a draft's image preferences alone. A picture keeps its exact model, count, ratio and checked references through an outage. The library explains the outage and the desk waits for a successful recheck.
+- Fixed five smaller issues too. An image lock follows the new roll and stays out of clips. Phone creation opens the list after the last deletion. A failed reference check offers Check again. A late save retires the old draft name.
+- Three new focused unit cases failed before the fixes and passed after them with seven assertions. Five Chromium regressions reproduced. All six cases including Animate passed in 32.9 s. WebKit passed five and returned to the front picture in the sixth. Chromium returned to Draft, so an assumption about the return position also failed there. The final test steps left to an image and explicitly resumes the parked draft. Both engines verified the still and exact text in 11.9 s. Both also passed the separate global handoff case. Scoped types (321 files), lint, build (3.35 s) and CSP passed.
+
 ## Discovered (not approved)
 
 (none yet)

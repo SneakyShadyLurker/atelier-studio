@@ -34,6 +34,7 @@ export function setLibraryImageSeed(imageSeed: ImageSeed) {
 
 export interface LibraryTarget {
   model: Model;
+  replaceVideo?: boolean;
   front?: Batch;
 }
 
@@ -63,8 +64,9 @@ function installPrompt(before: ComposerDraft, shown: ShownSentence, imageSeed?: 
   const source = front && model ? forkBatch(before, front, { ...shown, body: front.prompt },
     new Map([[model.id, model]]), new Set()).draft : before;
   const applied = patchComposerDraft(source, {
-    ...(model && model.id !== source.modelId ? modelSelectionPatch(model.id, model) : {}),
-    ...(model ? { forkModelId: model.id } : {}),
+    // An effective model may only be a temporary host fallback. Preserve
+    // preferences on an image draft. forkBatch already pins a copied model.
+    ...(!front && target?.replaceVideo && model ? modelSelectionPatch(model.id, model) : {}),
     prompt: shown.body, roll: shown.roll, imageSeed,
   });
   const changedInputs = before.refImages !== applied.refImages;

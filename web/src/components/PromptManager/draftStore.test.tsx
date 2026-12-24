@@ -20,6 +20,21 @@ import {
   type WeightRestore,
 } from './draftStore';
 
+test('a late create cannot donate its parked name to a later template', () => {
+  for (const move of [true, false]) {
+    const store = new PromptDraftStore();
+    const draft = { name: 'Glass', body: 'Old' };
+    store.setSelection({ ...store.getSelection(), newTemplateName: draft.name });
+    store.setTemplate('new', draft);
+    store.setSelection({ ...store.getSelection(), templateId: 'other', newTemplateName: null });
+    expect(store.getParkedName()).toBe('Glass');
+    if (move) store.moveTemplate('new', 'created');
+    else store.clearTemplateIfUnchanged('new', draft);
+    store.setTemplate('new', { name: 'Sky', body: 'Blue' });
+    expect(store.getParkedName()).toBeNull();
+  }
+});
+
 test('a late create clears Resume without losing edits transferred to the saved template', () => {
   for (const edited of [true, false]) {
     const store = new PromptDraftStore();

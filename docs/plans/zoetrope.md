@@ -839,6 +839,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Fixed three observations. Stop saves a frozen variation during Enhance, during a grouped writer call and while waiting to send. Keep paid work and its key, respect Clear and never recover a sent request twice. The second word keeps its menu when selected before the first closes. Only preparation and capacity use the live region.
 - Four unit reproductions failed before the changes. The first menu fixture covered the whole sentence, so the regression test uses the real desk at 1000 by 480, where the second menu closed early. Both browser regressions and two neighboring cases passed in Chromium (4 in 31.1 s) and WebKit (4 in 16.4 s). The queue test saw three requests until Resume, then three with the pictured model, ratio, count and both references. Focused units passed (4 and 14, 138 assertions), including a paid fill behind an unanswered request. Added a missing two-prompt guard in the test after the scoped type check. That case, types and lint passed.
 
+#### M3 review, round 8
+
+- Claude Code Opus 5.6 on xhigh confirmed the earlier fixes and rejected the loss of focus when a writer finishes after the reader moves on. In Pinned, start a fill, step back and select text in another draft. Chromium reproduced a blur on admission. Keep the editor mounted while the picture list changes and make only stale picture actions inert. Five cases per engine passed in 32.1 s, including the same field, no blur, correct selection and continued typing.
+- Fixed three observations. Remember the pictured still model for the return from a video. Follow the design advice to send a pictured H3 script unchanged when the displayed text matches, including after undo. Edited scripts retain T3.2 motion preparation. A failed writer or refused direct press now keeps a separate Not sent row with its own Try again. It survives reload, never joins Generate or Resume and preserves the exact prepared request after a refusal.
+- All six new unit cases failed before the fixes and passed afterward. The browser check then caught Generate counting a held prompt. Exclude it from both the total and the enabled state. The same browser case passed in both engines in 11.2 s, comparing the original and retried request and preserving the next sentence. Ten related queue and script cases passed with 125 assertions. Fixed two test types and one lint finding. Scoped types, changed-file lint and the compiler guard for the changed view passed.
+
 ## Discovered (not approved)
 
 (none yet)

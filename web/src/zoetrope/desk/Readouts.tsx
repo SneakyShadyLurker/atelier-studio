@@ -11,8 +11,12 @@ export function Readouts({ studio, controls, desk }: { studio: Studio; controls:
   const warning = refs.error ? 'Could not check the references.' : refs.pending ? 'Checking references…' : problem;
   const progress = controls.isI2VMode && controls.resolving > 0 && controls.i2vSourceUploadId
     ? 'Composing motion…' : null;
+  const script = model?.promptFormat === 'h3-motion' && desk.draft.forkMotionScript;
+  const motion = script ? (controls.isI2VMode ? desk.draft.motionPrompt : desk.shown.sentence.text) === script
+    ? 'Sent as shown' : 'Formatted before sending' : null;
   const message = modelError ?? (inventory ? 'Models unavailable'
-    : warning ?? progress ?? controls.statusMessage);
+    : warning ?? progress ?? (motion && !controls.dangerTint && !controls.generateDisabled
+      ? [controls.statusMessage, motion].filter(Boolean).join('. ') : controls.statusMessage));
   const danger = controls.dangerTint || !!modelError || !!warning;
   return <div className={styles.readouts}>
     <span id={controls.statusId} role="status" data-tone={danger ? 'danger' : controls.statusTone}

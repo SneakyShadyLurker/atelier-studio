@@ -24,6 +24,7 @@ export interface BufferedFireItem {
   readonly item: FireItem;
   /** Keep completed writer work through Stop, until admission takes over. */
   readonly rememberUnsent?: (item: FireItem | null) => void;
+  readonly holdRefused?: (item?: FireItem) => void;
   /** Ends the press's "preparing" feedback. Idempotent. */
   readonly settle: () => void;
   /** The press's place in the POST order, reserved when it was made. */

@@ -87,6 +87,8 @@ export interface ComposerDraft {
   roll?: SentenceRoll | undefined;
   /** A historical model stays selected until an explicit replacement, even across a reader remount. */
   forkModelId?: string | undefined;
+  /** The pictured clip's finished script. Editing and undoing returns to this exact text. */
+  forkMotionScript?: string | undefined;
   /** Layout coordinates belong only to the exact prompt, model and canvas previewed. */
   ideogram?: { prompt: string; ratio: Ratio; modelId: string; references: string[]; options: IdeogramOptions };
   moss?: { prompt: string; ratio: Ratio; modelId: string; options: MossOptions };
@@ -148,6 +150,8 @@ export interface ComposerDraft {
 export interface QueuedRoll {
   /** A desk sweep waits for the next explicit Generate or Resume, even mid-drain. */
   readonly awaitingPress?: true;
+  /** A refused desk press can be sent only by its own Try again button. */
+  readonly heldForRetry?: true;
   /** Absent on legacy items. A frozen sentence is never parsed again. */
   readonly resolved?: FrozenRoll;
   readonly id: string;
@@ -570,7 +574,10 @@ const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (
   setDraft: (patch) => {
     set((state) => {
       const next = { ...state.draft, ...patch };
-      if (next.modelId !== next.forkModelId) delete next.forkModelId;
+      if (next.modelId !== next.forkModelId) {
+        delete next.forkModelId;
+        delete next.forkMotionScript;
+      }
       if (!('ideogram' in patch) && next.ideogram) {
         if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.ideogram;
         else if (next.prompt !== state.draft.prompt) {

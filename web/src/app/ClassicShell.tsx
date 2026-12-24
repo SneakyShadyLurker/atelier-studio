@@ -1,7 +1,7 @@
 import type { Batch, DoneTile } from '@atelier/shared';
 import { lazy, Suspense, ViewTransition, type ReactNode } from 'react';
 import { COMPOSER_FRAME_UPDATE } from '../lib/composerMotion';
-import { shouldShowComposer } from '../lib/viewChrome';
+import { isFeedView, shouldShowComposer } from '../lib/viewChrome';
 import type { ViewNavDirection } from '../lib/viewNav';
 import Canvas from '../components/Canvas';
 import Composer, { type ComposerProps } from '../components/Composer';
@@ -131,6 +131,7 @@ export function StudioViews({ studio, collectionsPage, strip, desk, onChoosePict
     handleTileAction, handleOpenTile, modelError, historyError, archiveError, isFeedStale,
     mainInert, feedInert, handleCanvasReset,
   } = studio;
+  const switchingFeed = useAtelierStore(state => isFeedView(state.view));
   // Scoped fallback for the lazy full-screen views (Archive, PromptManager):
   // a render or chunk-load error in one of them stays contained — the image
   // list and composer keep their state, and "Back to Unsorted" remounts the view
@@ -167,7 +168,7 @@ export function StudioViews({ studio, collectionsPage, strip, desk, onChoosePict
       <Suspense fallback={<LazyFallback label="Loading view" />}>
       {strip ? (
         <div className={styles.viewSwap} data-testid="feed" data-stale={isFeedStale || undefined}
-          inert={isViewPending || undefined}>
+          inert={(isViewPending && !switchingFeed) || undefined}>
           <ErrorBoundary resetKeys={[canvasResetKey]} fallback={canvasErrorFallback}>
             {strip}
           </ErrorBoundary>

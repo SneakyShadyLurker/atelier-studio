@@ -8,7 +8,6 @@ import { isImeComposing } from '../../lib/ime';
 import { modelSelectionPatch, promptPickerAvailable } from '../../lib/modelSelection';
 import { useAtelierStore } from '../../store/atelier';
 import type { Picture } from '../strip/useStripItems';
-import type { EditorReturn } from '../strip/useEditorReturn';
 import { BatchRow } from './BatchRow';
 import type { DeskEvent, DeskSource } from './deskSource';
 import { GenerateButton } from './GenerateButton';
@@ -30,12 +29,11 @@ interface Props {
   returnFocus: () => void;
   visitDraft?: () => void;
   uploadStill?: Ref<(files: readonly File[]) => Promise<void>>;
-  editorReturn?: EditorReturn | undefined;
   lineup?: { collapsed: boolean; toggle: () => void };
   children: ReactNode;
 }
 
-export function Desk({ studio, editorReturn, picture, first, moving, source, intent, returnFocus, lineup, visitDraft, uploadStill, children }: Props) {
+export function Desk({ studio, picture, first, moving, source, intent, returnFocus, lineup, visitDraft, uploadStill, children }: Props) {
   const draft = source === 'draft' || !picture;
   const front = draft ? undefined : picture.batch;
   const desk = useDesk(studio, front, intent, { lineup: !!lineup, moving });
@@ -46,9 +44,6 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
   const openPicker = useAtelierStore(state => state.pickerOpen);
   const root = useRef<HTMLDivElement>(null);
   const placed = useRef(new WeakSet<HTMLTextAreaElement>());
-  useLayoutEffect(() => {
-    if (draft) editorReturn?.(root.current, setEditing);
-  }, [editorReturn, draft, setEditing, desk.editing]);
   const edit = { desk, preview };
   const card = usePromptCard();
   const controls = useComposerController({

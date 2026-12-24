@@ -250,7 +250,8 @@ export function useComposerController({
   // In I2V mode the generic prompt is hidden and ignored by the video workflow —
   // a present source still is what makes the batch submittable (motion prompt is
   // optional). Otherwise the usual prompt-or-queued rule applies.
-  const hasSubmittableInput = isI2VMode ? Boolean(i2vSourceUploadId) : (promptHasContent || rollQueue.length > 0);
+  const readyRolls = rollQueue.reduce((count, roll) => roll.heldForRetry ? count : count + 1, 0);
+  const hasSubmittableInput = isI2VMode ? Boolean(i2vSourceUploadId) : (promptHasContent || readyRolls > 0);
   // "Nothing in the composer" for desktop auto-minimize — mode-aware, since the
   // video draft lives in motionPrompt + the source still, not prompt/refs.
   const composerHasContent = isI2VMode
@@ -282,9 +283,9 @@ export function useComposerController({
     || sourceUploading || missingI2VSource || missingMotion;
   const generateDisabled = targetDisabled || !hasSubmittableInput || aiFillExceeded;
   const canSubmitNow = !generateDisabled;
-  const totalToFire = rollQueue.length + (promptHasContent ? 1 : 0);
+  const totalToFire = readyRolls + (promptHasContent ? 1 : 0);
   const generateBaseLabel = isExtendMode ? 'Extend' : isI2VMode ? 'Animate' : 'Generate';
-  const showRollCount = !isI2VMode && rollQueue.length > 0;
+  const showRollCount = !isI2VMode && readyRolls > 0;
   const modelOptions = useMemo<readonly ChipSelectOption<string>[]>(() => {
     const local = models.filter((model) => model.backend === 'local');
     const cloud = models.filter((model) => model.backend === 'cloud');

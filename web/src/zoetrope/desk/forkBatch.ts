@@ -85,7 +85,8 @@ export function forkBatch(
   const present = ids.filter(id => !missing.has(id));
   const sourceMissing = !!i2vSourceUploadId && missing.has(i2vSourceUploadId);
   const notices: string[] = [];
-  if (models && !models.has(modelId)) notices.push(RETIRED_MODEL_TOAST);
+  const model = models?.get(modelId);
+  if (models && !model) notices.push(RETIRED_MODEL_TOAST);
   const missingReferences = present.length !== ids.length;
   const unavailable = missingInputs(sourceMissing, missingReferences);
   if (unavailable) notices.push(unavailable);
@@ -95,6 +96,8 @@ export function forkBatch(
     refImages: present.map(reference),
     i2vSourceUploadId: sourceMissing ? undefined : i2vSourceUploadId, motionPrompt,
   };
+  if (model && !model.outputsVideo && !model.supportsI2V) draft.lastImageModelId = modelId;
+  if (model?.promptFormat === 'h3-motion') draft.forkMotionScript = motionPrompt ?? batch.prompt;
   delete draft.provenance;
   delete draft.brainstormDiptych;
   delete draft.moss;

@@ -95,7 +95,7 @@ export interface SentenceTarget {
 interface UseRollQueueSubmitResult {
   submitSentence: (shown: ShownSentence, enhance?: boolean, target?: SentenceTarget) => void;
   submitDraft: () => void;
-  resumeQueue: (target?: SentenceTarget) => void;
+  resumeQueue: (target?: SentenceTarget, retryId?: string) => void;
   /**
    * An Enhance press: the composer prompt resolved with a fresh roll, filled,
    * rewritten through /enhance-prompt, then submitted. The draft is untouched.
@@ -124,6 +124,7 @@ interface SubmitDraftOptions {
   readonly queueOnly?: boolean;
   /** A press on Resume in the queue, distinct from automatic restarts and retry toasts. */
   readonly explicitResume?: boolean;
+  readonly retryId?: string;
   /** Buffered presses to flush, each with its own settings and turn. */
   readonly coalescedItems?: readonly BufferedFireItem[];
   /** The feed pin of the press an internal restart continues. */
@@ -270,6 +271,11 @@ export function useRollQueueSubmit({
     // Clear or a template switch retires this press, including while Resume
     // waits to adopt a standalone replay's unanswered POST.
     const pressEpoch = store().queueEpoch;
+    // A row retry grants no permission to send older paused work. New
+    // presses can still join the owner while this one is running.
+    const { retryId } = options;
+    const pausedAtRetry = retryId ? new Set(store().draft.rollQueue.map(roll => roll.id)) : null;
+    const requested = (roll: QueuedRoll) => roll.heldForRetry ? roll.id === retryId : !pausedAtRetry?.has(roll.id);
     // Resume and a press behind a stopped drain can wait without holding
     // an admission turn. A lost receipt pauses those waiters too.
     const { paused } = sequencer.snapshot();
@@ -405,7 +411,7 @@ export function useRollQueueSubmit({
     }
     // Historical replay never resumes paused work, even when old rolls carry
     // bound settings. It joins an active owner, or admits only its own click.
-    const canTake = (roll: QueuedRoll): boolean => preparedRequest === undefined
+    const canTake = (roll: QueuedRoll): boolean => preparedRequest === undefined && requested(roll)
       && (roll.submission !== undefined || (!roll.awaitingPress && libraryRollsBindable));
     // Snapshot the queue from the LIVE store, not the closed-over draft prop, so
     // a rapid double-submit can't re-fire rolls the first invocation already
@@ -554,7 +560,11 @@ export function useRollQueueSubmit({
       if (libraryPending && (liveTokens.includes('{{var::') || hasAiFillTokens(liveTokens))) {
         addToast('Prompt Library still loading — try again in a moment.', 'soft');
       } else {
-        const resolved = shown?.sentence ?? resolveComposerPrompt(activePrompt, library, nextSeed());
+        // A pictured I2V script may contain literal template grammar.
+        const literalMotion = options.target?.model.supportsI2V && effectiveModelId === currentDraft.forkModelId
+          && currentDraft.forkMotionScript === activePrompt;
+        const resolved = shown?.sentence ?? (literalMotion ? { text: activePrompt, warnings: [] }
+          : resolveComposerPrompt(activePrompt, library, nextSeed()));
         if (resolved.warnings.length > 0) {
           addToast(resolved.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
         }
@@ -567,7 +577,10 @@ export function useRollQueueSubmit({
         } else if (resolvedText.length > 0) {
           const layoutMatches = committed ? committed.resolved === true
             : resolvedText === activePrompt && !hasAiFillTokens(activePrompt);
-          const bound = activeIdeogram && layoutMatches ? {
+          const picturedScript = wantsMotion && options.target && currentDraft.forkModelId === effectiveModelId
+            && currentDraft.forkMotionScript === resolvedText && (!committed || committed.resolved === true);
+          const bound = picturedScript ? { ...submission, wantsMotion: false }
+            : activeIdeogram && layoutMatches ? {
             ...submission, request: { ...submission.request, ideogram: activeIdeogram },
           } : activeMoss && !wantsEnhance ? {
             ...submission, request: {
@@ -578,7 +591,7 @@ export function useRollQueueSubmit({
           activeItem = {
             key: pressKey, text: resolvedText, submission: bound,
             provenance: committed ? committed.provenance : currentDraft.provenance,
-            ...(committed ? { resolved: committed.resolved } : {}),
+            ...(committed ? { resolved: committed.resolved } : literalMotion ? { resolved: true } : {}),
           };
           if (committed) store().setDraft({ roll: committed.next });
         } else {
@@ -639,6 +652,11 @@ export function useRollQueueSubmit({
     // its original position. A sent POST owns its own recovery instead.
     let unsent: FireItem | null = null;
     const rememberUnsent = (item: FireItem | null) => { unsent = item; };
+    const holdRefused = (item: FireItem | null = unsent) => {
+      if (!committed || !item || !owned()) return;
+      const held = { ...composerRoll(item), heldForRetry: true as const };
+      store().setDraft({ rollQueue: insertWaitingRoll(store().draft.rollQueue, held, queuedBeforeHead) });
+    };
     const keepOnStop = (item: FireItem) => {
       if (!committed) return;
       unsent = item;
@@ -689,6 +707,7 @@ export function useRollQueueSubmit({
       coalescedItemsRef.current.push({
         item: activeItem,
         rememberUnsent,
+        holdRefused,
         settle,
         turn: {
           ready: turn.ready,
@@ -895,6 +914,7 @@ export function useRollQueueSubmit({
         await turnOrAbort(turn, pressController.signal);
         // Stop has already saved the unsent variation. Clear or unmount discards it.
         if (!live()) return;
+        if (head === null || 'preserve' in head) holdRefused();
         rememberUnsent(null);
         if (head === null) { addToast(fillError.message ?? "Couldn't prepare the prompt — nothing to generate.", 'error'); return; }
         if ('preserve' in head) return;                                    // quota: toast already shown
@@ -918,7 +938,7 @@ export function useRollQueueSubmit({
         // A saved press joining a drain already counts toward the cap, even
         // when server preparation leaves the text unchanged.
         const paid = savedFill || head.text !== stripCardNotesToken(activeItem.text);
-        const admitted = await admitPrepared(admission, { item: head, paid });
+        const admitted = await admitPrepared(admission, { item: head, paid, holdRefused });
         // A press Stop retired after its POST was sent stays queued, as a
         // stopped drain leaves its rolls, for the next press.
         if (admitted === 'queued') {
@@ -1017,7 +1037,7 @@ export function useRollQueueSubmit({
         makeRequest: makeReq,
         // Read every pass: a Generate press met while the drain runs lifts a
         // bound-only limit (drainLibraryRef).
-        canTake: (roll) => roll.submission !== undefined || (!roll.awaitingPress && drainLibraryRef.current !== null),
+        canTake: roll => requested(roll) && (roll.submission !== undefined || (!roll.awaitingPress && drainLibraryRef.current !== null)),
         get defaultSubmission() { return drainLibraryRef.current ?? undefined; },
         generate,
         addToast,
@@ -1089,8 +1109,9 @@ export function useRollQueueSubmit({
   const submitSentence = useCallback((shown: ShownSentence, enhance = false, target?: SentenceTarget) => {
     void submitDraftAsync(target?.model.supportsI2V ? { target } : { shown, enhance, target });
   }, [submitDraftAsync]);
-  const resumeQueue = useCallback((target?: SentenceTarget) => {
-    void submitDraftAsyncRef.current({ queueOnly: true, explicitResume: true, target });
+  const resumeQueue = useCallback((target?: SentenceTarget, retryId?: string) => {
+    void submitDraftAsyncRef.current(retryId ? { queueOnly: true, boundOnly: true, retryId }
+      : { queueOnly: true, explicitResume: true, target });
   }, []);
   const submitDraft = useCallback(() => { void submitDraftAsync(); }, [submitDraftAsync]);
   const submitEnhanced = useCallback(() => { void submitDraftAsync({ enhance: true }); }, [submitDraftAsync]);

@@ -370,3 +370,84 @@ test('Stop cannot restore a frozen variation discarded by Clear', () => {
   expect(loadRollQueue()).toEqual([]);
   expect(h.requests).toEqual([]);
 });
+
+for (const blank of [false, true]) {
+  test('a refused ' + (blank ? 'filled' : 'direct') + ' variation waits for its own retry with the exact request', async () => {
+    let refused = true;
+    const h = mount(normal + (blank ? ' at {{ai-fill: time}}' : ''), {
+      post: () => refused ? Promise.reject(new ApiError(400, 'Refused')) : Promise.resolve(),
+    });
+    const first = h.shown().sentence.text;
+    act(() => { h.press(); });
+    const next = h.shown().sentence.text;
+    expect(next).not.toBe(first);
+    await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+    const held = state().draft.rollQueue[0];
+    if (!held) throw new Error('Missing refused press');
+    expect(h.requests[0]?.prompt).toBe(held.text);
+    expect(held.submission?.prepared).toBe(true);
+    expect(loadRollQueue()[0]).toEqual(held);
+    expect(h.shown().sentence.text).toBe(next);
+    refused = false;
+    act(() => { h.result.current.resumeQueue(); h.press(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    expect(h.requests[1]?.idempotencyKey).not.toBe(held.id);
+    expect(state().draft.rollQueue).toEqual([held]);
+    state().stashRoll({ id: 'later', text: 'Do not send', source: 'sweep', resolved: true, seed: 1, awaitingPress: true });
+    act(() => { h.result.current.resumeQueue(undefined, held.id); });
+    await waitFor(() => { expect(h.requests).toHaveLength(3); });
+    expect(h.requests[2]).toEqual(h.requests[0]);
+    expect(fills).toHaveLength(blank ? 2 : 0);
+    expect(state().draft.rollQueue.map(roll => roll.id)).toEqual(['later']);
+  });
+}
+
+test('a failed writer keeps the frozen words without replacing later edits', async () => {
+  const h = mount();
+  const writer = globalThis.fetch;
+  globalThis.fetch = Object.assign(() => Promise.reject(new Error('Writer offline')), writer);
+  const first = h.shown().sentence.text;
+  act(() => { h.press(true); state().setDraft({ prompt: 'Later edits' }); });
+  await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+  expect(h.requests).toEqual([]);
+  expect(state().draft.prompt).toBe('Later edits');
+  const held = state().draft.rollQueue[0];
+  expect(held?.text).toBe(first);
+  globalThis.fetch = writer;
+  act(() => { h.result.current.resumeQueue(undefined, held?.id); });
+  await waitFor(() => { expect(h.requests).toHaveLength(1); });
+  expect(h.requests[0]?.prompt).toBe('Paint ' + first);
+});
+
+for (const i2v of [false, true]) {
+  test('a pictured H3 ' + (i2v ? 'animation' : 'video') + ' reuses the script until the words change', async () => {
+    const script = 'Slow pan, then pause.';
+    const video: Model = { ...model, outputsVideo: true, supportsI2V: i2v, promptFormat: 'h3-motion' };
+    const h = mount(script, { model: video });
+    const target = { model: video, ratio: '1:1' as const, duration: undefined };
+    state().setDraft({ modelId: video.id, forkModelId: video.id, forkMotionScript: script,
+      ...(i2v ? { motionPrompt: script, i2vSourceUploadId: 'source' } : {}) });
+    const press = () => { h.result.current.submitSentence(h.shown(), false, target); };
+    act(press);
+    await waitFor(() => { expect(h.requests).toHaveLength(1); });
+    expect(h.requests[0]?.prompt).toBe(script);
+    if (i2v) expect(h.requests[0]?.motionPrompt).toBe(script);
+    expect(rewrites).toEqual([]);
+    const edit = script + ' Hold.';
+    if (i2v) state().setDraft({ motionPrompt: edit });
+    else state().setDraft({ prompt: edit });
+    act(() => {
+      const shown = h.shown();
+      h.result.current.submitSentence(i2v ? shown : { ...shown, body: edit, sentence: resolveSentence(edit, undefined, shown.roll) }, false, target);
+    });
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    expect(rewrites).toEqual([edit]);
+    expect(h.requests[1]?.prompt).toBe('Paint ' + edit);
+    if (i2v) state().setDraft({ motionPrompt: script });
+    else state().setDraft({ prompt: script });
+    act(press);
+    await waitFor(() => { expect(h.requests).toHaveLength(3); });
+    expect(h.requests[2]?.prompt).toBe(script);
+    expect(rewrites).toEqual([edit]);
+  });
+}

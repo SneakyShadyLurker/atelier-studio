@@ -5,7 +5,6 @@ import type { Studio } from '../../app/useStudio';
 import { useRoom } from '../room/useRoom';
 import { useHasDraft } from './EmptyFrame';
 import { Desk } from '../desk/Desk';
-import { useEditorReturn, type EditorReturn } from './useEditorReturn';
 import { deskSource, type DeskEvent, type DeskSource } from '../desk/deskSource';
 import { failureInfo } from '../../components/tile/FailedTile';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
@@ -30,9 +29,6 @@ export default function Strip({ studio }: { studio: Studio }) {
   const feed = useStripItems(batches, history.hasNextPage, effectiveRatio);
   const scope = stripScope(view, debouncedQ);
   const replayFocusRef = useRef<string | null>(null);
-  const editorReturn = useEditorReturn(scope);
-  // The reader remounts on a scope change. Clearing a search to follow
-  // a generation must not take its next roll off the desk.
   const [source, setSource] = useState<DeskSource>('front');
   const intent = useCallback((event: DeskEvent) => { setSource(current => deskSource(current, event)); }, []);
   // Placeholder rows still belong to the previous query. Resolve the
@@ -43,7 +39,7 @@ export default function Strip({ studio }: { studio: Studio }) {
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
   const start = !isFeedStale && reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, saved);
   const pending = history.isLoading || (!batches.length && history.isError);
-  return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={pending ? null : start} replayFocusRef={replayFocusRef} editorReturn={editorReturn} source={source} intent={intent} />;
+  return <Reader studio={studio} scope={scope} feed={feed} start={pending ? null : start} replayFocusRef={replayFocusRef} source={source} intent={intent} />;
 }
 
 interface Props {
@@ -52,12 +48,16 @@ interface Props {
   feed: StripContents;
   start: string | null;
   replayFocusRef: React.RefObject<string | null>;
-  editorReturn?: EditorReturn;
   source: DeskSource;
   intent: (event: DeskEvent) => void;
 }
 
-function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, source, intent }: Props) {
+function openingWindow(feed: StripContents, opening: string) {
+  const first = windowStart(feed.items.findIndex(item => item.tileId === opening), feed.items.length);
+  return feed.items.slice(first, first + WINDOW_SIZE);
+}
+
+function Reader({ studio, scope, feed, replayFocusRef, start, source, intent }: Props) {
   const {
     view, debouncedQ, isFeedStale, isViewPending, canvasHandleRef, reader, handleOpenTile,
     setComposerExpanded, onHistoryLoadMore, onHistoryRetry, historyQuery: history,
@@ -67,14 +67,13 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
   // Keep the draft and controls mounted through loading, failure and retry.
   // Wait for the first real page before consuming a handoff or saving an anchor.
   const [initial, setInitial] = useState(start);
-  if (initial === null && start !== null) setInitial(start);
   const opening = initial ?? DRAFT;
   const [settled, setSettled] = useState(opening);
   const [retry, setRetry] = useState<MediaRetry | null>(null);
   const target = useRef<HTMLButtonElement>(null);
   const returnFocus = useCallback(() => { target.current?.focus({ preventScroll: true }); }, []);
   // A replay can change both scope and search. Only the live destination
-  // can transfer keyboard focus from the reader that was just unmounted.
+  // can transfer keyboard focus from a picture that has left the strip.
   useLayoutEffect(() => {
     if (!live || replayFocusRef.current !== scope) return;
     replayFocusRef.current = null;
@@ -82,24 +81,44 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
   }, [live, replayFocusRef, scope, returnFocus]);
   const [moving, setMoving] = useState(false);
   const [nearStart, setNearStart] = useState(false);
-  const [mounted, setMounted] = useState(() => {
-    const first = windowStart(feed.items.findIndex(item => item.tileId === opening), feed.items.length);
-    return feed.items.slice(first, first + WINDOW_SIZE);
-  });
-  const [downloads] = useState(createDownloadSignal);
-  const [driver] = useState(() => new StripDriver(feed.items, { width: 1, height: 1, touch: false }, opening, {
-    nearStart: setNearStart,
-    window: (_start, _end, items) => { setMounted(current => sameStrip(current, items) ? current : items.slice()); },
-    settled: id => {
-      setSettled(id);
-      downloads.set(false);
-      setMoving(false);
-    },
-  }));
+  const [lastSeen, setLastSeen] = useState(feed.newest);
+  const [mounted, setMounted] = useState(() => openingWindow(feed, opening));
+  // Only the pictures change ownership on a scope switch. A late writer
+  // can clear the search while the next sentence is still being composed.
+  const key = isFeedStale ? 'placeholder' : scope;
+  function openScope() {
+    const downloads = createDownloadSignal();
+    const driver = new StripDriver(feed.items, { width: 1, height: 1, touch: false }, start ?? DRAFT, {
+      nearStart: setNearStart,
+      window: (_start, _end, items) => { setMounted(current => sameStrip(current, items) ? current : items.slice()); },
+      settled: id => {
+        setSettled(id);
+        downloads.set(false);
+        setMoving(false);
+      },
+    });
+    return { key, driver, downloads, items: feed.items };
+  }
+  const [reading, setReading] = useState(openScope);
+  if (reading.key !== key) {
+    setReading(openScope());
+    setInitial(start);
+    setSettled(start ?? DRAFT);
+    setMounted(openingWindow(feed, start ?? DRAFT));
+    setRetry(null);
+    setMoving(false);
+    setNearStart(false);
+    setLastSeen(feed.newest);
+  } else if (initial === null && start !== null) setInitial(start);
+  const { driver, downloads } = reading;
   const shown = useRef(feed.items);
   const lastRemoved = useRef<string | null>(null);
   const restore = useRef<string | null>(null);
   const atEndRef = useRef(false);
+  useLayoutEffect(() => {
+    shown.current = reading.items;
+    lastRemoved.current = restore.current = null;
+  }, [reading]);
   const picture = feed.pictures.get(settled);
   const atEnd = live && !moving && (settled === feed.newest || settled === DRAFT);
 
@@ -262,9 +281,8 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
       onHistoryLoadMore();
     }
   }, [live, nearStart, driver, fetching, history.hasNextPage, history.isFetchingNextPage, history.isFetchNextPageError, onHistoryLoadMore]);
-  const [lastSeen, setLastSeen] = useState(feed.newest);
   const atNewestBatch = picture && picture.batch.id === feed.pictures.get(feed.newest)?.batch.id;
-  if (!moving && (atEnd || atNewestBatch || !feed.pictures.has(lastSeen)) && lastSeen !== feed.newest) {
+  if (reading.key === key && !moving && (atEnd || atNewestBatch || !feed.pictures.has(lastSeen)) && lastSeen !== feed.newest) {
     setLastSeen(feed.newest);
   }
   const unseen = lastSeen !== feed.newest;
@@ -306,7 +324,7 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
   const actions = live && !moving && picture?.tile.status === 'done' &&
     <FrontActions key={settled} driver={driver} studio={studio} tile={picture.tile}
       batch={picture.batch} index={picture.index} open={open} returnFocus={returnFocus} />;
-  return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={!live || undefined}
+  return <section className={styles.page} data-testid="canvas-scroller" aria-label="Pictures" inert={(!live && source !== 'draft') || undefined}
     onClick={event => {
       if (event.detail !== 0) return;
       const state = useAtelierStore.getState();
@@ -324,7 +342,7 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
       }
     }}>
     <h2 className="srOnly">{scopeTitle(view, studio.collectionsQuery.data?.items ?? [])}</h2>
-    <div ref={stage} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
+    <div ref={stage} inert={!live || undefined} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
       <button ref={target} data-strip-target="" type="button" className={styles.target} aria-label={label}
         aria-describedby={actions ? 'picture-keys' : undefined}
         onFocus={event => { if (event.currentTarget.matches(':focus-visible')) stage.current?.removeAttribute('data-touch'); }}
@@ -334,9 +352,9 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{promptSummary(picture.batch)}</span>}</div>
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
-    <Desk studio={studio} uploadStill={uploadStill} editorReturn={live ? editorReturn : undefined} visitDraft={visitDraft} picture={picture} source={source} intent={intent} moving={moving}
+    <Desk studio={studio} uploadStill={uploadStill} visitDraft={visitDraft} picture={live || source === 'front' ? picture : undefined} source={source} intent={intent} moving={moving}
       first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>
-      <div className={styles.actions}>
+      <div className={styles.actions} inert={!live || undefined}>
         {history.isLoading ? <p role="status">Loading pictures</p> : history.isFetchNextPageError
           ? <button type="button" onClick={() => { returnFocus(); onHistoryLoadMore(); }}>Retry older pictures</button>
           : history.isError

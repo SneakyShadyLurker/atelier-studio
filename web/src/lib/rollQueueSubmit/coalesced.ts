@@ -236,7 +236,9 @@ export async function runCoalescedFlush(
       // Stop retires a press still waiting for its turn at once.
       await turnOrAbort(buffered.turn, flushSignal);
       // Stop already recovered any owned desk sentence. Never replay a sent POST.
-      if (flushSignal.aborted || outcome === undefined || !buffered.live()) return;
+      if (flushSignal.aborted || !buffered.live()) return;
+      if (!outcome || 'preserve' in outcome) buffered.holdRefused?.();
+      if (outcome === undefined) return;
       buffered.rememberUnsent?.(null);
       if (outcome === null) {
         ctx.addToast(failureMessages.get(buffered) ?? PREPARE_FAILED_TOAST, 'error');
@@ -259,7 +261,7 @@ export async function runCoalescedFlush(
       // Preparation is over; waiting for the server's answer is not.
       buffered.settle();
       // A coalesced press carries ai-fill: a queued copy keeps the fill paid for.
-      const admitted = await admitPrepared(admissionFor(buffered), { item: outcome, paid: true });
+      const admitted = await admitPrepared(admissionFor(buffered), { item: outcome, paid: true, holdRefused: buffered.holdRefused });
       if (admitted === 'capacity') onQueued(buffered, true);
       else if (admitted === 'queued') {
         ctx.addToast('Added to the queue.', 'soft');

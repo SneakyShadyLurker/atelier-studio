@@ -7,6 +7,7 @@ import { I } from '../icons/I';
 import styles from './index.module.css';
 
 function rollLabel(roll: QueuedRoll): string {
+  if (roll.heldForRetry) return 'Not sent. ' + roll.text;
   return roll.text || 'Retry AI Fill prompt';
 }
 
@@ -19,6 +20,8 @@ interface RollQueueListProps {
    */
   liveRolls?: readonly QueuedRoll[];
   onRemove: (id: string) => void;
+  onRetry?: (id: string) => void;
+  retryDisabled?: boolean;
   onReorder: (fromIdx: number, toIdx: number) => void;
   onClear: () => void;
   pinnedHeaderRow?: ReactNode;
@@ -31,6 +34,8 @@ export default function RollQueueList({
   rolls,
   liveRolls = rolls,
   onRemove,
+  onRetry,
+  retryDisabled,
   onReorder,
   onClear,
   pinnedHeaderRow,
@@ -110,7 +115,12 @@ export default function RollQueueList({
           >
             <span className={styles.drag} aria-hidden="true"><I.grip /></span>
             <span className={styles.prompt}>{rollLabel(roll)}</span>
-            <span className={styles.seed}>Seed {roll.seed}</span>
+            {roll.heldForRetry && onRetry
+              ? <button type="button" className={styles.clear} disabled={retryDisabled}
+                  aria-label={'Try again, ' + roll.text.slice(0, 32)}
+                  onPointerDown={event => { event.stopPropagation(); }}
+                  onClick={() => { onRetry(roll.id); }}>Try again</button>
+              : <span className={styles.seed}>Seed {roll.seed}</span>}
             <button
               type="button"
               className={styles.remove}

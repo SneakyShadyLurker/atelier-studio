@@ -65,11 +65,9 @@ export function useStripInput({ driver, enabled, manual, open, move, returnFocus
   }, [enabled, driver, manual, returnFocus]);
 
   useLayoutEffect(() => {
-    if (!enabled) {
-      press.current = null;
-      draftTap.current = false;
-      driver.release(performance.now(), true);
-    }
+    press.current = null;
+    draftTap.current = false;
+    if (!enabled) driver.release(performance.now(), true);
   }, [driver, enabled]);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {

@@ -99,3 +99,17 @@ test('outer spaces do not detach a verified past picture from its template', () 
   expect(picture.body).toBe(body);
   expect(picture.sentence.text).toBe(batch.prompt);
 });
+
+test('return from video remembers the pictured still and a pictured motion script remains identifiable', () => {
+  const previous = { ...initialAtelierState.draft, lastImageModelId: 'other' };
+  const still = { id: batch.modelId } as Model;
+  const video: Model = { ...still, id: 'video', outputsVideo: true, promptFormat: 'h3-motion' };
+  const models = new Map([[still.id, still], [video.id, video]]);
+  const shot = forkBatch(previous, batch, batchSentence(batch, undefined), models, new Set()).draft;
+  expect(shot.lastImageModelId).toBe(still.id);
+  const clip = { ...batch, modelId: video.id, motionPrompt: 'Slow pan' };
+  const motion = forkBatch(shot, clip, batchSentence(clip, undefined), models, new Set()).draft;
+  expect(motion.lastImageModelId).toBe(still.id);
+  expect(motion.forkMotionScript).toBe(clip.motionPrompt);
+  expect(forkBatch(motion, batch, batchSentence(batch, undefined), models, new Set()).draft.forkMotionScript).toBeUndefined();
+});

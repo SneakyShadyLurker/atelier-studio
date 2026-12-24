@@ -6,6 +6,7 @@ export const VIDEO_DRAFT_RESET = {
   i2vSourceUploadId: undefined,
   i2vSourcePrompt: undefined,
   motionPrompt: undefined,
+  forkMotionScript: undefined,
   extendsTileId: undefined,
   extendPrevPrompt: undefined,
 } as const satisfies Partial<ComposerDraft>;

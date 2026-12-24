@@ -1,6 +1,8 @@
 import type { DoneTile } from '@atelier/shared';
 import { memo, useCallback, useLayoutEffect, useState } from 'react';
 import type { Studio } from '../../app/useStudio';
+import { sequenceMasterUrl } from '../../api/sequences';
+import { isSequenceTail } from '../../lib/videoSequences';
 import ClipFrame from '../../components/tile/ClipFrame';
 import { useTileMedia } from '../../hooks/useTileMedia';
 import { useAtelierStore } from '../../store/atelier';
@@ -32,19 +34,21 @@ function MediaError({ id, retry, onRetry }: MediaRetry & Pick<Media, 'onRetry'>)
 
 interface PosterProps extends Media {
   tile: DoneTile;
+  batch: Picture['batch'] | undefined;
   preview: string | undefined;
   develop: boolean;
   onDeveloped: () => void;
 }
 
-function Poster({ tile, preview, front, downloads, onRetry, develop, onDeveloped }: PosterProps) {
+function Poster({ tile, batch, preview, front, downloads, onRetry, develop, onDeveloped }: PosterProps) {
   const {
     source, attachImage, ready, mediaFailed, mediaAttempt, isVideo, poster, retryMedia, videoFailed,
   } = useTileMedia(tile, front, downloads);
   if (mediaFailed) return front ? <MediaError id={tile.id} retry={retryMedia} onRetry={onRetry} /> : null;
   if (isVideo) return <>
     {poster && <img src={poster} alt="" draggable={false} decoding="async" />}
-    {front && <ClipFrame front src={tile.url} poster={poster} mediaKey={mediaAttempt} onMediaError={videoFailed} />}
+    {front && <ClipFrame front src={batch?.sequence?.masterStatus === 'ready' && isSequenceTail(batch)
+      ? sequenceMasterUrl(batch.sequence.id) : tile.url} poster={poster} mediaKey={mediaAttempt} onMediaError={videoFailed} />}
   </>;
   return <div className={styles.print} data-ready={ready || undefined}>
     {preview && <img src={preview} alt="" draggable={false} data-partial="" />}
@@ -89,7 +93,7 @@ export const Slit = memo(function Slit({ item, picture, driver, front, moving, d
       isVideo={isVideo} preview={preview} moving={moving} front={front} returnFocus={returnFocus} />}
     {picture && tile?.status === 'failed' && <Failure batch={picture.batch} tile={tile} front={front}
       returnFocus={returnFocus} onAction={onAction} />}
-    {tile?.status === 'done' && <Poster downloads={downloads} tile={tile} preview={preview} front={front}
+    {tile?.status === 'done' && <Poster batch={picture?.batch} downloads={downloads} tile={tile} preview={preview} front={front}
       develop={develop} onDeveloped={onDeveloped} onRetry={onRetry} />}
   </div>;
 });

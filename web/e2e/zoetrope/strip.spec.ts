@@ -233,6 +233,7 @@ test('a failed page leaves the loaded row in place and Retry prepends without a 
   await retry.click();
   await expect(strip(page).locator('[data-tile="studio-extra-tile-111-2"]')).toHaveCount(1);
   await expect(retry).toHaveCount(0);
+  await expect(focus(page)).toBeFocused();
   expect(await held.evaluate(state => state.cursors)).toEqual(['30', '30']);
   await atRest(page, 'studio-extra-tile-116-2');
   expect(await box(page)).toEqual(before);

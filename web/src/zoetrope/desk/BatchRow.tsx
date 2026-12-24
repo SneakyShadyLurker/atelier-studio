@@ -4,7 +4,7 @@ import { BatchPanels } from '../../components/Batch/BatchPanels';
 import { RelativeTime } from '../../components/Batch/RelativeTime';
 import { I } from '../../components/icons/I';
 import { stopFollowing } from '../strip/useStripFollow';
-import { useBatchActions } from '../../hooks/useBatchActions';
+import { useBatchControls } from '../../hooks/useBatchActions';
 import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
 import { sequenceChipLabel, storyChipLabel } from '../../lib/videoSequences';
 import { useAtelierStore } from '../../store/atelier';
@@ -22,9 +22,9 @@ interface Props {
 function BatchRow({ studio, picture, returnFocus, first }: Props) {
   const { batch } = picture;
   const { view, debouncedQ, promptsEnabled, modelById, handleBatchAction: act, collectionsQuery } = studio;
-  const actions = useBatchActions({
+  const actions = useBatchControls({
     batch, activeView: view, q: debouncedQ, promptsEnabled, modelById, onBatchAction: act, directActions: true,
-  });
+  }, studio.stripExtension);
   const {
     moveBtnRef, moveOpen, openMove, moreOpen, setMoreOpen, moreBtnRef, hasMoreItems, togglePin,
     promptTruncated, setPromptTruncated, promptOpen, setPromptOpen, batchModel,

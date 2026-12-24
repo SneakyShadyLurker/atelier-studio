@@ -1,3 +1,4 @@
+import { captionText } from '../../lib/captionText';
 import { isVideoMime } from '@atelier/shared';
 import type { ComponentType, CSSProperties } from 'react';
 import { createElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -137,7 +138,8 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   const showingVideo = showingMaster || (tile !== undefined && activeRefImageId === null && isVideoMime(tile.mime));
   const thumbSrc = showingMaster || activeRefImageId ? undefined : tile?.thumbUrl;
   const fittedRatio = getRatioDefinition(batch.ratio);
-  const promptPreview = `${batch.prompt.slice(0, 120)}${batch.prompt.length > 120 ? '…' : ''}`;
+  const prompt = zoetrope ? captionText(batch.prompt) ?? batch.prompt : batch.prompt;
+  const promptPreview = `${prompt.slice(0, 120)}${prompt.length > 120 ? '…' : ''}`;
   const imageContext = `prompt: ${promptPreview}`;
   const dialogLabel = showingMaster
     ? `Sequence master preview, ${master.durationLabel}`

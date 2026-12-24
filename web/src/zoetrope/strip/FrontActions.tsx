@@ -3,7 +3,6 @@ import { useCallback, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import type { Studio } from '../../app/useStudio';
 import { PictureActions } from '../../components/tile/ImageTile/TileActions';
 import { tileHandoffs } from '../../hooks/useBatchActions';
-import { useExtendFromTile } from '../../hooks/useExtendFromTile';
 import { findI2VModel } from '../../lib/i2v';
 import { canExtendVideoTile } from '../../lib/videoSequences';
 import { useAtelierStore } from '../../store/atelier';
@@ -31,7 +30,7 @@ export function FrontActions({ studio, batch, tile, index, driver, open, returnF
   const video = isVideoMime(tile.mime);
   const i2v = findI2VModel(studio.modelById.values());
   const handoffs = tileHandoffs(batch, tile, i2v !== undefined);
-  const { pendingTileId, extendFromTile } = useExtendFromTile();
+  const { pendingTileId, extendFromTile } = studio.stripExtension;
   const creatingCard = useAtelierStore(state => state.cardPendingTileIds.has(tile.id));
 
   useLayoutEffect(() => {

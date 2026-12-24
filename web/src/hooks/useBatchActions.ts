@@ -7,7 +7,7 @@ import { findI2VModel } from '../lib/i2v';
 import { runWhenReachable } from '../lib/focus';
 import { canExtendVideoTile } from '../lib/videoSequences';
 import type { AppView } from '../store/atelier';
-import { useExtendFromTile } from './useExtendFromTile';
+import { useExtendFromTile, type ExtendFromTileResult } from './useExtendFromTile';
 import { useIsPhone } from './useIsPhone';
 import { useTogglePin } from './useTogglePin';
 
@@ -31,9 +31,14 @@ export function tileHandoffs(batch: Batch, tile: DoneTile, i2vAvailable: boolean
   };
 }
 
-export function useBatchActions({
+export function useBatchActions(options: Options) {
+  const extension = useExtendFromTile();
+  return useBatchControls(options, extension);
+}
+
+export function useBatchControls({
   batch, activeView, q, modelById, promptsEnabled, onBatchAction, directActions = false,
-}: Options) {
+}: Options, extension: ExtendFromTileResult) {
   const [moveOpen, setMoveOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -68,7 +73,7 @@ export function useBatchActions({
   const moveAnchorRef = useRef<HTMLButtonElement | null>(null);
   const isPhone = useIsPhone();
   const togglePin = useTogglePin({ activeView, q });
-  const { pendingTileId: extendingTileId, extendFromTile } = useExtendFromTile();
+  const { pendingTileId: extendingTileId, extendFromTile } = extension;
   const batchModel = modelById.get(batch.modelId);
   // Any registered image→video model makes the Animate action eligible (it is
   // hidden on tiles that are already video). Derived from the same model map

@@ -28,13 +28,17 @@ export default function Strip({ studio }: { studio: Studio }) {
   const feed = useStripItems(batches, history.hasNextPage, effectiveRatio);
   const scope = stripScope(view, debouncedQ);
   const replayFocusRef = useRef<string | null>(null);
-  const saved = useAtelierStore(state => state.stripAnchors.get(scope));
+  // Placeholder rows still belong to the previous query. Resolve the
+  // front against that query's anchor until the new rows are available.
+  const [loadedScope, setLoadedScope] = useState(scope);
+  if (!isFeedStale && scope !== loadedScope) setLoadedScope(scope);
+  const saved = useAtelierStore(state => state.stripAnchors.get(isFeedStale ? loadedScope : scope));
   if (history.isLoading) return <p role="status">Loading pictures</p>;
   if (!batches.length && history.isError) return <div role="status">
     <p>{studio.historyError}</p><button type="button" onClick={studio.onHistoryRetry}>Retry</button>
   </div>;
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
-  const start = reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, saved);
+  const start = !isFeedStale && reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, saved);
   return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={start} replayFocusRef={replayFocusRef} />;
 }
 
@@ -91,7 +95,7 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
   const begin = useCallback(() => {
     // A followed arrival can replace the focused row even without a
     // motion frame. Transfer focus before the row goes inert or unmounts.
-    if (document.activeElement?.closest('[data-desk-batch]')) returnFocus();
+    if (document.activeElement?.closest('[data-desk-batch], [data-strip] [data-tile]')) returnFocus();
     atEndRef.current = false;
     downloads.set(true);
     setMoving(true);
@@ -302,9 +306,9 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
       first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>
       <div className={styles.actions}>
         {history.isFetchNextPageError
-          ? <button type="button" onClick={onHistoryLoadMore}>Retry older pictures</button>
+          ? <button type="button" onClick={() => { returnFocus(); onHistoryLoadMore(); }}>Retry older pictures</button>
           : history.isError
-            ? <p role="status">{studio.historyError}<button type="button" onClick={onHistoryRetry}>Retry</button></p>
+            ? <p role="status">{studio.historyError}<button type="button" onClick={() => { returnFocus(); onHistoryRetry(); }}>Retry</button></p>
             : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
                 stopFollowing();
                 returnFocus();

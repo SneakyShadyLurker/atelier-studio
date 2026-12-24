@@ -38,6 +38,7 @@ import { useTooltipDismiss } from '../hooks/useTooltipDismiss';
 import { useModels } from '../hooks/useModels';
 import { useAnimateFromTile, useUploadTileSource } from '../hooks/useAnimateFromTile';
 import { useCancel } from '../hooks/useCancel';
+import { useExtendFromTile } from '../hooks/useExtendFromTile';
 import { useEditFromTile } from '../hooks/useEditFromTile';
 import { useCharacterCardFromTile } from '../hooks/useCharacterCardFromTile';
 import { useEphemera } from '../hooks/useEphemera';
@@ -238,6 +239,7 @@ export function useStudio() {
     void fetchNextArchive({ cancelRefetch: false });
   }, [fetchNextArchive]);
   const generate = useGenerate(modelById);
+  const stripExtension = useExtendFromTile('strip');
   const editFromTile = useEditFromTile();
   const animateFromTile = useAnimateFromTile();
   const uploadTileSource = useUploadTileSource();
@@ -750,7 +752,7 @@ export function useStudio() {
     setClearTarget, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
     storySource, setStorySource, cardTile, setCardTile, composerResetKey, setComposerResetKey,
     canvasResetKey, modelsQuery, models, modelById, debouncedQ, historyQuery, archiveQuery,
-    collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, ephemera,
+    collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, stripExtension, ephemera,
     createCardFromTile, handleCreateCardTile, handleAnimateTile, handleTellStoryTile, deleteBatch,
     deleteTile, discardTailMutate, permanentDelete, purgeArchive, download, theme, toggleTheme,
     sidebarCollapsed, toggleSidebarCollapsed, isPhone, batches, archivedCount, emptyArchiveCount,

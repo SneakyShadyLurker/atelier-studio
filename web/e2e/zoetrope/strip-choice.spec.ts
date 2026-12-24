@@ -98,6 +98,10 @@ test('the strip and its announcement speak the caption', async ({ page }) => {
   await expect(target(page)).toHaveAccessibleName('Open Picture 2 of 2, ' + prompt.slice(0, 80));
   await expect(strip(page).locator('[data-front]')).toHaveAccessibleName('Picture 2 of 2, ' + prompt.slice(0, 80));
   await expect(page.getByRole('status').filter({ hasText: prompt.slice(0, 80) })).toHaveCount(1);
+  await target(page).press('Enter');
+  const viewer = page.getByRole('dialog', { name: /preview, 2 of 2/ });
+  await expect(viewer).toHaveAccessibleName(new RegExp(prompt.slice(0, 40)));
+  await expect(viewer).not.toHaveAccessibleName(/high_level_description/);
 });
 
 test('mouse dwell still selects a sibling after Copy', async ({ page }) => {
@@ -266,3 +270,51 @@ for (const pinned of [true, false]) {
     await expect(strip(page)).toHaveAttribute('data-rest', latest);
   });
 }
+
+test('loading a new scope keeps the previous front and leaves the desk folded', async ({ page }) => {
+  await start(page);
+  await target(page).press('ArrowLeft');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  const held = await page.evaluateHandle(() => {
+    const original = window.fetch.bind(window);
+    const state = { release: (): void => { throw new Error('No request to release'); }, unfolded: false };
+    const composer = document.querySelector('#atelier-composer');
+    if (!composer?.hasAttribute('data-collapsed')) throw new Error('Expected the docked Composer');
+    const observer = new MutationObserver(() => {
+      if (!composer.hasAttribute('data-collapsed')) state.unfolded = true;
+    });
+    observer.observe(composer, { attributes: true, attributeFilter: ['data-collapsed'] });
+    window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
+      const [input] = args;
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.includes('/api/history?') || !url.includes('pinned=true')) return original(...args);
+      return new Promise<Response>(resolve => {
+        state.release = () => { resolve(original(...args)); };
+      });
+    }, original);
+    return state;
+  });
+  await action(page, 'Scope, Unsorted').click();
+  await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
+  await expect(page.locator('[data-stale] [data-strip]')).toBeVisible();
+  expect(await held.evaluate(value => value.unfolded)).toBe(false);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await held.evaluate(value => { value.release(); });
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
+});
+
+test('a followed arrival returns keyboard focus when Cancel goes away', async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => { window.__studioMotion?.insert('working', 2); });
+  await action(page, 'Newer pictures').click();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'working-tile');
+  const cancel = strip(page).getByRole('button', { name: 'Cancel generation' });
+  await cancel.focus();
+  await expect(cancel).toBeFocused();
+  await queue(page, 'following');
+  await queue(page, 'accepted');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'queued-tile');
+  await expect(target(page)).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'working-tile');
+});

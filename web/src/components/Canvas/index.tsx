@@ -12,7 +12,7 @@ import type { ReaderHandoff, ReaderPosition } from '../../lib/readerPosition';
 import { scopeTitle } from '../../lib/viewChrome';
 import { useAtelierStore, type AppView } from '../../store/atelier';
 import BatchView, { type BatchAction, type TileAction, type TileHandoff } from '../Batch';
-import { PrependPin } from '../PrependPin';
+import { PrependPin, prependedRows } from '../PrependPin';
 import { FeedRefreshStatus, InfiniteStatus, useStatusFootprint } from '../InfiniteStatus';
 import { JumpToLatest } from '../JumpToLatest';
 import { feedChangedBelow, snapshotFeedEnd, type LeftEndSnapshot } from '../JumpToLatest/marker';
@@ -396,6 +396,15 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   });
   useLayoutEffect(() => { followNewest(); }, [newestBatchId]);
 
+  // While the older page is waiting for its transition, a layout pass
+  // for the old rows can apply the new rows' anchor to the old DOM. Keep
+  // the actual end intact until PrependPin can read it. A reader who
+  // scrolls away or chooses a batch still owns the position.
+  const pendingPrepend = useRef(false);
+  useLayoutEffect(() => {
+    pendingPrepend.current = prependedRows(batches, liveBatches);
+  }, [batches, liveBatches]);
+
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual's useVirtualizer is the canonical virtualization primitive; React Compiler escape hatch.
   const batchVirtualizer = useVirtualizer({
     count: batches.length,
@@ -446,6 +455,9 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     // at their new place. A smooth scroll (a jump to a batch) eases itself.
     scrollToFn: (offset, options, instance) => {
       const scroller = instance.scrollElement;
+      if (pendingPrepend.current && scroller && options.behavior !== 'smooth'
+        && scroller.scrollHeight > scroller.clientHeight
+        && Math.abs(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop) <= 1) return;
       const following = !reducedMotion && options.behavior !== 'smooth' && performance.now() < followUntilRef.current;
       const from = following && scroller ? scroller.scrollTop : 0;
       elementScroll(offset, options, instance);
@@ -634,6 +646,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     scrollToBatch: (batchId: string) => {
       const index = batches.findIndex((batch) => batch.id === batchId);
       if (index < 0) return false;
+      pendingPrepend.current = false;
       landingRef.current = false;
       followUntilRef.current = 0;
       batchVirtualizer.scrollToIndex(index, { align: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });

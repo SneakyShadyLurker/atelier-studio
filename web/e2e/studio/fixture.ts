@@ -657,7 +657,9 @@ export function installOfflineResponses(
     }
     if (url.pathname === '/api/models' && modelsFailures > 0) {
       modelsFailures -= 1;
-      return Promise.resolve(json({ error: 'Models unavailable' }, 503));
+      const failure = json({ error: 'Models unavailable' }, 503);
+      failure.headers.set('X-Request-Id', 'abcdef123456');
+      return Promise.resolve(failure);
     }
     if (url.pathname === '/api/models') return modelsDelay > 0
       ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(inventory)); }, modelsDelay); })

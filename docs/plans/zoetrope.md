@@ -1066,6 +1066,9 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 - In the running studio with a simulated 503 at 320 × 640 the alert measured 232 × 44 pixels, Retry 44 × 44 and the folded preview 288 × 44. The expanded editor ended at 492 px and the status row began at 494 px. No physical phone or production request was used.
 - Both browsers initially put the strip caret at 14 after the test's Home key. The test now sets and checks a known caret before releasing the response and requires the same position afterward. Fixed two void-expression lint errors in the test. The four focused cases passed in Chromium and WebKit, eight passes in 46.8 seconds. These include three queued prompts across a failed load and Retry, repeated activation, text selection and editing during recovery. Scoped types (260 files), changed-file lint, seven unit tests (22 assertions), web build (42.39 seconds) and CSP passed.
 
+- Independent review found a focus loss when clicking Retry in WebKit. It also flagged background refreshes and longer server errors. Confirmed all three. A pointer press now gives Retry focus so typing after recovery replaces the selected text. The 30-second background poll keeps the last alert visible. Only a first load or an explicit retry shows loading.
+- Included the request ID in the simulated 503. On the 320 px strip the full message extended 10.625 px into the Model button. The status row now grows for inventory messages. The alert ended and the button began at 540 px. In Chromium and WebKit all 14 targeted checks passed in 1.1 minutes. Scoped types, changed-file lint, 18 focused units (44 assertions), web build (32.29 seconds) and CSP passed on the correction.
+
 ## Discovered (not approved)
 
 (none yet)

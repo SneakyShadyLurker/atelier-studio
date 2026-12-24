@@ -79,6 +79,57 @@ test('Retry keeps focus through another failure and returns to the mounted edito
   expect(await requests(page)).toEqual([]);
 });
 
+test('a pointer Retry returns focus and the selected text after recovery', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/e2e/studio/index.html?defaultLook=1&layout=lines&holdModels=1');
+  await prompt(page).fill('North by night');
+  await prompt(page).evaluate(node => { (node as HTMLTextAreaElement).setSelectionRange(6, 8); });
+  await answer(page, 1, 'error');
+  await retry(page).click();
+  await pending(page);
+  await answer(page, 2, 'available');
+  await expect(retry(page)).toHaveCount(0);
+  await expect(prompt(page)).toBeFocused();
+  await page.keyboard.type('at');
+  await expect(prompt(page)).toHaveValue('North at night');
+  expect(await requests(page)).toEqual([]);
+});
+
+test('a background inventory poll leaves a settled alert in place', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/e2e/studio/index.html?defaultLook=1&holdModels=1');
+  await answer(page, 1, 'empty');
+  await expect(alert(page)).toHaveText('Models unavailable');
+  await page.clock.fastForward(30_100);
+  await expect.poll(() => reads(page)).toBe(2);
+  await expect(retry(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(alert(page)).toHaveText('Models unavailable');
+  await expect(loading(page)).toHaveCount(0);
+  await answer(page, 2, 'error');
+  await expect(retry(page)).toBeEnabled();
+  const failure = await alert(page).innerText();
+  await page.clock.fastForward(30_100);
+  await expect.poll(() => reads(page)).toBe(3);
+  await expect(retry(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(alert(page)).toHaveText(failure);
+  await answer(page, 3, 'available');
+  await expect(alert(page)).toHaveCount(0);
+  await expect(retry(page)).toHaveCount(0);
+});
+
+test('a narrow strip fits a server error with its request id above the settings', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/e2e/studio/index.html?defaultLook=1&modelsFail=3');
+  await expect(alert(page)).toContainText('req_abcdef12', { timeout: 15_000 });
+  await expect(alert(page)).toBeInViewport({ ratio: 1 });
+  await expect(retry(page)).toBeInViewport({ ratio: 1 });
+  expect(await alert(page).evaluate(node => node.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(await button(page, 'Model').evaluate(node => node.getBoundingClientRect().top));
+  await retry(page).click();
+  await expect(alert(page)).toHaveCount(0);
+  await expect(retry(page)).toHaveCount(0);
+});
+
 test.describe('compact Line up inventory', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 640 } });
 

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Studio } from '../../app/useStudio';
 import InFlightIndicator from '../../components/Composer/InFlightIndicator';
 import type { ComposerController } from '../../hooks/useComposerController';
@@ -25,7 +26,13 @@ export function Readouts({ studio, controls, desk }: { studio: Studio; controls:
   const { refs, problem, model } = desk;
   const { models, modelById, modelsQuery, modelError, onRetryModels } = studio;
   const missing = models.length === 0;
-  const loading = missing && (modelsQuery.isPending || modelsQuery.isFetching);
+  // An automatic refresh clears the query error while it fetches. Keep the
+  // last alert in place until the poll settles or the reader asks to retry.
+  const [lastError, setLastError] = useState(modelError);
+  if (!modelsQuery.isPending && lastError !== modelError) setLastError(modelError);
+  const [retrying, setRetrying] = useState(false);
+  const loading = missing && (retrying || (modelsQuery.isPending && !modelsQuery.isFetched));
+  const busy = retrying || modelsQuery.isFetching;
   const unavailable = missing && !loading;
   const warning = refs.error ? 'Could not check the references.' : refs.pending ? 'Checking references…' : problem;
   const progress = controls.isI2VMode && controls.resolving > 0 && controls.i2vSourceUploadId
@@ -33,7 +40,7 @@ export function Readouts({ studio, controls, desk }: { studio: Studio; controls:
   const script = model?.promptFormat === 'h3-motion' && desk.draft.forkMotionScript;
   const motion = script ? (controls.isI2VMode ? desk.draft.motionPrompt : desk.shown.sentence.text) === script
     ? 'Sent as shown' : 'Formatted before sending' : null;
-  const message = loading ? 'Loading models…' : unavailable ? modelError ?? 'Models unavailable'
+  const message = loading ? 'Loading models…' : unavailable ? lastError ?? 'Models unavailable'
     : warning ?? progress ?? (motion && !controls.dangerTint && !controls.generateDisabled
       ? [controls.statusMessage, motion].filter(Boolean).join('. ') : controls.statusMessage);
   const danger = missing ? unavailable : controls.dangerTint || !!warning;
@@ -41,7 +48,12 @@ export function Readouts({ studio, controls, desk }: { studio: Studio; controls:
     <span id={controls.statusId} role={unavailable ? 'alert' : 'status'} data-tone={loading ? 'info' : danger ? 'danger' : controls.statusTone}
       data-danger={danger || undefined}>{message}</span>
     {missing && (unavailable || modelsQuery.isFetched) && <button type="button" ref={retryRef} aria-label="Retry loading models"
-      aria-disabled={loading || undefined} onClick={() => { if (!loading) onRetryModels(); }}>Retry</button>}
+      aria-disabled={busy || undefined} onClick={event => {
+        event.currentTarget.focus({ preventScroll: true });
+        if (busy) return;
+        setRetrying(true);
+        void onRetryModels().finally(() => { setRetrying(false); });
+      }}>Retry</button>}
     {refs.error && <button type="button" onClick={refs.retry}>Check again</button>}
     {model && <InFlightIndicator plain pool={model.pool} cap={model.concurrencyCapPerUser}
       modelById={modelById} preparing={controls.preparing} aiFillActive={controls.aiFillActive}

@@ -186,3 +186,33 @@ test('Generate keeps a selection in the middle of the draft across a scope and s
   expect((await requests(page)).map(r => r.prompt)).toEqual(['Sea mist at dusk']);
   await expect(page).not.toHaveURL(/q=/);
 });
+
+test('Enhance freezes the pictured sentence across a move and an arrival', async ({ page }) => {
+  await openDesk(page, '&batches=4&textModels=1');
+  await page.evaluate(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (url.endsWith('/enhance-prompt') && typeof args[1]?.body === 'string') {
+        const { prompt } = JSON.parse(args[1].body) as { prompt: string };
+        const data = JSON.stringify({ text: 'Paint ' + prompt });
+        return Promise.resolve(new Response('event: delta\ndata: ' + data + '\n\nevent: done\ndata: {}\n\n',
+          { headers: { 'Content-Type': 'text/event-stream' } }));
+      }
+      return originalFetch(...args);
+    }, originalFetch);
+  });
+  await step(page, 'ArrowLeft', 'studio-tile-4-1');
+  const enhance = button(page, 'Enhance and generate');
+  await enhance.hover();
+  await page.mouse.down();
+  await page.evaluate(() => { window.__studioMotion?.insert('incoming'); });
+  await expect(strip(page).locator('[data-tile="incoming-tile"]')).toHaveCount(1);
+  await step(page, 'ArrowLeft', 'studio-extra-tile-4-2');
+  await expect(desk(page)).toHaveAttribute('data-desk-batch', 'studio-extra-4');
+  await expect(desk(page).locator('[data-sentence]')).not.toHaveText(original.prompt);
+  await page.mouse.up();
+  await expect.poll(() => requests(page)).toEqual([
+    expect.objectContaining({ prompt: 'Paint ' + original.prompt, modelId: original.modelId, ratio: original.ratio, count: 1 }),
+  ]);
+});

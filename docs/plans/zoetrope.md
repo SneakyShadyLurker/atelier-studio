@@ -865,6 +865,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Corrected both observations. A fork waits for the selected source still to finish uploading. The failed press no longer drops the upload from Undo. Undo followed by Animate used the replaced still in both browsers. Those checks and the four word selections passed in the same run. A targeted Retry formerly stranded a replay waiting for capacity (four requests instead of five). It now takes over that exact replay and leaves stopped rows alone.
 - Fixed a duplicate local name, test types, lint errors and ambiguous toast/status selectors in the new checks. Scoped types (266 files), changed-file lint, the three retry checks and four final checks covering the replay, fork, Undo and prompt compiler passed. No broad suites or live generation.
 
+#### M3 review, round 12
+
+- Claude Code Opus 5.6 on xhigh found a Resume bug that calling the action directly had missed. Clicking the rendered capacity toast reproduced a TypeError. Passing the click event to the pump as a set of row ids broke recovery. Resume now calls the queue with no argument. Verified that it submits only the saved roll and leaves the draft unchanged. Four focused queue tests passed with 22 assertions in 1.74 s.
+- Three browser checks reproduced additional observations. Model selection cancelled the pending still before the fork guard. Enhance used a different picture, model and count if the strip moved during the press. The lower part of Retry after a failed first load was covered at 360 × 640. Guard model selection before handing off, share the pointer handling of Generate and Enhance, and reserve the full status row. Also replaced the word list separator with a comma for R22.
+- Changed-file lint and scoped types passed (263 files). Both engines passed all six focused cases, including exact submitted text and settings, still replacement through Undo, Line up without a writer and hit tests at the top, middle and bottom of Retry. Chromium took 40.3 s and WebKit 31.1 s. No production deployment.
+
 ## Discovered (not approved)
 
 (none yet)

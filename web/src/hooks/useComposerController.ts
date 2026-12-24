@@ -7,7 +7,7 @@ import { textModelsOpts } from '../api/textModels';
 import { warmTextModel } from '../api/warmTextModel';
 import { uploadRefImage } from '../api/uploads';
 import { useHistoryWorkRunning } from './useHistoryWorkRunning';
-import { beginSourceUpload, supersedeSourceHandoffs } from '../lib/composerSourceHandoff';
+import { beginSourceUpload, sourceUploadPending, supersedeSourceHandoffs } from '../lib/composerSourceHandoff';
 import { isModelAvailable } from '../lib/effectiveModel';
 import { I2V_ESTIMATED_LABEL } from '../lib/i2v';
 import { isImeComposing } from '../lib/ime';
@@ -379,6 +379,12 @@ export function useComposerController({
     const candidate = modelById.get(next);
     if (candidate?.requiresKey) {
       useAtelierStore.getState().openByok();
+      return;
+    }
+    // A pictured model change is a fork. Keep the parked draft's
+    // pending upload alive, including while probing an offline choice.
+    if (desk?.frontId !== undefined && sourceUploadPending()) {
+      addToast('Wait for your source still to finish uploading.', 'soft');
       return;
     }
     // A deliberate model pick is the newest source intent: a tile handoff

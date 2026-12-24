@@ -240,7 +240,11 @@
     gap: 0 4px;
   }
 
-  .desk[data-source='draft']:not([data-desk-batch]) {
+  .desk[data-source='draft']:not([data-desk-batch]) > .arrival {
+    grid-column: 1 / -1;
+  }
+
+  .desk[data-source='draft']:not([data-desk-batch]):not(:has(.arrival button, .arrival p)) {
     grid-template-rows: 0 minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
   }
 

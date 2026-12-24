@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { createElement } from 'react';
+import Toast from '../components/Toast';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import type { AiFillBatchItem, GenerateRequest, Model, PromptLibraryResponse } from '@atelier/shared';
 import { ApiError } from '../api/client';
 import { loadRollQueue, setRollQueueScope } from '../lib/rollQueuePersist';
@@ -666,4 +668,29 @@ test('Retry takes over a capacity-held replay without waking stopped work', asyn
   expect(h.requests.slice(3)).toContainEqual(replay);
   expect(h.requests.slice(3)).toContainEqual(failed);
   expect(state().draft.rollQueue).toEqual([stopped]);
+});
+
+test('clicking the capacity toast resumes only the saved roll, never the active prompt', async () => {
+  const now = Date.now;
+  const h = mount(normal, { post: () => {
+    if (h.requests.length > 1) return Promise.resolve();
+    Date.now = () => now() + 8 * 60_000 + 1;
+    return Promise.reject(new ApiError(429, 'Busy', { code: 'QUEUE_FULL', retry_after_seconds: 30 }));
+  } });
+  try {
+    act(() => {
+      state().stashRoll({ id: 'keep', text: 'Queued picture', source: 'sweep', resolved: true, seed: 1 });
+      h.result.current.resumeQueue();
+    });
+    await waitFor(() => { expect(h.actions.at(-1)?.label).toBe('Resume'); });
+  } finally { Date.now = now; }
+  const action = h.actions.at(-1);
+  if (!action) throw new Error('Missing Resume');
+  act(() => { state().addToast('Still at capacity', 'soft', 30_000, action); });
+  const toast = render(createElement(Toast));
+  fireEvent.click(toast.getByRole('button', { name: 'Resume' }));
+  await waitFor(() => { expect(h.requests).toHaveLength(2); });
+  expect(h.requests.map(r => [r.idempotencyKey, r.prompt])).toEqual([['keep', 'Queued picture'], ['keep', 'Queued picture']]);
+  expect(state().draft.rollQueue).toHaveLength(0);
+  expect(state().draft.prompt).toBe(normal);
 });

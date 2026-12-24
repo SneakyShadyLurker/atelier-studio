@@ -11,6 +11,7 @@ import { promptPickerAvailable } from '../../lib/modelSelection';
 import { goToTextModels } from '../../lib/textModelsNav';
 import { useAtelierStore } from '../../store/atelier';
 import { Attachments } from './Attachments';
+import { useDeskPress } from './useDeskPress';
 import { QueueList } from './QueueList';
 import type { Desk } from './useDesk';
 import styles from './Compose.module.css';
@@ -46,6 +47,12 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
     setMore(false);
     trigger.current?.focus({ preventScroll: true });
   };
+  const enhancePress = useDeskPress(() => {
+    if (!canEnhanceNow) return;
+    if (textModelGate.availability === 'none') enhanceButtonRef.current?.focus({ preventScroll: true });
+    else close();
+    enhanceFrom(enhanceButtonRef);
+  });
   const stop = useRef<HTMLButtonElement>(null);
   useRootClickRescue([
     { ref: stop, active: lineup && canStop, activate: () => { stop.current?.click(); } },
@@ -98,12 +105,7 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
         {enhanceAvailable && <button type="button" data-enhance="" aria-label="Enhance and generate" ref={enhanceButtonRef}
           aria-disabled={!canEnhanceNow || undefined} aria-busy={enhanceWorking || undefined}
           data-tip={textModelGate.availability === 'none' ? 'Needs a text model' : 'Rewrite and generate'}
-          onClick={event => {
-            if (!canEnhanceNow) return;
-            if (textModelGate.availability === 'none') event.currentTarget.focus({ preventScroll: true });
-            else close();
-            enhanceFrom(enhanceButtonRef);
-          }}>
+          {...enhancePress}>
           <I.sparkle /><span>Enhance</span>
         </button>}
         {choice && !isI2VMode && <>

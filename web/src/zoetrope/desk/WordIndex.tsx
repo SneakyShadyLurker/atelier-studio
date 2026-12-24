@@ -65,7 +65,7 @@ export function WordIndex({ anchor, words, label, cursor, filter, select, close 
           <button type="button" ref={setRowRef(i)} data-current-word={position === i || undefined}
             onClick={() => { select(word); }}>
             <span>{word.text}</span>
-            <span>{word.list.name}{word.locked ? ' · Locked' : ''}</span>
+            <span>{word.list.name}{word.locked ? ', Locked' : ''}</span>
           </button>
         </li>)}
       </ul>

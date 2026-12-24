@@ -633,7 +633,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
           'Still at capacity — your queue is saved. Press Generate to resume.',
           'soft',
           30_000,
-          { label: 'Resume', onClick: ctx.submitQueueOnly },
+          { label: 'Resume', onClick: () => { ctx.submitQueueOnly(); } },
         );
         break;
       }

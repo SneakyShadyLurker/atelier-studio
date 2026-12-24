@@ -114,3 +114,42 @@
     text-underline-offset: 0.18em;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .strip {
+  --text-display: 2.125rem;
+  gap: clamp(12px, 2vw, 30px);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scroll-padding-inline: 6px;
+  scrollbar-width: none;
+}
+
+:global(:root[data-ui='zoetrope']) .strip > button {
+  display: inline-flex;
+  align-items: baseline;
+  padding: 4px 2px 8px;
+  min-height: 48px;
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-size: var(--text-display);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+:global(:root[data-ui='zoetrope']) .strip .tabActive {
+  color: var(--ink);
+}
+
+.count {
+  padding-inline-start: 0.4em;
+  font: var(--text-sm) var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .strip {
+    --text-display: 1.75rem;
+    gap: 20px;
+  }
+}

@@ -94,11 +94,25 @@ const TABS: readonly { readonly id: PromptManagerTab; readonly label: string }[]
 
 interface PromptManagerProps {
   onBack: () => void;
+  zoetrope?: boolean;
+}
+
+function Unsaved({ store, kind, id }: { store: PromptDraftStore; kind: 'template' | 'list' | 'dimension'; id: string }) {
+  // A row is interested in the first dirty edit and the final save or
+  // discard. Its badge has no dependency on the editor's live text.
+  const dirty = useSyncExternalStore(store.subscribe, () => {
+    switch (kind) {
+      case 'template': return !!(store.getTemplate(id) ?? store.getTemplateReview(id));
+      case 'list': return !!(store.getList(id) ?? store.getListReview(id));
+      case 'dimension': return !!store.getDimension(id);
+    }
+  });
+  return dirty ? <span className={styles.unsaved}>Unsaved</span> : null;
 }
 
 
 
-export default function PromptManager({ onBack }: PromptManagerProps) {
+export default function PromptManager({ onBack, zoetrope = false }: PromptManagerProps) {
   const inputId = useId();
   const helpPanelId = useId();
   const managerTitleId = useId();
@@ -380,7 +394,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
       }}
     >
       <I.sparkle aria-hidden="true" />
-      Draft New List
+      {zoetrope ? 'Draft new list' : 'Draft New List'}
     </button>
   );
 
@@ -412,7 +426,11 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
         )}
       >
         <TabStrip
-          items={TABS}
+          items={!zoetrope || !library ? TABS : TABS.map(item => {
+            if (item.id === 'settings') return item;
+            const count = item.id === 'templates' ? templates.length : item.id === 'lists' ? lists.length : dimensions.length;
+            return { ...item, count };
+          })}
           activeId={tab}
           ariaLabel="Prompt Library sections"
           tabId={(id) => `tab-${id}`}
@@ -476,6 +494,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                           <span className={styles.grip}><I.grip /></span>
                           <span className={styles.resourceMain}>
                             <span>{template.name}</span>
+                            {zoetrope && <Unsaved store={selectionStore} kind="template" id={template.id} />}
                           </span>
                         </button>
                         {(() => {
@@ -610,6 +629,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                         <span className={styles.grip}><I.grip /></span>
                         <span className={styles.resourceMain}>
                           <span>{list.name}</span>
+                          {zoetrope && <Unsaved store={selectionStore} kind="list" id={list.id} />}
                           <span className={styles.resourceCount} aria-hidden="true">{list.options.length}</span>
                         </span>
                       </button>
@@ -716,6 +736,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                       >
                         <span className={styles.resourceMain}>
                           <span>{dimension.name}</span>
+                          {zoetrope && <Unsaved store={selectionStore} kind="dimension" id={dimension.id} />}
                           <span className={styles.resourceCount} aria-hidden="true">{dimension.tags.length}</span>
                         </span>
                       </button>

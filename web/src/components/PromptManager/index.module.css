@@ -1344,3 +1344,66 @@
     margin-left: 0;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .manager {
+  padding-inline: var(--page-margin);
+  padding-block-end: max(16px, env(safe-area-inset-bottom));
+}
+
+:global(:root[data-ui='zoetrope']) .body:not(.bodySettings) {
+  gap: clamp(14px, 2.5vw, 48px);
+}
+
+:global(:root[data-ui='zoetrope']) .manager :is(.resourcePane, .editor) {
+  padding-inline: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceList {
+  gap: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceItem {
+  border-block-end: 1px solid var(--line);
+}
+
+:global(:root[data-ui='zoetrope']) .resourceMain {
+  font-size: var(--text-base);
+}
+
+:global(:root[data-ui='zoetrope']) .resourceBtnActive {
+  color: var(--ink);
+  background: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceBtnActive .resourceMain > span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceCount,
+.unsaved {
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+}
+
+.unsaved {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+@media (width >= 768px) {
+  :global(:root[data-ui='zoetrope']) .body:not(.bodySettings) {
+    grid-template-columns: clamp(230px, 24%, 300px) minmax(0, 1fr);
+  }
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .manager .resourceScroll {
+    max-height: min(30dvh, 220px);
+    overflow: auto;
+  }
+}

@@ -225,14 +225,22 @@ export class PromptDraftStore {
     || this.selection.newTemplateName !== null;
 
   getTemplate(id: string): TemplateDraft | undefined { return this.templates.get(id); }
-  setTemplate(id: string, draft: TemplateDraft): void { this.templates.set(id, draft); }
-  deleteTemplate(id: string): void { this.templates.delete(id); }
+  setTemplate(id: string, draft: TemplateDraft): void {
+    const added = !this.templates.has(id);
+    this.templates.set(id, draft);
+    if (added) this.notify();
+  }
+  deleteTemplate(id: string): void { if (this.templates.delete(id)) this.notify(); }
   clearTemplateIfUnchanged(id: string, submitted: TemplateDraft): void {
     if (sameDraft(this.templates.get(id), submitted)) this.deleteTemplate(id);
   }
   getTemplateReview(id: string): TemplateReview | undefined { return this.templateReviews.get(id); }
-  setTemplateReview(id: string, review: TemplateReview): void { this.templateReviews.set(id, review); }
-  deleteTemplateReview(id: string): void { this.templateReviews.delete(id); }
+  setTemplateReview(id: string, review: TemplateReview): void {
+    const added = !this.templateReviews.has(id);
+    this.templateReviews.set(id, review);
+    if (added) this.notify();
+  }
+  deleteTemplateReview(id: string): void { if (this.templateReviews.delete(id)) this.notify(); }
   moveTemplate(from: string, to: string): void {
     const draft = this.templates.get(from);
     if (draft) this.templates.set(to, draft);
@@ -240,8 +248,12 @@ export class PromptDraftStore {
   }
 
   getList(id: string): ListDraft | undefined { return this.lists.get(id); }
-  setList(id: string, draft: ListDraft): void { this.lists.set(id, draft); }
-  deleteList(id: string): void { this.lists.delete(id); }
+  setList(id: string, draft: ListDraft): void {
+    const added = !this.lists.has(id);
+    this.lists.set(id, draft);
+    if (added) this.notify();
+  }
+  deleteList(id: string): void { if (this.lists.delete(id)) this.notify(); }
   clearListIfUnchanged(id: string, submitted: ListDraft): void {
     if (sameDraft(this.lists.get(id), submitted)) this.deleteList(id);
   }
@@ -253,8 +265,12 @@ export class PromptDraftStore {
     this.notify();
   }
   getListReview(id: string): ListReview | undefined { return this.listReviews.get(id); }
-  setListReview(id: string, review: ListReview): void { this.listReviews.set(id, review); }
-  deleteListReview(id: string): void { this.listReviews.delete(id); }
+  setListReview(id: string, review: ListReview): void {
+    const added = !this.listReviews.has(id);
+    this.listReviews.set(id, review);
+    if (added) this.notify();
+  }
+  deleteListReview(id: string): void { if (this.listReviews.delete(id)) this.notify(); }
   // After a save, a still-pending draft must address saved rows by their
   // server ids, or its next save would re-create them under new ids. A
   // retained review follows, so it stays fresh against the settled rows.
@@ -287,7 +303,7 @@ export class PromptDraftStore {
     if (draft) {
       const options = restoreOptionWeight(draft.options, restore);
       const restored = options === draft.options ? draft : { ...draft, options };
-      if (cleanAfter !== undefined && !this.listWeightEditors.has(id) && sameDraft(restored, cleanAfter)) this.lists.delete(id);
+      if (cleanAfter !== undefined && !this.listWeightEditors.has(id) && sameDraft(restored, cleanAfter)) this.deleteList(id);
       else if (restored !== draft) this.lists.set(id, restored);
     }
     this.listWeightEditors.get(id)?.(restore);
@@ -326,8 +342,12 @@ export class PromptDraftStore {
   }
 
   getDimension(id: string): DimensionDraft | undefined { return this.dimensions.get(id); }
-  setDimension(id: string, draft: DimensionDraft): void { this.dimensions.set(id, draft); }
-  deleteDimension(id: string): void { this.dimensions.delete(id); }
+  setDimension(id: string, draft: DimensionDraft): void {
+    const added = !this.dimensions.has(id);
+    this.dimensions.set(id, draft);
+    if (added) this.notify();
+  }
+  deleteDimension(id: string): void { if (this.dimensions.delete(id)) this.notify(); }
   clearDimensionIfUnchanged(id: string, submitted: DimensionDraft): void {
     if (sameDraft(this.dimensions.get(id), submitted)) this.deleteDimension(id);
   }

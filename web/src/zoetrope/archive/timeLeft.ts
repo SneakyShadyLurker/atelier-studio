@@ -12,5 +12,5 @@ export function timeLeft(archivedAt: number, now: number) {
     const hours = Math.floor(ms / HOUR);
     return { fraction, label: String(hours) + (hours === 1 ? ' hour left' : ' hours left') };
   }
-  return { fraction, label: String(Math.ceil(ms / DAY)) + ' days left' };
+  return { fraction, label: String(Math.floor(ms / DAY)) + ' days left' };
 }

@@ -229,11 +229,11 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: as found; `web/src/hooks/useKeyboard.ts` (new scope for the strip, arrows ignored in fields, menus and dialogs)
   - Accept: compose, generate, find, open, file, archive and restore work by keyboard alone; focus is never dropped to the page; reduced motion shows every state.
   - Covers: R2, R23. Depends on: T4.3. → verify: `keyboard.spec.ts`, `reduced-motion.spec.ts`
-- [ ] **Ship point M4.**
+- [x] **Ship point M4.**
 
 ## M5 Prompt Library and Text models
 
-- [ ] **T5.1 Library frame**
+- [x] **T5.1 Library frame**
   - Files: `web/src/components/PromptManager/index.tsx` and styles, `ManagedViewHeader`, `TabStrip`
   - Tabs as large type, resource list with New, Draft, reorder, delete, warning badges, counts. The draft store and its unsaved-work protection stay.
   - Covers: R30. Depends on: M4. → verify: `PromptManager/*.test.tsx` unedited
@@ -925,6 +925,19 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Checked search at 390 by 844, 360 by 640 and 844 by 390 with 508, 240 and 182 px visible and a late 16 px pan. In a separate live check at 360 px wide, the top bar occupied y 16 to 76 and the picture occupied 76 to 256. The no-match message fit above the keyboard and closing search returned to the same field with its text. Keyboard geometry was simulated, with no physical device claim.
 - Forget the temporary search position after the result records its own. Moving the archive with the wheel now returns focus to the reader before its commands become inert. All seven new regressions first failed, then passed in both Chromium and WebKit. Five existing keyboard and sheet cases passed in each. Five focused unit and guard tests passed with 19 assertions, scoped types passed across 297 files and changed-file lint passed. The web build took 4.99 s and all CSP checks passed.
 - Continue independent confirmation after the second round under the operator's requirement to correct failures and obtain approval before merging.
+
+#### M4 ship decision
+
+- Approved Archive, search, mobile and keyboard support in the optional look and merged PR #92 at 6127a8a. The merged tree matches the reviewed head 5facf50. No deployment.
+- Claude Code Opus 5.6 on xhigh approved the complete change after three rounds. All four material findings and four earlier minor observations were fixed. There were no disputes or declined findings. Carry three more small corrections to T5.1 for countdown rounding, a short-screen error message and archive safe areas.
+- This decision uses the operator's delegated authority and focused checks. Phone sizes, viewport movement, touch and keyboard behavior were exercised in browsers. No physical phone or production verification is claimed.
+
+#### T5.1 Show library counts and unsaved work
+
+- Tabs show the number of templates, lists and dimensions. Each row reads its own unsaved flag from the existing draft store, including reviews kept while visiting another tab. The same store still handles losing a connection during a save and leaving an editor.
+- Matching older behavior exposed a missing touch Cancel in Collections. Following Claude Code Opus 5.6 on xhigh, kept one visible Cancel beside each active name at all widths. Tab stays in the edit until it leaves the field and button. A trace caught WebKit reporting body during blur, so the repair waits for native traversal before supplying fallback focus. Both browsers passed create, rename, cancel and traversal, eight checks in 35.2 s in the preview. At 360 px the actual Cancel controls returned to More and New collection with no write.
+- Closed the three M4 observations. The counter reports whole days left, with the exact 30-day instant, just over 48 hours and the final hour tested. A failed search at 844 by 390 first clipped Retry when 182 px remained. Release space for the notice and keep scrolling available. The archive desk uses the side safe areas and leaves the bottom inset to its parent.
+- Eight focused tests passed with 784 assertions including draft protection, the settings tab, touch rules and retention. Scoped types passed across 343 files and changed-file lint passed. Ten targeted browser checks passed in 27.8 s across Chromium and WebKit. Physical cutouts were not tested.
 
 ## Discovered (not approved)
 

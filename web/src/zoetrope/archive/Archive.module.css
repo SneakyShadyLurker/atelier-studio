@@ -1,11 +1,13 @@
 .empty,
 .desk {
-  padding: 8px var(--page-margin) max(12px, env(safe-area-inset-bottom));
+  padding-block: 8px 12px;
+  padding-inline: max(var(--page-margin), env(safe-area-inset-left)) max(var(--page-margin), env(safe-area-inset-right));
   color: var(--ink);
   text-align: left;
 }
 
 .empty {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
   height: 100%;
   display: grid;
   place-items: center;

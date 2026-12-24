@@ -213,7 +213,7 @@ export function StudioViews({ studio, collectionsPage, strip, desk, onChoosePict
           </ErrorBoundary>
         ) : view.kind === 'prompts' && !promptLibrary.gated ? (
           <ErrorBoundary fallback={viewErrorFallback}>
-              <PromptManager onBack={onManagedViewBack} />
+              <PromptManager onBack={onManagedViewBack} zoetrope={studio.ui === 'zoetrope'} />
           </ErrorBoundary>
         ) : view.kind === 'text-models' ? (
           <ErrorBoundary fallback={viewErrorFallback}>

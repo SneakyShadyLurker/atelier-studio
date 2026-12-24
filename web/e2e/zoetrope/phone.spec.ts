@@ -202,6 +202,22 @@ for (const [width, height, visible] of [[390, 844, 508], [360, 640, 240], [844, 
   });
 }
 
+test('a failed landscape search leaves Retry in reach above the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await openDesk(page, '&batches=4&readBlocked=search');
+  await page.getByRole('button', { name: 'Search prompts' }).tap();
+  const search = page.getByRole('searchbox', { name: 'Search prompts' });
+  await search.fill('harbour');
+  await pan(page, 182, 16);
+  await search.press('Enter');
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+  await expectAboveKeyboard(page, '[role="status"] button', 198, 16);
+  await page.evaluate(() => window.dispatchEvent(new Event('studio:allow-read')));
+  await retry.tap();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-extra-tile-4-2');
+});
+
 test('Line up leaves Expand composer reachable during phone search', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });

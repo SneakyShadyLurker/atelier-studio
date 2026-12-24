@@ -105,7 +105,7 @@
 
 .panel > ul {
   grid-area: 1 / 2 / -1;
-  min-height: 0;
+  min-height: 44px;
 }
 
 .tools {
@@ -136,7 +136,7 @@
 @media (width < 768px) {
   .panel[data-axis-menu] {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(44px, 1fr);
+    grid-template-rows: auto auto auto 1fr;
     row-gap: 0;
   }
 

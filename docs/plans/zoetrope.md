@@ -773,6 +773,11 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A comma started the second line after a rolled lighting word at 360 px, despite 67 px of room on the first. Took the typography guidance from Claude Code Opus 5.6 at xhigh. Keep punctuation on the same line and outside the button using an inline group. Let the marks take their actual width and allow long values to wrap inside the control. Keep the existing clamp, balanced opening, accessible name and sentence text.
 - The two new cases failed for both lengths in both browsers before the change. All ten word cases then passed across the two engines, and the two new cases passed separately in Firefox. Checked 320, 360, 390, 768 and 1440 px at 100% and 200% root text size. Ten unit cases passed with 115 assertions. Corrected two regular expression lint errors. In a fresh 360 px studio with writing and fill responses enabled, the comma stayed on the first line. One press sent the locked lighting value, comma and writer response. The displayed sentence kept the instruction for the next press.
 
+### M3 desk gate, first pass
+
+- Typecheck and lint passed. Of 3,594 web tests, 3,592 passed. The two failures caught the editing field using the monospace face and five layout rules coupling 44 px controls to width. The gate stopped before the build.
+- The editor now uses the interface face. Desk buttons and their tracks share one 44 px size across devices. The options list keeps the same minimum height on every screen. Both unchanged guard suites passed all 41 tests with 2,206 assertions.
+
 ## Discovered (not approved)
 
 (none yet)

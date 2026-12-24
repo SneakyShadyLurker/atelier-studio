@@ -1,4 +1,6 @@
 :global(:root[data-ui='zoetrope']) {
+  /* The desk rows follow the same control size on every device. */
+  --desk-control: 44px;
   --desk-height: clamp(272px, 35svh, 344px);
 }
 
@@ -12,7 +14,7 @@
     'status status status generate'
     'settings settings settings generate'
     'tools tools tools generate';
-  grid-template-rows: 44px minmax(0, 1fr) 44px 44px 44px;
+  grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control);
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 0 16px;
@@ -83,8 +85,8 @@
   gap: 6px;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--desk-control);
+  min-height: var(--desk-control);
   padding: 0;
   border: none;
   color: var(--ink);
@@ -160,13 +162,13 @@
 
 .editing textarea {
   flex: 1;
-  min-height: 44px;
+  min-height: var(--desk-control);
   width: 100%;
   padding: 4px;
   resize: none;
   border: none;
   background: var(--bg-sunk);
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--text-base);
   color: var(--ink);
   line-height: 1.35;
@@ -225,8 +227,8 @@
   }
 
   .desk {
-    grid-template-columns: minmax(0, 1fr) 44px 56px;
-    grid-template-rows: 44px minmax(0, 1fr) 44px 44px 44px 48px;
+    grid-template-columns: minmax(0, 1fr) var(--desk-control) 56px;
+    grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
     grid-template-areas:
       'actions actions arrival'
       'sentence sentence sentence'
@@ -239,7 +241,7 @@
   }
 
   .desk[data-source='draft']:not([data-desk-batch]) {
-    grid-template-rows: 0 minmax(0, 1fr) 44px 44px 44px 48px;
+    grid-template-rows: 0 minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
   }
 
   .tools {
@@ -285,8 +287,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: var(--desk-control);
+  min-width: var(--desk-control);
   padding: 0;
   background: transparent;
   color: var(--ink);
@@ -309,8 +311,8 @@
 
 .foldQueue {
   flex: none;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--desk-control);
+  min-height: var(--desk-control);
   padding-inline: 12px 0;
   white-space: nowrap;
   border: none;
@@ -326,7 +328,7 @@
 
 .bed [data-collapsed='true'] .fold {
   flex: 1;
-  min-width: 44px;
+  min-width: var(--desk-control);
   justify-content: space-between;
 }
 
@@ -336,7 +338,7 @@
   }
 
   .bed .desk[data-source='draft']:not([data-collapsed]) {
-    grid-template-rows: 44px minmax(0, 1fr) 44px 44px 44px 48px;
+    grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
   }
 }
 
@@ -488,7 +490,7 @@
   }
 
   .tools[data-desk-tools] > button {
-    flex: 1 1 44px;
+    flex: 1 1 var(--desk-control);
     max-width: 60px;
     gap: 2px;
   }
@@ -514,7 +516,7 @@
   }
 
   .extra > [data-enhance]:only-child {
-    flex: 1 1 44px;
+    flex: 1 1 var(--desk-control);
     max-width: 60px;
     justify-content: center;
   }

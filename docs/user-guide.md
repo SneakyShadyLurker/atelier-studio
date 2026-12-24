@@ -37,8 +37,8 @@ The steps below use the new look. Screenshots show Classic.
    appears while that queue drains.
 5. Watch the pictures appear in the strip. Some providers stream previews.
    Others return only the finished image. A queued batch waits for capacity. Local models show the
-   sampler step (for example `12/25`) and, after a few steps, the estimated
-   time left. Models with a second refining pass show `Refine 3/8` for it, and
+   sampler step (for example `12 of 25`) and, after a few steps, the estimated
+   time left. Models with a second refining pass show `Refine 3 of 8` for it, and
    `Finishing` means sampling is done and the image is being saved. Cloud
    providers report no steps, so their tiles show the elapsed time instead.
 
@@ -340,7 +340,7 @@ unless the operator switches expansion off. The batch shows the result.
 
 #### Composing a MOSS image
 
-Open **MOSS / Auto** on the settings line. **Auto** looks for placement cues
+Open **Auto** on the settings line. **Auto** looks for placement cues
 first. It can expand a short sketch that needs more detail. **Original**
 keeps your text, **Enhance** develops it without boxes, and **Preserve**
 keeps your wording while allowing placement. **Layout** asks for boxes.

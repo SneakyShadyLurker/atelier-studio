@@ -1080,6 +1080,8 @@ The private inventory at `86cff18` covers 142 files and 1,649 test declarations.
 - On the latest local correction, scoped types passed across 348 files. Lint passed on the desk, both callers and the browser files. Twelve focused units passed with 24 assertions. Eight inventory cases passed in each of Chromium and WebKit, 16 passes in 1.1 minutes. Web build (14.22 seconds) and CSP passed. Initial JavaScript totaled 338,317 compressed bytes against 308,260 at baseline. This still includes the switch. No full-suite or final retirement measurement is claimed.
 - The two reviews used Claude Code Opus 5.6 on xhigh. The last verdict on `6c5013b` was REJECT. The follow-up remains local pending independent acceptance. The production interval and removal tasks stay open. The private test inventory now links 1,475 of 1,649 declarations to candidate successors. Another 40 have proposed retirement reasons and 159 remain open. A focused draft test confirmed that Undo after Clear restores only the roll left at the removal commit.
 
+- On the release request, a third independent review approved the correction and rollout guides. It confirmed the focus, alert, layout and shared callback fixes. Corrected two guide examples to match the desk's **Auto** button and the strip's **Refine 3 of 8** format. Ship with the switch for the production trial. Classic removal remains gated on that trial.
+
 ## Discovered (not approved)
 
 (none yet)

@@ -39,7 +39,7 @@ test('one keyboard target survives steps, off-window navigation and a removal', 
   await expect(target).toHaveAccessibleName(/picture 2 of 2, Modernist courtyard/i);
   await expect(strip(page).locator('[data-tile]')).toHaveCount(60);
   await expect(strip(page).locator('[data-tile][data-open]')).toHaveCount(2);
-  await expect(strip(page).locator('[data-tile="' + older + '"]')).toHaveCSS('filter', 'grayscale(1)');
+  await expect(strip(page).locator('[data-tile="' + older + '"]')).toHaveCSS('filter', /^grayscale\(1\)/);
   await page.keyboard.press('ArrowLeft');
   await atRest(page, prior);
   await expect(target).toBeFocused();
@@ -104,12 +104,14 @@ test('a picture survives a scope change and a round trip through Classic', async
   await atRest(page, 'studio-tile-2-2');
   await page.goBack();
   await atRest(page, first);
-  await page.getByRole('button', { name: 'Back to the old look' }).click();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('menuitem', { name: 'Back to the old look' }).click();
   const classic = page.getByTestId('canvas-scroller');
   await expect(classic.locator('[data-feed-tile="' + first + '"]')).toBeInViewport({ ratio: 0.6 });
   await page.getByRole('button', { name: 'Try the new look' }).click();
   await atRest(page, first);
-  await page.getByRole('button', { name: 'Back to the old look' }).click();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('menuitem', { name: 'Back to the old look' }).click();
   await expect(strip(page)).toHaveCount(0);
   await classic.evaluate(node => { node.scrollTop = node.scrollHeight; });
   await expect(classic.locator('[data-feed-tile="' + newest + '"]')).toBeInViewport();

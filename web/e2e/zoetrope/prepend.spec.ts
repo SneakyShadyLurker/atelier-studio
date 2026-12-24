@@ -39,8 +39,13 @@ for (const look of ['classic', 'zoetrope']) {
       const heights = elements.map(el => el.scrollHeight);
       await Promise.all(elements.map(el => new Promise<void>(resolve => {
         const defer = (event: Event) => {
-          if (event.target !== el || el.scrollHeight - el.clientHeight - el.scrollTop > 1) return;
+          if (event.target !== el) return;
           event.stopImmediatePropagation();
+          // Rows measured on the way down can move the end further.
+          if (el.scrollHeight - el.clientHeight - el.scrollTop > 1) {
+            el.scrollTop = el.scrollHeight;
+            return;
+          }
           window.removeEventListener('scroll', defer, true);
           resolve();
         };

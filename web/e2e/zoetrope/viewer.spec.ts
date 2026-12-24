@@ -104,6 +104,8 @@ test('reduced motion fades without travel in either direction', async ({ page })
   await observeMotion(page);
   await open(page);
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('entry-fade'))).toBe('yes');
+  // Closed before it has appeared, the viewer has nothing to fade.
+  await expect(viewer(page)).toHaveCSS('opacity', '1');
   await page.keyboard.press('ArrowLeft');
   await expect(strip(page)).toHaveAttribute('data-rest', prior);
   await page.keyboard.press('Escape');
@@ -171,6 +173,8 @@ for (const [width, height] of [[360, 740], [844, 390], [1440, 900]] as const) {
     const reference = viewer(page).getByRole('button', { name: 'View reference image 1 of 12', exact: true });
     await expect(reference).toBeVisible();
     await expect(card(page)).toBeVisible();
+    // Measure the picture where it comes to rest.
+    await expect.poll(() => viewer(page).locator('[data-picture]').evaluate(node => node.getAnimations().length)).toBe(0);
     const geometry = await viewer(page).evaluate(dialog => {
       const picture = dialog.querySelector('[data-picture]')?.getBoundingClientRect();
       const dock = dialog.querySelector('[data-slot="dims"]')?.closest('[data-media]');
@@ -178,6 +182,10 @@ for (const [width, height] of [[360, 740], [844, 390], [1440, 900]] as const) {
       return {
         gap: dock.getBoundingClientRect().top - picture.bottom,
         height: picture.height,
+        small: Array.from(dialog.querySelectorAll('button')).filter(button => {
+          const box = button.getBoundingClientRect();
+          return box.width < 43.5 || box.height < 43.5;
+        }).length,
         clipped: Array.from(dock.querySelectorAll('button:not([aria-pressed])')).some(button => {
           const box = button.getBoundingClientRect();
           return box.left < 0 || box.right > innerWidth || box.bottom > innerHeight;
@@ -187,6 +195,7 @@ for (const [width, height] of [[360, 740], [844, 390], [1440, 900]] as const) {
     expect(geometry.gap).toBeGreaterThanOrEqual(0);
     expect(geometry.height).toBeGreaterThan(60);
     expect(geometry.clipped).toBe(false);
+    expect(geometry.small).toBe(0);
     await reference.click();
     await expect(viewer(page)).toHaveAccessibleName(/Reference image/);
     await expect(story(page)).toHaveCount(0);

@@ -127,7 +127,9 @@ for (const [width, height] of [[1440, 900], [1024, 768], [768, 1024], [844, 390]
       return { x, y, width, height };
     }));
     expect(boxes.every(box => box.width >= 44 && box.height >= 44 && box.x >= 0
-      && box.x + box.width <= width && box.y + box.height <= dock.y)).toBe(true);
+      && box.x + box.width <= width
+      // On a wide window they stand on the floor, right of the slab.
+      && (box.y + box.height <= dock.y || (width >= 1024 && box.x >= dock.x + dock.width)))).toBe(true);
     for (const locator of [show, sentence(page)]) {
       const box = await locator.boundingBox();
       if (!box) throw new Error('Missing text');

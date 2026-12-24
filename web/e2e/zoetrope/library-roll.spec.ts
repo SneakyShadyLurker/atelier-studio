@@ -616,6 +616,8 @@ test('template search checks saved names and bodies without changing edits or or
   await action(page, 'Clear search').click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('');
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
   await search.press('ArrowDown');
   await expect(first).toBeFocused();
   await expect(field).toHaveValue('Do not lose this edit');
@@ -751,6 +753,8 @@ test('dragging a filter selection outside the dialog keeps the typed word', asyn
   const menu = page.getByRole('dialog', { name: 'lighting 1 of 2' });
   const filter = menu.getByPlaceholder('Filter values...');
   await filter.fill('dusk');
+  // The panel opens like a slot. Until then the page is still in reach there.
+  await menu.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)).then(() => undefined));
   const box = await filter.boundingBox();
   const panel = await menu.boundingBox();
   if (!box || !panel) throw new Error('Missing filter or choices');

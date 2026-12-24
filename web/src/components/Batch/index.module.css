@@ -556,3 +556,25 @@
     }
   }
 }
+
+:global(:root[data-ui='zoetrope']) .batch .header {
+  background: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .batch:not([data-first='true'])::before {
+  height: 2.5px;
+  background: var(--joint);
+}
+
+:global(:root[data-ui='zoetrope']) .batch .actions {
+  background: transparent;
+  gap: 4px 14px;
+}
+
+:global(:root[data-ui='zoetrope']) .promptTip {
+  background: linear-gradient(#101010eb, #0b0b0bf0), url('../../assets/concrete/slab.avif') 0 0 / 543px auto;
+  border: 0;
+  padding: 18px 20px;
+  font-size: var(--text-md);
+  box-shadow: 0 -1px 0 #ffffffd9, 0 24px 80px #000000;
+}

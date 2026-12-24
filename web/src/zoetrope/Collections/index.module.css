@@ -23,7 +23,7 @@
   align-items: center;
   gap: 16px;
   padding-block: 12px;
-  border-top: 1px solid var(--line);
+  background: var(--joint);
 }
 
 .title,
@@ -49,13 +49,26 @@
   text-align: left;
 }
 
+/* The names are cut through the wall like the prompt. */
+.title {
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  transition: translate var(--dur-settle) var(--ease-view);
+}
+
+.title > span {
+  filter: url(#cut);
+  transition: filter var(--dur-settle) var(--ease-out);
+}
+
 .title span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
   overflow: hidden;
-  padding-bottom: 0.06em;
+  padding: 0.04em 0.06em 0.18em;
+  margin-inline: -0.06em;
 }
 
 .title[data-long='true'],
@@ -124,7 +137,7 @@
   display: flex;
   align-self: stretch;
   width: 100%;
-  gap: 2px;
+  gap: 6px;
 }
 
 .strip span {
@@ -132,9 +145,17 @@
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  background: var(--soft);
-  filter: grayscale(1);
-  transition: filter var(--dur-hover) var(--ease-out), flex-grow var(--dur-hover) var(--ease-out);
+  background: #0b0b0b;
+  filter: grayscale(1) brightness(0.78);
+  transition: filter var(--dur-settle) var(--ease-out), flex-grow var(--dur-settle) var(--ease-view);
+}
+
+/* The thickness of the wall around each opening. */
+.strip span::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 9px 9px -4px #000000d9, inset 2px 0 3px #00000099;
 }
 
 .strip img {
@@ -150,6 +171,7 @@
   flex-grow: 3;
   outline: 2px solid var(--ink);
   outline-offset: -2px;
+  box-shadow: 0 0 26px #ffffff8c;
 }
 
 .actions {
@@ -168,8 +190,15 @@
 
 .more,
 .retry {
-  font-size: var(--text-base);
+  background: var(--slot), var(--rise);
+  font-family: var(--serif);
+  font-size: var(--text-xl);
   font-weight: 500;
+  transition: background-size var(--dur-settle) var(--ease-view);
+}
+
+.more svg {
+  margin-inline: 10px;
 }
 
 .retry {
@@ -203,23 +232,28 @@
 }
 
 @media (hover: hover) {
-  .title:hover,
+  .title:hover {
+    translate: 14px 0;
+  }
+
   .more:hover,
   .retry:hover {
-    text-decoration: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.08em;
+    background: var(--slot-wide), var(--risen);
   }
 
   .strip span:hover {
-    flex-grow: 3;
+    flex-grow: 5;
     filter: none;
   }
 }
 
 @media (width < 768px) {
+  .title > span {
+    filter: url(#cut-small);
+  }
+
   .row {
-    --text-display: 2rem;
+    --text-display: 2.25rem;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'title actions' 'pictures pictures';
     min-height: auto;
@@ -256,4 +290,30 @@
   .strip span {
     transition: none;
   }
+}
+
+/* Coming to the page switches its rows on, one after the other. */
+@media (prefers-reduced-motion: no-preference) {
+  .title > span {
+    animation: row-light var(--dur-rise) var(--ease-out) calc(var(--turn, 0) * 45ms) backwards;
+  }
+
+  .strip span {
+    animation: row-open calc(1.5 * var(--dur-rise)) var(--ease-view) calc(var(--turn, 0) * 45ms) backwards;
+  }
+
+  .row:nth-child(2) { --turn: 1; }
+  .row:nth-child(3) { --turn: 2; }
+  .row:nth-child(4) { --turn: 3; }
+  .row:nth-child(5) { --turn: 4; }
+  .row:nth-child(n + 6) { --turn: 5; }
+}
+
+@keyframes row-light {
+  from { opacity: 0; }
+}
+
+@keyframes row-open {
+  from { clip-path: inset(100% 0 0); }
+  to { clip-path: inset(0); }
 }

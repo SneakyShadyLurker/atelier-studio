@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { cleanup, renderHook } from '@testing-library/react';
 import { useTheme } from '../src/hooks/useTheme';
 
 const originalMatchMedia = window.matchMedia.bind(window);
@@ -55,26 +55,18 @@ describe('useTheme', () => {
   });
 });
 
-test('both shells respect the Classic preference and follow the saved tone before sampling', () => {
-  installMatchMedia(true);
+test('the concrete building is always dark and leaves the Classic preference alone', () => {
+  installMatchMedia(false);
   originalLocalStorage.setItem('atelier.theme', 'light');
-  originalLocalStorage.setItem('atelier.room', 'follow');
-  originalLocalStorage.setItem('atelier.tone', 'black');
+  // A profile from the earlier rooms must not bring one back.
+  originalLocalStorage.setItem('atelier.room', 'white');
   const root = document.documentElement;
-  const { result, rerender } = renderHook((ui: 'classic' | 'zoetrope') => useTheme(ui), { initialProps: 'classic' });
+  const { rerender } = renderHook((ui: 'classic' | 'zoetrope') => useTheme(ui), { initialProps: 'classic' });
   expect(root.dataset.theme).toBe('light');
-  expect(root.dataset.room).toBeUndefined();
   rerender('zoetrope');
   expect(root.dataset.theme).toBe('dark');
-  expect(root.dataset.room).toBe('black');
-  expect(result.current.room).toBe('follow');
-  act(() => { result.current.setRoom('white'); });
-  expect(root.dataset.theme).toBe('light');
-  expect(root.dataset.room).toBe('white');
-  act(() => { result.current.toggle(); });
-  expect(originalLocalStorage.getItem('atelier.room')).toBe('black');
+  expect(root.dataset.room).toBeUndefined();
   expect(originalLocalStorage.getItem('atelier.theme')).toBe('light');
   rerender('classic');
   expect(root.dataset.theme).toBe('light');
-  expect(root.dataset.room).toBeUndefined();
 });

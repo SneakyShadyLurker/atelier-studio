@@ -1024,6 +1024,7 @@
    the toast stack, above PromptPicker. The phone block below makes it a
    sheet. */
 .menu {
+  composes: zoetropeInverse from global;
   composes: surface from '../../styles/surface.module.css';
   position: fixed;
   z-index: calc(var(--z-popover) + 10);
@@ -1780,4 +1781,48 @@
 :global(:root[data-ui='zoetrope']) .hostDot[data-state='offline'] {
   border: 1px solid var(--ink);
   background: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .menu {
+  gap: 0;
+  padding: 8px 6px;
+  border: 0;
+  color: var(--ink);
+  background: linear-gradient(#a8a8a8, transparent) 0 0 / 100% 4px no-repeat, var(--bg);
+  box-shadow: 0 0 6px #ffffffb3, 0 0 70px 14px #ffffff47, 0 24px 60px #000000b3;
+}
+
+@media (width >= 768px) {
+  :global(:root[data-ui='zoetrope']) .menu:not([data-closing]) {
+    animation: global(open-slot-up) var(--dur-settle) var(--ease-view) backwards;
+  }
+}
+
+:global(:root[data-ui='zoetrope']) .menuOption {
+  gap: 14px;
+  padding: 7px 10px 6px;
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+:global(:root[data-ui='zoetrope']) .menuOptionSelected {
+  font-weight: 700;
+  background: transparent;
+  box-shadow: inset 4px 0 0 var(--ink);
+}
+
+:global(:root[data-ui='zoetrope']) .menuOptionActive {
+  --ink: #f7f7f7;
+  --ink-2: #cfcfcf;
+  --ink-3: #b0b0b0;
+  --accent: #f7f7f7;
+  --focus-ring: #070707;
+  color: var(--ink);
+  background: #070707;
+}
+
+:global(:root[data-ui='zoetrope']) .menuOption:active {
+  transform: none;
 }

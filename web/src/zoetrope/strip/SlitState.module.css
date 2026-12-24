@@ -1,13 +1,21 @@
+@property --opening {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+/* Light waits behind shutters that open with the work done. */
 .slats {
+  --gap: calc(2px + 30px * var(--opening));
   position: absolute;
   inset: 0 -34px 0 0;
-  background: repeating-linear-gradient(90deg, transparent 0 6px, var(--line) 6px 34px);
+  background: repeating-linear-gradient(90deg, #f7f7f7 0 var(--gap), #1a1a1a var(--gap), #0b0b0b 33px, #000000 34px);
   pointer-events: none;
+  transition: --opening var(--dur-reveal) var(--ease-out);
 }
 
 .slats[data-preview] {
-  --gap: calc(3px + 29px * var(--opening));
-  background: repeating-linear-gradient(90deg, transparent 0 var(--gap), var(--bg-sunk) var(--gap) 34px);
+  background: repeating-linear-gradient(90deg, transparent 0 var(--gap), #1a1a1a var(--gap), #0b0b0b 33px, #000000 34px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -36,7 +44,16 @@
 }
 
 .readout {
-  background: var(--bg);
+  background: #0a0a0af2;
+  box-shadow: 0 0 30px #000000;
+}
+
+.readout > span:first-child,
+.failure strong {
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.05;
 }
 
 .readout span + span,
@@ -51,12 +68,8 @@
   display: none;
 }
 
-.failure strong {
-  font-size: var(--text-lg);
-  font-weight: 500;
-}
-
 .failure > div {
+  gap: 14px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -70,18 +83,20 @@
   gap: 6px;
   min-width: 44px;
   min-height: 44px;
-  background: transparent;
+  background: var(--slot), var(--rise);
   color: var(--ink);
-  font-size: var(--text-md);
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
   border: none;
   padding: 0 8px;
+  transition: background-size var(--dur-settle) var(--ease-view);
 }
 
 .cancel {
   position: absolute;
-  inset: 4px 4px auto auto;
-  background: var(--bg);
-  border-radius: var(--radius-control);
+  inset: 8px 8px auto auto;
+  background: var(--slot), #0a0a0ad9;
 }
 
 @media (hover: hover) {

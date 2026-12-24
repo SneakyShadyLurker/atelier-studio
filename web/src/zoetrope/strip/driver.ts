@@ -35,6 +35,7 @@ export class StripDriver {
   private dirty = true;
   private resting = false;
   reducedMotion = false;
+  private placed: ((box: SlitBox) => void) | null = null;
 
   constructor(
     private items: readonly StripItem[],
@@ -87,6 +88,11 @@ export class StripDriver {
       this.nodes.set(tileId, node);
       this.dirty = true;
     }
+  }
+
+  /** Told where the front picture stands, once it stands. */
+  watchFront(placed: ((box: SlitBox) => void) | null) {
+    this.placed = placed;
   }
 
   registerToolbar(node: HTMLElement | null) {
@@ -223,19 +229,24 @@ export class StripDriver {
       const x = a.x + (b.x - a.x) * t;
       const width = a.width + (b.width - a.width) * t;
       const height = a.height + (b.height - a.height) * t;
-      node.style.transform = `translate(${x}px,${(this.view.height - height) / 2}px)`;
+      node.style.transform = `translate(${x}px,${this.view.height - height}px)`;
       node.style.width = `${width}px`;
       node.style.height = `${height}px`;
       node.toggleAttribute('data-open', this.items[this.start + i]?.batchId === front?.batchId);
       node.toggleAttribute('data-front', a.tileId === front?.tileId);
       if (this.toolbar?.dataset.actionsFor === a.tileId) {
         this.toolbar.style.setProperty('--picture-center', `${x + width / 2}px`);
-        this.toolbar.style.setProperty('--picture-inset', `${(this.view.height - height) / 2}px`);
         this.toolbar.style.setProperty('--strip-width', `${this.view.width}px`);
       }
     }
     if (front && this.previous !== front.tileId) this.listener.front?.(front.tileId);
     this.previous = front?.tileId ?? null;
+    if (this.resting) this.place();
+  }
+
+  private place() {
+    const box = this.frontBox();
+    if (box) this.placed?.(box);
   }
 
   private schedule() {
@@ -282,6 +293,7 @@ export class StripDriver {
       return;
     }
     this.paint();
+    this.place();
     if (this.current) this.listener.settled?.(this.current.tileId);
   }
 
@@ -340,7 +352,7 @@ export class StripDriver {
 
   dragTo(x: number, time: number) {
     if (!this.drag) return;
-    const delta = (this.drag.x - x) / (this.view.width < 768 ? 110 : 170);
+    const delta = (this.drag.x - x) / (this.view.width < 480 ? 110 : 170);
     const elapsed = Math.max(1, time - this.drag.time);
     this.speed = clamp(0.6 * this.speed + 0.4 * delta * (1000 / 60) / elapsed, -0.6, 0.6);
     this.drag = { x, time };

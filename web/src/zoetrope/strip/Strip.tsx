@@ -4,7 +4,8 @@ import { archiveKeys } from '../../api/archive';
 import { ArchiveDesk } from '../archive/ArchiveDesk';
 import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
-import { useRoom } from '../room/useRoom';
+import { setSun } from '../scene/sun';
+import { I } from '../../components/icons/I';
 import { useArchiveUndoReach } from './useArchiveUndoReach';
 import { useHasDraft } from './EmptyFrame';
 import { EmptyMessage, HistoryError } from './SearchState';
@@ -26,6 +27,7 @@ import { createDownloadSignal } from './downloads';
 import { preparePosters } from './posters';
 import { Slit, type MediaRetry } from './Slit';
 import { FrontActions } from './FrontActions';
+import { FrontLight } from './FrontLight';
 import styles from './Strip.module.css';
 
 export default function Strip({ studio }: { studio: Studio }) {
@@ -108,6 +110,7 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
   // Only the pictures change ownership on a scope switch. A late writer
   // can clear the search while the next sentence is still being composed.
   const key = isFeedStale ? 'placeholder' : scope;
+  const lightRef = useRef<HTMLDivElement>(null);
   function openScope() {
     const downloads = createDownloadSignal();
     const driver = new StripDriver(feed.items, { width: 1, height: 1, touch: false }, start ?? DRAFT, {
@@ -229,6 +232,16 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
   useLayoutEffect(() => {
     const node = stage.current;
     if (!node) return;
+    driver.watchFront(({ x, width, height }) => {
+      const style = lightRef.current?.style;
+      if (!style) return;
+      style.setProperty('--stage-left', String(node.offsetLeft) + 'px');
+      style.setProperty('--stage-top', String(node.offsetTop) + 'px');
+      style.setProperty('--front-x', String(node.offsetLeft + x) + 'px');
+      style.setProperty('--front-w', String(width) + 'px');
+      style.setProperty('--front-h', String(height) + 'px');
+      style.setProperty('--front-bottom', String(node.offsetTop + node.clientHeight) + 'px');
+    });
     const touch = matchMedia('(hover: none), (any-pointer: coarse)');
     const resize = () => { driver.resize({ width: node.clientWidth, height: node.clientHeight, touch: touch.matches }); };
     resize();
@@ -239,6 +252,7 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
     return () => {
       touch.removeEventListener('change', resize);
       observer.disconnect();
+      driver.watchFront(null);
       driver.stop();
     };
   }, [driver, stage, opening]);
@@ -261,7 +275,11 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
     if (!live || !moving) return;
     return preparePosters(adjacentPosters(feed, mounted));
   }, [live, moving, feed, mounted]);
-  useRoom(studio, stage, live && !moving && picture?.tile.status === 'done' ? settled : null);
+  // The beam stands where the sun stood when the front picture was made.
+  const madeAt = picture?.batch.createdAt;
+  useLayoutEffect(() => {
+    if (live && !moving) setSun(madeAt);
+  }, [live, moving, madeAt]);
   useLayoutEffect(() => {
     if (!archive && live && initial !== null) reader.take(view, debouncedQ);
   }, [archive, live, reader, view, debouncedQ, initial]);
@@ -350,14 +368,23 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
   const actions = !archive && live && !moving && picture?.tile.status === 'done' &&
     <FrontActions key={settled} driver={driver} studio={studio} tile={picture.tile}
       batch={picture.batch} index={picture.index} open={open} returnFocus={returnFocus} />;
+  // The strip's own keyboard stop already steps with the arrow keys.
+  const step = (by: number) => {
+    manual();
+    driver.step(by);
+  };
   const navigation = (
       <div className={styles.actions} inert={!live || undefined}>
+        {!archive && feed.pictures.size > 1 && <div className={styles.steps}>
+          <button type="button" tabIndex={-1} aria-label="Previous picture" onClick={() => { step(-1); }}><I.chevronLeft /></button>
+          <button type="button" tabIndex={-1} aria-label="Next picture" onClick={() => { step(1); }}><I.chevronRight /></button>
+        </div>}
         {offline ? null : !archive && start === null && !history.isError ? <p role="status">Loading pictures</p> : history.isFetchNextPageError
-          ? <button type="button" onClick={() => { returnFocus(); onHistoryLoadMore(); }}>Retry older pictures</button>
+          ? <button type="button" aria-label="Retry older pictures" onClick={() => { returnFocus(); onHistoryLoadMore(); }}>Retry<span> older pictures</span></button>
           : history.isError
             ? archive ? <p role="status">{studio.archiveError}<button type="button" onClick={() => { returnFocus(); onHistoryRetry(); }}>Retry</button></p>
               : feed.pictures.size > 0 && <HistoryError studio={studio} returnFocus={returnFocus} />
-            : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
+            : newer && <button type="button" data-newer="" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
                 intent('manual');
                 stopFollowing();
                 returnFocus();
@@ -383,6 +410,7 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
       }
     }}>
     {!archive && <h2 className="srOnly">{scopeTitle(view, studio.collectionsQuery.data?.items ?? [])}</h2>}
+    <FrontLight place={lightRef} tile={live && picture?.tile.status === 'done' ? picture.tile : undefined} moving={moving} />
     <div ref={stage} inert={!live || undefined} className={styles.strip} data-strip="" data-rest={moving ? undefined : settled} {...gestures}>
       <button ref={target} data-strip-target="" type="button" className={styles.target} aria-label={label}
         aria-describedby={actions ? 'picture-keys' : undefined}

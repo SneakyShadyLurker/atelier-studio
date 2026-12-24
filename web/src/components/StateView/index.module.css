@@ -218,3 +218,12 @@
     grid-template-areas: 'title action' 'body action';
   }
 }
+
+:global(:root[data-ui='zoetrope']) .state {
+  color: var(--ink-2);
+}
+
+:global(:root[data-ui='zoetrope']) .state h2 {
+  font-weight: 600;
+  text-shadow: 0 0 22px #ffffff59;
+}

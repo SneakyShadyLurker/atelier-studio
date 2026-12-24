@@ -127,7 +127,7 @@ for (const width of [1440, 390]) {
       expect(await sameDocument.evaluate(check => check())).toBe(true);
       expect(await draft(page)).toEqual(before);
       expect(new URL(page.url()).searchParams.get('q')).toBe('harbour');
-      const focus = width === 390 ? 'Open menu' : to === 'classic' ? classic : zoetrope;
+      const focus = width === 390 || to === 'zoetrope' ? 'Open menu' : classic;
       await expect(page.getByRole('button', { name: focus, exact: true })).toBeFocused();
     }
   });
@@ -140,8 +140,8 @@ test('the selected scope survives the swap and the look survives a reload', asyn
   await change(page, 'zoetrope');
   expect((await draft(page)).view).toEqual({ kind: 'pinned' });
   await page.reload();
-  await expect(page.getByRole('button', { name: zoetrope })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-ui', 'zoetrope');
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
   await change(page, 'classic');
   expect((await draft(page)).view).toEqual({ kind: 'pinned' });
 });
@@ -184,9 +184,9 @@ test('a failed shell download keeps the older picture and draft when going back'
   expect(await draft(page)).toEqual(before);
 });
 
-test('the actual inline script chooses the room before the app loads', async ({ page }) => {
+test('the actual inline script paints the dark building first, whatever an earlier room was', async ({ page }) => {
   // Stop the entry at the module boundary. No app script or backend is
-  // needed to paint the right room on the first frame.
+  // needed to paint the right look on the first frame.
   await page.route('**/src/main.tsx*', route => route.fulfill({ contentType: 'text/javascript', body: '' }));
   await page.route('**/api/**', route => route.abort());
   await page.goto('/');
@@ -196,18 +196,15 @@ test('the actual inline script chooses the room before the app loads', async ({ 
   await page.evaluate(() => { localStorage.setItem('atelier.ui', 'classic'); });
   await page.reload();
   await expect(root).toHaveAttribute('data-ui', 'classic');
-  for (const [room, tone, expected] of [['follow', 'black', 'black'], ['follow', 'white', 'white'],
-    ['white', 'black', 'white'], ['black', 'white', 'black']] as const) {
+  for (const [theme, room] of [['light', 'white'], ['dark', 'follow'], ['light', '']] as const) {
     await page.evaluate(([picked, previous]) => {
       localStorage.setItem('atelier.ui', 'zoetrope');
-      localStorage.setItem('atelier.theme', picked === 'white' ? 'dark' : 'light');
-      localStorage.setItem('atelier.room', picked);
-      localStorage.setItem('atelier.tone', previous);
-    }, [room, tone] as const);
+      localStorage.setItem('atelier.theme', picked);
+      localStorage.setItem('atelier.room', previous);
+    }, [theme, room] as const);
     await page.reload();
     await expect(root).toHaveAttribute('data-ui', 'zoetrope');
-    await expect(root).toHaveAttribute('data-theme', expected === 'white' ? 'light' : 'dark');
-    await expect(root).toHaveAttribute('data-room', expected);
+    await expect(root).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('#root')).toBeEmpty();
   }
 });
@@ -218,7 +215,8 @@ test('fresh profiles open the strip and a switch back survives a reload', async 
   await expect(root).toHaveAttribute('data-ui', 'zoetrope');
   await expect(page.locator('[data-strip][data-rest]')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('atelier.ui'))).toBeNull();
-  await page.getByRole('button', { name: zoetrope }).click();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.getByRole('menuitem', { name: zoetrope }).click();
   await expect(root).toHaveAttribute('data-ui', 'classic');
   await page.reload();
   await expect(root).toHaveAttribute('data-ui', 'classic');

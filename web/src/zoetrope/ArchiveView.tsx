@@ -4,6 +4,7 @@ import { useNowTick } from '../hooks/useNowTick';
 import { useAtelierStore } from '../store/atelier';
 import { Reader } from './strip/Strip';
 import { archiveContents, openingPicture, stripScope } from './strip/useStripItems';
+import { cut } from './scene/cuts';
 import styles from './archive/Archive.module.css';
 
 function readOnly() { /* An archive has no draft. */ }
@@ -38,11 +39,14 @@ export default function ArchiveView({ studio }: { studio: Studio }) {
   return <>
     <h2 className="srOnly">Archive</h2>
     {!history.items.length
-      ? <div className={styles.empty} ref={status} tabIndex={-1}>
+      ? <div className={styles.empty} ref={status} tabIndex={-1} data-lit="">
         {history.isPaused ? <p role="status">You're offline. Pictures will load when you're back.</p>
           : history.isPending ? <p role="status">Loading archive</p>
           : history.isError ? <div role="status">{archiveError}<button type="button" onClick={retry}>Retry</button></div>
-          : <h3 ref={empty} tabIndex={-1}>{view.kind === 'archive' && view.scope.kind !== 'all'
+          : <h3 ref={node => {
+            empty.current = node;
+            return cut(node);
+          }} tabIndex={-1} data-cut="wall">{view.kind === 'archive' && view.scope.kind !== 'all'
             ? 'Nothing archived in this scope.' : 'Nothing archived.'}</h3>}
       </div>
       : <Reader key={scope} studio={studio} scope={scope} feed={feed} start={openingPicture(feed, null, saved)}

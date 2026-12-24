@@ -71,7 +71,7 @@ for (const width of [1440, 390]) {
     await expect(scope(page)).toHaveAccessibleName('Scope, Unsorted');
   });
 
-  test('keyboard, search, room and API keys at ' + String(width), async ({ page }) => {
+  test('keyboard, search and API keys at ' + String(width), async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(studio);
     await expect(scope(page)).toBeVisible();
@@ -88,12 +88,6 @@ for (const width of [1440, 390]) {
     await page.keyboard.press('Escape');
     await expect(search).toBeFocused();
     await expect(page).toHaveURL(/index\.html$/);
-    await (width === 390 ? menu(page) : action(page, 'Room')).click();
-    await expect(row(page, 'Always black')).toBeChecked();
-    await row(page, 'Always white').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    expect(await page.evaluate(() => [localStorage.getItem('atelier.theme'), localStorage.getItem('atelier.room')]))
-      .toEqual(['dark', 'white']);
     await menu(page).click();
     await page.getByRole('menuitem', { name: 'API keys' }).click();
     await expect(page.getByRole('dialog', { name: /Google API key/ })).toBeVisible();
@@ -117,7 +111,8 @@ test('direct links keep the same scope or managed page in Classic', async ({ pag
     const heading = page.getByRole('main').getByRole('heading', { name, exact: true }).first();
     await expect(heading).toBeAttached();
     await expect(page).toHaveURL(studio + query);
-    await action(page, 'Back to the old look').click();
+    await menu(page).click();
+    await page.getByRole('menuitem', { name: 'Back to the old look' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
     await expect(heading).toBeVisible();
     await expect(page).toHaveURL(studio + query);
@@ -144,9 +139,7 @@ test('64 character scope, compact actions and focus across resizes', async ({ pa
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   for (const width of [1440, 1280, 1024, 768, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(action(page, 'Room')).toHaveCount(width >= 1280 ? 1 : 0);
-    await expect(action(page, 'Text models')).toHaveCount(width >= 1024 ? 1 : 0);
-    await expect(action(page, 'Back to the old look')).toHaveCount(width >= 768 ? 1 : 0);
+    await expect(action(page, 'Text models')).toHaveCount(width >= 1280 ? 1 : 0);
     const controls = await bar(page).getByRole('button').evaluateAll(nodes => nodes.map(node => {
       const { left, right, height } = node.getBoundingClientRect();
       return { left, right, height };
@@ -166,18 +159,20 @@ test('64 character scope, compact actions and focus across resizes', async ({ pa
     await expect(scope(page)).toBeFocused();
     await action(page, 'Search prompts').click();
     await expect(bar(page).getByRole('searchbox')).toBeFocused();
-    expect(await bar(page).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    // The links step aside once the field has its size.
+    await expect.poll(() => bar(page).evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     await action(page, 'Close search').click();
     await expect(action(page, 'Search prompts')).toBeFocused();
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await action(page, 'Room').click();
-  await expect(row(page, 'Always black')).toBeFocused();
+  await menu(page).click();
+  // The views move into an open menu when the bar loses their room.
+  await expect(row(page, 'Collections')).toHaveCount(0);
   await page.setViewportSize({ width: 1024, height: 900 });
   await expect(page.getByRole('menu', { name: 'Studio menu' })).toBeVisible();
-  await expect(row(page, 'Always black')).toBeChecked();
+  await expect(row(page, 'Collections')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu(page)).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(action(page, 'Room')).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu(page)).toHaveAttribute('aria-expanded', 'false');
 });

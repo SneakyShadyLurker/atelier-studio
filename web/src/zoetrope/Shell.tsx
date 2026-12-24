@@ -1,5 +1,5 @@
 import type { Batch, DoneTile } from '@atelier/shared';
-import { useCallback, useDeferredValue, useState } from 'react';
+import { useCallback, useDeferredValue, useLayoutEffect, useState } from 'react';
 import { StudioViews } from '../app/ClassicShell';
 import type { Studio } from '../app/useStudio';
 import { runWhenReachable } from '../lib/focus';
@@ -13,6 +13,8 @@ import { stripScope } from './strip/useStripItems';
 import Strip from './strip/Strip';
 import ArchiveView from './ArchiveView';
 import { LineupDesk } from './desk/LineupDesk';
+import { sunrise } from './scene/motion';
+import { Scene } from './scene/Scene';
 
 export default function Shell({ studio }: { studio: Studio }) {
   const feed = useAtelierStore(state => isFeedView(state.view));
@@ -37,8 +39,10 @@ export default function Shell({ studio }: { studio: Studio }) {
     setCreate(newCollection);
     useAtelierStore.getState().navigate(APP_VIEW_COLLECTIONS, '');
   };
+  useLayoutEffect(sunrise, []);
   return (
     <>
+      <Scene kind={strip || view.kind === 'archive' ? 'hall' : 'wall'} />
       <a
         className={styles.skipLink}
         href={feed ? '#atelier-composer' : '#atelier-content'}

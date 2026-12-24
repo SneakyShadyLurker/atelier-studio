@@ -619,8 +619,11 @@
 
 /* The room hides the strip as it parks under the viewer. Only the frame
    travels. Keep a single opacity transition on the dialog itself. */
+/* Zoetrope: the viewer is a dark room. Controls stand on their slots. */
 :global(:root[data-ui='zoetrope']) .backdrop {
-  background: var(--bg);
+  /* Every control is a full 44 px here, whatever points at it. */
+  --viewer-control: 44px;
+  background: radial-gradient(70% 60% at 50% 46%, #1f1f1f66, transparent), linear-gradient(#050505e6, #050505f2), url('../../assets/concrete/screen.avif') 50% 0 / auto 100%, #050505;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -629,27 +632,75 @@
   transform: none;
   opacity: 1;
   transition: none;
-  background-color: var(--bg);
+  background-color: #050505;
 }
 
-:global(:root[data-ui='zoetrope']) .backdrop :is(.close, .nav, .bar, .refs, .imageError) {
-  background: var(--room-black);
-  border-color: var(--glass-on-dark-34);
+:global(:root[data-ui='zoetrope']) .backdrop :is(.close, .nav) {
+  border: 0;
+  border-radius: 0;
+  color: #ffffff;
+  min-width: 44px;
+  min-height: 44px;
+  /* These can stand on the picture itself, which may be white. */
+  background: linear-gradient(#ffffff, #ffffff) 50% 100% / 100% 1.5px no-repeat, #0a0a0ab8;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+:global(:root[data-ui='zoetrope']) .backdrop :is(.bar, .refs, .imageError) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:global(:root[data-ui='zoetrope']) .backdrop .imageError {
+  background: #050505;
+}
+
+:global(:root[data-ui='zoetrope']) .refThumb {
+  width: var(--viewer-control);
+  height: var(--viewer-control);
 }
 
 :global(:root[data-ui='zoetrope']) .bar {
   flex-wrap: wrap;
   justify-content: center;
+  gap: 8px 22px;
+}
+
+:global(:root[data-ui='zoetrope']) .bar button {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  color: #ffffff;
+  background: linear-gradient(#ffffff, #ffffff) 50% 100% / 100% 1.5px no-repeat, radial-gradient(62% 100% at 50% 100%, #ffffff6b, transparent) 50% 100% / 100% 0% no-repeat;
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  transition: background-size var(--dur-settle) var(--ease-view);
+}
+
+:global(:root[data-ui='zoetrope']) .bar button:active:not([aria-disabled='true']) {
+  color: #070707;
+  background: #ffffff;
+  transform: none;
 }
 
 :global(:root[data-ui='zoetrope']) .info {
   max-width: 100%;
+  border-right: 0;
 }
 
 @media (hover: hover) {
+  :global(:root[data-ui='zoetrope']) .bar button:hover:not([aria-disabled='true']) {
+    background: linear-gradient(#ffffff, #ffffff) 50% 100% / 100% 3.5px no-repeat, radial-gradient(62% 100% at 50% 100%, #ffffff6b, transparent) 50% 100% / 100% 100% no-repeat;
+  }
+
   :global(:root[data-ui='zoetrope']) .backdrop :is(.close, .nav):hover:not([aria-disabled='true']) {
-    background: var(--room-middle-dark);
+    background: linear-gradient(#ffffff, #ffffff) 50% 100% / 100% 3.5px no-repeat, radial-gradient(62% 100% at 50% 100%, #ffffff80, transparent), #0a0a0ab8;
   }
 }

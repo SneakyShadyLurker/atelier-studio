@@ -189,13 +189,25 @@
 }
 
 :global(:root[data-ui='zoetrope']) .header:has([role='tablist']) .title {
-  font-family: var(--sans);
-  font-weight: 500;
-  font-size: var(--text-base);
-  letter-spacing: normal;
+  --text-display: clamp(2.25rem, 4.4vw, 4.25rem);
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: var(--text-display);
+  line-height: 1;
+  letter-spacing: -0.025em;
+  filter: url(#cut-small);
+  padding-block: 0.06em 0.16em;
 }
 
 :global(:root[data-ui='zoetrope']) .header:has([role='tablist']) .actions {
   min-width: 0;
   max-width: 100%;
+}
+
+@media (width >= 768px) {
+  :global(:root[data-ui='zoetrope']) .header:has([role='tablist']) {
+    align-items: end;
+    padding-block: 22px 14px;
+    height: auto;
+  }
 }

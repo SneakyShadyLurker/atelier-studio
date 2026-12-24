@@ -1623,3 +1623,29 @@
   z-index: 1;
   background: var(--bg);
 }
+
+/* Zoetrope: names and fields carry the building's lettering and channels. */
+:global(:root[data-ui='zoetrope']) .manager .resourceMain {
+  --text-display: 1.375rem;
+  font-family: var(--serif);
+  font-size: var(--text-display);
+  font-weight: 500;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .resourceItem {
+  border-block-end-color: #ffffff1f;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .templateEditor .monoArea {
+  padding: 12px;
+  background: linear-gradient(color-mix(in srgb, var(--room-black) 55%, transparent), transparent 10px), var(--bg-sunk);
+}
+
+:global(:root[data-ui='zoetrope']) .manager .editorHead {
+  background: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .resourceBtnActive .resourceMain > span:first-child {
+  text-decoration-thickness: 2.5px;
+  text-shadow: 0 0 16px #ffffff80;
+}

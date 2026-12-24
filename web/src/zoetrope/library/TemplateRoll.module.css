@@ -55,7 +55,7 @@
 .actions,
 .question {
   padding: 6px 6px max(6px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
+  background: var(--joint);
   overflow: auto;
   max-height: 38dvh;
 }
@@ -76,14 +76,18 @@
 .roll button,
 .collision button,
 .roll summary {
-  background: transparent;
+  background: var(--slot), var(--rise);
   border: none;
-  padding: 4px 2px;
+  padding: 2px 2px 5px;
   min-height: 36px;
   color: var(--ink);
-  font-size: var(--text-md);
+  --text-display: 1.375rem;
+  font-family: var(--serif);
+  font-size: var(--text-display);
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
+  transition: background-size var(--dur-settle) var(--ease-view);
 }
 
 .roll summary { padding-block: 10px; }
@@ -91,37 +95,40 @@
 
 .workspace button:disabled {
   color: var(--ink-3);
+  background: transparent;
   cursor: default;
 }
 
 .switcher button[aria-pressed='true'],
 .roll button[aria-pressed='true'],
 .collision button:first-of-type {
-  text-decoration: underline;
-  text-underline-offset: 0.22em;
-  font-weight: 650;
+  background: var(--slot-wide), var(--rise);
+  font-weight: 700;
 }
 
 .roll .use {
-  background: var(--ink);
+  background: linear-gradient(#9c9c9c, transparent) 0 0 / 100% 3px no-repeat, var(--ink);
+  box-shadow: var(--opening-glow);
   color: var(--bg);
-  padding-inline: 12px;
-  border-radius: var(--radius-control);
-  margin-left: auto;
+  padding: 5px 20px 3px;
+  font-weight: 600;
+  margin: 6px 6px 6px auto;
 }
 
 .roll .use:disabled {
-  background: var(--ink-3);
-  color: var(--bg);
+  background: var(--bg-sunk);
+  color: var(--ink-3);
+  box-shadow: none;
 }
 
 .sentence {
   margin: 0 0 12px;
   font-family: var(--serif);
   font-size: var(--text-display);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.016em;
+  font-weight: 600;
+  text-shadow: 0 0 20px #ffffff4d;
   white-space: pre-wrap;
   text-wrap: pretty;
 }
@@ -159,25 +166,25 @@
 .words summary {
   position: sticky;
   top: -8px;
-  background: var(--bg);
+  background: #111111;
   z-index: 1;
   font-weight: 650;
 }
 
-.words summary span { font-weight: 400; }
+.words summary span { font-family: var(--sans); font-size: var(--text-sm); font-weight: 400; }
 
 .slot {
   display: grid;
   align-items: center;
   gap: 8px;
   grid-template-columns: minmax(72px, 1fr) minmax(84px, 2fr) auto;
-  border-top: 1px solid var(--line);
+  background: var(--joint);
   min-height: 48px;
 }
 
 .slot .value {
   font-family: var(--serif);
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
   overflow-wrap: anywhere;
 }
 
@@ -188,12 +195,11 @@
   max-height: min(540px, 80dvh);
   margin: 0;
   padding: 12px 12px max(12px, env(safe-area-inset-bottom));
-  box-shadow: none;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-bottom: none;
-  border-radius: 0;
+  background: linear-gradient(#0f0f0fe6, #0b0b0beb), url('../../assets/concrete/slab.avif') 0 0 / 543px auto;
+  box-shadow: 0 -1px 0 #ffffffd9, 0 -20px 80px #000000;
+  border: 0;
   overflow: auto;
+  animation: global(open-slot-up) var(--dur-settle) var(--ease-view) backwards;
 }
 
 @container (width < 340px) {
@@ -247,9 +253,13 @@
 
 @media (hover: hover) {
   .switcher button:enabled:hover,
-  .roll button:enabled:hover,
+  .roll button:enabled:hover:not(.use),
   .collision button:enabled:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.22em;
+    background: var(--slot-wide), var(--risen);
+  }
+
+  .roll .use:enabled:hover {
+    background: var(--ink);
+    box-shadow: 0 0 12px #ffffffe6, 0 0 60px 12px #ffffff80;
   }
 }

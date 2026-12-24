@@ -35,7 +35,7 @@ export function QueueList({ studio, controls, desk }: { studio: Studio; controls
     };
   }}>
     <div className={styles.panel}>
-      <div className={styles.tools}>
+      <div className={styles.tools} data-lit="">
         <button type="button" onClick={close}>Done</button>
         {controls.canStop ? <button type="button" onClick={studio.stopDraining}>Stop</button>
           : <button type="button" disabled={!rollQueue.some(roll => !roll.heldForRetry) || (needsTarget && blocked)} onClick={resume}>Resume</button>}

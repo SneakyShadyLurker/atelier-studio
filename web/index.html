@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self' 'sha256-5mIa0zbOeicfDD5ptWtUYr+Zhs/2XyLxpudBvnq/sv0='; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self' 'sha256-cNA1Zdf+GtMD+P3elIp7vGMjwlDDUo5G7gwYuFbS2ls='; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=3" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=3" />
@@ -22,14 +22,11 @@
           var saved = localStorage.getItem('atelier.ui');
           if (saved === null || saved === 'zoetrope') {
             ui = 'zoetrope';
-            var room = localStorage.getItem('atelier.room');
-            if (room === 'follow') room = localStorage.getItem('atelier.tone');
-            if (room === 'black' || room === 'white') theme = room === 'black' ? 'dark' : 'light';
+            theme = 'dark';
           }
         } catch (_) {}
         root.setAttribute('data-ui', ui);
         root.setAttribute('data-theme', theme);
-        if (ui === 'zoetrope') root.setAttribute('data-room', theme === 'dark' ? 'black' : 'white');
       })();
     </script>
   </head>

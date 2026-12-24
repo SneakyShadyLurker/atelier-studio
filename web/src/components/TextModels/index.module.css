@@ -917,3 +917,18 @@
     min-width: 44px;
   }
 }
+
+@media (hover: hover) {
+  :global(:root[data-ui='zoetrope']) .word button[aria-haspopup]:hover > span {
+    text-decoration-thickness: 3px;
+    text-shadow: 0 0 16px #ffffff99;
+  }
+}
+
+:global(:root[data-ui='zoetrope']) .setting {
+  border-top-color: #ffffff2e;
+}
+
+:global(:root[data-ui='zoetrope']) .view .panelHead {
+  padding-inline: 8px;
+}

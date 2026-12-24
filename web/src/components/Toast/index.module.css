@@ -194,6 +194,7 @@
 }
 
 :global(:root[data-ui='zoetrope']) .toast {
+  border: 0;
   border-radius: var(--radius-panel);
   font-size: var(--text-md);
   box-shadow: var(--shadow-2);
@@ -213,4 +214,38 @@
 
 :global(:root[data-ui='zoetrope']) .toastSoft {
   border-color: var(--line-control);
+}
+
+/* The same line as under every control, in the notice's own colour. */
+:global(:root[data-ui='zoetrope']) .action {
+  position: relative;
+  min-height: 32px;
+  margin-inline-start: 6px;
+  padding-inline: 8px;
+  border: 0;
+  background: linear-gradient(currentColor, currentColor) 50% 100% / 100% 1.5px no-repeat;
+  transition: background-size var(--dur-settle) var(--ease-view);
+}
+
+/* A notice is a thin strip: the touch area reaches past it. */
+:global(:root[data-ui='zoetrope']) .action::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+:global(:root[data-ui='zoetrope']) .action:focus-visible {
+  background-size: 100% 3.5px;
+}
+
+@media (hover: hover) {
+  :global(:root[data-ui='zoetrope']) .action:hover {
+    background-size: 100% 3.5px;
+  }
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  :global(:root[data-ui='zoetrope']) .action {
+    min-height: 44px;
+  }
 }

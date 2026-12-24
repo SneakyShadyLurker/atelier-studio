@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { draftForSentence } from '../../lib/commitRoll';
+import { I } from '../../components/icons/I';
 import ChipSelect from '../../components/Composer/ChipSelect';
 import DurationChip from '../../components/Composer/DurationChip';
 import RatioChip from '../../components/Composer/RatioChip';
@@ -53,17 +54,17 @@ export function SettingsLine({ studio, desk, controls }: Props) {
           options={countOptions.filter(option => !option.disabled)}
           onChange={value => { setting(() => { handleCountChange(value); }); }} />}
     {model && <>
-      <span>at</span>
+      <span data-joint="">at</span>
       <RatioChip textClass={styles.choice} value={ratio} supportedRatios={model.supportedRatios}
         disabled={isExtendMode} {...(isExtendMode ? { tip: 'Ratio is locked to the sequence' } : {})}
         onChange={value => { setting(() => { studio.onRatioChange(value); }); }} />
     </>}
     {model?.supportedDurations && duration !== undefined && <>
-      <span>for</span>
+      <span data-joint="">for</span>
       <DurationChip textClass={styles.choice} value={duration} supportedDurations={model.supportedDurations}
         onChange={value => { setting(() => { studio.onDurationChange(value); }); }} />
     </>}
-    <span data-with="">with</span>
+    <span data-joint="">with</span>
     <ChipSelect textClass={styles.choice} ariaLabel="Model" value={modelId} options={modelOptions.map(option =>
         studio.modelById.get(option.value)?.requiresKey ? { ...option, disabled: false, actionable: true } : option)}
       valueDisplay={<span data-state={controls.localHostStatus}>{model?.name ?? 'Choose a model'}</span>}
@@ -78,7 +79,7 @@ export function SettingsLine({ studio, desk, controls }: Props) {
         const value = previous?.locked ? previous.value : desk.front?.tiles[0]?.seed ?? shown.roll.seed;
         state.setDraft({ imageSeed: { value, locked: !previous?.locked } });
       }); }}>
-      Lock seed{draft.imageSeed?.locked && ' ' + String(draft.imageSeed.value)}
+      <I.lock />{draft.imageSeed?.locked ? draft.imageSeed.value : <span data-qualifier="">Seed</span>}
     </button>}
     {model?.availability?.ok === false && <button className={styles.choice} type="button"
       onClick={() => { handleModelChange(model.id); }}>Check again</button>}
@@ -87,7 +88,7 @@ export function SettingsLine({ studio, desk, controls }: Props) {
     {model?.mossLayout === true && !model.requiresReferenceImages &&
       <Composition {...composition} key={JSON.stringify([modelId, ratio, prompt])} disabled={false} />}
     <span className={styles.destination}>
-      in <ChipSelect textClass={styles.choice} ariaLabel={'New pictures go in ' + name}
+      <span data-joint="">in</span> <ChipSelect textClass={styles.choice} ariaLabel={'New pictures go in ' + name}
         valueDisplay={name} valueTitle={name} value={destination.id ?? ''} options={destinations}
         onChange={destination.choose} />
     </span>

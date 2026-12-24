@@ -470,14 +470,19 @@
 }
 
 :global(:root[data-ui='zoetrope']) .dialog {
-  border-color: var(--line-control);
+  --surface-from: translateY(calc(6 * var(--m-shift)));
+  border: 0;
+  background: linear-gradient(#101010d6, #0b0b0bdb), url('../assets/concrete/slab.avif') 20% 30% / 543px auto, var(--bg);
+  box-shadow: 0 -1px 0 #ffffffd9, 0 -2px 16px #ffffff38, 0 30px 90px #000000;
 }
 
 :global(:root[data-ui='zoetrope']) .title {
   font-size: var(--text-display);
-  line-height: 1.05;
-  letter-spacing: 0;
-  margin-bottom: 12px;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.012em;
+  margin-bottom: 14px;
+  text-shadow: 0 0 18px #ffffff61;
 }
 
 :global(:root[data-ui='zoetrope']) .body {
@@ -504,5 +509,5 @@
 :global(:root[data-ui='zoetrope']) :is(.fieldLink:disabled, .choiceChip:disabled, .choiceChip:has(input:disabled)) {
   opacity: 1;
   color: var(--ink-3);
-  background: var(--soft);
+  background: transparent;
 }

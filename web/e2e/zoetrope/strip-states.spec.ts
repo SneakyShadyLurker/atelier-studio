@@ -77,7 +77,7 @@ test('refinement widens a partial and holds it through a slow decode, with fixed
   await frame.evaluate(({ advance }) => { advance(2); advance(3); advance(4); });
   await expect(front(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '75');
   await expect(front(page)).toContainText(/Refine 4 of 8~/);
-  expect(await opening()).toBeGreaterThan(first);
+  await expect.poll(opening).toBeGreaterThan(first);
   await frame.evaluate(({ advance }) => { advance(8); });
   await expect(front(page)).toContainText('Finishing');
   await page.evaluate(() => { window.__studioMotion?.complete('working', { url: '/final.svg' }); });

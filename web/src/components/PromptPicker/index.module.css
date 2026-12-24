@@ -1295,3 +1295,48 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+
+:global(:root[data-ui='zoetrope']) .menuPanel .menuList {
+  align-content: start;
+}
+
+:global(:root[data-ui='zoetrope']) .menuPanel .menuRow {
+  border: 0;
+  border-radius: 0;
+  min-height: 44px;
+  color: var(--ink);
+  background: linear-gradient(#ffffff24, #ffffff24) 0 100% / 100% 1px no-repeat;
+}
+
+:global(:root[data-ui='zoetrope']) .menuPanel .menuName {
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+:global(:root[data-ui='zoetrope']) .menuPanel .menuRowActive {
+  background: var(--slot-wide);
+}
+
+:global(:root[data-ui='zoetrope']) .menuPanel .menuRowActive .menuName {
+  font-weight: 700;
+  text-shadow: 0 0 16px #ffffff73;
+}
+
+:global(:root[data-ui='zoetrope']) .menuPanel .menuRow:active:not(:disabled) {
+  color: #070707;
+  background: #f7f7f7;
+  transform: none;
+}
+
+:global(:root[data-ui='zoetrope']) .menuPanel .menuHead > :first-child {
+  color: var(--ink-2);
+  font-size: var(--text-md);
+}
+
+@media (hover: hover) {
+  :global(:root[data-ui='zoetrope']) .menuPanel .menuRow:hover:not(:disabled) {
+    background: linear-gradient(90deg, #ffffff38, transparent 70%), var(--slot);
+  }
+}

@@ -10,6 +10,7 @@ import { stopFollowing } from './strip/useStripFollow';
 import { replaceUrlState } from '../store/urlState';
 import { MenuSheet, type Choice, type Section } from './MenuSheet';
 import { ScopeMenu } from './ScopeMenu';
+import { cut } from './scene/cuts';
 import { useDeskViewport } from './desk/useDeskViewport';
 import styles from './TopBar.module.css';
 
@@ -35,7 +36,8 @@ function Search({ phone, searchNow }: { phone: boolean; searchNow: () => void })
   };
   return <div className={styles.search} data-search-open={open}>
     <button type="button" className={styles.link} ref={button} aria-label="Search prompts"
-      aria-expanded={open} data-filtered={q.trim().length > 0} hidden={open}
+      aria-expanded={open} data-filtered={q.trim().length > 0}
+      aria-description={q.trim() ? 'Showing pictures that match ' + q.trim() : undefined} hidden={open}
       onClick={() => {
         setExpanded(true);
         runWhenReachable(() => { input.current?.focus(); });
@@ -86,6 +88,8 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   // The phone sheet and desktop popover are portalled outside the CSS
   // container. Move choices between the bar and Menu without duplicate stops.
   const bar = useRef<HTMLElement>(null);
+  const view = useAtelierStore(state => state.view);
+  const searchable = isFeedView(view);
   const [actions, setActions] = useState('compact');
   useLayoutEffect(() => {
     const node = bar.current;
@@ -94,12 +98,14 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
+    // An open search takes the links' room. Its field changes size then.
+    const search = node.querySelector('[data-search-open]');
+    if (search) observer.observe(search);
     return () => { observer.disconnect(); };
-  }, []);
+  }, [searchable]);
   const wide = actions === 'wide';
   const direct = wide || actions === 'views';
-  const view = useAtelierStore(state => state.view);
-  const { isPhone, models, room, setRoom, promptsEnabled, textModelsEnabled, selectView, switchUi, focusSwitch } = studio;
+  const { isPhone, models, promptsEnabled, textModelsEnabled, selectView, switchUi, focusSwitch } = studio;
   const lineup = useAtelierStore(state => state.lineup);
   const toggleLineup = () => {
     const state = useAtelierStore.getState();
@@ -109,12 +115,8 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
     if (state.lineup) replaceUrlState(state.view, state.q);
     else state.navigate(state.view, state.q, true);
   };
-  const [panel, setPanel] = useState<'room' | 'menu' | null>(null);
+  const [panel, setPanel] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
-  const rooms = useRef<HTMLButtonElement>(null);
-  // If Room moves into the Menu while open, keep its choices reachable
-  // and let the menu trap restore focus to the remaining trigger.
-  if (!wide && panel === 'room') setPanel('menu');
   const views: Choice[] = [{
     id: 'collections', label: 'Collections', checked: view.kind === 'collections', select: () => { openCollections(false); },
   }];
@@ -127,11 +129,6 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   views.push({
     id: 'archive', label: 'Archive', checked: view.kind === 'archive', select: () => { selectView(APP_VIEW_ARCHIVE); },
   });
-  const appearance: Section = { key: 'room', label: 'Room', choices: [
-    { id: 'black', label: 'Always black', checked: room === 'black', select: () => { setRoom('black'); } },
-    { id: 'white', label: 'Always white', checked: room === 'white', select: () => { setRoom('white'); } },
-    { id: 'follow', label: 'Follow the picture', checked: room === 'follow', select: () => { setRoom('follow'); } },
-  ] };
   const sections: Section[] = [];
   if (isPhone && isFeedView(view)) sections.push({ key: 'layout', choices: [
     { id: 'lines', label: 'Line up', checked: lineup, select: toggleLineup },
@@ -140,16 +137,15 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   sections.push({ key: 'keys', choices: [
     { id: 'keys', label: 'API keys', select: () => { useAtelierStore.getState().openByok(); } },
   ] });
-  if (!wide) sections.push(appearance);
-  if (isPhone) sections.push({ key: 'look', choices: [{ id: 'classic', label: back, select: switchUi }] });
+  if (isPhone || !wide) sections.push({ key: 'look', choices: [{ id: 'classic', label: back, select: switchUi }] });
   const backends = new Set(models.map(model => model.backend)).size;
   return <div className={styles.frame}>
-    <nav ref={bar} className={styles.bar} aria-label="Studio" inert={studio.mainInert || undefined} data-zoetrope-bar="">
+    <nav ref={bar} className={styles.bar} aria-label="Studio" inert={studio.mainInert || undefined} data-zoetrope-bar="" data-lit="">
       <h1 className={styles.brand}>
-        <button type="button" onClick={() => {
+        <button type="button" data-unlit="" onClick={() => {
           stopFollowing();
           if (!appViewEquals(useAtelierStore.getState().view, APP_VIEW_UNSORTED)) selectView(APP_VIEW_UNSORTED);
-        }}>Atelier</button>
+        }}><span ref={cut} data-cut="wall">Atelier</span></button>
       </h1>
       <ScopeMenu studio={studio} view={view} onCreate={() => { openCollections(true); }} />
       <div className={styles.space} />
@@ -160,20 +156,13 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
         <button key={item.id} type="button" className={styles.link} aria-current={item.checked ? 'page' : undefined}
           onClick={item.select}>{item.label}</button>
       )}
-      {wide && <button type="button" className={styles.link} ref={rooms}
-        aria-label="Room" aria-expanded={panel === 'room'} aria-haspopup="menu" onClick={() => { setPanel('room'); }}>
-        {studio.theme === 'dark' ? <I.moon width={18} height={18} /> : <I.sun width={18} height={18} />}
-      </button>}
-      {!isPhone && <button className={styles.link} type="button" ref={focusSwitch} aria-label={back} onClick={switchUi}>
-        {wide ? back : 'Old look'}
-      </button>}
+      {wide && !isPhone && <button className={styles.link} type="button" ref={focusSwitch} onClick={switchUi}>{back}</button>}
       <button type="button" ref={node => {
         menu.current = node;
-        if (isPhone) focusSwitch(node);
-      }} className={styles.link} aria-label="Open menu" aria-expanded={panel === 'menu'} aria-haspopup="menu"
-        onClick={() => { setPanel('menu'); }}>Menu</button>
-      {panel === 'room' && wide && <MenuSheet label="Room" anchorRef={rooms} sections={[appearance]} close={() => { setPanel(null); }} />}
-      {panel === 'menu' && <MenuSheet label="Studio menu" anchorRef={menu} sections={sections} close={() => { setPanel(null); }}
+        if (isPhone || !wide) focusSwitch(node);
+      }} className={styles.link} aria-label="Open menu" aria-expanded={panel} aria-haspopup="menu"
+        onClick={() => { setPanel(true); }}>Menu<I.chevronRight className={styles.turn} width={12} height={12} /></button>
+      {panel && <MenuSheet label="Studio menu" anchorRef={menu} sections={sections} close={() => { setPanel(false); }}
         footer={<ul className={styles.readout}>
           <li>{models.length} {models.length === 1 ? 'model' : 'models'}</li>
           <li>{backends} {backends === 1 ? 'backend' : 'backends'}</li>

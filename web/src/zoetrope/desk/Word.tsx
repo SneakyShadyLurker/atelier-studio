@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
-import { I } from '../../components/icons/I';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { AxisEvaluation } from '../../lib/promptResolver';
 import type { WordPart } from '../../lib/sentence';
 import { stepChoice } from '../../lib/wordChoice';
@@ -32,7 +31,10 @@ export function Word({ word, active, expanded, eligible, inspect, focusWord, cho
   const position = word.list.options.findIndex(item => item.id === word.option.id) + 1;
   const max = word.list.options.length;
 
+  // The side a new value comes from. Zero: chosen in the list, or first paint.
+  const [turn, setTurn] = useState(0);
   function step(delta: number) {
+    setTurn(delta);
     const option = stepChoice(eligible(), word.option.id, delta);
     if (option) choose(option.id);
   }
@@ -80,8 +82,10 @@ export function Word({ word, active, expanded, eligible, inspect, focusWord, cho
     const dy = held.startY - event.clientY;
     const steps = Math.sign(dy) * Math.floor((Math.abs(dy) + 12) / 24);
     if (steps === held.steps) return;
+    const before = held.steps;
     held.steps = steps;
     suppress.current = true;
+    setTurn(steps - before);
     const option = stepChoice(held.values, held.startId, steps);
     if (option) choose(option.id);
   }
@@ -102,7 +106,7 @@ export function Word({ word, active, expanded, eligible, inspect, focusWord, cho
     event.stopPropagation();
   }
   return <span ref={ref} className={styles.word} tabIndex={active ? 0 : -1} role="spinbutton"
-    data-axis-trigger="" data-word={word.address.index} data-locked={word.locked || undefined}
+    data-axis-trigger="" data-word={word.address.index} data-short={word.text.length < 7 || undefined}
     aria-label={word.list.name} aria-valuenow={position} aria-valuemin={1} aria-valuemax={max}
     aria-valuetext={word.text + ', ' + String(position) + ' of ' + String(max) + (word.locked ? ', locked' : ', unlocked')}
     aria-haspopup="dialog" aria-expanded={expanded}
@@ -118,6 +122,6 @@ export function Word({ word, active, expanded, eligible, inspect, focusWord, cho
       if (!suppress.current || event.detail === 0) open('');
       suppress.current = false;
     }}>
-    <span key={word.option.id}>{word.text}</span>{word.locked && <I.lock />}
+    <span key={word.option.id} data-turn={turn < 0 ? 'up' : turn > 0 ? 'down' : undefined}>{word.text}</span>
   </span>;
 }

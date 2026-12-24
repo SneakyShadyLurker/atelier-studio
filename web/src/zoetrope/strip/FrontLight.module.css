@@ -1,0 +1,81 @@
+.place {
+  /* Light adds to the concrete; the dark parts of a picture add nothing. */
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.light {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity var(--dur-rise) var(--ease-out);
+  animation: light-up var(--dur-rise) var(--ease-out) backwards;
+}
+
+.light[data-moving] {
+  opacity: 0;
+  transition-duration: var(--dur-hover);
+}
+
+/* Only the wall catches this light: not the beam, not the slab. */
+.wash {
+  position: absolute;
+  overflow: hidden;
+  top: calc(var(--stage-top, 0px) - 20px);
+  bottom: calc(100% - var(--front-bottom, 0px));
+  left: var(--stage-left, 0px);
+  right: 0;
+}
+
+/* Drawn small and scaled up: a wide blur for the price of a narrow one. */
+.spill {
+  position: absolute;
+  top: calc(100% - var(--front-h, 0px) * 1.14);
+  left: calc(var(--front-x, 0px) - var(--stage-left, 0px) - var(--front-w, 0px) * 0.2);
+  width: calc(var(--front-w, 0px) / 6);
+  height: calc(var(--front-h, 0px) / 6);
+  transform: scale(8.4);
+  transform-origin: 0 0;
+  opacity: 0.46;
+  filter: blur(6px) saturate(1.1);
+}
+
+.mirror {
+  position: absolute;
+  display: none;
+  left: calc(var(--front-x, 0px) - 12px);
+  top: calc(var(--front-bottom, 0px) + 1px);
+  width: calc(var(--front-w, 0px) + 24px);
+  height: var(--floor-h);
+  overflow: hidden;
+  opacity: 0.5;
+  filter: blur(5px);
+  mask-image: linear-gradient(#000, #000000a6 34%, transparent 94%), linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-composite: intersect;
+}
+
+.light img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mirror img {
+  height: var(--front-h, 0px);
+  transform: scaleY(-1);
+}
+
+@media (width >= 1024px) and (height >= 620px) {
+  .mirror {
+    display: block;
+  }
+}
+
+@keyframes light-up {
+  from { opacity: 0; }
+}

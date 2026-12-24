@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { EMPTY_COLLECTIONS, type Studio } from '../app/useStudio';
 import { buildLibraryRows } from '../components/Sidebar/rows';
-import { I } from '../components/icons/I';
 import { isFeedView, scopeTitle } from '../lib/viewChrome';
 import { APP_VIEW_ARCHIVE, APP_VIEW_UNSORTED, appViewEquals, useAtelierStore, type AppView } from '../store/atelier';
 import { stopFollowing } from './strip/useStripFollow';
 import { MenuSheet, type Choice } from './MenuSheet';
+import { cut } from './scene/cuts';
 import styles from './TopBar.module.css';
 
 const emptyCounts = { unsortedCount: 0, pinnedCount: 0, archivedUnsortedCount: 0, archivedPinnedCount: 0 };
@@ -40,9 +40,12 @@ export function ScopeMenu({ studio, view, onCreate }: { studio: Studio; view: Ap
     }
   }
   return <>
-    <button className={styles.scope} ref={anchor} type="button" aria-label={'Scope, ' + title}
+    <button className={styles.scope} ref={node => {
+      anchor.current = node;
+      return cut(node);
+    }} type="button" aria-label={'Scope, ' + title}
       aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(true); }}>
-      <span>{title}</span><I.chevronRight width={12} height={12} />
+      <span ref={cut} data-cut="">{title}</span><i ref={cut} className={styles.down} data-cut="shape" />
     </button>
     {open && <MenuSheet anchorRef={anchor} label={archive ? 'Archive scopes' : 'Picture scopes'}
       sections={[{ key: 'scopes', choices }]} close={() => { setOpen(false); }} />}

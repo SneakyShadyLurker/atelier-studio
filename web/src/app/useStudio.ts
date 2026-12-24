@@ -340,7 +340,7 @@ export function useStudio() {
   const permanentDelete = usePermanentDelete();
   const purgeArchive = usePurgeArchive();
   const download = useDownload();
-  const { theme, toggle: toggleTheme, room, setRoom, setPictureTone } = useTheme(ui);
+  const { theme, toggle: toggleTheme } = useTheme(ui);
   const { collapsed: sidebarCollapsed, toggle: toggleSidebarCollapsed } = useSidebarCollapsed();
   const isPhone = useIsPhone();
   const archiveViewActive = view.kind === 'archive';
@@ -764,7 +764,7 @@ export function useStudio() {
   }, [debouncedQ, queryClient, view]);
 
   return {
-    ui, room, setRoom, setPictureTone, switchUi, focusSwitch, reader,
+    ui, switchUi, focusSwitch, reader,
     sidebarRef, hamburgerRef, promptLibrary, promptsEnabled, textModelsEnabled, draftSettings,
     lightbox, view, isViewPending, stageKey, stageNav, setSidebarOpen, setComposerExpanded,
     toggleSidebar, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearTarget,

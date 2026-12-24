@@ -3,18 +3,19 @@
 .bar {
   position: absolute;
   z-index: 1;
-  bottom: max(2px, var(--picture-inset) - 20px);
+  bottom: 6px;
   left: 0;
   width: max-content;
+  max-width: var(--strip-width);
   transform: translateX(clamp(0px, var(--picture-center) - 50%, var(--strip-width) - 100%));
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  padding: 4px;
-  color: var(--room-white);
-  background: var(--room-black);
-  border: 1px solid var(--room-white);
-  border-radius: var(--radius-control);
+  padding: 0 6px 4px;
+  color: var(--ink);
+  background: #0a0a0ad6;
   cursor: default;
   opacity: 0;
   pointer-events: none;
@@ -32,6 +33,19 @@
   backdrop-filter: none;
 }
 
+/* Each stands on the same line of light as every other control. */
+.bar.bar > button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  background: linear-gradient(var(--ink), var(--ink)) 50% 100% / calc(100% - 8px) 1.5px no-repeat;
+  transition: background-size var(--dur-settle) var(--ease-view);
+}
+
+.bar.bar > button:disabled {
+  background: none;
+}
+
 .bar > kbd {
   display: none;
   position: absolute;
@@ -39,9 +53,7 @@
   left: 6px;
   padding: 0 6px;
   color: inherit;
-  background: inherit;
-  border: inherit;
-  border-radius: var(--radius-control);
+  background: #0a0a0ad6;
   font-size: var(--text-sm);
   pointer-events: none;
 }
@@ -58,9 +70,8 @@
     pointer-events: auto;
   }
 
-  .bar > button:enabled:hover {
-    background: var(--room-white);
-    color: var(--room-black);
+  .bar.bar > button:enabled:hover {
+    background: linear-gradient(var(--ink), var(--ink)) 50% 100% / 100% 3.5px no-repeat, radial-gradient(62% 100% at 50% 100%, #ffffff80, transparent);
   }
 }
 
@@ -76,17 +87,8 @@
 }
 
 .bar > button:focus-visible {
-  background: var(--room-white);
-  color: var(--room-black);
-  outline: 1px solid var(--room-white);
-  outline-offset: 1px;
-}
-
-@media (hover: none), (any-pointer: coarse) {
-  .bar > button {
-    width: 44px;
-    height: 44px;
-  }
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

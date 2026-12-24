@@ -1,0 +1,340 @@
+/* The building every Zoetrope page stands in. This file owns its measures,
+   the sun, the lettering cut through the wall and the light under controls.
+   zoetrope/scene/ draws the concrete from the same measures. */
+
+@property --run-out {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --sun {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 46deg;
+}
+
+:root[data-ui='zoetrope'] {
+  --bar-h: 60px;
+  --page-margin: clamp(16px, 2.8vw, 44px);
+  --content-inset-left: 0px;
+  --app-header-h: 58px;
+  /* Tall windows: the hall on top, the slab under it. */
+  --slab-w: 100vw;
+  --slab-top: calc(100svh - var(--desk-height));
+  --slab-end: var(--block-h);
+  --block-h: 82px;
+  --block-lip: 14px;
+  --floor-h: 0px;
+  /* The beam turns around this point on the slab, so the rows of controls
+     below it stay in the shade at every hour. */
+  --sun-x: 100vw;
+  --sun-y: calc(100svh - 238px);
+  --cut-shade: #f7f7f7;
+  --cut-sun: #070707;
+}
+
+/* The angle changes once on the root. Only what draws the beam eases to it:
+   easing it on the root would restyle the whole page on every frame. */
+:where(:root[data-ui='zoetrope']) :is([data-sun], [data-cut]) {
+  transition: --sun calc(2.8 * var(--dur-reveal)) var(--ease-view);
+}
+
+/* A mark inside a cut line follows the line. */
+:where(:root[data-ui='zoetrope']) [data-cut] [data-cut] {
+  transition: none;
+}
+
+@media (width < 768px) {
+  :root[data-ui='zoetrope'] {
+    --bar-h: 56px;
+    --app-header-h: 0px;
+  }
+}
+
+/* Wide windows: the slab stands left, the hall opens on the right. */
+@media (width >= 1024px) and (height >= 620px) {
+  :root[data-ui='zoetrope'] {
+    --bar-h: 70px;
+    --slab-w: clamp(520px, 46vw, 1120px);
+    --slab-top: 0px;
+    --block-h: clamp(92px, 11.6svh, 132px);
+    --block-lip: clamp(22px, 3.7svh, 42px);
+    --floor-h: max(176px, 26.8svh);
+    --sun-x: calc(var(--slab-w) - 14px);
+    --sun-y: calc(100svh - var(--block-h) - var(--block-lip) - 176px);
+  }
+}
+
+/* Low, wide windows: the hall left, the slab right and wholly in the shade. */
+@media (width >= 640px) and (height < 510px) {
+  :root[data-ui='zoetrope'] {
+    --slab-w: max(360px, 45vw);
+    --slab-top: var(--bar-h);
+    --sun-y: -900px;
+  }
+}
+
+/* Lettering cut through the wall. Light comes through it in the shade; in
+   the sun it reads as a dark hole. The split sits on the beam's edge, which
+   scene/cuts.ts makes local to each block with --cx and --cy. */
+:where(:root[data-ui='zoetrope']) [data-cut] {
+  --at: calc(50% + cos(var(--sun)) * (var(--sun-y) - var(--cy, 0px)) - sin(var(--sun)) * (var(--sun-x) - var(--cx, 0px)));
+  background-image: linear-gradient(calc(180deg + var(--sun)), var(--cut-sun) calc(var(--at) - 1.5px), var(--cut-shade) calc(var(--at) + 1.5px));
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:where(:root[data-ui='zoetrope']) [data-cut='wall'] {
+  filter: url(#cut);
+}
+
+:where(:root[data-ui='zoetrope']) [data-cut='wall-small'] {
+  filter: url(#cut-small);
+}
+
+/* A shape cut by the same light, such as the chevron beside a cut name. */
+:where(:root[data-ui='zoetrope']) [data-cut='shape'] {
+  background-clip: border-box;
+}
+
+@media (forced-colors: active) {
+  :where(:root[data-ui='zoetrope']) [data-cut] {
+    background: none;
+    filter: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+/* The same light for controls that cannot carry extra boxes: a slot under
+   the word and a glow that rises from it. Declared per surface, because
+   each one resolves its own ink. */
+:root[data-ui='zoetrope'],
+:root[data-ui='zoetrope'] .zoetropeInverse {
+  --slot: linear-gradient(var(--ink), var(--ink)) 50% 100% / 100% 1.5px no-repeat;
+  --slot-wide: linear-gradient(var(--ink), var(--ink)) 50% 100% / 100% 3.5px no-repeat;
+  --rise: radial-gradient(62% 100% at 50% 100%, color-mix(in srgb, var(--ink) 42%, transparent), transparent) 50% 100% / 100% 0% no-repeat;
+  --risen: radial-gradient(62% 100% at 50% 100%, color-mix(in srgb, var(--ink) 42%, transparent), transparent) 50% 100% / 100% 100% no-repeat;
+  --opening-glow: 0 0 5px color-mix(in srgb, var(--ink) 80%, transparent), 0 0 30px 3px color-mix(in srgb, var(--ink) 36%, transparent);
+  /* A joint in the formwork: a dark line with its lit lower edge. */
+  --joint: linear-gradient(#000000b3 0 1.5px, #ffffff2e 1.5px 2.5px, transparent 2.5px) 0 0 / 100% 2.5px no-repeat;
+}
+
+:root[data-ui='zoetrope'] ::selection {
+  color: #070707;
+  background: #f7f7f7;
+}
+
+/* Light acts, concrete does not. Everything that can be pressed sits on a
+   thin slot of light; fixed text never does. No frames, fills or bevels. */
+:where(:root[data-ui='zoetrope']) [data-lit] {
+  --text-display: 1.5rem;
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit])) {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.36em;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--serif);
+  font-size: var(--text-display);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.004em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--dur-hover) var(--ease-out);
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit])) > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit]))::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 var(--slot-inset, 0px);
+  height: 1.5px;
+  background: var(--ink);
+  box-shadow: 0 0 2px #ffffffcc, 0 0 11px 1px #ffffff70;
+  transform-origin: 50% 100%;
+  transition: transform var(--dur-transform) var(--ease-view), box-shadow var(--dur-transform) var(--ease-out),
+    opacity var(--dur-transform) var(--ease-out);
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit]))::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--glow-reach, 14px)) var(--slot-inset, 0px);
+  background: radial-gradient(56% 82% at 50% 100%, #ffffff66, #ffffff1c 48%, transparent);
+  opacity: 0;
+  transform: scaleY(0.2);
+  transform-origin: 50% 100%;
+  transition: transform var(--dur-settle) var(--ease-view), opacity var(--dur-settle) var(--ease-out);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  :where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit], :disabled, [aria-disabled='true'])):hover::before {
+    opacity: 1;
+    transform: none;
+  }
+
+  :where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit], :disabled, [aria-disabled='true'])):hover::after {
+    transform: scale(var(--slot-grow, 1.06), 2);
+    box-shadow: 0 0 4px #ffffff, 0 0 26px 4px #ffffffa6;
+  }
+}
+
+/* Chosen, open or current: the slot stays bright and wide. */
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit])):is([aria-pressed='true'], [aria-expanded='true'], [aria-current])::before {
+  opacity: 0.5;
+  transform: none;
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit])):is([aria-pressed='true'], [aria-expanded='true'], [aria-current])::after {
+  transform: scale(1, 2.4);
+}
+
+/* A press floods the slot; letting go leaves an afterglow. */
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit], :disabled, [aria-disabled='true'], [aria-busy='true'])):active {
+  color: #070707;
+  transition-duration: 0ms;
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit], :disabled, [aria-disabled='true'], [aria-busy='true'])):active::before {
+  inset-inline: calc(-0.65 * var(--glow-reach, 14px));
+  background: var(--ink);
+  box-shadow: 0 0 26px 3px #ffffff80;
+  opacity: 1;
+  transform: none;
+  transition-duration: 0ms;
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: var(--ring-offset, 3px);
+}
+
+/* Unavailable: the light is off. The words still read. */
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit])):is(:disabled, [aria-disabled='true']):not([aria-busy='true']) {
+  color: var(--ink-3);
+}
+
+:where(:root[data-ui='zoetrope']) [data-lit] :where(button, a[href]):where(:not([data-unlit])):is(:disabled, [aria-disabled='true']):not([aria-busy='true'])::after {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(:root[data-ui='zoetrope']) :is([data-sun], [data-cut]) {
+    transition: none;
+  }
+}
+
+/* Light-filled surfaces open like a slot in the wall. */
+/* A row longer than its place runs out into the dark, until it is scrolled
+   to its end. A row that fits has no timeline and stays whole. */
+@supports (animation-timeline: scroll()) {
+  :root[data-ui='zoetrope'] [data-runs-out] {
+    mask-image: linear-gradient(90deg, black calc(100% - var(--run-out)), transparent);
+    animation: run-out linear both;
+    animation-timeline: scroll(self inline);
+  }
+}
+
+@keyframes run-out {
+  from, 80% { --run-out: 32px; }
+  to { --run-out: 0px; }
+}
+
+@keyframes open-slot {
+  from { clip-path: inset(0 0 100%); }
+  to { clip-path: inset(-60px); }
+}
+
+@keyframes open-slot-up {
+  from { clip-path: inset(100% 0 0); }
+  to { clip-path: inset(-60px); }
+}
+
+/* Reduced motion: no moving edge, the surface only fades in. */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes open-slot {
+    from { opacity: 0; }
+  }
+
+  @keyframes open-slot-up {
+    from { opacity: 0; }
+  }
+}
+
+/* Pages start clear of the shadow the beam throws on the slab. Line up
+   scrolls under the beam instead. */
+:where(:root[data-ui='zoetrope']) [data-scene='wall'] ~ main:not(:has([data-testid='canvas-scroller'])) {
+  padding-top: 14px;
+}
+
+/* The first light of a page load (scene/motion.ts). */
+@keyframes sunrise {
+  from { --sun: 20deg; }
+}
+
+@keyframes lamp-rise {
+  from { clip-path: inset(100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes tube-on {
+  from { filter: brightness(0.06); }
+  34% { filter: brightness(1.1); }
+  48% { filter: brightness(0.3); }
+  to { filter: brightness(1); }
+}
+
+@keyframes slot-draw {
+  from { transform: scaleX(0); }
+}
+
+@keyframes letters-in {
+  from { opacity: 0; }
+}
+
+:root[data-ui='zoetrope'][data-sunrise] {
+  & [data-sun] {
+    animation: sunrise calc(2.4 * var(--dur-reveal)) var(--ease-view) backwards;
+  }
+
+  & [data-strip] > [data-tile] {
+    animation: lamp-rise calc(1.4 * var(--dur-reveal)) var(--ease-view) calc(0.5 * var(--dur-reveal)) backwards;
+  }
+
+  & [data-cut] {
+    animation: sunrise calc(2.4 * var(--dur-reveal)) var(--ease-view) backwards,
+      letters-in calc(1.4 * var(--dur-reveal)) var(--ease-out) calc(0.3 * var(--dur-reveal)) backwards;
+  }
+
+  & [data-cut] [data-cut] {
+    animation: none;
+  }
+
+  & [data-lit] :is(button, a[href]):not([data-unlit])::after {
+    animation: slot-draw calc(1.2 * var(--dur-reveal)) var(--ease-view) calc(0.9 * var(--dur-reveal)) backwards;
+  }
+
+  & [data-generate] {
+    animation: tube-on calc(1.1 * var(--dur-reveal)) var(--ease-out) calc(1.5 * var(--dur-reveal)) backwards;
+  }
+}

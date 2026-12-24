@@ -3,7 +3,7 @@ import { button, desk, editDraft, openDesk, requests } from './deskPage';
 
 test('a short laptop desk fits whole lines and exposes the exact continuation', async ({ page }) => {
   await openDesk(page);
-  const text = 'The long walk through the valley. ' + 'Looking at the sea and the far blue hills. '.repeat(3);
+  const text = 'The long walk through the valley. ' + 'Looking at the sea and the far blue hills. '.repeat(14);
   await editDraft(page, text.trim());
   await button(page, 'Done').click();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -51,6 +51,9 @@ test('arrow navigation skips clipped words and returns from filtering and Escape
   await openDesk(page);
   await editDraft(page, Array<string>(30).fill('{{var::lighting}}').join(' and '));
   await button(page, 'Done').click();
+  // The panel opens under a resting pointer. Its tooltip would take the
+  // first Escape.
+  await page.mouse.move(0, 0);
   const all = button(page, 'All 30 words');
   await expect(all).toBeVisible();
   const first = desk(page).getByRole('spinbutton').first();

@@ -18,6 +18,7 @@ import { SettingsLine } from './SettingsLine';
 import { Tools } from './Tools';
 import { useDesk } from './useDesk';
 import { useDeskViewport } from './useDeskViewport';
+import { release } from '../scene/motion';
 import styles from './Compose.module.css';
 
 interface Props {
@@ -54,8 +55,14 @@ export function Desk({ studio, picture, first, moving, source, intent, returnFoc
     prompt: displayed.prompt,
     disabled: !model || studio.models.length === 0 || refs.error || refs.pending,
     retryingPrepared: studio.retryingPrepared,
-    onSubmit: () => { desk.submit(); },
-    onSubmitEnhanced: () => { desk.submit(true); },
+    onSubmit: () => {
+      desk.submit();
+      release(root.current);
+    },
+    onSubmitEnhanced: () => {
+      desk.submit(true);
+      release(root.current);
+    },
     onModelChange: id => {
       if (id === modelId && id === displayed.modelId) return;
       desk.setting(() => {
@@ -110,7 +117,7 @@ export function Desk({ studio, picture, first, moving, source, intent, returnFoc
     else controls.enqueueFiles(files);
   };
   const sentence = controls.isI2VMode ? displayed.motionPrompt ?? '' : shown.sentence.text;
-  return <div ref={root} id="atelier-composer" data-desk="" data-collapsed={lineup?.collapsed ? true : undefined} data-desk-batch={picture?.batch.id}
+  return <div ref={root} id="atelier-composer" data-desk="" data-lit="" data-hall={lineup ? undefined : ''} data-collapsed={lineup?.collapsed ? true : undefined} data-desk-batch={picture?.batch.id}
     data-source={draft ? 'draft' : 'front'} className={styles.desk}
     data-drag={dragging || undefined}
     data-testid="composer-drop-surface"

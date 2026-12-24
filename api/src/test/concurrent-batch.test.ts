@@ -1,16 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test';
-import { snapshotBatchDonePromises } from '../orchestrator/registry';
+import { describe, expect, test } from 'bun:test';
 import { openBatchEvents, submitGenerate, testRuntime } from './helpers';
-
-// Submission responses finish before detached renders. Retire every render
-// before another runtime resets the shared counters for the next test.
-afterEach(async () => {
-  for (;;) {
-    const pending = snapshotBatchDonePromises();
-    if (pending.length === 0) break;
-    await Promise.allSettled(pending);
-  }
-});
 
 describe('global concurrent tile cap', () => {
   test('rejects a batch that would exceed the cap; accepts again after a slot frees', async () => {

@@ -6,13 +6,14 @@
   "type": "module",
   "workspaces": ["web", "api", "shared"],
   "engines": {
-    "bun": "1.4.5"
+    "bun": "1.5.0"
   },
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck && bun check --project infra/docker/tsconfig.json",
-    "lint": "eslint .",
-    "test": "bun run --filter '*' test && bun run test:infra && bun run test:comfyui",
-    "test:infra": "bun test --isolate infra/docker",
+    "lint": "bun lint --allow-unsupported",
+    "lint:eslint": "eslint . --concurrency auto",
+    "test": "bun run --sequential --filter '*' test && bun run test:infra && bun run test:comfyui",
+    "test:infra": "bun test --parallel infra/docker",
     "test:comfyui": "python3 -B infra/comfyui/test_store.py && python3 -B infra/comfyui/test_supervisor.py && python3 -B infra/comfyui/test_provision.py",
     "inventory:comfyui": "bun run api/scripts/comfyui-inventory.ts",
     "dev:web": "bun run --cwd web dev",
@@ -21,18 +22,18 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@tanstack/eslint-plugin-query": "5.108.9",
-    "@types/bun": "1.4.5",
-    "eslint": "10.16.0",
+    "@types/bun": "1.5.0",
+    "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "typescript-eslint": "8.74.0"
+    "typescript-eslint": "8.77.0"
   },
   "overrides": {
-    "ws": "8.23.1"
+    "ws": "8.23.4"
   },
   "patchedDependencies": {
-    "vite@8.4.4": "patches/vite@8.4.4.patch"
+    "vite@8.4.6": "patches/vite@8.4.6.patch"
   }
 }

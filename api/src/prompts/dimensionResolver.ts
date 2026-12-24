@@ -144,8 +144,7 @@ export function resolveProposal(ops: readonly RawInferOp[], snap: LibrarySnapsho
           vacancies.set(d.name, key);
           dimByName.delete(d.name); d.name = op.newName; dimByName.set(d.name, d);
         }
-        const deps = dimensionDeps.get(d.id) ?? new Set<string>();
-        deps.add(key); dimensionDeps.set(d.id, deps);
+        dimensionDeps.getOrInsertComputed(d.id, () => new Set()).add(key);
       }
     } else if (op.op === 'mergeDimensions') {
       const originalFrom = snap.dimensions[op.fromIdx];
@@ -176,8 +175,7 @@ export function resolveProposal(ops: readonly RawInferOp[], snap: LibrarySnapsho
       rewrites.set(from.name, rewrite); consumedById.set(from.id, rewrite);
       vacancies.set(from.name, key);
       dimByName.delete(from.name); dimById.delete(from.id);
-      const deps = dimensionDeps.get(into.id) ?? new Set<string>();
-      deps.add(key); dimensionDeps.set(into.id, deps);
+      dimensionDeps.getOrInsertComputed(into.id, () => new Set()).add(key);
     } else if (op.op === 'addOption') {
       const list = snap.lists[op.listIdx];
       if (!list) reject('list index out of range');

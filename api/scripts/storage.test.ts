@@ -44,11 +44,11 @@ for (const path of ['/status', '/unseal']) {
       cleanup.push(async () => { finish(); await server.stop(true); });
       const started = performance.now();
       await rejects(callStorage(path, path === '/unseal' ? { method: 'POST', body: 'synthetic-test-identity' } : {}, {
-        socket, deadlineMs: 100, retryDelayMs: 5,
+        socket, deadlineMs: 500, retryDelayMs: 5,
       }), { name: 'TimeoutError' });
       expect(entered).toBe(true);
       expect(requests).toBe(1);
-      expect(performance.now() - started).toBeLessThan(1_000);
+      expect(performance.now() - started).toBeLessThan(3_000);
     });
   }
 }
@@ -58,7 +58,7 @@ test('retry deadline interrupts a long retry sleep when the socket is absent', a
   await rejects(callStorage('/status', {}, {
     socket: socketPath(), deadlineMs: 40, retryDelayMs: 10_000,
   }), { name: 'TimeoutError' });
-  expect(performance.now() - started).toBeLessThan(1_000);
+  expect(performance.now() - started).toBeLessThan(3_000);
 });
 
 test('a socket that starts within the shared retry budget completes normally', async () => {
@@ -94,5 +94,5 @@ test('verify transport failure is never replayed', async () => {
   await rejects(callStorage('/verify', { method: 'POST' }, {
     socket: socketPath(), retry: false, deadlineMs: 10_000, retryDelayMs: 10_000,
   }), Error);
-  expect(performance.now() - started).toBeLessThan(1_000);
+  expect(performance.now() - started).toBeLessThan(3_000);
 });

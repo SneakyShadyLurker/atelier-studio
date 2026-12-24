@@ -29,12 +29,7 @@ export function subscribe(batchId: string, sink: Sink, options: SubscribeOptions
   if (options.replayBuffered !== false && buffered) {
     for (const frame of buffered) sink.enqueueTerminal(frame);
   }
-  let sinks = subscriptions.get(batchId);
-  if (!sinks) {
-    sinks = new Set();
-    subscriptions.set(batchId, sinks);
-  }
-  sinks.add(sink);
+  subscriptions.getOrInsertComputed(batchId, () => new Set()).add(sink);
 
   return () => {
     const current = subscriptions.get(batchId);

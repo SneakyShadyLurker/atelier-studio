@@ -56,7 +56,7 @@ export function boundedFetch(opts: BoundedFetchOptions): typeof globalThis.fetch
     return new Response(response.body.pipeThrough(countingStream(opts)), {
       status: response.status,
       statusText: response.statusText,
-      headers: response.headers,
+      headers: [...response.headers],
     });
   };
   return Object.assign(bounded, { preconnect: globalThis.fetch.preconnect });

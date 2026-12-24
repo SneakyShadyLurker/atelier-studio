@@ -35,7 +35,7 @@ export function WordMenu({ anchor, word, shown, library, filter, choose, close, 
     sentence.picks, variableLists, dimensions);
   const [confirming, setConfirming] = useState<readonly string[] | null>(null);
   const [failure, setFailure] = useState('');
-  const confirmed = confirming !== null && confirming.length === options.length
+  const confirmed = confirming?.length === options.length
     && options.every((item, index) => confirming[index] === item.id);
   function queue() {
     if (options.length > 8 && !confirmed) {

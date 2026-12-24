@@ -59,14 +59,17 @@ describe('DELETE cancel behavior', () => {
   test('per-batch DELETE hard-deletes completed tiles when canceling an in-flight batch', async () => {
     const { app, db } = testRuntime({
       LOCAL_TIMEOUT_MS: '5000',
-      MOCK_PROVIDER_DELAY_MS: '1000',
-      MOCK_PROVIDER_TILE_DELAYS: '25,1000',
+      MOCK_PROVIDER_DELAY_MS: '4500',
+      MOCK_PROVIDER_TILE_DELAYS: '25,4500',
       MAX_CONCURRENT_TILES: '2',
       MAX_CONCURRENT_TILES_PER_USER: '2',
     });
     const { batchId } = await submitGenerate(app, { prompt: 'mixed', modelId: 'mock-slow', ratio: '1:1', count: 2 }, 'alice');
     const generation = openBatchEvents(app, batchId, 'alice');
-    await Bun.sleep(100);
+    // The fast tile lands long before the slow one, but how soon depends on
+    // the machine's load, so wait for it instead of sleeping.
+    const doneTiles = db.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM tiles WHERE status = 'done'");
+    for (const deadline = Date.now() + 4_000; doneTiles.get()?.count === 0 && Date.now() < deadline;) await Bun.sleep(5);
     const batch = db.query<{ id: string }, []>('SELECT id FROM batches LIMIT 1').get();
     if (!batch) throw new Error('expected a batch row');
     const before = db

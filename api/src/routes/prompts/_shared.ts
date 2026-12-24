@@ -280,9 +280,7 @@ function tagsGroupedByDimension(db: PromptDb, userId: string): Map<string, Dimen
     .all(userId);
   const grouped = new Map<string, DimensionTag[]>();
   for (const row of rows) {
-    const current = grouped.get(row.dimension_id) ?? [];
-    current.push(toPublicTag(row));
-    grouped.set(row.dimension_id, current);
+    grouped.getOrInsertComputed(row.dimension_id, () => []).push(toPublicTag(row));
   }
   return grouped;
 }

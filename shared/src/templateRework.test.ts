@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   applyTemplateChanges,
   countWords,
@@ -429,14 +429,14 @@ const scenarioArb = baseArb.chain((base) => {
 const runs = { numRuns: 1500 };
 
 describe('properties', () => {
-  test('R1.2: placed changes always form a valid change set', () => {
-    fc.assert(fc.property(scenarioArb, ({ base, placement }) => {
+  test('R1.2: placed changes always form a valid change set', async () => {
+    await fc.assert(fc.property(scenarioArb, ({ base, placement }) => {
       expect(isTemplateChangeSet(base.length, placement.changes)).toBe(true);
     }), runs);
   });
 
-  test('R1.3: applying a subset is the concatenation of base slices and chosen texts', () => {
-    fc.assert(fc.property(scenarioArb, ({ base, placement, accepted }) => {
+  test('R1.3: applying a subset is the concatenation of base slices and chosen texts', async () => {
+    await fc.assert(fc.property(scenarioArb, ({ base, placement, accepted }) => {
       const chosen = new Set(accepted);
       let expected = '';
       let cursor = 0;
@@ -450,8 +450,8 @@ describe('properties', () => {
     }), runs);
   });
 
-  test('R3.10: changes are token-safe or whole, and untouched text keeps its depth', () => {
-    fc.assert(fc.property(scenarioArb, ({ base, placement, accepted }) => {
+  test('R3.10: changes are token-safe or whole, and untouched text keeps its depth', async () => {
+    await fc.assert(fc.property(scenarioArb, ({ base, placement, accepted }) => {
       const whole = (change: TemplateChange): boolean => change.start === 0 && change.end === base.length;
       for (const change of placement.changes) {
         expect(whole(change) || isTokenSafe(base, change)).toBe(true);
@@ -473,9 +473,9 @@ describe('properties', () => {
     }), runs);
   });
 
-  test('R3.8: every subset is well-formed text within the limits, measured on the result', () => {
+  test('R3.8: every subset is well-formed text within the limits, measured on the result', async () => {
     const bytes = (text: string) => new TextEncoder().encode(text).length;
-    fc.assert(fc.property(scenarioArb, ({ base, placement, accepted, maxGrowthChars, maxBodyBytes }) => {
+    await fc.assert(fc.property(scenarioArb, ({ base, placement, accepted, maxGrowthChars, maxBodyBytes }) => {
       const result = applyTemplateChanges(base, placement.changes, accepted);
       expect(result.isWellFormed()).toBe(true);
       expect(Array.from(result).length).toBeLessThanOrEqual(Array.from(base).length + maxGrowthChars);
@@ -483,8 +483,8 @@ describe('properties', () => {
     }), runs);
   });
 
-  test('R3.11: accepting none returns the base and order of accepted ids does not matter', () => {
-    fc.assert(fc.property(scenarioArb, ({ base, placement, accepted }) => {
+  test('R3.11: accepting none returns the base and order of accepted ids does not matter', async () => {
+    await fc.assert(fc.property(scenarioArb, ({ base, placement, accepted }) => {
       expect(applyTemplateChanges(base, placement.changes, [])).toBe(base);
       const sorted = applyTemplateChanges(base, placement.changes, accepted.toSorted((a, b) => a - b));
       expect(applyTemplateChanges(base, placement.changes, accepted)).toBe(sorted);

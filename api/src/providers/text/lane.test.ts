@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   acquireTextLane,
   resetTextLanesForTests,
@@ -445,7 +445,7 @@ describe('text provider request lane', () => {
     );
 
     await fc.assert(
-      fc.asyncProperty(
+      fc.property(
         fc.array(fc.integer({ min: 1, max: 6 }), { minLength: 2, maxLength: 5 }),
         fc.array(opArb, { minLength: 1, maxLength: 50 }),
         async (capsByRevision, ops) => {

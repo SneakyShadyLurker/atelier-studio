@@ -195,24 +195,25 @@ describe('resilientImageProvider', () => {
   });
 
   test('429 backoff is floored and capped; 504 stays fast', async () => {
-    // maxBackoffMs (100) > floor (40) so the two clamps are distinguishable.
-    const over = { maxBackoffMs: 100, rateLimitBackoffFloorMs: 40 } as const;
+    // maxBackoffMs (600) > floor (300) so the two clamps are distinguishable,
+    // and both are far from the timer lag of a busy test machine.
+    const over = { maxBackoffMs: 600, rateLimitBackoffFloorMs: 300 } as const;
     const delay504 = await retryGapFor(fail504, over);
     const delay429SubFloor = await retryGapFor(fail429SubFloor, over);
     const delay429Huge = await retryGapFor(fail429Huge, over);
     const delay429NoHeader = await retryGapFor(fail429NoHeader, over);
 
     // 5xx retries on the fast exponential backoff (capped at maxBackoffMs).
-    expect(delay504).toBeLessThan(25);
-    // A sub-floor Retry-After (25ms) on a 429 must be raised to the floor (~40ms),
+    expect(delay504).toBeLessThan(200);
+    // A sub-floor Retry-After (25ms) on a 429 must be raised to the floor (~300ms),
     // not honored verbatim — this is the bypass the floor exists to prevent.
-    expect(delay429SubFloor).toBeGreaterThanOrEqual(38);
-    // A huge Retry-After (5s) on a 429 is capped at maxBackoffMs (~100ms) so it
+    expect(delay429SubFloor).toBeGreaterThanOrEqual(290);
+    // A huge Retry-After (5s) on a 429 is capped at maxBackoffMs (~600ms) so it
     // never pins a concurrency-pool slot for the upstream's full cool-down.
-    expect(delay429Huge).toBeLessThan(250);
-    expect(delay429Huge).toBeGreaterThanOrEqual(38);
+    expect(delay429Huge).toBeLessThan(2_000);
+    expect(delay429Huge).toBeGreaterThanOrEqual(290);
     // A 429 with no Retry-After header still respects the floor.
-    expect(delay429NoHeader).toBeGreaterThanOrEqual(38);
+    expect(delay429NoHeader).toBeGreaterThanOrEqual(290);
   });
 
   test('abort during does not invoke base again', async () => {

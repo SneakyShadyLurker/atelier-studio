@@ -240,8 +240,7 @@ export function queuedBatchStillRunnable(
           AND b.user_id = ?`,
     )
     .get(batchId, userId);
-  return row !== null
-    && row.status === 'running'
+  return row?.status === 'running'
     && row.archived_at === null
     && row.loading_count > 0;
 }

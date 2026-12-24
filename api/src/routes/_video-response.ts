@@ -16,7 +16,7 @@ import { artifactResponseHeaders, artifactStreamResponse } from './_artifact-res
 export function videoResponse(lease: DecryptedVideoLease, request: Request, idleTimeoutMs = VIDEO_CACHE_IDLE_TTL_MS): Response {
   try {
     const size = lease.file.size;
-    const headers = new Headers({ ...artifactResponseHeaders(VIDEO_MIME), 'Accept-Ranges': 'bytes' });
+    const headers: Record<string, string> = { ...artifactResponseHeaders(VIDEO_MIME), 'Accept-Ranges': 'bytes' };
     let start = 0;
     let end = size - 1;
     let status = 200;
@@ -28,8 +28,8 @@ export function videoResponse(lease: DecryptedVideoLease, request: Request, idle
       if ((code & 1) === 0) {
         if (ranges.length === 0) {
           lease.release();
-          headers.set('Content-Range', `bytes */${size}`);
-          headers.set('Content-Length', '0');
+          headers['Content-Range'] = `bytes */${size}`;
+          headers['Content-Length'] = '0';
           return new Response(null, { status: 416, headers });
         }
         const combined = combineRanges(ranges);
@@ -38,12 +38,12 @@ export function videoResponse(lease: DecryptedVideoLease, request: Request, idle
           if (selected) {
             ({ start, end } = selected);
             status = 206;
-            headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+            headers['Content-Range'] = `bytes ${start}-${end}/${size}`;
           }
         }
       }
     }
-    headers.set('Content-Length', String(Math.max(0, end - start + 1)));
+    headers['Content-Length'] = String(Math.max(0, end - start + 1));
     if (request.method === 'HEAD' || size === 0) {
       lease.release();
       return new Response(null, { status, headers });

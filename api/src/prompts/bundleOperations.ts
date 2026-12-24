@@ -80,9 +80,8 @@ export function dependenciesForTagReferences(snap: LibrarySnapshot, bundles: rea
   const vacancies = new Map<string, string>();
   const bundleDeps = new Map(bundles.map((bundle) => [bundle.key, new Set(bundle.dependsOn)]));
   const record = (key: string, dependencies: Iterable<string>) => {
-    const known = bundleDeps.get(key) ?? new Set<string>();
+    const known = bundleDeps.getOrInsertComputed(key, () => new Set());
     for (const dependency of dependencies) if (dependency !== key) known.add(dependency);
-    bundleDeps.set(key, known);
   };
   for (const { op, key } of orderedBundleOperations(bundles)) {
     if (op.op === 'createDimension') {

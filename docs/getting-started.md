@@ -10,7 +10,7 @@ signs every request in as `alice`; it is for use on your own computer only.
 
 ## 1. Install the tools
 
-- Install [Bun 1.4.5](https://bun.sh/docs/installation#installing-older-versions), the version
+- Install [Bun 1.5.0](https://bun.sh/docs/installation#installing-older-versions), the version
   pinned in this project's `package.json` and Docker builds.
 - Install [Git](https://git-scm.com/downloads), or download the repository as a
   ZIP from GitHub and extract it.
@@ -233,3 +233,5 @@ host before enabling. See [bundled rows](local-models.md#bundled-rows).
 
 For development checks, the root scripts are `bun run typecheck`, `bun run lint`
 and `bun run test`. The full test command also needs Python 3.11+ as `python3`.
+`lint` runs Bun's built-in linter over `eslint.config.mjs` in about a second. It
+cannot run every rule, so run `bun run lint:eslint` as well before a release.

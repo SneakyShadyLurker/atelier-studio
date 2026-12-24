@@ -90,8 +90,7 @@ export function assertNoNewTagOverlaps(
   const indexExclusions = (tagIds: Iterable<string>): Map<string, Set<string>> => {
     const byAncestor = new Map<string, Set<string>>();
     for (const tagId of tagIds) for (const ancestor of afterAncestors(tagId)) {
-      const tags = byAncestor.get(ancestor) ?? new Set<string>();
-      tags.add(tagId); byAncestor.set(ancestor, tags);
+      byAncestor.getOrInsertComputed(ancestor, () => new Set()).add(tagId);
     }
     return byAncestor;
   };

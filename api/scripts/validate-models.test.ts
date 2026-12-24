@@ -7,7 +7,7 @@ import { BUILTIN_MODELS_DIR } from '../src/providers/comfyui/catalog';
 const SCRIPT = join(import.meta.dir, 'validate-models.ts');
 const FIXTURES = join(import.meta.dir, '..', 'src', 'test', 'fixtures', 'models');
 
-function run(...args: string[]): { code: number; stdout: string; stderr: string } {
+function run(...args: string[]): { code: number | null; stdout: string; stderr: string } {
   const result = Bun.spawnSync([process.execPath, SCRIPT, ...args], { stdout: 'pipe', stderr: 'pipe' });
   return { code: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
 }

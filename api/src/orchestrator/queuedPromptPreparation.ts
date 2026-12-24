@@ -172,9 +172,7 @@ function startPending(configured: PreparationRuntime): void {
   const active = new Set([...jobs].map((job) => job.entry.userId));
   for (const entry of queue.entries('local')) {
     if (entry.promptPreparation !== 'pending' || [...jobs].some((job) => job.entry.batchId === entry.batchId)) continue;
-    const rows = pending.get(entry.userId);
-    if (rows) rows.push(entry);
-    else pending.set(entry.userId, [entry]);
+    pending.getOrInsertComputed(entry.userId, () => []).push(entry);
     turns.add(entry.userId);
   }
   for (const user of turns) if (!pending.has(user)) turns.delete(user);

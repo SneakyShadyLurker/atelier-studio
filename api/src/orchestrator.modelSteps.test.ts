@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { Provider, ProviderRequest, ProviderResult } from './providers/types';
 import type { RegistryEntry } from './providers/registry';
 import { testRuntime, testTextServices } from './test/helpers';
@@ -64,9 +64,9 @@ function capturingProvider(requests: ProviderRequest[], delayMs = 0, budgets?: (
 }
 
 describe('per-model steps at dispatch', () => {
-  test('fast mode preserves every lower default or override and caps higher counts at 16', () => {
+  test('fast mode preserves every lower default or override and caps higher counts at 16', async () => {
     const steps = fc.integer({ min: 1, max: 100 });
-    fc.assert(fc.property(steps, fc.option(steps, { nil: undefined }), (base, override) => {
+    await fc.assert(fc.property(steps, fc.option(steps, { nil: undefined }), (base, override) => {
       const configured = override ?? base;
       expect(mossFastSteps(base, override)).toBe(configured > 16 ? 16 : configured);
     }));

@@ -21,6 +21,7 @@ import {
 } from '../db/textProviders';
 import { createTextServices, textProviderStoreFor, UNKNOWN_TEXT_AVAILABILITY, type TextServices } from '../routing/textServices';
 import { resetConcurrencyForTests } from '../orchestrator/concurrency';
+import { snapshotBatchControllers, snapshotBatchDonePromises } from '../orchestrator/registry';
 import { resetKeyProbeRuntimeForTests } from '../routes/keys';
 import { resetUploadsRuntimeForTests } from '../routes/uploads-runtime';
 import { storageKeyring } from '../storage/crypto';
@@ -38,7 +39,20 @@ export function restoreFetch(): void {
   globalThis.fetch = originalFetch;
 }
 
-afterEach(() => {
+// A submission answers before its detached render ends, and a `done` event
+// precedes the slot release. Retire every render before the counters are reset,
+// or its late release is taken from the next test's count.
+async function retireBatches(): Promise<void> {
+  for (const controller of snapshotBatchControllers()) controller.abort(new Error('the test has ended'));
+  for (const deadline = Date.now() + 2_000; Date.now() < deadline;) {
+    const pending = snapshotBatchDonePromises();
+    if (pending.length === 0) return;
+    await Promise.race([Promise.allSettled(pending), Bun.sleep(deadline - Date.now())]);
+  }
+}
+
+afterEach(async () => {
+  await retireBatches();
   globalThis.fetch = originalFetch;
   resetConcurrencyForTests();
   resetKeyProbeRuntimeForTests();

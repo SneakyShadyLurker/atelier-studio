@@ -1,4 +1,4 @@
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import type { AppEnv } from '../server-env';
 import { queueFullResponse } from './_http';
 import { JsonBodyQueueFullError, withJsonBodySlot } from './json-body-runtime';
@@ -25,7 +25,7 @@ export function setJsonBodyReadTimeoutForTests(ms: number | null, options?: { qu
   queueWaitTimeoutMs = options?.queueWaitMs ?? DEFAULT_QUEUE_WAIT_TIMEOUT_MS;
 }
 
-export const jsonBodyLimit = () => createMiddleware<AppEnv>(async (c, next) => {
+export const jsonBodyLimit = () => defineMiddleware<AppEnv>(async (c, next) => {
   const raw = c.req.raw;
   // Multipart admission and its 53 MiB envelope remain owned by uploads.ts.
   if (!raw.body || ['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || c.req.path === '/api/uploads') {

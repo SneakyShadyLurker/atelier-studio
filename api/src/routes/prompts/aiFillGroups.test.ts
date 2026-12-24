@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { partitionAiFillBatch } from './aiFillGroups';
 
 describe('partitionAiFillBatch', () => {
@@ -19,8 +19,8 @@ describe('partitionAiFillBatch', () => {
     expect(partitionAiFillBatch([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
   });
 
-  test('property: preserves order, expected group count, and balanced sizes across 1..8 items and null or 1..8 slots', () => {
-    fc.assert(
+  test('property: preserves order, expected group count, and balanced sizes across 1..8 items and null or 1..8 slots', async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 8 }),
         fc.option(fc.integer({ min: 1, max: 8 }), { nil: null }),

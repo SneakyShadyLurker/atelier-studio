@@ -56,7 +56,6 @@ function startFake(answer: (id: string) => Response): Fake {
     async fetch(req) {
       if (isHostPortProbe(req)) return hostPortProbeResponse();
       req.signal.addEventListener('abort', () => { aborted.value = true; });
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- test server uses Bun's built-in multipart parser.
       const form = await req.formData();
       const file = form.get('file');
       const id = form.get('id');

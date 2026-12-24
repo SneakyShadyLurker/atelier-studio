@@ -52,7 +52,7 @@ const EMPTY_DRAFT: ProviderDraft = {
  * previous preset's value). Custom presets suggest no name and no address.
  */
 function applyPreset(draft: ProviderDraft, preset: TextPreset, previous: TextPreset | null): ProviderDraft {
-  const nameIsSuggestion = draft.name.trim() === '' || (previous !== null && draft.name === previous.label);
+  const nameIsSuggestion = draft.name.trim() === '' || draft.name === previous?.label;
   const urlIsSuggestion = draft.baseUrl.trim() === '' || PRESET_URLS.has(draft.baseUrl);
   return {
     ...draft,

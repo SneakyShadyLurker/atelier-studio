@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { IdeogramPlan } from '@atelier/shared';
 import { standaloneCaption } from './ideogramCaption';
 import { compatibleIdeogramOptions, compileIdeogramPlan, ideogramDirection, ideogramPlanner, ideogramTokens, parseIdeogramPlan } from './ideogramScene';
@@ -92,9 +92,9 @@ test('diptych props and lettering use panel-relative words except across the sea
   expect(caption).toContain('Canopy. In the upper centre of the frame.');
 });
 
-test('each valid editor rectangle round-trips with the native axis order', () => {
+test('each valid editor rectangle round-trips with the native axis order', async () => {
   const axis = fc.tuple(fc.integer({ min: 0, max: 999 }), fc.integer({ min: 1, max: 1000 })).filter(([a,b]) => a < b);
-  fc.assert(fc.property(axis, axis, ([x,right], [y,bottom]) => {
+  await fc.assert(fc.property(axis, axis, ([x,right], [y,bottom]) => {
     const scene: IdeogramPlan['scene'] = { ...plan.scene, subjects: [], canvas: 'single',
       items: [{ label: 'text', text: 'Café', caption: 'Lettering.', bbox: [x,y,right,bottom] }] };
     const compiled = compileIdeogramPlan({ ...plan, scene }, true, false);

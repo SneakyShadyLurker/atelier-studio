@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { MossPlanSchema } from '@atelier/shared';
 import { compileMossPlan, fallbackScene, isSinglePhraseGroup, mossConditioning, mossPlannerInput, mossTokenEstimate, sceneFromAnswer } from './mossScene';
 import { mossPromptWantsLayout } from './mossLayout';
@@ -148,8 +148,8 @@ test('top and bottom lettering reserve space only in their own panel', () => {
   expect([bea.bbox[1], bea.bbox[3]]).toEqual([0, 1000]);
 });
 
-test('a person shares the requested half with a title or footer without overlapping it', () => {
-  fc.assert(fc.property(
+test('a person shares the requested half with a title or footer without overlapping it', async () => {
+  await fc.assert(fc.property(
     fc.constantFrom('top', 'bottom'),
     fc.constantFrom('full', 'close', 'waist', 'seated'),
     fc.constantFrom('near', 'middle', 'far'),
@@ -221,8 +221,8 @@ test('a stacked triptych has independent text and object regions and supports co
   expect(plan?.items[2]?.bbox).toEqual([0,667,1000,1000]);
 });
 
-test('each person owns two bounded boxes with mirrored rear positions across group sizes', () => {
-  fc.assert(fc.property(fc.integer({ min: 1, max: 20 }), fc.boolean(), (n, contact) => {
+test('each person owns two bounded boxes with mirrored rear positions across group sizes', async () => {
+  await fc.assert(fc.property(fc.integer({ min: 1, max: 20 }), fc.boolean(), (n, contact) => {
     const people = Array.from({ length:n }, (_, i) => `Person ${i}.`);
     const plan = sceneFromAnswer(JSON.stringify({ ...pair, contact, regions: people.map((_, i) => ({label:'character',ids:[i+1]})) }), people.join(' '));
     if (!plan) throw new Error('invalid plan');

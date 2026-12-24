@@ -83,14 +83,15 @@ describe('readBytesBounded', () => {
     // the loop on `await reader.read()` past the abort budget. The fix
     // attaches an abort listener that calls reader.cancel() so the pending
     // read rejects/settles promptly.
+    let canceled = false;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new Uint8Array([1, 2, 3]));
         // intentionally never close, never enqueue again
       },
+      cancel() { canceled = true; },
     });
     const controller = new AbortController();
-    const start = Date.now();
     const promise = readBytesBounded(stream, 1024, {
       onOversize: neverOversize,
       signal: controller.signal,
@@ -100,7 +101,10 @@ describe('readBytesBounded', () => {
     // next read, then abort. With the fix, reader.cancel() unblocks the
     // pending read; without it the call would hang.
     await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    expect(canceled).toBe(false);
     controller.abort();
+    // The abort reaches the source at once, however busy the machine is.
+    expect(canceled).toBe(true);
 
     let threw: unknown;
     let resolved = false;
@@ -110,7 +114,6 @@ describe('readBytesBounded', () => {
     } catch (err) {
       threw = err;
     }
-    const elapsed = Date.now() - start;
     // Settled means either resolved normally OR threw — both are acceptable
     // here; the load-bearing assertion is that it didn't pin on the never-
     // closing stream.
@@ -123,8 +126,6 @@ describe('readBytesBounded', () => {
     if (threw) {
       expect((threw as { name?: string }).name).toBe('AbortError');
     }
-    // Promptly: well under 100ms even on a slow CI runner.
-    expect(elapsed).toBeLessThan(100);
   });
 
   test('refuses to start when the signal is already aborted at entry', async () => {

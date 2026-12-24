@@ -81,7 +81,6 @@ describe('createCharacterFromImage', () => {
     }
     const seen: Seen[] = [];
     const config = serve(async (req) => {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- test server uses Bun's built-in multipart parser.
       const form = await req.formData();
       const file = form.get('file');
       seen.push({
@@ -121,7 +120,6 @@ describe('createCharacterFromImage', () => {
   test('always sends the chosen kind', async () => {
     const seen: unknown[] = [];
     const config = serve(async (req) => {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- test server uses Bun's built-in multipart parser.
       const form = await req.formData();
       seen.push(form.get('kind'));
       return ndjson([RESULT_LINE]);
@@ -134,7 +132,6 @@ describe('createCharacterFromImage', () => {
   test('sends the direction only when it has text', async () => {
     const seen: unknown[] = [];
     const config = serve(async (req) => {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- test server uses Bun's built-in multipart parser.
       const form = await req.formData();
       seen.push(form.get('direction'));
       return ndjson([RESULT_LINE]);

@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { TextModelStatus, TextReasoningEffort, TextTask, TextUserTask } from '@atelier/shared';
 import { migrate } from '../db/migrate';
 import {
@@ -927,14 +927,14 @@ describe('resolveTextModel - properties', () => {
 
   test('R4.5: the served model or failure reason matches the selection-only reference', async () => {
     const { model, provider } = await templates();
-    fc.assert(fc.property(stateArb, contextArb, (state, context) => {
+    await fc.assert(fc.property(stateArb, contextArb, (state, context) => {
       expect(selection(resolveIn(state, context, model, provider))).toEqual(oracle(state, context));
     }), { numRuns: 2000 });
   });
 
   test('R4.4: the effort follows the winning pick, then the same-model personal pick', async () => {
     const { model, provider } = await templates();
-    fc.assert(fc.property(stateArb, contextArb, (state, context) => {
+    await fc.assert(fc.property(stateArb, contextArb, (state, context) => {
       const result = resolveIn(state, context, model, provider);
       if (!result.ok) return;
       expect(result.effort).toBe(expectedEffort(state, context, result.model.id, result.source));

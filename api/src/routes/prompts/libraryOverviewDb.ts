@@ -64,9 +64,7 @@ export function libraryOverviewForUser(
 
   const rowsByList = new Map<string, SampleRow[]>();
   for (const row of rows) {
-    const current = rowsByList.get(row.list_id);
-    if (current) current.push(row);
-    else rowsByList.set(row.list_id, [row]);
+    rowsByList.getOrInsertComputed(row.list_id, () => []).push(row);
   }
 
   return {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { pendingFillRequest } from '../orchestrator/singleAiFill';
 import { setTextModelProviderForTests } from '../providers/text/registry';
 import { allowJevForProviderTests, resetJevForProviderTests } from '../test/jev-fixture';
@@ -69,8 +69,8 @@ function postAiFillBatch(body: unknown, userId = 'alice') {
   }));
 }
 
-test('compacting arbitrary resolved slots preserves the exact original splice and order', () => {
-  fc.assert(fc.property(
+test('compacting arbitrary resolved slots preserves the exact original splice and order', async () => {
+  await fc.assert(fc.property(
     fc.array(fc.record({
       prefix: fc.string(), resolved: fc.boolean(), answer: fc.string({ minLength: 1 }),
     }), { minLength: 1, maxLength: 8 }),

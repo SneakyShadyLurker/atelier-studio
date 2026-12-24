@@ -215,8 +215,7 @@ export function useComposerController({
     for (const model of modelById.values()) {
       if (!isImageModel(model)) continue;
       if (isModelAvailable(model)) return model.id;
-      // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- React Compiler 1.0 cannot lower `??=` and would skip memoizing the whole Composer.
-      if (firstImageModelId === undefined) firstImageModelId = model.id;
+      firstImageModelId ??= model.id;
     }
     return remembered && isImageModel(remembered) ? remembered.id : firstImageModelId;
   }, [lastImageModelId, modelById]);

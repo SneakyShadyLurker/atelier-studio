@@ -545,9 +545,7 @@ export function startupReconcile(
            WHERE t.archived_at IS NOT NULL AND t.archived_at < ?1
         )`,
     ).all(cutoff)) {
-      const ids = uploadsByUser.get(row.user_id);
-      if (ids) ids.push(row.id);
-      else uploadsByUser.set(row.user_id, [row.id]);
+      uploadsByUser.getOrInsertComputed(row.user_id, () => []).push(row.id);
     }
     for (const batchId of expiringBatchIds) {
       sequenceEffects.push(preparePermanentBatchDeletion(db, db.query<{ user_id: string }, [string]>(

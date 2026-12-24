@@ -91,3 +91,11 @@ test('unverified token-looking text survives a manual edit that adds a live toke
   expect(result.parts.filter(part => part.kind === 'word')).toHaveLength(1);
   expect(result.parts.some(part => part.kind === 'fill')).toBe(false);
 });
+
+test('outer spaces do not detach a verified past picture from its template', () => {
+  const body = '{{// portrait}}\nA portrait in ' + word + '\n';
+  const picture = batchSentence(batch, library(body));
+  expect(picture.roll.templateId).toBe('editorial');
+  expect(picture.body).toBe(body);
+  expect(picture.sentence.text).toBe(batch.prompt);
+});

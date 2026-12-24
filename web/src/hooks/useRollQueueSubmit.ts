@@ -310,8 +310,12 @@ export function useRollQueueSubmit({
       return;
     }
     // A layout is reusable only for the sentence it was previewed against.
+    // Resume has no active sentence. Bind the mode on the desk even if
+    // the preview was made for resolved words and the draft holds tokens.
+    const pressDraft = committed || options.target
+      ? draftForSentence(currentDraft, committed?.text ?? currentDraft.prompt) : currentDraft;
     const { prompt: draftPrompt, provenance: _draftProvenance, seed: capturedSeed, idempotencyKey: _capturedKey, ...pressRequest } = preparedRequest ?? toGenerateRequest(
-      committed ? draftForSentence(currentDraft, committed.text) : currentDraft,
+      pressDraft,
       effectiveModelId,
       effectiveRatio,
       effectiveModel,
@@ -343,7 +347,7 @@ export function useRollQueueSubmit({
     if (activeIdeogram) pressRequest.ideogram = ideogramSettings(activeIdeogram);
     const activeMoss = preparedRequest === undefined ? pressRequest.moss : undefined;
     if (activeMoss) {
-      if (wantsEnhance || activeMoss.plan) delete pressRequest.moss;
+      if (wantsEnhance || (activeMoss.plan && !options.target && !committed)) delete pressRequest.moss;
       else pressRequest.moss = { mode: activeMoss.mode };
     }
     const submission: RollSubmission = {

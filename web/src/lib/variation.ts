@@ -21,9 +21,10 @@ export function variation(
   lists: readonly VariableList[],
   dims: readonly TagDimension[],
   recent: readonly number[],
+  restore: (text: string) => string,
 ) {
   if (!recent.length || sentence.warnings.length) return null;
-  let best = recent.indexOf(sentenceSignature(sentence.text.trim()));
+  let best = recent.indexOf(sentenceSignature(restore(sentence.text).trim()));
   if (best < 0) return null;
   const occurrences = collectVarOccurrences(sentence.resolvedBody);
   const random = mulberry32(sentence.seed);
@@ -40,7 +41,7 @@ export function variation(
       if (--budget < 0) break;
       if (option.value === word.text) continue;
       const text = sentence.parts.map(part => part === word ? option.value : part.text).join('');
-      const rank = recent.indexOf(sentenceSignature(text.trim()));
+      const rank = recent.indexOf(sentenceSignature(restore(text).trim()));
       // Newest is first. Prefer unseen, otherwise the least recent.
       if (rank === -1 || rank > best) {
         best = rank;

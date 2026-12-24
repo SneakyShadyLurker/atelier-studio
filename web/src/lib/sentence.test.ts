@@ -1,3 +1,4 @@
+import { sentenceSignature } from './variation';
 import { expect, test } from 'bun:test';
 import type { PromptLibraryResponse, VariableList } from '@atelier/shared';
 import { literalBraces } from './literalText';
@@ -181,4 +182,14 @@ test('stored prompts retain their words after the same edge trim used by Generat
     expect(join(match?.sentence.parts ?? [])).toBe(prompt);
     expect(words(match?.sentence.parts ?? []).map(w => w.text)).toEqual(['braid']);
   }
+});
+
+test('recent choices beside literal braces are compared as shown', () => {
+  const body = 'Taken from {{a photo}} with {{var::hair}}';
+  const lib = library(body);
+  const current = { ...roll(7), literal: literalBraces('{{a photo}}', body.indexOf('{')) };
+  const initial = resolveSentence(body, lib, current);
+  const next = resolveSentence(body, lib, { ...current, recent: [sentenceSignature(initial.text)] });
+  expect(next.text).not.toBe(initial.text);
+  expect(next.text).toContain('{{a photo}}');
 });

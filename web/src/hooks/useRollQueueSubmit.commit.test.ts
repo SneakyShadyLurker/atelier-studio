@@ -196,3 +196,29 @@ test('a past batch targets its own model, count and ratio before the previous dr
   await waitFor(() => { expect(h.requests).toHaveLength(1); });
   expect(h.requests[0]).toMatchObject({ modelId: target.model.id, prompt: shown.sentence.text, ratio: '4:5', count: 3 });
 });
+
+for (const family of ['moss', 'ideogram'] as const) {
+  test('Resume binds the visible ' + family + ' mode without applying a preview to other words', async () => {
+    const target = { ...model, mossLayout: family === 'moss', ideogramLayout: family === 'ideogram' };
+    const h = mount(normal, { model: target });
+    const first = h.shown().sentence.text;
+    const common = { prompt: first, modelId: target.id, ratio: '1:1' as const };
+    state().setDraft(family === 'moss' ? {
+      moss: { ...common, options: { mode: 'layout', plan: {
+        version: 1, canvas: 'single', summary: first, subjects: [],
+        items: [{ label: 'object', caption: 'cloud', bbox: [25, 30, 475, 970] }],
+      } } },
+    } : {
+      ideogram: { ...common, references: [], options: { mode: 'layout', boxes: true, caption: first } },
+    });
+    state().stashRoll({ id: crypto.randomUUID(), text: 'Evening', seed: 11, source: 'sweep', resolved: true });
+    act(() => { h.result.current.resumeQueue({ model: target, ratio: '1:1', duration: undefined }); });
+    await waitFor(() => { expect(h.requests).toHaveLength(1); });
+    expect(h.requests[0]?.prompt).toBe('Evening');
+    if (family === 'moss') expect(h.requests[0]?.moss).toEqual({ mode: 'layout' });
+    else {
+      expect(h.requests[0]?.ideogram).toMatchObject({ mode: 'layout', boxes: true });
+      expect(h.requests[0]?.ideogram?.caption).toBeUndefined();
+    }
+  });
+}

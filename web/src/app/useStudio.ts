@@ -608,7 +608,7 @@ export function useStudio() {
     submitPrepared(buildHistoricalRequest(batch, replay));
   }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared]);
 
-  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch) => {
+  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch, canOpenPicker = pickerAvailable) => {
     if (action === 'cancelStory') {
       const story = batch.story;
       if (!story) return;
@@ -640,7 +640,7 @@ export function useStudio() {
         // mode; opening it there would report success with nothing visible,
         // then pop the stale template open on the next image-model switch.
         // The video draft is kept: the user chooses when to leave it.
-        if (!pickerAvailable) {
+        if (!canOpenPicker) {
           addToast(promptsEnabled ? 'Switch to an image model to reopen templates' : 'Templates aren’t available right now', 'soft', 1800);
           return;
         }

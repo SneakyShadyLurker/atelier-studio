@@ -17,8 +17,10 @@ export function batchSentence(batch: Pick<Batch, 'prompt' | 'provenance'>, libra
     const { body, sentence } = match;
     const roll = rollFromPins(body, match.roll.templateId, sentence.seed, sentence.picks);
     const complete = resolveSentence(body, library, roll);
-    if (complete.text === batch.prompt && !complete.parts.some(part => part.kind === 'fill')) {
-      return { body, roll, sentence: complete };
+    if (complete.text.trim() === batch.prompt && !complete.parts.some(part => part.kind === 'fill')) {
+      return { body, roll, sentence: complete.text === batch.prompt ? complete : {
+        ...sentence, pins: complete.pins, parts: sentence.parts.map(part => part.kind === 'word' ? { ...part, locked: true } : part),
+      } };
     }
 
     // Keep finished writing verbatim while leaving verified list words
@@ -52,6 +54,15 @@ export interface Fork {
   readonly draft: ComposerDraft;
   readonly shown: ShownSentence;
   readonly warning: string | null;
+  readonly missingSource: boolean;
+  readonly missingReferences: boolean;
+}
+
+export function missingInputs(source: boolean, references: boolean) {
+  const notices: string[] = [];
+  if (source) notices.push('The source still is no longer available.');
+  if (references) notices.push('A reference is no longer available. Review the remaining references.');
+  return notices.join(' ') || null;
 }
 
 function reference(id: string): RefImageDraft {
@@ -75,8 +86,9 @@ export function forkBatch(
   const sourceMissing = !!i2vSourceUploadId && missing.has(i2vSourceUploadId);
   const notices: string[] = [];
   if (models && !models.has(modelId)) notices.push(RETIRED_MODEL_TOAST);
-  if (sourceMissing) notices.push('The source still is no longer available.');
-  if (present.length !== ids.length) notices.push('A reference is no longer available. Review the remaining references.');
+  const missingReferences = present.length !== ids.length;
+  const unavailable = missingInputs(sourceMissing, missingReferences);
+  if (unavailable) notices.push(unavailable);
   const draft: ComposerDraft = {
     ...previous, ...VIDEO_DRAFT_RESET, prompt: shown.body, roll: shown.roll,
     modelId, forkModelId: modelId, ratio, count: count as Count, durationFrames: durationFrames ?? null,
@@ -90,5 +102,5 @@ export function forkBatch(
   const layout = { modelId, ratio, prompt: shown.sentence.text };
   if (moss) draft.moss = { ...layout, options: moss };
   if (ideogram && present.length === ids.length) draft.ideogram = { ...layout, references: present, options: ideogram };
-  return { draft, shown, warning: notices.length ? notices.join(' ') : null };
+  return { draft, shown, missingSource: sourceMissing, missingReferences, warning: notices.length ? notices.join(' ') : null };
 }

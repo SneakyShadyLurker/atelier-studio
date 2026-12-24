@@ -17,15 +17,17 @@ interface Props {
   returnFocus: () => void;
   first: boolean;
   moving: boolean;
+  canOpenPicker: boolean;
   editing: boolean;
   card: ReturnType<typeof usePromptCard> | undefined;
 }
 
-export function BatchRow({ studio, picture, returnFocus, first, moving, editing, card }: Props) {
+export function BatchRow({ studio, picture, returnFocus, first, moving, editing, card, canOpenPicker }: Props) {
   const { batch } = picture;
   const { view, debouncedQ, promptsEnabled, modelById, handleBatchAction: act, collectionsQuery } = studio;
   const actions = useBatchControls({
-    batch, activeView: view, q: debouncedQ, promptsEnabled, modelById, onBatchAction: act, directActions: true,
+    batch, activeView: view, q: debouncedQ, promptsEnabled, modelById, directActions: true,
+    onBatchAction: (action, selected) => { act(action, selected, canOpenPicker); },
   }, studio.stripExtension, card);
   const {
     moveBtnRef, moveOpen, openMove, moreOpen, setMoreOpen, moreBtnRef, hasMoreItems, togglePin,

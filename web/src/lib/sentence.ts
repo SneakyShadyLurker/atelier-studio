@@ -121,7 +121,7 @@ function partsFor(
   return parts;
 }
 
-export function resolveSentence(body: string, library: ComposerLibrary | undefined, roll: SentenceRoll): Sentence {
+export function resolveSentence(body: string, library: ComposerLibrary | undefined, roll: SentenceRoll, gated = false): Sentence {
   const quoted = quoteBraces(body, roll.literal, library?.variableLists);
   if (!quoted) return {
     seed: roll.seed, resolvedBody: '', text: body, parts: [plain(body)], pins: {}, picks: {},
@@ -134,15 +134,15 @@ export function resolveSentence(body: string, library: ComposerLibrary | undefin
   let result = roll.held?.length ? solve({ ...bindings.held, ...bindings.pins }) : solve(bindings.pins);
   if (roll.held?.length && result.warnings.length) result = solve(bindings.pins);
   const sentence = { ...result, pins: bindings.pins, parts: partsFor(result, lists, bindings) };
-  const alternative = variation(source, sentence, lists, library?.dimensions ?? [], roll.recent ?? []);
+  const alternative = variation(source, sentence, lists, library?.dimensions ?? [], roll.recent ?? [], quoted.restore);
   const selected = alternative ? { ...alternative, pins: bindings.pins, parts: partsFor(alternative, lists, bindings) } : sentence;
-  if (!roll.literal?.length) return selected;
+  if (!roll.literal?.length && !gated) return selected;
   return {
     ...selected,
     text: quoted.restore(selected.text),
     parts: selected.parts.map((part): SentencePart => {
       if (part.kind === 'word') return part;
-      if (part.kind === 'plain') return plain(quoted.restore(part.text));
+      if (part.kind === 'plain' || gated) return plain(quoted.restore(part.text));
       return { kind: 'fill', text: quoted.restore(part.text), instruction: quoted.restore(part.instruction) };
     }),
   };

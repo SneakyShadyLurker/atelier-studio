@@ -815,6 +815,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Keep the desk mounted while history loads or fails. Delay the initial position until real rows arrive. Transfer focus when an editor closes, keep Generate or the selected word through a change of scope, and focus Edit in Line up on an intentional press.
 - Scoped types and lint passed. Both browsers passed the five cases plus the earlier selection test (12 in 43.4 s). A held first history page passed in both (2 in 11.4 s). The draft kept the caret when the newest picture arrived. Continuing confirmation under the operator’s instruction to obtain a passing review before merging.
 
+#### M3 fourth review and corrections, 2026-12-24
+
+- The fourth review confirmed all prior corrections. Both findings concerned Resume. Preserve the active MOSS or Ideogram mode without applying a preview to other queued words. Decide model availability from the current selection so a direct replacement unlocks Resume. Keep separate notices for lost files.
+- Corrected the three observations as well. A gated library leaves writer directives literal, the recent-choice comparison uses visible braces, and a pictured image can reopen its template while the video draft stays parked. An additional round trip confirmed that a trimmed picture also retains its template identity after the fork.
+- Four unit cases and four Chromium cases failed before the changes. All four unit cases then passed (14 assertions). Scoped types and lint passed. The four Chromium cases passed. The shared WebKit cache went missing before launch, so that attempt provided no WebKit evidence. Restored the same pinned revision in a temporary project cache. The four WebKit cases passed in 18.2 s. Seven related unit cases (39 assertions) and four Chromium cases (23.6 s) also passed. All generation requests used local fixtures.
+
 ## Discovered (not approved)
 
 (none yet)

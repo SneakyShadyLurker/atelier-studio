@@ -9,7 +9,7 @@ import { resolveSentence } from '../../lib/sentence';
 import { rollFromPins, type SentenceRoll } from '../../lib/wordLocks';
 import { holdUploadsForUndo, useAtelierStore, type ComposerDraft } from '../../store/atelier';
 import type { DeskEvent } from './deskSource';
-import { batchSentence, forkBatch } from './forkBatch';
+import { batchSentence, forkBatch, missingInputs } from './forkBatch';
 
 const store = useAtelierStore.getState;
 const none = new Set<string>();
@@ -84,7 +84,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   const { modelById, modelsQuery, promptLibrary } = studio;
   const library = promptLibrary.data;
   const refs = useReferences(front);
-  const [warning, setWarning] = useState<string | null>(null);
+  const [missing, setMissing] = useState<{ source: boolean; references: boolean } | null>(null);
   const [editing, setEditing] = useState<boolean | 'initial'>(lineup ? 'initial' : false);
   // Only actions tied to the front picture have to wait for the glide.
   // Opening the draft and typing there never depend on the picture.
@@ -97,10 +97,11 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   [live, front, source, modelById, modelsQuery.isSuccess, refs.missing]);
   const draft = fork?.draft ?? live;
   const shown = useMemo(() => source ?? {
-    body: live.prompt, roll: draftRoll, sentence: resolveSentence(live.prompt, library, draftRoll),
-  }, [source, draftRoll, live.prompt, library]);
+    body: live.prompt, roll: draftRoll, sentence: resolveSentence(live.prompt, library, draftRoll, promptLibrary.gated),
+  }, [source, draftRoll, live.prompt, library, promptLibrary.gated]);
   const modelId = fork || draft.modelId === draft.forkModelId ? draft.modelId : studio.effectiveModelId;
   const model = modelById.get(modelId);
+  const warning = missing && missingInputs(missing.source && !!model?.supportsI2V && !draft.i2vSourceUploadId, missing.references);
   const ratio = fork ? front?.ratio ?? studio.effectiveRatio : studio.effectiveRatio;
   const duration = fork ? front?.durationFrames : studio.effectiveDuration;
   const settingError = modelsQuery.isSuccess && !model ? 'Choose an available model.'
@@ -128,15 +129,17 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
       }
       retireUndo();
       undo.current = keepDraft(before, () => {
-        setWarning(null);
+        setMissing(null);
         setEditing(false);
         intent('undo');
       });
       replaceDraft(fork.draft);
-      setWarning(fork.warning);
+      // Availability belongs to the current model. Only carry notices
+      // about files omitted when the picture was copied to the draft.
+      setMissing({ source: fork.missingSource, references: fork.missingReferences });
     } else {
       if (!before.roll && before.prompt === shown.body) store().setDraft({ roll: shown.roll });
-      setWarning(null);
+      setMissing(null);
     }
     intent(event);
     return true;

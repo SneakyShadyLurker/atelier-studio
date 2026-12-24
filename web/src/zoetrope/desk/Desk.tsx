@@ -5,7 +5,7 @@ import { usePromptCard } from '../../hooks/useBatchActions';
 import { batchPromptLabel } from '../../lib/queueLabel';
 import { runWhenReachable } from '../../lib/focus';
 import { isImeComposing } from '../../lib/ime';
-import { modelSelectionPatch } from '../../lib/modelSelection';
+import { modelSelectionPatch, promptPickerAvailable } from '../../lib/modelSelection';
 import { useAtelierStore } from '../../store/atelier';
 import type { Picture } from '../strip/useStripItems';
 import type { EditorReturn } from '../strip/useEditorReturn';
@@ -172,6 +172,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
       }}>Queue ({controls.rollQueue.length})</button>}
     <div className={styles.arrival} inert={desk.changing || undefined}>{children}</div>
     {picture && <BatchRow key={picture.batch.id} studio={studio} picture={picture}
+      canOpenPicker={promptPickerAvailable(studio.promptsEnabled, model)}
       first={first} moving={moving} editing={desk.editing} card={front ? card : undefined} returnFocus={returnFocus} />}
     {desk.editing ? <SentenceEditor leave={() => {
           if (lineup) lineup.toggle();

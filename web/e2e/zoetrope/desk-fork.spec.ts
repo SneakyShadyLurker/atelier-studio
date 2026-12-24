@@ -215,3 +215,53 @@ test('a carried reference can be removed without losing motion and a frame drop 
   });
   expect((await requests(page))[0]?.refImageIds).toBeUndefined();
 });
+
+test('Resume after a direct model replacement uses the chosen model on every queued word', async ({ page }) => {
+  await openDesk(page, '&fork=words&retired=local-test-alpha');
+  await word(page).click();
+  await page.getByRole('button', { name: 'Queue one of each (3)' }).click();
+  await button(page, 'Model').click();
+  await page.getByRole('option', { name: /GPT Image/ }).click();
+  await expect(desk(page)).not.toContainText('no longer available');
+  await button(page, 'Queue (3)').click();
+  const resume = page.getByRole('dialog', { name: 'Roll queue' }).getByRole('button', { name: 'Resume' });
+  await expect(resume).toBeEnabled();
+  await resume.click();
+  await expect.poll(async () => (await requests(page)).map(r => r.modelId))
+    .toEqual(Array<string>(3).fill('gpt-image-2.6-sunburst'));
+});
+
+test('Resume sends the pictured composition with each queued word', async ({ page }) => {
+  await openDesk(page, '&settingsLine&fork=composition');
+  await expect(button(page, 'Front and back')).toBeVisible();
+  await word(page).click();
+  await page.getByRole('button', { name: 'Queue one of each (3)' }).click();
+  await button(page, 'Queue (3)').click();
+  await page.getByRole('dialog', { name: 'Roll queue' }).getByRole('button', { name: 'Resume' }).click();
+  await expect.poll(async () => (await requests(page)).length).toBe(3);
+  for (const request of await requests(page)) expect(request.moss).toEqual({ mode: 'diptych' });
+});
+
+test('a gated library leaves writer directives literal on the desk', async ({ page }) => {
+  await openDesk(page, '&libraryGated=1&aiFillDelay=25');
+  const raw = 'A {{ai-fill: describe the sky}}';
+  await editDraft(page, raw);
+  await prompt(page).press('Control+Enter');
+  await expect.poll(async () => (await requests(page)).map(r => r.prompt)).toEqual([raw]);
+});
+
+test('Reopen on a picture uses its visible image desk while a video draft is parked', async ({ page }) => {
+  await openDesk(page, '&fork=words&video=1');
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  await desk(page).getByRole('textbox', { name: 'Motion prompt' }).fill('Quiet waves');
+  await expect(strip(page)).toHaveAttribute('data-rest', ':draft');
+  await step(page, 'ArrowLeft', 'studio-tile-4-2');
+  await expect(button(page, 'Templates')).toBeVisible();
+  await button(page, 'More actions').click();
+  await page.getByRole('menuitem', { name: /Reopen in picker/ }).click();
+  await expect(page.getByRole('button', { name: 'Close templates' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close templates' }).click();
+  await button(page, 'Expand composer').click();
+  await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Quiet waves');
+});

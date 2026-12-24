@@ -94,7 +94,10 @@ export function forkBatch(
     ...previous, ...VIDEO_DRAFT_RESET, prompt: shown.body, roll: shown.roll,
     modelId, forkModelId: modelId, ratio, count: count as Count, durationFrames: durationFrames ?? null,
     refImages: present.map(reference),
-    i2vSourceUploadId: sourceMissing ? undefined : i2vSourceUploadId, motionPrompt,
+    i2vSourceUploadId: sourceMissing ? undefined : i2vSourceUploadId,
+    // A story can store the beat and the actual motion script separately.
+    // Older clips have just one text. Edit and Animate must use the same one.
+    motionPrompt: motionPrompt ?? (model?.supportsI2V ? batch.prompt : undefined),
   };
   if (model && !model.outputsVideo && !model.supportsI2V) draft.lastImageModelId = modelId;
   if (model?.promptFormat === 'h3-motion') draft.forkMotionScript = motionPrompt ?? batch.prompt;

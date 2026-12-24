@@ -139,15 +139,17 @@ test('a refused picture waits for its own Try again without losing the next sent
   await expect(button(page, 'Queue (1)')).toHaveCount(0);
 });
 
-test('phone history Retry keeps the entire hit area clear of the sentence', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 640 });
-  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
-  await page.goto('/e2e/studio/index.html?historyError=1&generate=1&handoffs=1');
-  const retry = page.getByRole('button', { name: 'Retry', exact: true });
-  await expect(retry).toBeVisible();
-  expect(await retry.evaluate(node => {
-    const box = node.getBoundingClientRect();
-    return box.height >= 44 && [2, box.height / 2, box.height - 2].every(y =>
-      node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + y)));
-  })).toBe(true);
-});
+for (const [width, height] of [[360, 640], [844, 390]] as const) {
+  test('phone history Retry keeps the entire hit area clear of the sentence at ' + String(width), async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+    await page.goto('/e2e/studio/index.html?historyError=1&generate=1&handoffs=1');
+    const retry = page.getByRole('button', { name: 'Retry', exact: true });
+    await expect(retry).toBeVisible();
+    expect(await retry.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      return box.height >= 44 && [2, box.height / 2, box.height - 2].every(y =>
+        node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + y)));
+    })).toBe(true);
+  });
+}

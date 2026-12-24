@@ -1,13 +1,13 @@
 import { MAX_TILE_COUNT, VAR_TOKEN_PATTERN } from '@atelier/shared';
 import type { Model, Ratio } from '@atelier/shared';
 import { AI_FILL_MAX_SLOTS, hasAiFillTokens, parseAiFillTokens } from '@atelier/shared/ai-fill';
-import { createElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { createElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { textModelsOpts } from '../api/textModels';
 import { warmTextModel } from '../api/warmTextModel';
 import { uploadRefImage } from '../api/uploads';
 import { useHistoryWorkRunning } from './useHistoryWorkRunning';
-import { beginSourceUpload, sourceUploadPending, supersedeSourceHandoffs } from '../lib/composerSourceHandoff';
+import { beginSourceUpload, sourceUploadPending, sourceUploadState, subscribeSourceUpload, supersedeSourceHandoffs } from '../lib/composerSourceHandoff';
 import { isModelAvailable } from '../lib/effectiveModel';
 import { I2V_ESTIMATED_LABEL } from '../lib/i2v';
 import { isImeComposing } from '../lib/ime';
@@ -113,8 +113,8 @@ export function useComposerController({
   // the last submit, and it no longer holds what that submit sent.
   const typedRef = useRef({ image: false, motion: false });
   const submittedRef = useRef<{ image: string | null; motion: string | null }>({ image: null, motion: null });
-  const [sourceUploading, setSourceUploading] = useState(false);
-  const [sourceFailure, setSourceFailure] = useState<{ current: () => boolean } | null>(null);
+  const sourceUpload = useSyncExternalStore(subscribeSourceUpload, sourceUploadState);
+  const sourceUploading = sourceUpload === 'pending';
   const [probingModelId, setProbingModelId] = useState<string | null>(null);
   const modelIntentRef = useRef(0);
   const activeModelIdRef = useRef(modelId);
@@ -463,21 +463,17 @@ export function useComposerController({
 
   const uploadSourceStill = async (files: readonly File[]) => {
     const file = files[0];
-    if (!file || sourceUploading) return;
+    if (!file || sourceUploadPending()) return;
     // Keep any existing source visible while the replacement uploads (a spinner
     // overlays the thumb); only swap the id once the new upload resolves, so a
     // failed replace leaves the prior still intact.
-    setSourceFailure(null);
-    setSourceUploading(true);
     // A manual source supersedes any tile handoff still in flight, and a tile
     // handoff started during this upload supersedes it in turn.
     const { isCurrent, finish } = beginSourceUpload();
     const upload = await uploadRefImage(file).catch(() => null);
-    finish();
-    setSourceUploading(false);
+    finish(upload === null);
     if (!isCurrent()) return;
     if (upload === null) {
-      if (desk) setSourceFailure({ current: isCurrent });
       addToast('Source still upload failed', 'error');
       return;
     }
@@ -657,7 +653,7 @@ export function useComposerController({
     composerHasContent, warmComposer, targetDisabled, generateDisabled, canSubmitNow, totalToFire,
     generateBaseLabel, showRollCount, modelOptions, submit, enhanceAvailable, canEnhanceNow,
     enhanceFrom, enhanceWorking, generateWorking, handleModelChange, handleKeyDown, enqueueFiles,
-    uploadSourceStill, clearSourceStill, sourceFailed: sourceFailure?.current() === true, countOptions, handleCountChange, removeRef, canClear,
+    uploadSourceStill, clearSourceStill, sourceFailed: sourceUpload === 'failed', countOptions, handleCountChange, removeRef, canClear,
     clearAll, statusMessage, statusTone, dangerTint, probingModelId, aiFillCount, maxCountPerBatch,
     historyWorkRunning,
   };

@@ -871,6 +871,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Three browser checks reproduced additional observations. Model selection cancelled the pending still before the fork guard. Enhance used a different picture, model and count if the strip moved during the press. The lower part of Retry after a failed first load was covered at 360 × 640. Guard model selection before handing off, share the pointer handling of Generate and Enhance, and reserve the full status row. Also replaced the word list separator with a comma for R22.
 - Changed-file lint and scoped types passed (263 files). Both engines passed all six focused cases, including exact submitted text and settings, still replacement through Undo, Line up without a writer and hit tests at the top, middle and bottom of Retry. Chromium took 40.3 s and WebKit 31.1 s. No production deployment.
 
+#### M3 review, round 13
+
+- Reproduced three failures in Chromium. A story clip showed the short beat where Animate used the longer motion script. The pictured sentence, Edit and the outgoing request now agree. Show full prompt still opens the exact saved beat. Older clips with one text use it for motion too.
+- Moving from the strip to Line up lost the pending still indicator and exposed Animate with the previous still. Both desks now subscribe to the same upload. An older response cannot finish a newer ticket. Verified that the shortcut sends nothing during replacement and that the only request contains the new upload.
+- The initial load error also needs the full row at 844 by 390. Retry is hittable at its upper edge, centre and lower edge at both 360 and 844 px.
+- Scoped types passed. Fixed the lint finding on the stored prompt fallback and passed affected-file lint. Twelve focused unit cases passed with 37 assertions in 1.51 s. All seven affected browser cases passed in Chromium (36.0 s) and WebKit (26.9 s).
+
 ## Discovered (not approved)
 
 (none yet)

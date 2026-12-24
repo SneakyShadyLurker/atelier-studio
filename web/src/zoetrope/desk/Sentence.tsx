@@ -36,7 +36,7 @@ export function Sentence({ prompt, edit, ...card }: Props) {
       desk.edit();
     }}
     data-wide={/[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(lead) || undefined}>
-    <BatchPrompt prompt={lead + rest} storedPrompt={prompt} {...card}>
+    <BatchPrompt prompt={lead + rest} storedPrompt={desk?.front?.prompt ?? prompt} {...card}>
       {words ?? <><span className={styles.lead}>{lead}</span>
           {rest && <span className={styles.rest}>{rest}</span>}</>}
     </BatchPrompt>

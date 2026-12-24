@@ -344,28 +344,71 @@ test('Reopen on a picture uses its visible image desk while a video draft is par
   await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Quiet waves');
 });
 
+test('a story clip shows the motion script Animate sends and keeps the original story beat', async ({ page }) => {
+  await openDesk(page, '&fork=clip&video=1&textModels=1');
+  const sentence = desk(page).getByRole('group', { name: 'Prompt' });
+  await expect(sentence).toHaveText('Turn to the water');
+  const script = await sentence.innerText();
+  await button(page, 'Show full prompt').click();
+  const full = page.getByRole('dialog', { name: 'Full prompt' });
+  await expect(full).toContainText('Modernist courtyard garden after the rain, textured stone and olive trees');
+  await page.keyboard.press('Escape');
+  await expect(full).toHaveCount(0);
+  await button(page, 'Animate').click();
+  await expect.poll(async () => (await requests(page))[0]).toMatchObject({
+    i2vSourceUploadId: 'source-studio-pier', prompt: script,
+  });
+});
+
+test('editing a story clip opens the pictured motion script', async ({ page }) => {
+  await openDesk(page, '&fork=clip&video=1&textModels=1');
+  await expect(desk(page).getByRole('group', { name: 'Prompt' })).toHaveText('Turn to the water');
+  await button(page, 'Edit prompt').click();
+  await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Turn to the water');
+});
+
+async function replaceStill(page: Page) {
+  await openDesk(page, '&video=1&writeDelay=40');
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  const motion = desk(page).getByRole('textbox', { name: 'Motion prompt' });
+  await motion.fill('Light sweeps the water');
+  await strip(page).locator('[data-front] [data-empty-frame]').evaluate(node => {
+    const original = window.fetch.bind(window);
+    const pending = new Promise<void>(resolve => { window.addEventListener('finish-still', () => { resolve(); }, { once: true }); });
+    window.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (url.endsWith('/uploads') && args[1]?.method === 'POST') await pending;
+      return original(...args);
+    }, original);
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['fixture'], 'replace.png', { type: 'image/png' }));
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    node.dispatchEvent(event);
+  });
+  await expect(button(page, 'Source still, selected, Uploading source still')).toBeVisible();
+  return motion;
+}
+
+test('Line up waits for the replacement still across a layout change', async ({ page }) => {
+  await replaceStill(page);
+  await page.getByRole('button', { name: 'Line up', exact: true }).click();
+  await expect(page.getByTestId('canvas-scroller')).toBeVisible();
+  await expect(button(page, 'Source still, selected, Uploading source still')).toBeVisible();
+  await expect(button(page, 'Animate')).toBeDisabled();
+  await desk(page).getByRole('textbox', { name: 'Motion prompt' }).press('Control+Enter');
+  expect(await requests(page)).toEqual([]);
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-still')));
+  await expect(button(page, 'Source still, selected')).toBeVisible();
+  await button(page, 'Animate').click();
+  await expect.poll(async () => (await requests(page))[0]?.i2vSourceUploadId).toBe('desk-upload-1');
+  expect(await requests(page)).toHaveLength(1);
+});
+
 for (const action of ['edit', 'change model']) {
   test(action + ' on a picture waits for a source still and Undo keeps the finished upload', async ({ page }) => {
-    await openDesk(page, '&video=1&writeDelay=40');
-    await page.locator('[data-strip-target]').press('Enter');
-    await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
-    const motion = desk(page).getByRole('textbox', { name: 'Motion prompt' });
-    await motion.fill('Light sweeps the water');
-    await strip(page).locator('[data-front] [data-empty-frame]').evaluate(node => {
-      const original = window.fetch.bind(window);
-      const pending = new Promise<void>(resolve => { window.addEventListener('finish-still', () => { resolve(); }, { once: true }); });
-      window.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
-        const url = args[0] instanceof Request ? args[0].url : String(args[0]);
-        if (url.endsWith('/uploads') && args[1]?.method === 'POST') await pending;
-        return original(...args);
-      }, original);
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(new File(['fixture'], 'replace.png', { type: 'image/png' }));
-      const event = new Event('drop', { bubbles: true, cancelable: true });
-      Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
-      node.dispatchEvent(event);
-    });
-    await expect(button(page, 'Source still, selected, Uploading source still')).toBeVisible();
+    const motion = await replaceStill(page);
     await step(page, 'ArrowLeft', 'studio-tile-4-2');
     if (action === 'edit') await button(page, 'Edit prompt').click();
     else {

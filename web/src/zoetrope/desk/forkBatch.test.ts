@@ -111,5 +111,10 @@ test('return from video remembers the pictured still and a pictured motion scrip
   const motion = forkBatch(shot, clip, batchSentence(clip, undefined), models, new Set()).draft;
   expect(motion.lastImageModelId).toBe(still.id);
   expect(motion.forkMotionScript).toBe(clip.motionPrompt);
+  const legacy = { ...batch, modelId: video.id, i2vSourceUploadId: 'source' };
+  const legacyModels = new Map([[video.id, { ...video, supportsI2V: true }]]);
+  const replay = forkBatch(shot, legacy, batchSentence(legacy, undefined), legacyModels, new Set()).draft;
+  expect(replay.motionPrompt).toBe(batch.prompt);
+  expect(replay.forkMotionScript).toBe(replay.motionPrompt);
   expect(forkBatch(motion, batch, batchSentence(batch, undefined), models, new Set()).draft.forkMotionScript).toBeUndefined();
 });

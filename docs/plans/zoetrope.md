@@ -187,7 +187,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Wheel, drag, arrows, click; previous and next shown on hover or focus without covering a picture; filter, blocked values with the reason, Lock, Queue one of each (more than 8 asks first). The sweep helper gains a form that takes raw text and an optional template id; without an id the queued rolls carry no template record. Its current signature and tests stay.
   - Announced as a spin button with its list name and value.
   - Covers: R14, R23. Depends on: T3.1. → verify: unit (files), `words.spec.ts` in both engines
-- [ ] **T3.4 Which sentence the desk shows**
+- [x] **T3.4 Which sentence the desk shows**
   - Files: new `web/src/zoetrope/desk/deskSource.ts` and tests, `Desk.tsx`, `SentenceEditor.tsx`, `forkBatch.ts`
   - A small state machine for R11 with every transition tested. `forkBatch` copies prompt, model, ratio, count, stored references and words into the draft; a retired model or a deleted reference is reported, never silently replaced.
   - Before a fork overwrites a draft that holds text, that draft is offered back through an Undo toast.
@@ -732,6 +732,15 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Hand choices lock the word. Unlock keeps its value for the current press. Wheel works while focused and steps once per gesture. Left and right move along the sentence, up and down change an eligible word. The preview has its own space. The touch menu offers Previous and Next.
 - Share the coherence, subject and weight rules with the library. Queue one of each asks before adding more than eight. A sweep from handwritten text carries no template record.
 - The 18 word and sweep tests passed with 288 assertions. The five existing axis row cases passed with 29 assertions. Typecheck and changed-file lint passed. Both browsers passed all three word cases each, six in 9.7 s, including geometry, drag, wheel, arrows, filter, blocked reasons, locks and the exact confirmed sweep. The separate offline preview of this milestone also passed all 184 selected cases, 92 per engine in 9.7 min.
+
+#### T3.4 Front picture or draft
+
+- Moving by hand returns to the front picture. Editing a past picture copies its settings, references and verified words. Generate uses the action held at pointer down if a new arrival changes the strip before release. Re-roll keeps the draft intact.
+- Undo restores the previous draft and its uploads without overwriting newer queue entries. A missing reference asks for a review. A retired model stays unavailable through a reader remount until a replacement is picked. A preliminary regression test reproduced the model falling back after remount. The requirement now travels with the draft and clears on a model change.
+- Carry the source outside the reader. A submission that clears search or changes scope remembers the active field and its selection. A manual move or another focused control cancels that return.
+- Extract the shared controller with the first mounted desk so the draft has one owner. Remove the strip’s temporary Composer and its phone backdrop at the same time. Line up keeps its existing editor until T3.7.
+- Reproduced the final three M2 observations in both browsers. Click and drag lost arrow focus, a neighbour disappearing during a press left the desk inert, and selecting text in a floating note moved the strip. Focus the strip for a deliberate mouse move, resolve the destination before starting motion and leave pointer events in the note to the note.
+- All eight regressions failed before the fixes. All eight passed after, alongside all 18 desk cases. Both engines passed 13 each in 1.6 min combined. All 11 state, fork and hook tests passed with 68 assertions. Typecheck and changed-file lint passed.
 
 ## Discovered (not approved)
 

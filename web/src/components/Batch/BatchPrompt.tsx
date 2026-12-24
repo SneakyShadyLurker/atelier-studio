@@ -145,15 +145,16 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
       if (!active || !text.isConnected) return;
       const copy = text.cloneNode(true) as HTMLElement;
       copy.style.cssText = 'position:absolute;visibility:hidden;width:100%;height:auto';
-      for (const child of copy.children) {
+      const blocks = (node: HTMLElement) => (node.querySelector('[data-words]') ?? node).children;
+      for (const child of blocks(copy)) {
         if (child instanceof HTMLElement) {
           child.style.webkitLineClamp = 'unset';
           child.style.height = 'auto';
         }
       }
       text.after(copy);
-      const lost = [...copy.children].some((block, index) => {
-        const original = text.children[index];
+      const lost = [...blocks(copy)].some((block, index) => {
+        const original = blocks(text)[index];
         return original && block.clientHeight > original.clientHeight;
       });
       copy.remove();

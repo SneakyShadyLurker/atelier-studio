@@ -1,0 +1,170 @@
+import type { Batch, PromptTemplate } from '@atelier/shared';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { apiFetch } from '../../api/client';
+import type { Studio } from '../../app/useStudio';
+import { supersedeSourceHandoffs } from '../../lib/composerSourceHandoff';
+import { runWhenReachable } from '../../lib/focus';
+import { nextSeed } from '../../lib/seed';
+import { resolveSentence } from '../../lib/sentence';
+import { rollFromPins, type SentenceRoll } from '../../lib/wordLocks';
+import { holdUploadsForUndo, useAtelierStore, type ComposerDraft } from '../../store/atelier';
+import type { DeskEvent } from './deskSource';
+import { batchSentence, forkBatch } from './forkBatch';
+
+const store = useAtelierStore.getState;
+const none = new Set<string>();
+
+function useReferences(batch: Batch | undefined) {
+  const refs = batch?.tiles.find(tile => tile.refImageIds?.length)?.refImageIds;
+  const source = batch?.i2vSourceUploadId;
+  const key = JSON.stringify([...(refs ?? []), ...(source ? [source] : [])]);
+  const [checked, setChecked] = useState<{ key: string; missing: ReadonlySet<string>; error: boolean } | null>(null);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (key === '[]') return;
+    const controller = new AbortController();
+    const missing = new Set<string>();
+    const ids = JSON.parse(key) as string[];
+    void Promise.all(ids.map(async id => {
+      const result = await apiFetch('/uploads/' + encodeURIComponent(id) + '/thumb', { signal: controller.signal });
+      if (result.status === 404 || result.status === 410) missing.add(id);
+      else if (!result.ok || !result.headers.get('Content-Type')?.startsWith('image/')) throw new Error('Unavailable');
+      await result.body?.cancel();
+    })).then(() => {
+      if (!controller.signal.aborted) setChecked({ key, missing, error: false });
+    }).catch(() => {
+      if (!controller.signal.aborted) setChecked({ key, missing: none, error: true });
+    });
+    return () => { controller.abort(); };
+  }, [key, attempt]);
+  const result = checked?.key === key ? checked : null;
+  return {
+    missing: result?.missing ?? none,
+    pending: key !== '[]' && !result,
+    error: !!result?.error,
+    retry: () => { setChecked(null); retry(value => value + 1); },
+  };
+}
+
+function replaceDraft(draft: ComposerDraft) {
+  supersedeSourceHandoffs();
+  useAtelierStore.setState(state => ({ draft: { ...draft, rollQueue: state.draft.rollQueue } }));
+}
+
+function keepDraft(draft: ComposerDraft, restore: () => void) {
+  if (!draft.prompt && !draft.motionPrompt && !draft.refImages.length && !draft.i2vSourceUploadId) return null;
+  const release = holdUploadsForUndo([
+    ...draft.refImages.flatMap(item => item.serverId ? [item.serverId] : []),
+    ...(draft.i2vSourceUploadId ? [draft.i2vSourceUploadId] : []),
+  ]);
+  let restored = false;
+  return store().addToast('Previous draft saved', 'soft', 8000, {
+    label: 'Undo',
+    onClick: () => {
+      restored = true;
+      replaceDraft(draft);
+      release();
+      restore();
+      runWhenReachable(() => { document.querySelector<HTMLElement>('[data-edit-sentence]')?.focus(); });
+    },
+  }, () => {
+    release();
+    if (!restored) {
+      for (const ref of draft.refImages) {
+        if (ref.previewUrl.startsWith('blob:')) URL.revokeObjectURL(ref.previewUrl);
+      }
+    }
+  });
+}
+
+export function useDesk(studio: Studio, front: Batch | undefined, intent: (event: DeskEvent) => void, startEditing = false) {
+  const live = useAtelierStore(state => state.draft);
+  const [seed] = useState(nextSeed);
+  const { modelById, modelsQuery, promptLibrary } = studio;
+  const library = promptLibrary.data;
+  const refs = useReferences(front);
+  const [warning, setWarning] = useState<string | null>(null);
+  const [editing, setEditing] = useState(startEditing);
+  const undo = useRef<string | null>(null);
+  const draftRoll = useMemo(() => live.roll ?? rollFromPins(live.prompt, null, seed, {}), [live.roll, live.prompt, seed]);
+  const source = useMemo(() => front && batchSentence(front, library), [front, library]);
+  const fork = useMemo(() => front && source ? forkBatch(live, front, source,
+    modelsQuery.isSuccess ? modelById : undefined, refs.missing) : null,
+  [live, front, source, modelById, modelsQuery.isSuccess, refs.missing]);
+  const draft = fork?.draft ?? live;
+  const shown = useMemo(() => source ?? {
+    body: live.prompt, roll: draftRoll, sentence: resolveSentence(live.prompt, library, draftRoll),
+  }, [source, draftRoll, live.prompt, library]);
+  const modelId = fork || draft.modelId === draft.forkModelId ? draft.modelId : studio.effectiveModelId;
+  const model = modelById.get(modelId);
+  const ratio = fork ? front?.ratio ?? studio.effectiveRatio : studio.effectiveRatio;
+  const duration = fork ? front?.durationFrames : studio.effectiveDuration;
+  const settingError = modelsQuery.isSuccess && !model ? 'Choose an available model.'
+    : model && !model.supportedRatios.includes(ratio) ? 'Choose a supported ratio.' : null;
+
+  useLayoutEffect(() => {
+    if (!front && !live.roll && store().draft === live && live.prompt) store().setDraft({ roll: draftRoll });
+  }, [front, live, draftRoll]);
+
+  function retireUndo() {
+    if (undo.current) store().dismissToast(undo.current);
+    undo.current = null;
+  }
+  function activate(event: DeskEvent) {
+    if (refs.pending || refs.error) {
+      store().addToast(refs.error ? 'Check references again.' : 'Checking references…', 'soft');
+      return false;
+    }
+    const before = store().draft;
+    if (fork) {
+      if (before.refImages.some(ref => ref.status === 'uploading')) {
+        store().addToast('Wait for your references to finish uploading.', 'soft');
+        return false;
+      }
+      retireUndo();
+      undo.current = keepDraft(before, () => {
+        setWarning(null);
+        setEditing(false);
+        intent('undo');
+      });
+      replaceDraft(fork.draft);
+      setWarning(fork.warning);
+    } else {
+      if (!before.roll && before.prompt === shown.body) store().setDraft({ roll: shown.roll });
+      setWarning(null);
+    }
+    intent(event);
+    return true;
+  }
+  function submit(enhance = false) {
+    if (!activate('generate') || !model || settingError || fork?.warning) return;
+    if (!fork) retireUndo();
+    if (shown.sentence.parts.some(part => part.kind === 'word' || part.kind === 'fill')) setEditing(false);
+    studio.submitSentence(shown, enhance, { model, ratio, duration });
+  }
+  function useTemplate(template: PromptTemplate, rollSeed: number, pins: Readonly<Record<string, string>>) {
+    if (!activate('use-prompt')) return;
+    store().setDraft({ prompt: template.body, roll: rollFromPins(template.body, template.id, rollSeed, pins) });
+    setEditing(false);
+  }
+  function changeRoll(roll: SentenceRoll) {
+    if (activate('roll')) store().setDraft({ roll });
+  }
+  function edit() {
+    if (activate('edit')) setEditing(true);
+  }
+  function roll() {
+    const { held: _release, ...pinned } = shown.roll;
+    changeRoll({ ...pinned, seed: nextSeed() });
+  }
+  function setting(run: () => void) {
+    if (activate('setting')) run();
+  }
+  return {
+    draft, shown, library, model, modelId, ratio, duration, front,
+    editing: editing && !front, setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit,
+    problem: settingError ?? (fork ? fork.warning : warning), refs,
+  };
+}
+
+export type Desk = ReturnType<typeof useDesk>;

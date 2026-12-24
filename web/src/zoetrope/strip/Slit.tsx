@@ -1,4 +1,4 @@
-import type { DoneTile } from '@atelier/shared';
+import type { DoneTile, Model } from '@atelier/shared';
 import { memo, useCallback, useLayoutEffect, useState } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { sequenceMasterUrl } from '../../api/sequences';
@@ -10,6 +10,7 @@ import type { DownloadSignal } from './downloads';
 import type { StripDriver } from './driver';
 import type { StripItem } from './plan';
 import { Failure, Rendering } from './SlitState';
+import { EmptyFrame } from './EmptyFrame';
 import { pictureName, type Picture } from './useStripItems';
 import styles from './Strip.module.css';
 
@@ -61,6 +62,9 @@ function Poster({ tile, batch, preview, front, downloads, onRetry, develop, onDe
 interface Props extends Media {
   moving: boolean;
   item: StripItem;
+  model: Model | undefined;
+  showDraft: () => void;
+  hasDraft: boolean;
   picture: Picture | undefined;
   driver: StripDriver;
   pagingError: boolean;
@@ -69,7 +73,7 @@ interface Props extends Media {
   onAction: Studio['handleTileAction'];
 }
 
-export const Slit = memo(function Slit({ item, picture, driver, front, moving, downloads, pagingError, isVideo, returnFocus, onAction, onRetry }: Props) {
+export const Slit = memo(function Slit({ item, model, showDraft, hasDraft, picture, driver, front, moving, downloads, pagingError, isVideo, returnFocus, onAction, onRetry }: Props) {
   const id = item.tileId;
   const register = useCallback((node: HTMLDivElement | null) => { driver.register(id, node); }, [driver, id]);
   const tile = picture?.tile;
@@ -84,11 +88,11 @@ export const Slit = memo(function Slit({ item, picture, driver, front, moving, d
   if (partial && partial !== preview) setPreview(partial);
   const label = picture
     ? pictureName(picture)
-    : item.boundary === 'draft' ? 'New' : pagingError ? 'Retry older pictures' : 'Loading older pictures';
+    : item.boundary === 'draft' ? hasDraft ? 'Draft' : 'New' : pagingError ? 'Retry older pictures' : 'Loading older pictures';
   return <div ref={register} data-tile={id} data-feed-tile={tile?.id} data-batch-id={picture?.batch.id}
     data-state={tile?.status} role={tile && tile.status !== 'done' ? 'group' : 'img'} aria-label={label}
     className={item.boundary ? [styles.slit, styles.boundary].join(' ') : styles.slit}>
-    {item.boundary && <span>{label}</span>}
+    {item.boundary === 'draft' ? <EmptyFrame model={model} show={showDraft} /> : item.boundary && <span>{label}</span>}
     {picture && tile?.status === 'loading' && <Rendering batch={picture.batch} tileId={id}
       isVideo={isVideo} preview={preview} moving={moving} front={front} returnFocus={returnFocus} />}
     {picture && tile?.status === 'failed' && <Failure batch={picture.batch} tile={tile} front={front}

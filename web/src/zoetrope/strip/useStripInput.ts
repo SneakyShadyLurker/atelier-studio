@@ -18,7 +18,8 @@ interface Options {
   enabled: boolean;
   manual: () => void;
   open: (id: string) => void;
-  move: (id: string) => void;
+  move: (id: string, beginMove?: () => void) => void;
+  returnFocus: () => void;
 }
 
 function hit(target: EventTarget) {
@@ -31,7 +32,7 @@ function onControl(target: EventTarget) {
 
 /** Keep pointer intent tied to the press even when an arrival changes the
  * slits before release. Controls inside the open frame own their gestures. */
-export function useStripInput({ driver, enabled, manual, open, move }: Options) {
+export function useStripInput({ driver, enabled, manual, open, move, returnFocus }: Options) {
   const stage = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
   const draftTap = useRef(false);
@@ -73,6 +74,8 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     draftTap.current = false;
     if (!enabled || press.current || event.button !== 0) return;
+    // A portal such as the text model note is a React child only.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     const touch = event.pointerType === 'touch';
     event.currentTarget.toggleAttribute('data-touch', touch);
     const control = onControl(event.target);
@@ -123,6 +126,7 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
         if (Math.abs(event.clientX - down.start) < 6) return;
         if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
         down.dragging = true;
+        if (event.pointerType !== 'touch') returnFocus();
         manual();
         driver.begin(down.start, down.time);
       }
@@ -142,7 +146,7 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
       dwell.current = null;
       // A pointer parked over another picture must not dismiss a field
       // or unmount the controls that currently hold keyboard focus.
-      if (document.querySelector('#atelier-composer:not([data-collapsed]), [aria-haspopup][aria-expanded="true"]')
+      if (document.querySelector('#atelier-composer textarea:focus, #atelier-composer input:focus, [aria-haspopup][aria-expanded="true"]')
           || document.activeElement?.matches('[data-actions-for] :focus-visible')
           || document.activeElement?.matches('[data-desk-batch] :focus-visible')) return;
       if (driver.atRest && sibling.isConnected && sibling.hasAttribute('data-open') && sibling.matches(':hover')) {
@@ -165,9 +169,15 @@ export function useStripInput({ driver, enabled, manual, open, move }: Options) 
     if (target === DRAFT && target === down.front && event.pointerType === 'touch') draftTap.current = true;
     else if (target === down.front) open(target);
     else {
-      manual();
-      if (typeof target === 'number') driver.step(target);
-      else move(target);
+      if (event.pointerType !== 'touch') returnFocus();
+      if (typeof target === 'number') {
+        manual();
+        driver.step(target);
+      } else {
+        // The pressed slit can disappear before release. Mark the desk
+        // as moving only once the destination has been found.
+        move(target, manual);
+      }
     }
   }
 

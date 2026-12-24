@@ -219,9 +219,19 @@ export function installOfflineResponses(
   const emptyLibrary = motionParams.get('emptyLibrary') === '1';
   // `video=1` adds an image-to-video model (the Composer's mode swap).
   const withVideo = motionParams.get('video') === '1';
-  const inventory: readonly Model[] = motionParams.has('review')
-    ? models.map(model => ({ ...model, ideogramLayout: true }))
-    : withVideo ? [...models, videoModel] : models;
+  const available = motionParams.has('retired') ? models.filter(model => model.id !== motionParams.get('retired')) : models;
+  const deskSettings = motionParams.has('settingsLine');
+  const inventory: Model[] = motionParams.has('review')
+    ? available.map(model => ({ ...model, ideogramLayout: true })) : [...available];
+  if (withVideo) inventory.push(deskSettings ? { ...videoModel, supportedDurations: [124, 243], defaultDuration: 124 } : videoModel);
+  if (deskSettings && models[0]) {
+    inventory.push(
+      { ...models[0], id: 'preview-boxes', name: 'With boxes', mossLayout: true },
+      { ...models[0], id: 'preview-layout', name: 'With layout', ideogramLayout: true },
+      { ...models[0], id: 'preview-key', name: 'With key', requiresKey: { provider: 'google' } },
+      { ...models[0], id: 'preview-offline', name: 'Check connection', availability: { ok: false, checkedAt: now } },
+    );
+  }
   // `modelsFail=N` fails the first N model inventory requests (the query
   // retries twice, so 3 reaches the Composer's banner) and answers every
   // later one (its Retry).
@@ -309,16 +319,40 @@ export function installOfflineResponses(
   // backend immediately, then resolve the slots after the requested delay.
   const aiFillDelay = Number(motionParams.get('aiFillDelay') ?? 0);
   const generatedRows = new Map<string, Batch>();
-  const studioWindow = window as Window & { __studioGenerated?: number; __studioTextWrites?: { path: string; body: unknown }[] };
+  const studioWindow = window as Window & { __studioGenerated?: number; __studioRequests?: GenerateRequest[]; __studioTextWrites?: { path: string; body: unknown }[] };
   studioWindow.__studioGenerated = 0;
+  studioWindow.__studioRequests = [];
   const textWrites: { path: string; body: unknown }[] = [];
   studioWindow.__studioTextWrites = textWrites;
   const collectionApi = motionParams.get('editCollections') === '1'
     ? collectionFixture(scopes, feed, Number(motionParams.get('moreCollections') ?? 0), writeDelay)
     : undefined;
+  let uploaded = 0;
   const offlineFetch = Object.assign((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    if (method === 'GET' && /^\/api\/uploads\/(?:studio-ref-\d+|desk-upload-\d+|source-studio-[^/]+)\/thumb$/.test(url.pathname)) {
+      if (url.pathname === '/api/uploads/' + String(motionParams.get('missingRef')) + '/thumb') {
+        return Promise.resolve(json({ error: 'Reference not found' }, 404));
+      }
+      return Promise.resolve(new Response(decodeURIComponent(stills[0].split(',')[1] ?? ''), {
+        headers: { 'Content-Type': 'image/svg+xml' },
+      }));
+    }
+    if (motionParams.get('handoffs') === '1') {
+      if (method === 'POST' && url.pathname === '/api/uploads') {
+        const upload = { id: 'desk-upload-' + String(++uploaded), mime: 'image/png', ext: 'png',
+          sizeBytes: 1200, width: 1024, height: 1024, createdAt: now };
+        return new Promise(resolve => { window.setTimeout(() => { resolve(json(upload)); }, writeDelay); });
+      }
+      if (method === 'DELETE' && url.pathname.startsWith('/api/uploads/desk-upload-')) {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+    }
+    if (deskSettings && method === 'POST' && url.pathname === '/api/models/preview-offline/probe') {
+      return Promise.resolve(json(inventory.map(model => model.id === 'preview-offline'
+        ? { ...model, availability: { ok: true, checkedAt: Date.now() + 1 } } : model)));
+    }
     const collectionResponse = collectionApi?.(url, method, init);
     if (collectionResponse) return collectionResponse;
     if (aiFillDelay > 0 && method === 'POST' && (url.pathname === '/api/prompts/ai-fill' || url.pathname === '/api/prompts/ai-fill/batch')) {
@@ -353,6 +387,7 @@ export function installOfflineResponses(
       studioWindow.__studioGenerated = (studioWindow.__studioGenerated ?? 0) + 1;
       const batchId = `studio-generated-${String(studioWindow.__studioGenerated)}`;
       const request = JSON.parse(typeof init?.body === 'string' ? init.body : '') as GenerateRequest;
+      studioWindow.__studioRequests?.push(request);
       generatedRows.set(batchId, {
         id: batchId, prompt: request.prompt, ratio: request.ratio, modelId: request.modelId,
         modelLabel: models.find((model) => model.id === request.modelId)?.name ?? request.modelId,
@@ -405,6 +440,12 @@ export function installOfflineResponses(
       if (method === 'GET' && url.pathname === '/api/ephemera') {
         return Promise.resolve(json({ origin: location.origin, timeoutMs: 30000 }));
       }
+      if (method === 'GET' && url.pathname.startsWith('/api/img/studio-tile-')) {
+        const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP+qf7hNQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+        return Promise.resolve(new Response(bytes, { headers: { 'Content-Type': 'image/png' } }));
+      }
+      const frame = /^\/api\/tiles\/([^/]+)\/handoff-frame$/.exec(url.pathname);
+      if (method === 'POST' && frame?.[1]) return Promise.resolve(json({ uploadId: 'source-studio-' + frame[1] }));
       const source = /^\/api\/tiles\/([^/]+)\/source-upload$/.exec(url.pathname);
       if (method === 'POST' && source?.[1]) {
         const upload = { id: 'source-' + source[1], mime: 'image/png', ext: 'png', sizeBytes: 1200, width: 1024, height: 1024, createdAt: now };

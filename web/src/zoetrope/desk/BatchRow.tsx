@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Studio } from '../../app/useStudio';
+import BatchPrompt from '../../components/Batch/BatchPrompt';
 import { BatchPanels } from '../../components/Batch/BatchPanels';
 import { RelativeTime } from '../../components/Batch/RelativeTime';
 import { I } from '../../components/icons/I';
@@ -7,9 +8,8 @@ import { stopFollowing } from '../strip/useStripFollow';
 import { useBatchControls } from '../../hooks/useBatchActions';
 import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
 import { sequenceChipLabel, storyChipLabel } from '../../lib/videoSequences';
-import { useAtelierStore } from '../../store/atelier';
 import type { Picture } from '../strip/useStripItems';
-import { DraftSentence, Sentence } from './Sentence';
+import { Sentence, type SentenceEdit } from './Sentence';
 import styles from './Desk.module.css';
 
 interface Props {
@@ -17,9 +17,12 @@ interface Props {
   picture: Picture;
   returnFocus: () => void;
   first: boolean;
+  moving: boolean;
+  editing: boolean;
+  edit?: SentenceEdit | undefined;
 }
 
-function BatchRow({ studio, picture, returnFocus, first }: Props) {
+export function BatchRow({ studio, picture, returnFocus, first, edit, moving, editing }: Props) {
   const { batch } = picture;
   const { view, debouncedQ, promptsEnabled, modelById, handleBatchAction: act, collectionsQuery } = studio;
   const actions = useBatchControls({
@@ -44,7 +47,8 @@ function BatchRow({ studio, picture, returnFocus, first }: Props) {
   const sequence = sequenceChipLabel(batch);
   const story = storyChipLabel(batch);
   return <>
-    <div className={styles.controls} role="group" aria-label="Batch actions">
+    <div className={styles.controls} role="group" aria-label="Batch actions" inert={moving || undefined}
+      onFocusCapture={stopFollowing} onPointerDownCapture={stopFollowing}>
       <button type="button" aria-label="Copy prompt" data-tip="Copy prompt" disabled={!batch.prompt} onClick={() => { act('copy', batch); }}>
         <I.copy /><span>Copy</span>
       </button>
@@ -69,10 +73,13 @@ function BatchRow({ studio, picture, returnFocus, first }: Props) {
           setMoreOpen(!moreOpen);
         }}><I.more /><span>More</span></button>
     </div>
-    <Sentence prompt={batchPromptLabel(batch)} open={promptOpen} onClose={() => { setPromptOpen(false); }}
-      onTruncatedChange={setPromptTruncated} returnFocusRef={fromFull ? full : moreBtnRef} />
-    <div className={styles.facts}>
-      {promptTruncated && <button type="button" ref={full} onClick={() => {
+    {edit && <Sentence edit={edit} prompt={batchPromptLabel(batch)} open={promptOpen} onClose={() => { setPromptOpen(false); }}
+      onTruncatedChange={setPromptTruncated} returnFocusRef={fromFull ? full : moreBtnRef} />}
+    <div className={styles.facts} inert={moving || undefined}>
+      {!edit && batch.prompt && <BatchPrompt prompt={'Picture ' + String(picture.index + 1) + ' of ' + String(batch.tiles.length)}
+        storedPrompt={batch.prompt} open={promptOpen} onClose={() => { setPromptOpen(false); }}
+        onTruncatedChange={setPromptTruncated} returnFocusRef={fromFull ? full : moreBtnRef} />}
+      {(edit !== undefined || editing) && batch.prompt && promptTruncated && <button type="button" ref={full} onClick={() => {
         setFromFull(true);
         setPromptOpen(true);
       }}>Show full prompt</button>}
@@ -90,22 +97,4 @@ function BatchRow({ studio, picture, returnFocus, first }: Props) {
     </div>
     <BatchPanels actions={actions} readOnlyActions={false} />
   </>;
-}
-
-function EmptyFrame() {
-  const prompt = useAtelierStore(state => state.draft.prompt);
-  return <DraftSentence prompt={prompt} />;
-}
-
-export function Desk({ studio, picture, first, moving, returnFocus, children, draft }: Omit<Props, 'picture'> & {
-  picture: Picture | undefined;
-  moving: boolean;
-  draft: boolean;
-  children: ReactNode;
-}) {
-  return <div className={styles.desk} data-desk-batch={picture?.batch.id} inert={moving || undefined}>
-    {children}
-    {picture && <BatchRow key={picture.batch.id} picture={picture} studio={studio} first={first} returnFocus={returnFocus} />}
-    {draft && <EmptyFrame />}
-  </div>;
 }

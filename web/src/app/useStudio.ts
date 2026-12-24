@@ -451,7 +451,7 @@ export function useStudio() {
     generateFn(request).catch(() => { /* handled in onError */ });
   }, [generateFn]);
 
-  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
+  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitSentence: sendSentence, resumeQueue, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
     effectiveModel,
     effectiveRatio,
     effectiveDuration,
@@ -474,6 +474,10 @@ export function useStudio() {
     beginFollowing();
     sendDraft();
   }, [beginFollowing, sendDraft]);
+  const submitSentence = useCallback((...args: Parameters<typeof sendSentence>) => {
+    beginFollowing();
+    sendSentence(...args);
+  }, [beginFollowing, sendSentence]);
   const submitEnhanced = useCallback(() => {
     beginFollowing();
     sendEnhanced();
@@ -757,7 +761,7 @@ export function useStudio() {
     deleteTile, discardTailMutate, permanentDelete, purgeArchive, download, theme, toggleTheme,
     sidebarCollapsed, toggleSidebarCollapsed, isPhone, batches, archivedCount, emptyArchiveCount,
     effectiveSidebarOpen, effectiveModel, effectiveModelId, effectiveRatio, effectiveDuration,
-    effectiveActiveBatchId, canvasHandleRef, submitDraft, submitEnhanced, stopDraining,
+    effectiveActiveBatchId, canvasHandleRef, submitDraft, submitEnhanced, submitSentence, resumeQueue, stopDraining,
     retryingPrepared, history, clearAllMutate, onSidebarClear, onSidebarRetry, onHistoryRetry,
     onArchiveRetry, onPromptChange, onModelChange, onRatioChange, onDurationChange, onCountChange,
     onRetryModels, handleComposerTellStory, selectBatch, selectView, onManagedViewBack,

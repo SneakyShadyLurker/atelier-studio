@@ -259,7 +259,7 @@ export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }:
       </>
       )}
       </Suspense>
-      {feedInert && (
+      {!strip && feedInert && (
         <button
           type="button"
           className={styles.composerScrim}
@@ -269,7 +269,7 @@ export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }:
           onClick={() => { setComposerExpanded(false); }}
         />
       )}
-      {shouldShowComposer(view) && (
+      {!strip && shouldShowComposer(view) && (
         <>
           {/*
             Match Canvas recovery: reset the boundary state without remounting

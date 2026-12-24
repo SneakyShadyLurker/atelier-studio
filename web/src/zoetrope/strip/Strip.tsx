@@ -3,13 +3,14 @@ import { useIsFetching } from '@tanstack/react-query';
 import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
 import { useRoom } from '../room/useRoom';
-import { Desk } from '../desk/BatchRow';
-import { requestComposerYield } from '../../components/Composer/composerYield';
+import { useHasDraft } from './EmptyFrame';
+import { Desk } from '../desk/Desk';
+import { useEditorReturn, type EditorReturn } from './useEditorReturn';
+import { deskSource, type DeskEvent, type DeskSource } from '../desk/deskSource';
 import { failureInfo } from '../../components/tile/FailedTile';
 import { FeedRetention } from '../../components/Canvas/FeedRetention';
 import { getDoneTiles } from '../../hooks/lightboxNav';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
-import { runWhenReachable } from '../../lib/focus';
 import { scopeTitle } from '../../lib/viewChrome';
 import { useAtelierStore } from '../../store/atelier';
 import { StripDriver } from './driver';
@@ -28,6 +29,11 @@ export default function Strip({ studio }: { studio: Studio }) {
   const feed = useStripItems(batches, history.hasNextPage, effectiveRatio);
   const scope = stripScope(view, debouncedQ);
   const replayFocusRef = useRef<string | null>(null);
+  const editorReturn = useEditorReturn(scope);
+  // The reader remounts on a scope change. Clearing a search to follow
+  // a generation must not take its next roll off the desk.
+  const [source, setSource] = useState<DeskSource>('front');
+  const intent = useCallback((event: DeskEvent) => { setSource(current => deskSource(current, event)); }, []);
   // Placeholder rows still belong to the previous query. Resolve the
   // front against that query's anchor until the new rows are available.
   const [loadedScope, setLoadedScope] = useState(scope);
@@ -39,7 +45,7 @@ export default function Strip({ studio }: { studio: Studio }) {
   </div>;
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
   const start = !isFeedStale && reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, saved);
-  return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={start} replayFocusRef={replayFocusRef} />;
+  return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={start} replayFocusRef={replayFocusRef} editorReturn={editorReturn} source={source} intent={intent} />;
 }
 
 interface Props {
@@ -48,9 +54,12 @@ interface Props {
   feed: StripContents;
   start: string;
   replayFocusRef: React.RefObject<string | null>;
+  editorReturn?: EditorReturn;
+  source: DeskSource;
+  intent: (event: DeskEvent) => void;
 }
 
-function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
+function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, source, intent }: Props) {
   const {
     view, debouncedQ, isFeedStale, isViewPending, canvasHandleRef, reader, handleOpenTile,
     setComposerExpanded, onHistoryLoadMore, onHistoryRetry, historyQuery: history,
@@ -95,16 +104,16 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
   const begin = useCallback(() => {
     // A followed arrival can replace the focused row even without a
     // motion frame. Transfer focus before the row goes inert or unmounts.
-    if (document.activeElement?.closest('[data-desk-batch], [data-strip] [data-tile]')) returnFocus();
+    if (document.activeElement?.closest('[data-desk-batch][data-source="front"], [data-strip] [data-tile]')) returnFocus();
     atEndRef.current = false;
     downloads.set(true);
     setMoving(true);
   }, [downloads, returnFocus]);
-  const move = useCallback((id: string) => {
+  const move = useCallback((id: string, beginMove: () => void = begin) => {
     const from = feed.items.findIndex(item => item.tileId === driver.position?.tileId);
     const to = feed.items.findIndex(item => item.tileId === id);
     if (to < 0) return;
-    begin();
+    beginMove();
     if (reduced || Math.abs(to - from) > 12) driver.jump(id);
     else driver.seek(id);
   }, [feed, driver, reduced, begin]);
@@ -113,10 +122,8 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
     if (!live || !driver.atRest || driver.position?.tileId !== id) return;
     if (id === OLDER && history.isFetchNextPageError) onHistoryLoadMore();
     else if (retry?.id === id) retry.retry();
-    else if (id === DRAFT) {
-      setComposerExpanded(true);
-      runWhenReachable(() => { document.querySelector<HTMLElement>('#atelier-composer textarea')?.focus(); });
-    } else {
+    else if (id === DRAFT) setComposerExpanded(true);
+    else {
       const current = feed.pictures.get(id);
       if (current?.tile.status === 'done') {
         returnFocus();
@@ -160,14 +167,19 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
     returnFocus();
   }, [live, feed, driver, returnFocus]);
   useLayoutEffect(focusRestored, [focusRestored]);
-  const manual = useCallback(() => {
+  const visitDraft = useCallback(() => {
+    stopFollowing();
     restore.current = null;
-    requestComposerYield('strip');
+    if (driver.position?.tileId !== DRAFT || !driver.atRest) move(DRAFT);
+  }, [driver, move]);
+  const manual = useCallback(() => {
+    intent('manual');
+    restore.current = null;
     begin();
     stopFollowing();
-  }, [begin]);
+  }, [begin, intent]);
   const { stage, gestures, onKeyDown } = useStripInput({
-    driver, enabled: live && !studio.mainInert && !studio.feedInert, manual, move, open,
+    driver, enabled: live && !studio.mainInert && !studio.feedInert, manual, move, open, returnFocus,
   });
 
   useLayoutEffect(() => {
@@ -254,19 +266,23 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
   const unseen = lastSeen !== feed.newest;
   const farBack = !feed.items.slice(-14).some(item => item.tileId === settled);
   const newer = !atEnd && !moving && feed.newest !== DRAFT && (unseen || farBack);
+  const hasDraft = useHasDraft();
   const verb = retry?.id === settled ? 'Retry loading ' : picture?.tile.status === 'done' ? 'Open '
     : picture?.tile.status === 'failed' ? 'Failed ' : 'Generating ';
-  const label = picture ? verb + pictureName(picture) : settled === DRAFT ? 'New picture'
+  const label = picture ? verb + pictureName(picture) : settled === DRAFT ? hasDraft ? 'Draft picture' : 'New picture'
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
   // Keep the side pictures intact when a gesture starts and ends. Only
   // the resting picture and any loading indicators change at release.
+  const attachDraft = useCallback(() => { stopFollowing(); intent('attach'); move(DRAFT); }, [intent, move]);
   const renderSlit = useCallback((item: StripItem, front: boolean, paused: boolean) => {
     const rendered = feed.pictures.get(item.tileId);
     return <Slit key={item.tileId} driver={driver} downloads={live ? downloads : true} item={item} picture={rendered}
+      model={studio.effectiveModel} hasDraft={item.boundary === 'draft' && hasDraft} showDraft={attachDraft}
       front={front} pagingError={history.isFetchNextPageError}
       moving={rendered?.tile.status === 'loading' && paused} onRetry={setRetry} onAction={studio.handleTileAction} returnFocus={returnFocus}
       isVideo={rendered?.tile.status === 'loading' && studio.modelById.get(rendered.batch.modelId)?.outputsVideo === true} />;
-  }, [feed.pictures, driver, downloads, live, history.isFetchNextPageError, studio.handleTileAction, returnFocus, studio.modelById]);
+  }, [feed.pictures, driver, downloads, live, history.isFetchNextPageError, studio.handleTileAction, returnFocus, studio.modelById,
+    studio.effectiveModel, hasDraft, attachDraft]);
   const sides = useMemo(() => mounted.map(item => renderSlit(item, false, true)), [mounted, renderSlit]);
   const slits = !live || moving ? sides : mounted.map((item, index) =>
     item.tileId === settled || feed.pictures.get(item.tileId)?.tile.status === 'loading'
@@ -302,7 +318,7 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{promptSummary(picture.batch)}</span>}</div>
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
-    <Desk studio={studio} picture={picture} draft={settled === DRAFT} moving={moving}
+    <Desk studio={studio} editorReturn={live ? editorReturn : undefined} visitDraft={visitDraft} picture={picture} source={source} intent={intent} moving={moving}
       first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>
       <div className={styles.actions}>
         {history.isFetchNextPageError
@@ -310,6 +326,7 @@ function Reader({ studio, scope, feed, replayFocusRef, start }: Props) {
           : history.isError
             ? <p role="status">{studio.historyError}<button type="button" onClick={() => { returnFocus(); onHistoryRetry(); }}>Retry</button></p>
             : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
+                intent('manual');
                 stopFollowing();
                 returnFocus();
                 move(feed.newest);

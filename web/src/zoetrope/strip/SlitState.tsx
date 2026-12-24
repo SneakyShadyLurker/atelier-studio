@@ -95,10 +95,17 @@ export function Failure({ tile, batch, front, returnFocus, onAction }: Failed) {
       node.toggleAttribute('data-reason-below', hidden || node.offsetHeight > frame.clientHeight);
     };
     place();
-    const observer = new ResizeObserver(place);
+    // Moving the message into the desk can itself resize the strip. Let
+    // the frame observer finish this delivery before changing its parent.
+    let pending = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(place);
+    });
     observer.observe(frame);
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(pending);
       node.removeAttribute('data-reason-below');
     };
   }, [front, message]);

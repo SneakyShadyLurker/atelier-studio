@@ -1,0 +1,187 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { Studio } from '../../app/useStudio';
+import { useComposerController } from '../../hooks/useComposerController';
+import { runWhenReachable } from '../../lib/focus';
+import { isImeComposing } from '../../lib/ime';
+import { modelSelectionPatch } from '../../lib/modelSelection';
+import { useAtelierStore } from '../../store/atelier';
+import type { Picture } from '../strip/useStripItems';
+import type { EditorReturn } from '../strip/useEditorReturn';
+import { BatchRow } from './BatchRow';
+import type { DeskEvent, DeskSource } from './deskSource';
+import { GenerateButton } from './GenerateButton';
+import { Readouts } from './Readouts';
+import { DraftSentence } from './Sentence';
+import { SentenceEditor } from './SentenceEditor';
+import { Attachments } from './Attachments';
+import { useDesk } from './useDesk';
+import styles from './Compose.module.css';
+
+interface Props {
+  studio: Studio;
+  picture: Picture | undefined;
+  first: boolean;
+  moving: boolean;
+  source: DeskSource;
+  intent: (event: DeskEvent) => void;
+  returnFocus: () => void;
+  visitDraft?: () => void;
+  editorReturn?: EditorReturn | undefined;
+  lineup?: { collapsed: boolean; toggle: () => void };
+  children: ReactNode;
+}
+
+export function Desk({ studio, editorReturn, picture, first, moving, source, intent, returnFocus, lineup, visitDraft, children }: Props) {
+  const draft = source === 'draft' || !picture;
+  const front = draft ? undefined : picture.batch;
+  const desk = useDesk(studio, front, intent, !!lineup);
+  const { model, draft: displayed, shown, modelId, ratio, duration, refs, setEditing } = desk;
+  const [preview, host] = useState<HTMLDivElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const expanded = useAtelierStore(state => state.composerExpanded);
+  const openPicker = useAtelierStore(state => state.pickerOpen);
+  const root = useRef<HTMLDivElement>(null);
+  const placed = useRef(new WeakSet<HTMLTextAreaElement>());
+  useLayoutEffect(() => {
+    if (draft) editorReturn?.(root.current, setEditing);
+  }, [editorReturn, draft, setEditing, desk.editing]);
+  const edit = { desk, preview };
+  const controls = useComposerController({
+    models: studio.models, modelById: studio.modelById,
+    modelId, ratio, count: displayed.count, durationFrames: duration,
+    prompt: displayed.prompt,
+    disabled: !model || studio.models.length === 0 || refs.error || refs.pending,
+    retryingPrepared: studio.retryingPrepared,
+    onSubmit: () => { desk.submit(); },
+    onSubmitEnhanced: () => { desk.submit(true); },
+    onModelChange: id => {
+      desk.setting(() => {
+        if (front) useAtelierStore.getState().setDraft(modelSelectionPatch(id, studio.modelById.get(id)));
+        else studio.onModelChange(id);
+      });
+    },
+    onPromptChange: studio.onPromptChange,
+    onCountChange: studio.onCountChange,
+    onDurationChange: studio.onDurationChange,
+    onRatioChange: studio.onRatioChange,
+  }, {
+    draft: displayed,
+    blanks: shown.sentence.parts.filter(part => part.kind === 'fill').length,
+    unlocked: shown.sentence.parts.filter(part => part.kind === 'word' && !part.locked).length,
+  });
+
+  // Edit, Animate, Extend and the skip link share the existing handoff.
+  // The desk never opens the old floating composer or its modal scrim.
+  useLayoutEffect(() => {
+    // While the viewer is leaving it still owns the strip position and
+    // the focus trap. Consume the handoff only once the desk is reachable.
+    if (!expanded || studio.mainInert) return;
+    if (!openPicker) {
+      visitDraft?.();
+      intent('edit');
+      setEditing(true);
+    }
+    useAtelierStore.getState().setComposerExpanded(false);
+  }, [expanded, studio.mainInert, openPicker, intent, setEditing, visitDraft]);
+  useLayoutEffect(() => {
+    if (source === 'front' && !expanded) setEditing(false);
+  }, [source, expanded, setEditing]);
+
+  const attach = (files: readonly File[]) => {
+    if (!files.length || !desk.activate('attach')) return;
+    if (controls.isI2VMode) void controls.uploadSourceStill(files);
+    else controls.enqueueFiles(files);
+  };
+  const sentence = controls.isI2VMode ? displayed.motionPrompt ?? '' : shown.sentence.text;
+  return <div ref={root} id="atelier-composer" data-desk="" data-collapsed={lineup?.collapsed ? true : undefined} data-desk-batch={picture?.batch.id}
+    data-source={draft ? 'draft' : 'front'} className={styles.desk}
+    data-drag={dragging || undefined} inert={!draft && moving || undefined}
+    data-testid="composer-drop-surface"
+    onDragOver={event => {
+      if (!event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      setDragging(true);
+    }}
+    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+    onDrop={event => {
+      event.preventDefault();
+      setDragging(false);
+      attach(Array.from(event.dataTransfer.files));
+    }}
+    onPaste={event => { attach(Array.from(event.clipboardData.files)); }}
+    onFocus={event => {
+      if (event.target instanceof HTMLTextAreaElement) placed.current.add(event.target);
+      controls.setComposerFocused(true);
+    }}
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) controls.setComposerFocused(false);
+    }}
+    onKeyDown={event => {
+      if (event.defaultPrevented || isImeComposing(event) || event.repeat || !event.currentTarget.contains(event.target as Node)) return;
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        event.preventDefault();
+        if (event.shiftKey) controls.enhanceFrom(controls.enhanceButtonRef);
+        else controls.submit();
+      }
+    }}>
+    {lineup && <button type="button" data-fold="" className={styles.fold}
+      onClick={() => {
+        if (lineup.collapsed) setEditing(true);
+        lineup.toggle();
+      }}
+      onKeyDown={event => {
+        if (!lineup.collapsed || isImeComposing(event) || event.ctrlKey || event.altKey || event.metaKey ||
+          event.key === ' ' || Array.from(event.key).length !== 1) return;
+        event.preventDefault();
+        const field = root.current?.querySelector('textarea');
+        const text = controls.isI2VMode ? displayed.motionPrompt ?? '' : displayed.prompt;
+        const range = field && placed.current.has(field) ? field : null;
+        const start = range?.selectionStart ?? text.length;
+        const end = range?.selectionEnd ?? text.length;
+        const next = text.slice(0, start) + event.key + text.slice(end);
+        const caret = start + event.key.length;
+        controls.setDraft(controls.isI2VMode ? { motionPrompt: next } : { prompt: next });
+        controls.warmComposer(next);
+        setEditing(true);
+        lineup.toggle();
+        runWhenReachable(() => {
+          const node = root.current?.querySelector('textarea');
+          node?.focus({ preventScroll: true });
+          node?.setSelectionRange(caret, caret);
+        });
+      }}
+      aria-expanded={!lineup.collapsed} aria-label={lineup.collapsed ? 'Expand composer' : 'Minimize composer'}>
+      {lineup.collapsed ? <>
+        <span>{sentence || 'Describe a picture'}</span>
+        <span>Edit</span>
+      </> : 'Minimize'}
+    </button>}
+    {lineup?.collapsed && controls.rollQueue.length > 0 && <button type="button" className={styles.foldQueue}
+      aria-haspopup="dialog" onClick={event => {
+        event.currentTarget.focus({ preventScroll: true });
+        controls.setQueueExpanded(true);
+      }}>Queue ({controls.rollQueue.length})</button>}
+    <div className={styles.arrival}>{children}</div>
+    {picture && <BatchRow key={picture.batch.id} studio={studio} picture={picture}
+      first={first} moving={moving} editing={desk.editing} edit={draft ? undefined : edit} returnFocus={returnFocus} />}
+    {draft && (desk.editing ? <SentenceEditor leave={() => {
+          if (lineup) lineup.toggle();
+          else setEditing(false);
+          runWhenReachable(() => {
+            root.current?.querySelector<HTMLElement>('[data-fold], [data-edit-sentence], [aria-label="Expand composer"]')?.focus({ preventScroll: true });
+          });
+        }} focusOnMount={!lineup} controls={controls} desk={desk} />
+        : <DraftSentence prompt={sentence} edit={edit} />)}
+    <div className={styles.status}>
+      <div ref={host} />
+      <Readouts controls={controls} studio={studio} desk={desk} />
+    </div>
+    <div className={styles.tools}>
+      {desk.editing ? <button type="button" onClick={() => { setEditing(false); }}>Done</button>
+        : <button type="button" onClick={() => { intent('edit'); setEditing(true); }}>Expand composer</button>}
+      {!desk.editing && <button type="button" aria-label="Edit prompt" data-edit-sentence="" onClick={desk.edit}>Edit</button>}
+    <Attachments controls={controls} desk={desk} />
+    </div>
+    <GenerateButton controls={controls} disabled={studio.retryingPrepared || !model} />
+  </div>;
+}

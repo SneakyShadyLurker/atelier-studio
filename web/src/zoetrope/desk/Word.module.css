@@ -1,0 +1,135 @@
+.word {
+  display: inline-block;
+  max-width: 100%;
+  line-height: inherit;
+  vertical-align: baseline;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.1em;
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+}
+
+.word[data-locked] {
+  text-decoration-thickness: 0.08em;
+}
+
+.word svg {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.08em;
+  vertical-align: 0.32em;
+}
+
+@media (hover: hover) {
+  .word:hover {
+    text-decoration-style: double;
+  }
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  .word {
+    min-height: 44px;
+    min-width: 44px;
+    line-height: max(44px, 1.05em);
+  }
+}
+
+.fill {
+  font-style: italic;
+  text-decoration: underline dotted;
+}
+
+.preview {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  min-height: 44px;
+  color: var(--ink-2);
+  font-size: var(--text-md);
+}
+
+.preview span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview > :nth-child(2) {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.preview > :last-child {
+  text-align: right;
+}
+
+.panel:popover-open,
+.panel[data-axis-menu] {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  padding: 8px var(--page-margin) max(8px, env(safe-area-inset-bottom));
+  width: 100%;
+  height: min(var(--desk-height, 264px), 100dvh);
+  border: none;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 4px 24px;
+  box-shadow: none;
+  overflow-y: auto;
+}
+
+.panel[data-axis-menu]:not(:popover-open)[popover] {
+  display: none;
+}
+
+.panel > ul {
+  grid-area: 1 / 2 / -1;
+  min-height: 0;
+}
+
+.tools {
+  display: flex;
+  gap: 0 16px;
+  flex-wrap: wrap;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.tools button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-md);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.tools button:disabled {
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+@media (width < 768px) {
+  .panel[data-axis-menu] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(44px, 1fr);
+    row-gap: 0;
+  }
+
+  .panel > ul {
+    grid-area: 4 / 1;
+  }
+}

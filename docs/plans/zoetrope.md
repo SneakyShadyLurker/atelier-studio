@@ -182,7 +182,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Classic passes no draft and keeps today's path.
   - Accept: ten rapid presses send ten items, each equal to what was on screen at its press; with fixed seeds and a list known to vary, the ten differ, while a one-option list or a fully locked prompt may repeat; a list value containing `{{var::…}}` is sent as shown, with and without an AI fill in the same prompt; Enhance, coalesced presses, requeue, Stop, Resume and reload keep each press's words; a library still loading blocks as today.
   - Covers: R13, R15, R16. Depends on: T3.1. → verify: all `useRollQueueSubmit.*.test.ts` unedited, new `useRollQueueSubmit.commit.test.ts`
-- [ ] **T3.3 Words**
+- [x] **T3.3 Words**
   - Files: new `web/src/zoetrope/desk/Word.tsx`, `WordMenu.tsx`; `web/src/lib/buildSweepRolls.ts`; reuse `PromptPicker/AxisDropdown.tsx`, `evaluateAxis`
   - Wheel, drag, arrows, click; previous and next shown on hover or focus without covering a picture; filter, blocked values with the reason, Lock, Queue one of each (more than 8 asks first). The sweep helper gains a form that takes raw text and an optional template id; without an id the queued rolls carry no template record. Its current signature and tests stay.
   - Announced as a spin button with its list name and value.
@@ -726,6 +726,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Bind the displayed parts, locked image seed and settings before starting asynchronous work. Put the fixed passages on the queue item so a list value that happens to look like a token stays literal through filling, Enhance, Stop and reload. A changed draft refuses a stale press.
 - Generating from an old batch takes its settings before the new draft has rendered. Give each accepted press its own identity and a fresh word roll. Keep the existing submission path when there is no displayed sentence.
 - All 300 tests in 18 files passed with 1,275 assertions. All nine existing submission suites ran unchanged. The new suite checked ten rapid presses, literal token syntax, Enhance, frozen fills, Stop, Resume, reload, capacity, both layout families, the loading guard and the previous picture’s settings. Typecheck and changed-file lint passed.
+
+#### T3.3 Words
+
+- Hand choices lock the word. Unlock keeps its value for the current press. Wheel works while focused and steps once per gesture. Left and right move along the sentence, up and down change an eligible word. The preview has its own space. The touch menu offers Previous and Next.
+- Share the coherence, subject and weight rules with the library. Queue one of each asks before adding more than eight. A sweep from handwritten text carries no template record.
+- The 18 word and sweep tests passed with 288 assertions. The five existing axis row cases passed with 29 assertions. Typecheck and changed-file lint passed. Both browsers passed all three word cases each, six in 9.7 s, including geometry, drag, wheel, arrows, filter, blocked reasons, locks and the exact confirmed sweep. The separate offline preview of this milestone also passed all 184 selected cases, 92 per engine in 9.7 min.
 
 ## Discovered (not approved)
 

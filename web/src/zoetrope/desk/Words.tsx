@@ -1,0 +1,90 @@
+import { useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { PromptLibraryResponse } from '@atelier/shared';
+import { stepChoice, evaluateWord, chooseWord } from '../../lib/wordChoice';
+import type { ShownSentence } from '../../lib/commitRoll';
+import type { WordPart } from '../../lib/sentence';
+import type { SentenceRoll } from '../../lib/wordLocks';
+import { Word } from './Word';
+import { WordMenu } from './WordMenu';
+import styles from './Word.module.css';
+
+interface Props {
+  shown: ShownSentence;
+  library: PromptLibraryResponse;
+  leadLength: number;
+  preview: HTMLElement | null;
+  change: (roll: SentenceRoll) => void;
+  leadClass: string | undefined;
+  restClass: string | undefined;
+}
+
+export function Words({ shown, library, leadLength, preview, change, leadClass, restClass }: Props) {
+  const { sentence, roll } = shown;
+  const [roving, setRoving] = useState<number | null>(null);
+  const [hot, setHot] = useState<number | null>(null);
+  const [open, setOpen] = useState<{ index: number; filter: string } | null>(null);
+  const group = useRef<HTMLSpanElement>(null);
+  const anchor = useRef<HTMLElement>(null);
+  const words = sentence.parts.filter((part): part is WordPart => part.kind === 'word');
+  const current = words.find(word => word.address.index === roving) ?? words[0];
+  const menu = words.find(word => word.address.index === open?.index);
+  const inspected = words.find(word => word.address.index === hot);
+  function node(index: number) {
+    return group.current?.querySelector<HTMLElement>('[data-word="' + String(index) + '"]') ?? null;
+  }
+  function focusWord(word: WordPart, offset: number) {
+    const next = words[(words.indexOf(word) + offset + words.length) % words.length];
+    if (next) node(next.address.index)?.focus({ preventScroll: true });
+  }
+  function choose(word: WordPart, id: string | null) {
+    const next = chooseWord(roll, sentence, word, id, library);
+    if (next !== roll) change(next);
+  }
+  function reveal(word: WordPart, filter: string) {
+    const index = word.address.index;
+    anchor.current = node(index);
+    setRoving(index);
+    setOpen({ index, filter });
+  }
+  const lead: ReactNode[] = [];
+  const rest: ReactNode[] = [];
+  let cursor = 0;
+  for (const part of sentence.parts) {
+    const to = cursor < leadLength ? lead : rest;
+    if (part.kind === 'word') {
+      const index = part.address.index;
+      to.push(<Word key={index} word={part} active={current === part} expanded={menu === part}
+        eligible={() => evaluateWord(part, sentence, library)}
+        inspect={on => {
+          if (on) {
+            setHot(index);
+            if (document.activeElement === node(index)) setRoving(index);
+          } else setHot(old => old === index ? null : old);
+        }}
+        focusWord={offset => { focusWord(part, offset); }}
+        choose={id => { choose(part, id); }} open={filter => { reveal(part, filter); }} />);
+    } else if (part.kind === 'fill') {
+      to.push(<span key={'fill-' + String(cursor)} className={styles.fill}>{part.instruction}</span>);
+    } else if (cursor < leadLength && cursor + part.text.length > leadLength) {
+      lead.push(part.text.slice(0, leadLength - cursor));
+      rest.push(part.text.slice(leadLength - cursor));
+    } else to.push(part.text);
+    cursor += part.kind === 'fill' ? part.instruction.length : part.text.length;
+  }
+  const options = inspected ? evaluateWord(inspected, sentence, library) : [];
+  const previous = inspected && stepChoice(options, inspected.option.id, -1);
+  const next = inspected && stepChoice(options, inspected.option.id, 1);
+  return <span ref={group} data-words="">
+    <span className={leadClass}>{lead}</span>
+    {rest.length > 0 && <span className={restClass}>{rest}</span>}
+    {preview && inspected && !menu && createPortal(
+      <span className={styles.preview} data-word-preview="" aria-hidden="true">
+        <span>{previous?.value}</span>
+        <span>{inspected.list.name}</span>
+        <span>{next?.value}</span>
+      </span>, preview)}
+    {menu && open && <WordMenu anchor={anchor} word={menu} shown={shown} filter={open.filter}
+      library={library} close={() => { setOpen(null); }} choose={id => { choose(menu, id); }} />}
+  </span>;
+}

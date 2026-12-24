@@ -124,7 +124,8 @@ interface SubmitDraftOptions {
   readonly queueOnly?: boolean;
   /** A press on Resume in the queue, distinct from automatic restarts and retry toasts. */
   readonly explicitResume?: boolean;
-  readonly retryId?: string;
+  /** Specific refused rows on Try again or Retry, never the open draft. */
+  readonly retryIds?: ReadonlySet<string>;
   /** Buffered presses to flush, each with its own settings and turn. */
   readonly coalescedItems?: readonly BufferedFireItem[];
   /** The feed pin of the press an internal restart continues. */
@@ -171,9 +172,13 @@ export function useRollQueueSubmit({
   // invalid composer) leaves them queued whoever joins, as it always has.
   const drainLibraryRef = useRef<RollSubmission | null>(null);
   const drainEnhanceOnlyRef = useRef(false);
-  const retryPausedRef = useRef<Set<string> | null>(null);
+  const drainSelection = useRef<{
+    paused: Set<string>;
+    allowed: Set<string>;
+    again: Set<string>;
+  } | null>(null);
   // Plain Generate presses not yet finished, by press key, with their settings.
-  const libraryPressesRef = useRef(new Map<string, RollSubmission>());
+  const libraryPressesRef = useRef(new Map<string, { submission: RollSubmission; queued: string[] }>());
   // Explicit Resume may adopt a capacity-held replay, but only after its
   // current POST answers. Interrupt backoff and hand off this one owner.
   const standaloneAdmissionRef = useRef<{
@@ -274,9 +279,18 @@ export function useRollQueueSubmit({
     const pressEpoch = store().queueEpoch;
     // A row retry grants no permission to send older paused work. New
     // presses can still join the owner while this one is running.
-    const { retryId } = options;
-    const pausedAtRetry = retryId ? new Set(store().draft.rollQueue.map(roll => roll.id)) : null;
-    const requested = (roll: QueuedRoll) => roll.heldForRetry ? roll.id === retryId : !pausedAtRetry?.has(roll.id);
+    const { retryIds } = options;
+    const allowed = new Set(retryIds);
+    const pausedRows = new Set<string>();
+    if (retryIds) {
+      for (const roll of store().draft.rollQueue) if (!allowed.has(roll.id)) pausedRows.add(roll.id);
+      // Another Generate can already have committed a sweep, but still
+      // be waiting for an earlier press to receive its answer.
+      for (const press of libraryPressesRef.current.values()) {
+        for (const id of press.queued) pausedRows.delete(id);
+      }
+    }
+    const requested = (roll: QueuedRoll) => roll.heldForRetry ? allowed.has(roll.id) : !pausedRows.has(roll.id);
     // Resume and a press behind a stopped drain can wait without holding
     // an admission turn. A lost receipt pauses those waiters too.
     const { paused } = sequencer.snapshot();
@@ -423,6 +437,7 @@ export function useRollQueueSubmit({
     const queuedRolls = byok
       ? (effectiveModel?.supportsI2V === true ? [] : liveQueue.filter((roll) => roll.submission === undefined))
       : liveQueue.filter(canTake);
+    if (retryIds && !queuedRolls.some(roll => retryIds.has(roll.id))) return;
     // Each item is either a queued roll (with its own provenance) or the active
     // draft prompt (with the draft's provenance). Map over the structured rolls,
     // not bare strings, so per-roll provenance survives to the wire. Queued rolls
@@ -501,8 +516,7 @@ export function useRollQueueSubmit({
     // It pins the feed as the press whose work it continues would.
     // A restart that continues an Enhance press keeps that press's limit: it
     // takes only rolls carrying their own settings (`restrict`). A flush names
-    // the limit per buffered press; a toast action is the user's own queue
-    // press and works the whole queue.
+    // the limit per buffered press. Toast actions carry their own selection.
     const ensureDrain = (pin: () => void = pinFeedScope, restrict: boolean = boundOnly) => {
       if (owned() && !store().draining) {
         void submitDraftAsyncRef.current({ queueOnly: true, pinFeedScope: pin, ...(restrict ? { boundOnly: true } : {}) });
@@ -617,7 +631,7 @@ export function useRollQueueSubmit({
     // now, or starts meanwhile, binds them to this press's settings from then
     // on, so they never wait for a further press behind an Enhance retry.
     if (libraryRollsBindable && !queueOnly) {
-      libraryPressesRef.current.set(pressKey, submission);
+      libraryPressesRef.current.set(pressKey, { submission, queued: queuedRolls.map(roll => roll.id) });
       if (store().draining && drainEnhanceOnlyRef.current && drainLibraryRef.current === null) {
         drainLibraryRef.current = submission;
         // The lift changes what the drain may take, not the queue it watches.
@@ -770,9 +784,23 @@ export function useRollQueueSubmit({
     // can join it without starting a parallel owner.
     // A later Generate or Resume grants the running retry permission
     // to take the rows on the button. A retry or a replay never does.
-    if (store().draining && retryPausedRef.current?.size && !byok && !boundOnly
+    const current = store().draining ? drainSelection.current : null;
+    if (current && retryIds) {
+      // Keep one pump. A new Try again can arrive while a different
+      // accepted picture is streaming, including a retry of a prior refusal.
+      for (const roll of store().draft.rollQueue) {
+        if (!retryIds.has(roll.id)) continue;
+        current.allowed.add(roll.id);
+        current.paused.delete(roll.id);
+        current.again.add(roll.id);
+      }
+      store().setDraft({ rollQueue: [...store().draft.rollQueue] });
+      finishPress();
+      return;
+    }
+    if (current?.paused.size && !byok && !boundOnly
       && !preparedRequest && (!queueOnly || options.explicitResume)) {
-      retryPausedRef.current.clear();
+      current.paused.clear();
       if (libraryRollsBindable) drainLibraryRef.current = submission;
       // With no new head there would be no insertion to wake the pump.
       if (!activeItem) store().setDraft({ rollQueue: [...store().draft.rollQueue] });
@@ -1033,11 +1061,12 @@ export function useRollQueueSubmit({
       const drainController = new AbortController();
       drain.controller = drainController;
       drainAbortRef.current = drainController;
-      retryPausedRef.current = pausedAtRetry;
+      const again = new Set<string>();
+      drainSelection.current = { paused: pausedRows, allowed, again };
       drainEnhanceOnlyRef.current = boundOnly;
       drainLibraryRef.current = libraryRollsBindable
         ? submission
-        : boundOnly ? [...libraryPressesRef.current.values()].at(-1) ?? null : null;
+        : boundOnly ? [...libraryPressesRef.current.values()].at(-1)?.submission ?? null : null;
       store().setDraining(true);
       // Presses behind this one now see the drain and join its queue.
       turn?.release();
@@ -1054,6 +1083,7 @@ export function useRollQueueSubmit({
       let firstFired = false;
       await runDrainPump({
         signal: drainController.signal,
+        again,
         pendingHead: activeItem,
         queuedBeforeHead,
         prepareContext,
@@ -1073,8 +1103,15 @@ export function useRollQueueSubmit({
           pinFeedScope();
           endResolvingOnce();
         },
-        submitQueueOnly: () => {
-          void submitDraftAsyncRef.current(retryId ? { queueOnly: true, boundOnly: true, retryId } : { queueOnly: true });
+        submitQueueOnly: failed => {
+          // Retry names the failed rows, not the press that opened the
+          // pump. Resume also includes unfinished work that joined it.
+          const selection = failed ?? (allowed.size
+            ? new Set(store().draft.rollQueue.filter(requested).map(roll => roll.id))
+            : undefined);
+          void submitDraftAsyncRef.current(selection
+            ? { queueOnly: true, boundOnly: true, retryIds: selection }
+            : { queueOnly: true });
         },
       });
     } finally {
@@ -1086,7 +1123,7 @@ export function useRollQueueSubmit({
       if (drainAbortRef.current === drain.controller) {
         drainAbortRef.current = null;
         if (drain.controller) {
-          retryPausedRef.current = null;
+          drainSelection.current = null;
           drainLibraryRef.current = null;
           drainEnhanceOnlyRef.current = false;
         }
@@ -1136,7 +1173,7 @@ export function useRollQueueSubmit({
     void submitDraftAsync(target?.model.supportsI2V ? { target } : { shown, enhance, target });
   }, [submitDraftAsync]);
   const resumeQueue = useCallback((target?: SentenceTarget, retryId?: string) => {
-    void submitDraftAsyncRef.current(retryId ? { queueOnly: true, boundOnly: true, retryId }
+    void submitDraftAsyncRef.current(retryId ? { queueOnly: true, boundOnly: true, retryIds: new Set([retryId]) }
       : { queueOnly: true, explicitResume: true, target });
   }, []);
   const submitDraft = useCallback(() => { void submitDraftAsync(); }, [submitDraftAsync]);

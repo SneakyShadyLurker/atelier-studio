@@ -851,6 +851,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Corrected both observations. Persist frozen cloud variations while the writer works, replace that copy with the completed text and release it at admission. A switch of looks retains the same explicit retry for a refused picture.
 - All three new queue tests passed after reproducing the failures. The third originally lost both buffered presses on reload. Fixed a type error in that test and ran eleven related checks including compiler guards, Stop, Clear, refusals and reload. All passed with 128 assertions. Scoped types and changed-file lint passed. The two switch checks passed in 17.3 s, including the original key, seed, prompt and untouched draft.
 
+#### M3 review, round 10
+
+- Claude Code Opus 5.6 on xhigh found a remaining recovery error. A retry could finish while a later press in the same queue failed. Its toast still targeted the first picture. Retry now names the failed rows, and Resume includes eligible work that joined while the first picture rendered.
+- The six new unit cases reproduced the failures. The first correction still changed two seeds. Save the exact refused request for a manual retry. Capacity backoff keeps its existing seed rules. A two-failure check also found that restoring one row at a time reversed their order. Keep the order alongside surviving rows. Try again can now add a second held row while the first streams. An earlier Generate retains the three sweep rows already counted at its press.
+- A late acceptance moved the front from the picture being read to the new tile during a word choice. Stop following when that picture's menu opens. Chromium and WebKit kept the picture, text, focus and Escape return in both checks (20.4 s).
+- Scoped types and lint passed after correcting a possibly undefined test value. The final queue checks passed 18 cases with 145 assertions in 5.29 s across four files. The explicit two-refusal case records both original requests in order, exactly once each.
+
 ## Discovered (not approved)
 
 (none yet)

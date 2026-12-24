@@ -33,7 +33,7 @@ export function QueueList({ studio, controls, desk }: { studio: Studio; controls
           : <button type="button" disabled={!rollQueue.some(roll => !roll.heldForRetry) || (needsTarget && blocked)} onClick={resume}>Resume</button>}
       </div>
       {rollQueue.length ? <RollQueueList rolls={rollQueue} onRemove={removeQueuedRoll}
-        retryDisabled={controls.canStop} onRetry={id => { studio.resumeQueue(undefined, id); close(); }}
+        retryDisabled={studio.retryingPrepared} onRetry={id => { studio.resumeQueue(undefined, id); close(); }}
         onReorder={reorderQueuedRolls} onClear={clearRollQueue} variant="panel" ariaLabel="Composer roll-queue"
         targetContextLine={!needsTarget ? <span>Using saved settings</span>
           : blocked ? <span>{desk.problem ?? (controls.isI2VMode || desk.model?.requiresKey ? 'Choose an available image model.' : controls.statusMessage)}</span>

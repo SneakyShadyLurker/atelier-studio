@@ -221,7 +221,8 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
     let lastProgressAt = Date.now();
     let idleBackoffMs = 0;
     // Cross-pass tallies, on an object for the same CFA reason as headError.
-    const totals = { fired: 0, failed: 0, overLength: 0 };
+    const totals = { fired: 0, overLength: 0 };
+    const failed = new Set<string>();
 
     for (;;) {
       if (aborted()) break;
@@ -231,7 +232,14 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
       // re-fire nor block completion, and minus any key already settled, so
       // accepted work is never submitted twice. Rolls stashed mid-drain are
       // picked up.
-      const liveRolls = store().draft.rollQueue.filter((r) => (
+      for (const key of ctx.again) {
+        const record = records.get(key);
+        if (record) record.failedThisDrain = false;
+        failed.delete(key);
+      }
+      ctx.again.clear();
+      const beforePass = store().draft.rollQueue;
+      const liveRolls = beforePass.filter((r) => (
         ctx.canTake(r) && records.get(r.id)?.failedThisDrain !== true && !settledKeys.has(r.id)
       ));
       const queuedItems: PassItem[] = liveRolls.map((r) => {
@@ -319,7 +327,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
           addToast(headError.message ?? "Couldn't prepare the prompt — nothing to generate from the composer.", 'error');
         } else {
           markRefused(record, { kind: 'failed' });
-          totals.failed += 1;
+          failed.add(record.key);
         }
         m.progressThisPass += 1;
       };
@@ -372,7 +380,9 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
             answer({ kind: 'aborted' });
             return;
           }
-          if (failure.kind === 'uncertain') {
+          // A manual retry sends this exact POST, including its image seed.
+          // Capacity backoff still takes the ordinary automatic retry path.
+          if (failure.kind === 'uncertain' || failure.kind === 'failed') {
             record.item = uncertainSubmissionItem(item, request);
             // Stop may already have restored this row while its POST waited.
             // Update that copy in place, preserving its original queue order.
@@ -385,6 +395,8 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
                 }
                 : roll) });
             }
+          }
+          if (failure.kind === 'uncertain') {
             if (record.source === null) {
               if (store().queueEpoch === pumpEpoch) {
                 const roll = {
@@ -544,7 +556,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
             m.sawBackpressure = true;
             m.backoffMs = Math.max(m.backoffMs, answer.retryAfterMs);
           } else {
-            if (record.source !== null) totals.failed += 1;
+            if (record.source !== null) failed.add(record.key);
             m.progressThisPass += 1;
           }
         }
@@ -564,7 +576,22 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
       // unanswered roll goes back too, in its place, and is decided once its
       // POST answers.
       const restore = restoreRecords(passRecords);
-      if (restore.length > 0) store().restoreRollQueue(restore);
+      if (restore.length > 0) {
+        // A later refusal must not jump in front of earlier failures.
+        // Insert beside surviving neighbours in the live queue, preserving
+        // removals, new stashes and the reader's ordering of untouched rows.
+        const remaining = [...store().draft.rollQueue];
+        let at = 0;
+        for (const roll of restore) {
+          const index = beforePass.findIndex(row => row.id === roll.id);
+          if (index > 0) {
+            const earlier = new Set(beforePass.slice(0, index).map(row => row.id));
+            at = Math.max(at, remaining.findLastIndex(row => earlier.has(row.id)) + 1);
+          }
+          remaining.splice(at++, 0, roll);
+        }
+        store().restoreRollQueue(remaining);
+      }
       // Restored rolls are held by the queue again.
       releasePassUploads();
       releasePassUploads = () => undefined;
@@ -631,14 +658,19 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
     if (totals.overLength > 0) {
       addToast(`Dropped ${totals.overLength} prompt${totals.overLength === 1 ? '' : 's'} over ${MAX_PROMPT_CHARS} chars.`, 'error');
     }
-    if (totals.failed > 0) {
+    if (failed.size > 0) {
+      // Rows may have been cleared or removed while another stream ran.
+      const queued = new Set(store().draft.rollQueue.map(roll => roll.id));
+      for (const id of failed) if (!queued.has(id)) failed.delete(id);
+    }
+    if (failed.size > 0) {
       addToast(
         // Counts preparation failures and refused submissions alike, so the
         // copy names neither: the roll did not start and is still queued.
-        `Couldn't start ${totals.failed} prompt${totals.failed === 1 ? '' : 's'} — left in the queue to retry.`,
+        `Couldn't start ${failed.size} prompt${failed.size === 1 ? '' : 's'} — left in the queue to retry.`,
         'error',
         10_000,
-        { label: 'Retry', onClick: ctx.submitQueueOnly },
+        { label: 'Retry', onClick: () => { ctx.submitQueueOnly(failed); } },
       );
     }
     if (totals.fired > 0) {

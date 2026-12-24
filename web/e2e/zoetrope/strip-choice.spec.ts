@@ -367,3 +367,20 @@ for (const state of ['finished', 'failed']) {
     await expect(strip(page)).toHaveAttribute('data-rest', latest);
   });
 }
+
+test('a late acceptance keeps the word menu on the picture being read', async ({ page }) => {
+  await start(page, '&fork=words');
+  await queue(page, 'following');
+  const word = page.getByRole('spinbutton', { name: 'lighting' });
+  await word.press('Enter');
+  const filter = page.getByRole('dialog').getByRole('textbox');
+  await filter.fill('light');
+  await queue(page, 'accepted');
+  await expect(strip(page).locator('[data-tile="queued-tile"]')).toBeAttached();
+  await expect(strip(page)).toHaveAttribute('data-rest', latest);
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveValue('light');
+  await page.keyboard.press('Escape');
+  await expect(word).toBeFocused();
+  await expect(action(page, 'Newer pictures')).toBeVisible();
+});

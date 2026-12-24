@@ -525,3 +525,118 @@ test('reload keeps the exact frozen cloud presses during preparation and after t
     await waitFor(() => { expect(loadRollQueue()).toHaveLength(0); });
   } finally { response.resolve(undefined); }
 });
+
+for (const mode of ['Generate', 'Enhance', 'replay', 'timeout'] as const) {
+  test('a recovery toast retries the joined ' + mode + ' request after the first retry succeeded', async () => {
+    const stream = Promise.withResolvers<undefined>();
+    let n = 0;
+    const h = mount(normal, { post: (_req, accept) => {
+      n++;
+      if (n === 1) return Promise.reject(new ApiError(400, 'Refused'));
+      if (n === 2) { accept(); return stream.promise; }
+      if (n === 3) return Promise.reject(mode === 'timeout' ? new DOMException('lost', 'TimeoutError') : new ApiError(400, 'Refused'));
+      return Promise.resolve();
+    } });
+    try {
+      act(() => { h.press(); });
+      await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+      const held = state().draft.rollQueue[0];
+      if (!held) throw new Error('Missing refusal');
+      act(() => { h.result.current.resumeQueue(undefined, held.id); });
+      await waitFor(() => { expect(h.requests).toHaveLength(2); });
+      act(() => {
+        if (mode === 'replay') h.result.current.submitPrepared({ prompt: 'Replayed image', modelId: 'sun', count: 1, ratio: '1:1', seed: 33 });
+        else h.press(mode === 'Enhance');
+      });
+      await waitFor(() => { expect(h.requests).toHaveLength(3); });
+      stream.resolve(undefined);
+      await waitFor(() => { expect(state().draining).toBe(false); });
+      expect(h.actions.at(-1)?.label).toBe(mode === 'timeout' ? 'Resume queue' : 'Retry');
+      expect(state().draft.rollQueue[0]?.id).toBe(h.requests[2]?.idempotencyKey);
+      expect(h.requests[2]?.idempotencyKey).not.toBe(held.id);
+      if (mode !== 'timeout') {
+        const { heldForRetry: _held, ...ready } = held;
+        state().stashRoll({ ...ready, id: 'later', text: 'Not part of this failure' });
+      }
+      act(() => { h.actions.at(-1)?.onClick(); });
+      await waitFor(() => { expect(h.requests).toHaveLength(4); });
+      expect(h.requests[3]).toEqual(h.requests[2]);
+      expect(state().draft.rollQueue.map(r => r.id)).toEqual(mode === 'timeout' ? [] : ['later']);
+    } finally { stream.resolve(undefined); }
+  });
+}
+
+test('a waiting Generate keeps its sweep when Try again starts first', async () => {
+  const receipt = Promise.withResolvers<undefined>();
+  let n = 0;
+  const h = mount(normal, { post: () => {
+    n++;
+    if (n === 1) return Promise.reject(new ApiError(400, 'Refused'));
+    return n === 2 ? receipt.promise : Promise.resolve();
+  } });
+  try {
+    act(() => { h.press(); });
+    await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+    const id = state().draft.rollQueue[0]?.id;
+    act(() => { h.press(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    const sweep = ['Snow', 'Rain', 'Sun'];
+    for (const text of sweep) state().stashRoll({ text, id: text, source: 'sweep', seed: 1, awaitingPress: true, resolved: true });
+    const next = h.shown().sentence.text;
+    act(() => { h.press(); h.result.current.resumeQueue(undefined, id); });
+    receipt.resolve(undefined);
+    await waitFor(() => { expect(h.requests).toHaveLength(7); });
+    expect(h.requests[2]).toEqual(h.requests[0]);
+    expect(h.requests.slice(3).map(r => r.prompt)).toEqual([...sweep, next]);
+    expect(state().draft.rollQueue).toHaveLength(0);
+  } finally { receipt.resolve(undefined); }
+});
+
+test('two different held rows can retry before either stream finishes', async () => {
+  const stream = Promise.withResolvers<undefined>();
+  let n = 0;
+  const h = mount(normal, { post: (_req, accept) => {
+    if (++n <= 2) return Promise.reject(new ApiError(400, 'Refused'));
+    accept();
+    return stream.promise;
+  } });
+  try {
+    act(() => { h.press(); });
+    await waitFor(() => { expect(state().draft.rollQueue).toHaveLength(1); });
+    act(() => { h.press(); });
+    await waitFor(() => { expect(state().draft.rollQueue).toHaveLength(2); });
+    const ids = state().draft.rollQueue.map(r => r.id);
+    act(() => { h.result.current.resumeQueue(undefined, ids[1]); });
+    await waitFor(() => { expect(h.requests).toHaveLength(3); });
+    act(() => { h.result.current.resumeQueue(undefined, ids[0]); });
+    await waitFor(() => { expect(h.requests).toHaveLength(4); });
+    expect(h.requests.slice(2).map(r => r.idempotencyKey)).toEqual(ids.reverse());
+    expect(state().draft.rollQueue).toHaveLength(0);
+  } finally { stream.resolve(undefined); }
+});
+
+test('one Retry covers both the refused row and a joined failure, once each', async () => {
+  const refusal = Promise.withResolvers<undefined>();
+  let n = 0;
+  const h = mount(normal, { post: () => {
+    n++;
+    if (n === 2) return refusal.promise;
+    if (n <= 3) return Promise.reject(new ApiError(400, 'Refused'));
+    return Promise.resolve();
+  } });
+  try {
+    act(() => { h.press(); });
+    await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+    const id = state().draft.rollQueue[0]?.id;
+    act(() => { h.result.current.resumeQueue(undefined, id); });
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    act(() => { h.press(); });
+    refusal.reject(new ApiError(400, 'Refused'));
+    await waitFor(() => { expect(h.actions.at(-1)?.label).toBe('Retry'); });
+    expect(h.toasts.some(message => message.includes("Couldn't start 2 prompts"))).toBe(true);
+    act(() => { h.actions.at(-1)?.onClick(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(5); });
+    expect(h.requests.slice(3)).toEqual(h.requests.slice(1, 3));
+    expect(state().draft.rollQueue).toHaveLength(0);
+  } finally { refusal.resolve(undefined); }
+});

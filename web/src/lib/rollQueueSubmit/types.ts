@@ -221,6 +221,8 @@ export interface DrainPumpContext {
   readonly onFirstFire: () => void;
   /** Keep presses waiting for this answer paused until a fresh user action. */
   readonly onUncertain: () => void;
-  /** The Retry and Resume toast actions: a queue-only press. */
-  readonly submitQueueOnly: () => void;
+  /** Explicit retries joining this pump, consumed once per request. */
+  readonly again: Set<string>;
+  /** Retry names only the failed rolls. Resume continues eligible queued work. */
+  readonly submitQueueOnly: (failed?: ReadonlySet<string>) => void;
 }

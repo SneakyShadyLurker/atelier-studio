@@ -5,11 +5,13 @@ import { stepChoice, evaluateWord, chooseWord } from '../../lib/wordChoice';
 import type { ShownSentence } from '../../lib/commitRoll';
 import type { WordPart } from '../../lib/sentence';
 import type { SentenceRoll } from '../../lib/wordLocks';
+import { stopFollowing } from '../strip/useStripFollow';
 import { Word } from './Word';
 import { WordMenu } from './WordMenu';
 import styles from './Word.module.css';
 
 interface Props {
+  pictured?: boolean;
   shown: ShownSentence;
   library: PromptLibraryResponse;
   leadLength: number;
@@ -19,7 +21,7 @@ interface Props {
   restClass: string | undefined;
 }
 
-export function Words({ shown, library, leadLength, preview, change, leadClass, restClass }: Props) {
+export function Words({ pictured, shown, library, leadLength, preview, change, leadClass, restClass }: Props) {
   const { sentence, roll } = shown;
   const [roving, setRoving] = useState<number | null>(null);
   const [hot, setHot] = useState<number | null>(null);
@@ -43,6 +45,7 @@ export function Words({ shown, library, leadLength, preview, change, leadClass, 
     if (next !== roll) change(next);
   }
   function reveal(word: WordPart, filter: string) {
+    if (pictured) stopFollowing();
     const index = word.address.index;
     anchor.current = node(index);
     setRoving(index);

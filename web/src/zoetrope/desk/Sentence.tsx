@@ -26,7 +26,7 @@ export function Sentence({ prompt, edit, ...card }: Props) {
   const display = parts?.map(part => part.kind === 'fill' ? part.instruction : part.text).join('') ?? prompt;
   const { lead, rest, caption } = promptLead(display);
   const words = edit?.desk.library && !caption && parts?.some(part => part.kind === 'word' || part.kind === 'fill')
-    ? <Words library={edit.desk.library} shown={edit.desk.shown} leadLength={lead.length} preview={edit.preview}
+    ? <Words pictured={!!desk?.front} library={edit.desk.library} shown={edit.desk.shown} leadLength={lead.length} preview={edit.preview}
         change={edit.desk.changeRoll} leadClass={styles.lead} restClass={styles.rest} />
     : null;
   return <div data-sentence="" inert={desk?.changing} role="group" aria-label="Prompt" className={styles.sentence} data-long={rest ? '' : undefined}

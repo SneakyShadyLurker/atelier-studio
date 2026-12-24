@@ -175,13 +175,19 @@ export function installOfflineResponses(
   motionParams = new URLSearchParams(window.location.search),
   history?: readonly Batch[],
 ): Map<string, Batch> {
-  const scopes = motionParams.get('longCollection') === '1' ? {
+  const fresh = motionParams.get('firstRun') === '1';
+  const scopes = fresh ? {
+    items: [],
+    summary: { ...library.summary, totalCount: 0, pinnedCount: 0, unsortedCount: 0 },
+  } : motionParams.get('longCollection') === '1' ? {
     ...library,
     items: collections.map(item => item.id === 'campaign' ? { ...item, name: 'W'.repeat(64) } : item),
   } : library;
   const modelsDelay = Number(motionParams.get('modelsDelay') ?? 0);
   const delayedMedia = motionParams.get('motionMedia') === '1';
-  const emptyHistory = motionParams.get('emptyHistory') === '1';
+  const emptyHistory = fresh || motionParams.get('emptyHistory') === '1';
+  let historyDown = motionParams.get('historyDown') === '1';
+  if (historyDown) window.addEventListener('studio:history-available', () => { historyDown = false; }, { once: true });
   const historyError = motionParams.get('historyError') === '1';
   // `paged=1` honours `limit` and an offset `cursor`, so older history loads
   // page by page and the last page flips the feed's status row to its end state.
@@ -575,7 +581,9 @@ export function installOfflineResponses(
     if (url.pathname === '/api/collections') return Promise.resolve(json(scopes));
     if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : promptLibrary));
     if (url.pathname === '/api/history') {
-      if (historyError) return Promise.resolve(json({ error: 'History unavailable' }, 503));
+      if (historyError || historyDown) {
+        return Promise.resolve(json({ error: 'History unavailable' }, 503));
+      }
       if (emptyHistory) return Promise.resolve(json({ items: [], nextCursor: null }));
       const scope = url.searchParams.get('collectionId');
       const pinned = url.searchParams.get('pinned');

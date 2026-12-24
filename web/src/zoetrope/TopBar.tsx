@@ -14,7 +14,10 @@ import styles from './TopBar.module.css';
 
 const back = 'Back to the old look';
 
-function Search({ phone }: { phone: boolean }) {
+function Search({ phone, searchNow }: { phone: boolean; searchNow: () => void }) {
+  // While the input method owns the text, keep its unfinished reading out
+  // of both the URL and the query cache, even through a long pause.
+  const [reading, setReading] = useState<string | null>(null);
   const q = useAtelierStore(state => state.q);
   const setQ = useAtelierStore(state => state.setQ);
   const [expanded, setExpanded] = useState(false);
@@ -23,6 +26,7 @@ function Search({ phone }: { phone: boolean }) {
   const open = expanded || (!phone && q.length > 0);
   const clear = () => {
     useAtelierStore.getState().followSubmissions(false);
+    setReading(null);
     setQ('');
     setExpanded(false);
     runWhenReachable(() => { button.current?.focus(); });
@@ -39,18 +43,34 @@ function Search({ phone }: { phone: boolean }) {
     {open && <>
       <input type="search" className={styles.input} autoComplete="off" ref={input}
         maxLength={MAX_HISTORY_Q_LEN} aria-label="Search prompts" placeholder="Search prompts"
-        spellCheck={false} enterKeyHint="search" value={q}
+        spellCheck={false} enterKeyHint="search" value={reading ?? q}
+        onCompositionStart={event => { setReading(event.currentTarget.value); }}
+        onCompositionEnd={event => {
+          setReading(null);
+          useAtelierStore.getState().followSubmissions(false);
+          setQ(event.currentTarget.value);
+        }}
         onFocus={() => { setExpanded(true); }}
         onBlur={event => {
           if ((phone || !q) && !event.currentTarget.parentElement?.contains(event.relatedTarget)) setExpanded(false);
         }}
         onKeyDown={event => {
-          if (event.key !== 'Escape' || isImeComposing(event.nativeEvent)) return;
+          if (reading !== null || isImeComposing(event.nativeEvent)) return;
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            searchNow();
+            return;
+          }
+          if (event.key !== 'Escape') return;
           event.preventDefault();
           event.stopPropagation();
           clear();
         }}
         onChange={event => {
+          if (reading !== null) {
+            setReading(event.currentTarget.value);
+            return;
+          }
           useAtelierStore.getState().followSubmissions(false);
           setQ(event.currentTarget.value);
         }} />
@@ -131,7 +151,7 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
       </h1>
       <ScopeMenu studio={studio} view={view} onCreate={() => { openCollections(true); }} />
       <div className={styles.space} />
-      {isFeedView(view) && <Search phone={isPhone} />}
+      {isFeedView(view) && <Search phone={isPhone} searchNow={studio.searchNow} />}
       {!isPhone && isFeedView(view) && <button type="button" className={styles.link}
         aria-pressed={lineup} onClick={toggleLineup}>Line up</button>}
       {direct && views.map(item =>

@@ -112,7 +112,7 @@ async function prepareStorySource(
 
 // Debounces live store.q through an external subscription so typing in Sidebar
 // search never re-renders AppContent on every keystroke.
-function useDebouncedStoreQ(delayMs: number): string {
+function useDebouncedStoreQ(delayMs: number) {
   const [debounced, setDebounced] = useState(() => useAtelierStore.getState().q);
   useEffect(() => {
     let cancelled = false;
@@ -142,7 +142,8 @@ function useDebouncedStoreQ(delayMs: number): string {
       if (timer !== undefined) clearTimeout(timer);
     };
   }, [delayMs]);
-  return debounced;
+  const searchNow = useCallback(() => { setDebounced(useAtelierStore.getState().q); }, []);
+  return [debounced, searchNow] as const;
 }
 
 export function useStudio() {
@@ -218,7 +219,7 @@ export function useStudio() {
   const modelById = useMemo(() => new Map(models.map((model) => [model.id, model])), [models]);
   // Trailing-edge debounce of store `q` feeding the history infinite query +
   // Canvas reconcile without subscribing AppContent to every search keystroke.
-  const debouncedQ = useDebouncedStoreQ(250);
+  const [debouncedQ, searchNow] = useDebouncedStoreQ(250);
   const historyQuery = useHistory(view, debouncedQ);
   const archiveScope = view.kind === 'archive' ? view.scope : undefined;
   const archiveQuery = useArchiveQuery(archiveScope, view.kind === 'archive');
@@ -761,7 +762,7 @@ export function useStudio() {
     toggleSidebar, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearTarget,
     setClearTarget, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
     storySource, setStorySource, cardTile, setCardTile, composerResetKey, setComposerResetKey,
-    canvasResetKey, modelsQuery, models, modelById, debouncedQ, historyQuery, archiveQuery,
+    canvasResetKey, modelsQuery, models, modelById, debouncedQ, searchNow, historyQuery, archiveQuery,
     collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, stripExtension, ephemera,
     createCardFromTile, handleCreateCardTile, handleAnimateTile, handleTellStoryTile, deleteBatch,
     deleteTile, discardTailMutate, permanentDelete, purgeArchive, download, theme, toggleTheme,

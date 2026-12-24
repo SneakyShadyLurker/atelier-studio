@@ -6,6 +6,7 @@ import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
 import { useRoom } from '../room/useRoom';
 import { useHasDraft } from './EmptyFrame';
+import { EmptyMessage, HistoryError } from './SearchState';
 import { Desk } from '../desk/Desk';
 import { deskSource, type DeskEvent, type DeskSource } from '../desk/deskSource';
 import { failureInfo } from '../../components/tile/FailedTile';
@@ -33,13 +34,19 @@ export default function Strip({ studio }: { studio: Studio }) {
   const replayFocusRef = useRef<string | null>(null);
   const [source, setSource] = useState<DeskSource>('front');
   const intent = useCallback((event: DeskEvent) => { setSource(current => deskSource(current, event)); }, []);
-  // Placeholder rows still belong to the previous query. Resolve the
-  // front against that query's anchor until the new rows are available.
-  const [loadedScope, setLoadedScope] = useState(scope);
-  if (!isFeedStale && scope !== loadedScope) setLoadedScope(scope);
-  const saved = useAtelierStore(state => state.stripAnchors.get(isFeedStale ? loadedScope : scope));
+  // Keep the last confirmed picture during a search. Never promote a
+  // placeholder to an anchor or let a search overwrite the unfiltered one.
+  const base = stripScope(view, '');
+  const [previous, setPrevious] = useState({ scope, base, carry: undefined as string | undefined });
+  const saved = useAtelierStore(state => state.stripAnchors.get(scope));
+  const prior = useAtelierStore(state => state.stripAnchors.get(previous.scope));
+  if (!isFeedStale && !history.isLoading && previous.scope !== scope) {
+    const carry = debouncedQ.trim() && prior && previous.base === base && feed.pictures.has(prior) ? prior : undefined;
+    setPrevious({ scope, base, carry });
+  }
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
-  const start = !isFeedStale && reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, saved);
+  const position = isFeedStale ? prior : previous.carry ?? saved;
+  const start = !isFeedStale && reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, position);
   const pending = history.isLoading || (saved === undefined && history.refreshingEmpty) || (!batches.length && history.isError);
   return <Reader studio={studio} scope={scope} feed={feed} start={pending ? null : start} replayFocusRef={replayFocusRef} source={source} intent={intent} />;
 }
@@ -340,7 +347,8 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
         {!archive && start === null && !history.isError ? <p role="status">Loading pictures</p> : history.isFetchNextPageError
           ? <button type="button" onClick={() => { returnFocus(); onHistoryLoadMore(); }}>Retry older pictures</button>
           : history.isError
-            ? <p role="status">{archive ? studio.archiveError : studio.historyError}<button type="button" onClick={() => { returnFocus(); onHistoryRetry(); }}>Retry</button></p>
+            ? archive ? <p role="status">{studio.archiveError}<button type="button" onClick={() => { returnFocus(); onHistoryRetry(); }}>Retry</button></p>
+              : feed.pictures.size > 0 && <HistoryError studio={studio} />
             : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
                 intent('manual');
                 stopFollowing();
@@ -376,6 +384,7 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
       {slits}
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{promptSummary(picture.batch)}</span>}</div>
+    {!archive && live && (start !== null || history.isError) && !feed.pictures.size && !history.hasNextPage && <EmptyMessage studio={studio} />}
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
     {archiveTime !== undefined
       ? <ArchiveDesk key={settled} studio={studio} now={archiveTime} picture={picture} moving={moving}

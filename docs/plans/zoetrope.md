@@ -217,7 +217,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: new `web/src/zoetrope/ArchiveView.tsx`; `strip/useStripItems.ts` (archive source); reuse `useArchiveQuery`, `useRestore`, `usePermanentDelete`, `usePurgeArchive`
   - Days left come from `archivedAt` and the server's 30-day limit, which moves to `shared` as one constant used by both. Restoring or deleting moves on to the next picture. Fading never drops below what is needed to recognise the picture.
   - Covers: R28. Depends on: M3. → verify: `test/archive.test.tsx` unedited, api unit tests, `archive-strip.spec.ts`
-- [ ] **T4.2 Search and empty states**
+- [x] **T4.2 Search and empty states**
   - Files: `TopBar.tsx`, `Strip.tsx`; reuse `q`, the 250 ms debounce and the URL
   - First run, empty collection, nothing pinned, no matches, load error, offline.
   - Covers: R24, R26. Depends on: T4.1. → verify: `search.spec.ts`
@@ -892,6 +892,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A streaming batch had caused two unrelated slit renders in the preview. Stable batch and slot props brought the count to zero. Kept the original stability assertions and added strip and Line up probes. Replaced an invalid DOM type check in the test fixture with a property check after lint flagged it. Both added tests passed again.
 - Reproduced the final desk review’s failed replacement notice on a healthy historical clip. The notice now stays on the draft. The test visits both siblings and returns to the failed draft. The first probe had assumed the editor physically moved to the draft slot. Corrected its route to start on the pictured tile.
 - Scoped API and web types and changed-file lint passed. 32 web tests passed with 856 assertions, including the unedited archive tests. The API boot purge passed with two assertions. Chromium and WebKit passed all ten archive scenarios in 29.3 s including the 60-picture window, plus four upload cases in 20.5 s.
+
+#### T4.2 Keep the reader and draft steady during prompt search
+
+- Resolve the current picture against each completed result. Carry a matching front within its scope, otherwise start at the newest match. Clearing search returns to the original position and focuses the opener. Keep the 250 ms delay, commit on Enter and hold unfinished input method text outside the URL and the query. A failed read offers Retry or recovers on reconnect. Keep the draft available in every empty state.
+- The phone preview showed two clear controls. Following Claude Code Opus 5.6 on xhigh, kept one named close control and suppressed the browser’s duplicate. Verified a single control at 390 and 1440 px in the offline preview.
+- Web types and changed-file lint passed. Both browsers passed the five search, input, retry, reconnect and focus cases in 48.6 s. The five first-run, empty and no-match cases passed in 18.6 s in Chromium. Each accepted typing in the draft.
 
 ## Discovered (not approved)
 

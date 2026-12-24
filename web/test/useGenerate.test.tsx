@@ -291,7 +291,7 @@ describe('useGenerate', () => {
       error = await rejectedValue(result.current.generate({ prompt: 'p', modelId: 'm', ratio: '1:1', count: 1 }, { onAccepted: accepted }));
     });
     expect(error).toMatchObject({ name: 'StreamTruncatedError', batchId: 'accepted-timeout' });
-    expect(accepted).toHaveBeenCalledWith('accepted-timeout');
+    expect(accepted).toHaveBeenCalledWith('accepted-timeout', null);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(useAtelierStore.getState().toasts.filter((toast) => toast.tone === 'error')).toEqual([]);
     client.clear();

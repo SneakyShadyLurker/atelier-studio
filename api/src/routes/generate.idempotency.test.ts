@@ -250,6 +250,7 @@ describe('POST /api/generate idempotency key', () => {
       tiles: [{ tileId: 'finished-t0', tileIndex: 0, seed: 7 }],
       status: 'done',
       pool: 'shared',
+      collectionId: null,
       replayed: true,
     });
     expectNoSideEffects();

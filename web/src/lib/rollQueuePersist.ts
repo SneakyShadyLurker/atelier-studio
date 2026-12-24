@@ -175,8 +175,11 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
     || !SOURCES.has(value.source as QueuedRoll['source'])
   ) return null;
 
+  const { resolved } = value;
+  if (resolved !== undefined && resolved !== true && !isAiFill(resolved)) return null;
   const provenance = value.provenance === undefined ? undefined : parseProvenance(value.provenance);
   const submission = value.submission === undefined ? undefined : parseSubmission(value.submission);
+  if (value.heldForRetry === true && !submission) return null;
   if (!value.text && !submission?.request.retryAiFillBatchId) return null;
   if (!submission && isRecord(value.submission) && (value.submission.queueAiFill === true
     || (isRecord(value.submission.request) && ('aiFill' in value.submission.request || 'retryAiFillBatchId' in value.submission.request || 'ideogram' in value.submission.request || 'moss' in value.submission.request)))) return null;
@@ -185,6 +188,9 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
     text: value.text,
     seed: value.seed,
     source: value.source as QueuedRoll['source'],
+    ...(value.awaitingPress === true ? { awaitingPress: true as const } : {}),
+    ...(value.heldForRetry === true ? { heldForRetry: true as const } : {}),
+    ...(resolved !== undefined ? { resolved } : {}),
     ...(provenance ? { provenance } : {}),
     ...(submission ? { submission } : {}),
   };

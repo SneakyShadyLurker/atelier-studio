@@ -9,6 +9,7 @@ import type { AiFillRequestBuild } from '../resolveAiFillItem';
 import { admitPrepared, turnOrAbort, type AdmissionContext } from './orderedSubmission';
 import {
   buildAiFillWithWarnings,
+  withFilledText,
   executeAiFillBatch,
   failedBatchItem,
   finishItem,
@@ -108,6 +109,7 @@ export async function runCoalescedFlush(
   const failureMessages = new Map<BufferedFireItem, string>();
   const contextFor = (buffered: BufferedFireItem): PrepareContext => ({
     ...flushCtx,
+    onFilled: item => { buffered.rememberUnsent?.(item); },
     recordHeadError: (message, untyped) => {
       if (!untyped || items.length === 1) failureMessages.set(buffered, message);
     },
@@ -141,14 +143,12 @@ export async function runCoalescedFlush(
       const batchReady: FastBatchReadyItem[] = [];
       const singles: BufferedFireItem[] = [];
       for (const buffered of items) {
-        const build = ctx.library !== undefined
-          ? buildAiFillWithWarnings(
-            buffered.item.text,
-            ctx.library,
-            itemModelId(flushCtx, buffered.item),
-            ctx.addToast,
-          )
-          : null;
+        const build = buildAiFillWithWarnings(
+          buffered.item,
+          ctx.library,
+          itemModelId(flushCtx, buffered.item),
+          ctx.addToast,
+        );
         if (build) {
           batchReady.push({ buffered, build });
         } else {
@@ -202,7 +202,9 @@ export async function runCoalescedFlush(
               complete(entry.buffered, failure);
             }
           } else {
-            const finished = await finishItem(itemCtx, { ...entry.buffered.item, text: outcome.prompt }, null);
+            const filled = withFilledText(entry.buffered.item, outcome.prompt);
+            itemCtx.onFilled?.(filled);
+            const finished = await finishItem(itemCtx, filled, null);
             // Quota from the rewrite stops the flush, as quota from a fill does.
             if (finished !== null && 'preserve' in finished) fast.quotaStopped = true;
             complete(entry.buffered, finished);
@@ -233,8 +235,11 @@ export async function runCoalescedFlush(
       const outcome = await prepared.get(buffered)?.promise;
       // Stop retires a press still waiting for its turn at once.
       await turnOrAbort(buffered.turn, flushSignal);
-      // Stop, Clear or a template switch since the press: nothing is sent or queued.
-      if (flushSignal.aborted || outcome === undefined || !buffered.live()) return;
+      // Stop already recovered any owned desk sentence. Never replay a sent POST.
+      if (flushSignal.aborted || !buffered.live()) return;
+      if (!outcome || 'preserve' in outcome) buffered.holdRefused?.();
+      if (outcome === undefined) return;
+      buffered.rememberUnsent?.(null);
       if (outcome === null) {
         ctx.addToast(failureMessages.get(buffered) ?? PREPARE_FAILED_TOAST, 'error');
         return;
@@ -256,7 +261,7 @@ export async function runCoalescedFlush(
       // Preparation is over; waiting for the server's answer is not.
       buffered.settle();
       // A coalesced press carries ai-fill: a queued copy keeps the fill paid for.
-      const admitted = await admitPrepared(admissionFor(buffered), { item: outcome, paid: true });
+      const admitted = await admitPrepared(admissionFor(buffered), { item: outcome, paid: true, holdRefused: buffered.holdRefused });
       if (admitted === 'capacity') onQueued(buffered, true);
       else if (admitted === 'queued') {
         ctx.addToast('Added to the queue.', 'soft');

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en" data-ui="zoetrope">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Rolling words</title>
+    <style>
+      main { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) var(--desk-height, 264px); }
+      section { padding: 8px var(--page-margin); }
+      [data-picture] { background: var(--bg-sunk); }
+    </style>
+  </head>
+  <body>
+    <main></main>
+    <script type="module" src="./words.tsx"></script>
+  </body>
+</html>

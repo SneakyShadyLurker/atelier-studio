@@ -1,6 +1,11 @@
 import type { PromptTemplate, TagDimension, VariableList } from '@atelier/shared';
 import type { QueuedRoll } from '../store/atelier';
-import { collectVarOccurrences, resolve, selectableOptions } from './promptResolver';
+import { stripCardNotesToken } from '@atelier/shared/ai-fill';
+import { quoteBraces } from './literalText';
+import { freezeSentence } from './commitRoll';
+import { resolveSentence } from './sentence';
+import { rollFromPins } from './wordLocks';
+import { collectVarOccurrences, resolveText, selectableOptions } from './promptResolver';
 
 export interface SweepRollsResult {
   readonly rolls: readonly QueuedRoll[];
@@ -18,11 +23,11 @@ export interface SweepRollsResult {
  * pinned to its frozen pick — including axes the user left random), then for
  * each positive-weight option admissible against `frozenBase`, resolve with the SAME
  * `baseSeed` and the swept axis pinned to that option. Same seed + all other
- * axes pinned ⇒ only the swept value differs roll-to-roll. Each roll carries
- * `provenance` (Feature ②) so the fired batch is reproducible.
+ * axes pinned ⇒ only the swept value differs roll-to-roll. An unedited template carries
+ * provenance. Handwritten text keeps the same words without a template id.
  */
 export function buildSweepRolls(
-  template: PromptTemplate,
+  template: PromptTemplate | { readonly body: string; readonly templateId?: string | null; readonly literal?: readonly number[] | undefined },
   lists: readonly VariableList[],
   dims: readonly TagDimension[],
   basePins: Readonly<Record<string, string>>,
@@ -36,7 +41,13 @@ export function buildSweepRolls(
   // token shifts later same-list indices, so a raw-body key (face#1) never
   // re-resolves against the resolved picks (face#0) and the per-option pin is
   // silently dropped, firing identical rolls (Finding A).
-  const base = resolve(template, lists, dims, { seed: baseSeed, pins: { ...basePins } });
+  const classic = 'id' in template;
+  const literal = classic ? undefined : template.literal;
+  const source = quoteBraces(template.body, literal, lists);
+  if (!source) return { rolls: [], labels: [], count: 0 };
+  const body = classic ? template.body : stripCardNotesToken(source.body);
+  const templateId = classic ? template.id : template.templateId;
+  const base = resolveText(body, lists, dims, { seed: baseSeed, pins: { ...basePins } });
   const occurrences = collectVarOccurrences(base.resolvedBody);
   const sweepOcc = occurrences.find((o) => o.key === sweepKey);
   if (sweepOcc === undefined) return { rolls: [], labels: [], count: 0 };
@@ -56,13 +67,17 @@ export function buildSweepRolls(
 
   for (const option of options) {
     const pins = { ...frozenBase, [sweepKey]: option.id };
-    const result = resolve(template, lists, dims, { seed: baseSeed, pins });
+    const result = classic ? resolveText(body, lists, dims, { seed: baseSeed, pins })
+      : freezeSentence(resolveSentence(template.body, { variableLists: lists, dimensions: dims }, {
+        ...rollFromPins(body, templateId ?? null, baseSeed, pins), ...(literal ? { literal } : {}),
+      }));
     rolls.push({
       id: crypto.randomUUID(),
       text: result.text,
       seed: baseSeed,
       source: 'sweep',
-      provenance: { templateId: template.id, rollSeed: baseSeed, pins },
+      ...('resolved' in result ? { resolved: result.resolved } : {}),
+      ...(templateId ? { provenance: { templateId, rollSeed: baseSeed, pins } } : {}),
     });
     labels.push(option.value);
   }

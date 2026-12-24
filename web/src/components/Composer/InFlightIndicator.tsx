@@ -6,6 +6,7 @@ import type { ActiveModelCounts } from '../../lib/historyAggregation';
 import styles from './index.module.css';
 
 interface InFlightIndicatorProps {
+  plain?: boolean;
   pool: Model['pool'];
   cap: number;
   modelById: ReadonlyMap<string, Model>;
@@ -22,6 +23,7 @@ interface InFlightIndicatorProps {
 const UNKNOWN_TEXT_MODEL = 'a text model';
 
 function InFlightIndicator({
+  plain = false,
   pool,
   cap,
   modelById,
@@ -68,6 +70,10 @@ function InFlightIndicator({
       ? { kind: 'tile' as const, label, count, cap, queueText, atCap }
       : null), [showPreparing, preparingLabel, preparing, backendLabel, tileVisible, label, count, cap, queueText, atCap]);
   const chip = useDeferredValue(liveChip);
+  if (plain) return <>
+    <span className="srOnly" aria-live="polite">{liveText}</span>
+    {liveChip && <span>{liveChip.label.replaceAll(' — ', ', ')}</span>}
+  </>;
   return (
     <>
       <span className="srOnly" aria-live="polite">{liveText}</span>

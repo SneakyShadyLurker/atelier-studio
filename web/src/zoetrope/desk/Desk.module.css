@@ -1,24 +1,3 @@
-.desk {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas:
-    'sentence arrival actions'
-    'facts facts facts';
-  align-items: start;
-  gap: 0 16px;
-  padding: 14px var(--page-margin) 0;
-  color: var(--ink);
-  text-align: left;
-}
-
-.desk > :first-child {
-  grid-area: arrival;
-}
-
-.desk[inert] {
-  pointer-events: none;
-}
-
 .controls {
   grid-area: actions;
   display: flex;
@@ -28,7 +7,8 @@
 }
 
 .controls button,
-.facts button {
+.facts button,
+.draftFull button {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -57,7 +37,8 @@
 
 .controls button[aria-expanded='true'],
 .controls button[aria-pressed='true'],
-.facts button {
+.facts button,
+.draftFull button {
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
@@ -68,7 +49,8 @@
     text-underline-offset: 0.18em;
   }
 
-  .facts button:hover {
+  .facts button:hover,
+  .draftFull button:hover {
     color: var(--ink-2);
   }
 }
@@ -76,8 +58,12 @@
 .sentence {
   grid-area: sentence;
   min-width: 0;
-  max-width: 62vw;
-  --text-display: clamp(2.75rem, 4.7vw, 4.5rem);
+  position: relative;
+  max-width: 100%;
+  --text-display: clamp(2rem, min(5vw, 6.25svh), 3.5rem);
+  min-height: 0;
+  overflow: clip;
+  align-self: stretch;
 }
 
 .sentence[data-long] {
@@ -105,7 +91,7 @@
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 1;
   font-family: var(--serif);
   font-size: var(--text-display);
   line-height: 1.06;
@@ -120,14 +106,24 @@
 }
 
 .rest {
-  margin-top: 5px;
+  margin-top: 4px;
   max-width: 68ch;
   font-family: var(--sans);
   font-size: var(--text-lg);
   line-height: 1.24;
   letter-spacing: normal;
   text-wrap: wrap;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
+}
+
+.draftFull {
+  grid-area: full;
+  justify-self: end;
+}
+
+.controls[inert],
+.facts[inert] {
+  opacity: 0.5;
 }
 
 .facts {
@@ -137,12 +133,22 @@
   align-items: center;
   gap: 20px;
   min-height: 44px;
-  padding-top: 6px;
+  padding-top: 0;
   color: var(--ink-2);
   font-size: var(--text-md);
 }
 
-.facts > div {
+.facts > button {
+  white-space: nowrap;
+}
+
+.facts > div:first-child:not(:last-child) {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.facts > div:last-child {
   display: flex;
   min-width: 0;
   gap: 2px 18px;
@@ -152,53 +158,19 @@
   white-space: nowrap;
 }
 
-@media (height < 850px) {
-  .desk {
-    padding-top: 8px;
-  }
-
-  .rest {
-    --text-lg: 1.0625rem;
-    -webkit-line-clamp: 2;
-  }
+.sentence {
+  cursor: text;
 }
 
-@media (height < 650px) {
-  .desk {
-    padding-top: 4px;
-  }
-
-  .lead {
-    --text-display: 1.75rem;
-  }
-
-  .rest {
-    -webkit-line-clamp: 1;
-  }
+[data-desk] .sentence {
+  container: sentence / size;
 }
 
-@media (width < 1024px) {
-  .desk {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      'actions arrival'
-      'sentence sentence'
-      'facts facts';
-    gap: 0 4px;
-    padding-top: 4px;
-  }
-
-  .controls {
-    justify-content: flex-start;
-  }
-
-  .sentence {
-    padding-top: 6px;
-    max-width: 100%;
-  }
+.sentence:not([data-long]) .lead {
+  -webkit-line-clamp: 2;
 }
 
-@media (width < 768px), (height < 560px) {
+@media (width < 1024px), (height < 650px) {
   .controls {
     gap: 0;
   }
@@ -217,81 +189,136 @@
     gap: 10px;
     font-size: var(--text-sm);
   }
-}
 
-@media (width < 768px) {
+  .sentence[data-long],
   .sentence {
-    --text-display: 2.375rem;
-  }
-
-  .sentence[data-long] {
     --text-display: 2rem;
   }
 
-  .sentence[data-wide] {
-    --text-display: 1.5rem;
+  .rest {
+    --text-lg: 1rem;
+    line-height: 1.2;
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (width < 768px) {
+  .controls {
+    justify-content: space-between;
+  }
+
+  .draftFull button {
+    line-height: 1.15;
+  }
+
+  .facts {
+    max-width: 100%;
+  }
+
+  .sentence[data-long],
+  .sentence {
+    --text-display: 1.75rem;
   }
 
   .sentence:not([data-long]) .lead {
     -webkit-line-clamp: 3;
   }
 
-  .facts {
-    flex-direction: column;
-    align-items: start;
-    gap: 0;
-    justify-content: center;
-  }
-
-  .facts > div {
-    max-width: 100%;
-    padding-block: 4px;
-  }
-}
-
-@media (width < 360px) {
-  .desk {
-    grid-template-areas:
-      'actions actions'
-      'arrival arrival'
-      'sentence sentence'
-      'facts facts';
-  }
-
-  .desk > :first-child:empty {
-    display: none;
-  }
-}
-
-@media (height < 560px) and (width >= 630px) {
-  .desk {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'sentence arrival actions'
-      'facts facts facts';
-  }
-
-  .facts {
-    flex-direction: row;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 12px;
-    padding-top: 0;
-  }
-
-  .sentence {
-    padding-top: 0;
-  }
-
-  .sentence .lead {
-    --text-display: 1.25rem;
-    line-height: 1.12;
+  .rest {
     -webkit-line-clamp: 2;
+  }
+}
+
+@media (height < 560px) {
+  .sentence[data-long],
+  .sentence {
+    --text-display: 1.5rem;
   }
 
   .rest {
     display: block;
-    height: 0;
     margin: 0;
+    height: 0;
+  }
+}
+
+/* Fit whole lines in the grid track left by the controls. A cropped
+   continuation still has its full text in the prompt card. */
+@container sentence (height < 120px) {
+  .sentence:not([data-long]) .lead {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@container sentence (height < 102px) {
+  .rest {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (width >= 1024px) and (height >= 650px) {
+  @container sentence (height < 78px) {
+    .rest {
+      height: 0;
+      margin: 0;
+    }
+  }
+}
+
+@media (width < 1024px), (height < 650px) {
+  @container sentence (height >= 69px) {
+    .sentence:not([data-long]) .lead {
+      -webkit-line-clamp: 2;
+    }
+  }
+}
+
+@media (width < 768px) {
+  @container sentence (height >= 61px) {
+    .sentence:not([data-long]) .lead {
+      -webkit-line-clamp: 2;
+    }
+  }
+
+  @container sentence (height >= 92px) {
+    .sentence:not([data-long]) .lead {
+      -webkit-line-clamp: 3;
+    }
+  }
+}
+
+/* A word reserves a full touch target even in the smaller reading type. */
+@media (hover: none), (any-pointer: coarse) {
+  @container sentence (height < 148px) {
+    .sentence:not([data-long]) .lead:has([data-word]) {
+      -webkit-line-clamp: 2;
+    }
+
+    .rest:has([data-word]) {
+      -webkit-line-clamp: 1;
+    }
+  }
+
+  @container sentence (height < 100px) {
+    .sentence:not([data-long]) .lead:has([data-word]) {
+      -webkit-line-clamp: 1;
+    }
+
+    [data-words] .rest {
+      margin: 0;
+      height: 0;
+    }
+  }
+}
+
+@media (width < 768px), (height < 510px) {
+  [data-desk]:not(:has(.draftFull)) > .facts {
+    grid-column: 1 / -1;
+    gap: 12px;
+  }
+
+  .facts > div:first-child:not(:last-child) {
+    flex: none;
+    white-space: nowrap;
   }
 }

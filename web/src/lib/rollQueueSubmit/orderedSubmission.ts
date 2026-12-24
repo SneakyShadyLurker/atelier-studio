@@ -135,6 +135,7 @@ export interface PreparedPress {
    * prepared text is kept; the model's formatting may still run again.
    */
   readonly item: FireItem;
+  readonly holdRefused?: ((item: FireItem) => void) | undefined;
   /**
    * Preparation paid for work: joining a drain's queue is then a system
    * requeue past the admission cap. An unpaid press obeys the cap.
@@ -170,6 +171,7 @@ export async function admitPrepared(ctx: AdmissionContext, press: PreparedPress)
     ctx.onSaved?.();
     return 'saved';
   }
+  if (answer.kind === 'failed') press.holdRefused?.(uncertainSubmissionItem(press.item, request));
   if (answer.kind !== 'backpressure') return answer.kind;
   // System recovery of a press already admitted: past the cap, prepared text kept.
   return ctx.enqueue(press.item, true) ? 'capacity' : 'refused';

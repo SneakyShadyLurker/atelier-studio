@@ -1,0 +1,240 @@
+.cluster {
+  display: inline-flex;
+  align-items: last baseline;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.cluster > .word {
+  white-space: normal;
+}
+
+.word {
+  display: inline-block;
+  max-width: 100%;
+  line-height: inherit;
+  vertical-align: baseline;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.1em;
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: pan-y pinch-zoom;
+}
+
+.word[data-locked] {
+  text-decoration-thickness: 0.08em;
+}
+
+.word svg {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-left: 0.08em;
+  vertical-align: 0.32em;
+}
+
+@media (hover: hover) {
+  .word:hover {
+    text-decoration-style: double;
+  }
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  .word {
+    min-height: 44px;
+    min-width: 44px;
+    line-height: max(44px, 1.05em);
+  }
+}
+
+.fill {
+  font-style: italic;
+  text-decoration: underline dotted;
+}
+
+.preview {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  min-height: 44px;
+  color: var(--ink-2);
+  font-size: var(--text-md);
+}
+
+.preview span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preview > :nth-child(2) {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.preview > :last-child {
+  text-align: right;
+}
+
+.panel:popover-open,
+.panel[data-axis-menu] {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  padding: 8px var(--page-margin) max(8px, env(safe-area-inset-bottom));
+  width: 100%;
+  height: min(var(--desk-height, 264px), 100dvh);
+  border: none;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 4px 24px;
+  box-shadow: none;
+  overflow-y: auto;
+}
+
+.panel[data-axis-menu]:not(:popover-open)[popover] {
+  display: none;
+}
+
+.panel > ul {
+  grid-area: 1 / 2 / -1;
+  min-height: 44px;
+}
+
+.tools {
+  display: flex;
+  gap: 0 16px;
+  flex-wrap: wrap;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.tools button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-md);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.tools button:disabled {
+  color: var(--ink-3);
+  text-decoration: none;
+}
+
+@media (width < 768px) {
+  .panel[data-axis-menu] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    row-gap: 0;
+  }
+
+  .panel > ul {
+    grid-area: 4 / 1;
+  }
+}
+
+.withIndex {
+  display: block;
+  padding-inline-end: 7rem;
+}
+
+.all {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 6.8rem;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font: 500 var(--text-md) var(--sans);
+}
+
+/* Keep the action out of the sentence's copyable text. */
+.all::before {
+  content: attr(aria-label);
+}
+
+.index[data-axis-menu] {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--line);
+  padding: 8px var(--page-margin) max(8px, env(safe-area-inset-bottom));
+  width: 100%;
+  height: min(460px, 100dvh);
+  color: var(--ink);
+  background: var(--bg);
+  font-size: var(--text-md);
+}
+
+.index:popover-open,
+.index[data-axis-menu]:not([popover]) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.index > .tools {
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.index input {
+  min-height: 44px;
+  padding-inline: 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+.index ul {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.index li button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  min-height: 44px;
+  gap: 12px;
+  width: 100%;
+  padding: 4px 8px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.index li button:focus-visible {
+  outline-offset: -2px;
+}
+
+.index li button > :last-child {
+  text-align: right;
+  color: var(--ink-2);
+}

@@ -451,7 +451,7 @@ export function useStudio() {
     generateFn(request).catch(() => { /* handled in onError */ });
   }, [generateFn]);
 
-  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
+  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitSentence: sendSentence, resumeQueue: resume, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
     effectiveModel,
     effectiveRatio,
     effectiveDuration,
@@ -474,6 +474,14 @@ export function useStudio() {
     beginFollowing();
     sendDraft();
   }, [beginFollowing, sendDraft]);
+  const submitSentence = useCallback((...args: Parameters<typeof sendSentence>) => {
+    beginFollowing();
+    sendSentence(...args);
+  }, [beginFollowing, sendSentence]);
+  const resumeQueue = useCallback((...args: Parameters<typeof resume>) => {
+    beginFollowing();
+    resume(...args);
+  }, [beginFollowing, resume]);
   const submitEnhanced = useCallback(() => {
     beginFollowing();
     sendEnhanced();
@@ -528,27 +536,29 @@ export function useStudio() {
   const onDurationChange = useCallback((durationFrames: VideoDurationFrames) => { setDraft({ durationFrames }); }, [setDraft]);
   const onCountChange = useCallback((count: Count) => { setDraft({ count }); }, [setDraft]);
   const onRetryModels = useCallback(() => { void refetchModels(); }, [refetchModels]);
-  const handleComposerTellStory = useCallback(() => {
-    if (draftSettings.extendsTileId !== undefined) {
+  const handleComposerTellStory = useCallback((ratio: Ratio = effectiveStoryRatio) => {
+    // The desk can fork a past clip immediately before this callback.
+    const { extendsTileId, i2vSourcePrompt, i2vSourceUploadId } = useAtelierStore.getState().draft;
+    if (extendsTileId !== undefined) {
       setStorySource({
         mode: 'extend',
-        ...(draftSettings.i2vSourceUploadId ? { sourceUploadId: draftSettings.i2vSourceUploadId } : {}),
-        extendsTileId: draftSettings.extendsTileId,
-        ratio: effectiveStoryRatio,
+        ...(i2vSourceUploadId ? { sourceUploadId: i2vSourceUploadId } : {}),
+        extendsTileId,
+        ratio,
       });
       return;
     }
-    if (draftSettings.i2vSourceUploadId !== undefined) {
+    if (i2vSourceUploadId !== undefined) {
       setStorySource({
         mode: 'i2v',
-        sourceUploadId: draftSettings.i2vSourceUploadId,
-        ...(draftSettings.i2vSourcePrompt ? { sourcePrompt: draftSettings.i2vSourcePrompt } : {}),
-        ratio: effectiveStoryRatio,
+        sourceUploadId: i2vSourceUploadId,
+        ...(i2vSourcePrompt ? { sourcePrompt: i2vSourcePrompt } : {}),
+        ratio,
       });
       return;
     }
-    setStorySource({ mode: 't2v', ratio: effectiveStoryRatio });
-  }, [draftSettings.extendsTileId, draftSettings.i2vSourcePrompt, draftSettings.i2vSourceUploadId, effectiveStoryRatio]);
+    setStorySource({ mode: 't2v', ratio });
+  }, [effectiveStoryRatio]);
 
   const selectBatch = useCallback((batchId: string) => {
     // Manual selection exits burst-follow: pin the highlight to the chosen
@@ -598,7 +608,7 @@ export function useStudio() {
     submitPrepared(buildHistoricalRequest(batch, replay));
   }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared]);
 
-  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch) => {
+  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch, canOpenPicker = pickerAvailable) => {
     if (action === 'cancelStory') {
       const story = batch.story;
       if (!story) return;
@@ -630,7 +640,7 @@ export function useStudio() {
         // mode; opening it there would report success with nothing visible,
         // then pop the stale template open on the next image-model switch.
         // The video draft is kept: the user chooses when to leave it.
-        if (!pickerAvailable) {
+        if (!canOpenPicker) {
           addToast(promptsEnabled ? 'Switch to an image model to reopen templates' : 'Templates aren’t available right now', 'soft', 1800);
           return;
         }
@@ -757,7 +767,7 @@ export function useStudio() {
     deleteTile, discardTailMutate, permanentDelete, purgeArchive, download, theme, toggleTheme,
     sidebarCollapsed, toggleSidebarCollapsed, isPhone, batches, archivedCount, emptyArchiveCount,
     effectiveSidebarOpen, effectiveModel, effectiveModelId, effectiveRatio, effectiveDuration,
-    effectiveActiveBatchId, canvasHandleRef, submitDraft, submitEnhanced, stopDraining,
+    effectiveActiveBatchId, canvasHandleRef, submitDraft, submitEnhanced, submitSentence, resumeQueue, stopDraining,
     retryingPrepared, history, clearAllMutate, onSidebarClear, onSidebarRetry, onHistoryRetry,
     onArchiveRetry, onPromptChange, onModelChange, onRatioChange, onDurationChange, onCountChange,
     onRetryModels, handleComposerTellStory, selectBatch, selectView, onManagedViewBack,

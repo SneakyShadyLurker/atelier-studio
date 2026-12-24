@@ -1,0 +1,59 @@
+import type { Studio } from '../../app/useStudio';
+import { draftForSentence } from '../../lib/commitRoll';
+import ChipSelect from '../../components/Composer/ChipSelect';
+import DurationChip from '../../components/Composer/DurationChip';
+import RatioChip from '../../components/Composer/RatioChip';
+import { Composition } from '../../components/Moss/Composition';
+import { IdeogramComposition } from '../../components/Moss/IdeogramComposition';
+import type { ComposerController } from '../../hooks/useComposerController';
+import type { Desk } from './useDesk';
+import styles from './Compose.module.css';
+
+interface Props {
+  studio: Studio;
+  desk: Desk;
+  controls: ComposerController;
+}
+
+export function SettingsLine({ studio, desk, controls }: Props) {
+  const { model, modelId, ratio, duration, shown, draft, setting } = desk;
+  const { isExtendMode, countOptions, visibleCount, countLocked, modelOptions, handleModelChange, handleCountChange } = controls;
+  const { sentence } = shown;
+  const prompt = sentence.text.trim();
+  const references = draft.refImages.flatMap(item => item.serverId ? [item.serverId] : []);
+  const composition = {
+    desk: { draft: draftForSentence(draft, prompt), open: () => desk.activate('setting') },
+    modelId, ratio, prompt, chip: styles.choice,
+  };
+  return <div className={styles.settings} inert={desk.changing || undefined} role="group" aria-label="Generation settings">
+    <span data-qualifier="">Make</span>
+    {countLocked ? <span data-tip={model?.outputsVideo ? 'One clip at a time' : controls.isLocalPool ? 'One tile at a time' : 'One image per batch'}>one<span data-qualifier="">{model?.outputsVideo ? ' clip' : ' image'}</span></span>
+      : <ChipSelect textClass={styles.choice} ariaLabel="Count" value={visibleCount}
+          valueDisplay={<>{visibleCount}<span data-qualifier="">{visibleCount === 1 ? ' image' : ' images'}</span></>}
+          options={countOptions.filter(option => !option.disabled)}
+          onChange={value => { setting(() => { handleCountChange(value); }); }} />}
+    {model && <>
+      <span>at</span>
+      <RatioChip textClass={styles.choice} value={ratio} supportedRatios={model.supportedRatios}
+        disabled={isExtendMode} {...(isExtendMode ? { tip: 'Ratio is locked to the sequence' } : {})}
+        onChange={value => { setting(() => { studio.onRatioChange(value); }); }} />
+    </>}
+    {model?.supportedDurations && duration !== undefined && <>
+      <span>for</span>
+      <DurationChip textClass={styles.choice} value={duration} supportedDurations={model.supportedDurations}
+        onChange={value => { setting(() => { studio.onDurationChange(value); }); }} />
+    </>}
+    <span data-with="">with</span>
+    <ChipSelect textClass={styles.choice} ariaLabel="Model" value={modelId} options={modelOptions.map(option =>
+        studio.modelById.get(option.value)?.requiresKey ? { ...option, disabled: false, actionable: true } : option)}
+      valueDisplay={<span data-state={controls.localHostStatus}>{model?.name ?? 'Choose a model'}</span>}
+      valueTitle={controls.localHostStatus && model ? model.name + ', ' + controls.localHostStatus : model?.name ?? 'Unavailable model'}
+      onChange={handleModelChange} />
+    {model?.availability?.ok === false && <button className={styles.choice} type="button"
+      onClick={() => { handleModelChange(model.id); }}>Check again</button>}
+    {model?.ideogramLayout && <IdeogramComposition {...composition} key={JSON.stringify([modelId, ratio, prompt, references])}
+      references={references} disabled={controls.refsUnsupported || controls.refsOverCap || controls.hasUploadingRefs || controls.hasErrorRefs} />}
+    {model?.mossLayout === true && !model.requiresReferenceImages &&
+      <Composition {...composition} key={JSON.stringify([modelId, ratio, prompt])} disabled={false} />}
+  </div>;
+}

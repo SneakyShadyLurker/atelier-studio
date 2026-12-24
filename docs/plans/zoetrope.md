@@ -58,7 +58,9 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 | new browser lanes | `cd web && ATELIER_E2E_PORT=<free port> bunx playwright test --project=zoetrope`, then the same with `--project=webkit-zoetrope` |
 | Classic lanes | the seven or eight existing projects, one at a time |
 
-**Milestone gate:** static, unit (web), build, both new browser lanes, and the Classic lanes that cover the shared files touched. All Classic lanes run at M1 and at T7.1. The Classic lanes are serial and took about two hours in total when last measured (2026-12-19), so they never sit in a task's inner loop, and nothing else heavy runs beside them.
+**Operator update, 2026-12-24, from M3 onward.** Use only small, targeted tests. This replaces the broad runs in the original gate and the task and final checklists below. Keep the existing suites, expectations and thresholds intact. Record the cases actually exercised and resolve failures before the independent review. An interrupted or unrun suite is never a pass.
+
+**Original milestone gate:** static, unit (web), build, both new browser lanes, and the Classic lanes that cover the shared files touched. All Classic lanes run at M1 and at T7.1. The Classic lanes are serial and took about two hours in total when last measured (2026-12-19), so they never sit in a task's inner loop, and nothing else heavy runs beside them.
 
 ---
 
@@ -163,11 +165,11 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: `web/src/components/Canvas/*` (a `lineup` presentation: prompt left, pictures centre, facts right); `store/atelier.ts`, `urlState.ts` (`layout=lines`)
   - Same virtualizer, anchoring, retention, seen marks and removals as today. Choosing a picture sets the strip anchor and leaves Line up; choosing a batch's actions does not.
   - Covers: R25. Depends on: T2.3. → verify: `Canvas` tests unedited, `lineup.spec.ts`, Classic `chromium` feed specs
-- [ ] **Ship point M2.**
+- [x] **Ship point M2.**
 
 ## M3 Desk
 
-- [ ] **T3.1 The roll behind the sentence**
+- [x] **T3.1 The roll behind the sentence**
   - Files: new `web/src/lib/sentence.ts` and tests; `web/src/store/atelier.ts` (`draft.roll?: { templateId: string | null; seed: number; locks: readonly WordLock[] }`); `web/src/lib/promptResolver.ts` (export the raw-token helpers); `web/src/lib/composerPrompt.ts` (storage v2, v1 still read)
   - `sentenceParts(body, library, roll)` splits a resolved prompt into plain text, words (occurrence key, list, option) and AI-fill instructions, on top of `resolveText`. It returns parts only when they join back to the resolver's own text; otherwise one plain part.
   - `matchBatchRoll(batch, library)` rebuilds a batch's words from its stored template, seed and pins, matches the text around AI fills in order, and returns null on any difference.
@@ -175,35 +177,35 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - A lock names a place in the raw text (list, subject, and which raw token it is), not the resolver's positional key, which shifts when a `{{random}}` branch appears or an earlier word is edited. Before each resolve, locks are turned into that roll's pins with the resolver's own raw-token mapping. A lock in a branch that is not drawn sleeps and returns with it. After an edit, locks follow unchanged tokens; one that cannot be placed with certainty is dropped, and its word shows as unlocked.
   - Accept (properties, checked over generated templates with comments, `{{random}}`, dice, nested tokens, repeated lists and subjects): joined parts equal the resolver's text; same roll gives same parts; a library change after the fact yields plain text, never wrong words; in `{{random::{{var::hair}}::none}} then {{var::hair}}` a lock on the second word stays on it over 1,000 seeds, and after deleting the first.
   - Covers: R14, R15, R16. Depends on: M2. → verify: unit (files)
-- [ ] **T3.2 Generate what is shown**
+- [x] **T3.2 Generate what is shown**
   - Files: `web/src/hooks/useRollQueueSubmit.ts`; `web/src/lib/rollQueueSubmit/*`; `web/src/lib/resolveAiFillItem.ts`; `web/src/lib/rollQueuePersist.ts`; `web/src/store/atelier.ts` (`QueuedRoll.resolved?`); new `web/src/lib/commitRoll.ts` and tests
   - At the press, before any await, `commitRoll` freezes the shown text, its fixed passages and its AI-fill instructions, adds `provenance` when the raw text still equals the template's body, passes the locked image seed, and moves the draft to the next seed with only locked words kept. The hook takes this as an already resolved item: it skips `resolveComposerPrompt`, and `buildAiFillRequest` uses the frozen passages in place of resolving them again. Length checks, AI fill, Enhance and motion preparation stay. The mark travels with the item through requeue, Stop and reload; saved rolls without it behave as today.
   - MOSS and Ideogram layouts compare the prompt they were made for with the prompt being sent, so they are keyed by the frozen text.
   - Classic passes no draft and keeps today's path.
   - Accept: ten rapid presses send ten items, each equal to what was on screen at its press; with fixed seeds and a list known to vary, the ten differ, while a one-option list or a fully locked prompt may repeat; a list value containing `{{var::…}}` is sent as shown, with and without an AI fill in the same prompt; Enhance, coalesced presses, requeue, Stop, Resume and reload keep each press's words; a library still loading blocks as today.
   - Covers: R13, R15, R16. Depends on: T3.1. → verify: all `useRollQueueSubmit.*.test.ts` unedited, new `useRollQueueSubmit.commit.test.ts`
-- [ ] **T3.3 Words**
+- [x] **T3.3 Words**
   - Files: new `web/src/zoetrope/desk/Word.tsx`, `WordMenu.tsx`; `web/src/lib/buildSweepRolls.ts`; reuse `PromptPicker/AxisDropdown.tsx`, `evaluateAxis`
   - Wheel, drag, arrows, click; previous and next shown on hover or focus without covering a picture; filter, blocked values with the reason, Lock, Queue one of each (more than 8 asks first). The sweep helper gains a form that takes raw text and an optional template id; without an id the queued rolls carry no template record. Its current signature and tests stay.
   - Announced as a spin button with its list name and value.
   - Covers: R14, R23. Depends on: T3.1. → verify: unit (files), `words.spec.ts` in both engines
-- [ ] **T3.4 Which sentence the desk shows**
+- [x] **T3.4 Which sentence the desk shows**
   - Files: new `web/src/zoetrope/desk/deskSource.ts` and tests, `Desk.tsx`, `SentenceEditor.tsx`, `forkBatch.ts`
   - A small state machine for R11 with every transition tested. `forkBatch` copies prompt, model, ratio, count, stored references and words into the draft; a retired model or a deleted reference is reported, never silently replaced.
   - Before a fork overwrites a draft that holds text, that draft is offered back through an Undo toast.
   - Accept: a batch arriving between pointer down and click never changes what is sent.
   - Covers: R11, R12, R13, R17. Depends on: T3.2, T3.3. → verify: unit (files), `desk.spec.ts`
-- [ ] **T3.5 Settings line**
+- [x] **T3.5 Settings line**
   - Files: new `web/src/zoetrope/desk/SettingsLine.tsx`; `Composer/ChipSelect.tsx`, `RatioChip.tsx`, `DurationChip.tsx` (a text appearance); `Moss/Composition.tsx`, `Moss/IdeogramComposition.tsx` (same)
   - Covers: R18. Depends on: T3.4. → verify: `ChipSelect`, `DurationChip`, `Moss` tests unedited, `settings-line.spec.ts`
-- [ ] **T3.6 Everything else the Composer does**
+- [x] **T3.6 Everything else the Composer does**
   - Files: new `web/src/hooks/useComposerController.ts` (moved out of `Composer/index.tsx`, used by both); new `web/src/zoetrope/desk/Tools.tsx`, `GenerateButton.tsx`, `QueueList.tsx`, `Readouts.tsx`
   - References, source still, motion prompt, back to image, Tell story, Enhance and its text-model note, queue with reorder and Undo, Stop, Resume, preparing and in-flight readouts, model errors, offline re-check, key dialog, limits.
   - The desk hosts the current `PromptPicker` popover unchanged until T5.2 replaces it, so templates, sweeps and Brainstorm never go missing (R38).
   - Keeps `id="atelier-composer"` for the skip link and `anchor-name: --atelier-composer` for toasts.
   - Accept: every message string in `Composer/index.tsx` has a place in the desk (checklist in the task's commit).
   - Covers: R19, R38. Depends on: T3.5. → verify: all `Composer.*` tests unedited, `composing.spec.ts`
-- [ ] **T3.7 The empty frame and hand-offs**
+- [x] **T3.7 The empty frame and hand-offs**
   - Files: new `web/src/zoetrope/strip/EmptyFrame.tsx`; `useEditFromTile`, `useAnimateFromTile`, `useExtendFromTile` (focus target only); `Shell.tsx` (the old Composer leaves the new look)
   - The frame takes the draft's ratio, shows its first reference, reads New or Draft, and accepts dropped images. Edit, Animate and Extend land there with the right field focused.
   - Covers: R11, R17, R19. Depends on: T3.6. → verify: `handoff.spec.ts`, `composer-typing` cases repeated for the desk in both engines
@@ -695,6 +697,186 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 - Typecheck and lint passed, 3,552 web tests passed with 56,830 assertions in 319 files in 127.59 s. Build passed in 3.11 s and CSP verified. Both Zoetrope lanes passed all 183 cases each, Chromium in 13.3 min and WebKit in 6.9 min, with no retries. Only strip input and Cancel changed. Retained the unchanged shared project coverage above and checked the titles and locations again. All ten projects passed 1,905 applicable cases with the seven engine-specific exclusions covered in the opposite browser.
 - At 4× Chromium measured 16.67 ms p95 on both drags, 33.335 ms maximum in the proof and 16.67 ms live, no long tasks. WebKit measured 27 and 24 ms p95, 31 and 29 ms maximum. It does not expose a long-task observer. All four crossed 61 pictures, with 60 mounted and loaded, 540 MiB decoded bound.
+
+#### M2 ship decision
+
+- Approved after seven independent review rounds. All 16 findings were corrected. The last review confirmed the fixes and found no blockers. Carry three minor observations into the desk input work at T3.4. They concern switching from mouse to keys, a neighbour disappearing during a press and selecting text in a floating note.
+- Merge the optional strip, viewer and Line up. The final gate passed 3,552 web tests and 1,905 applicable browser cases. Both new projects passed 183 each. The merged tree matches the reviewed tree. No production deployment.
+
+### M3 desk
+
+#### Early checks of the new desk
+
+- Made a separate copy of the offline studio and overlaid the proposed desk and later screens during M2 verification. These results guide implementation. The integrated M3 gate runs on its own files.
+- Ten rapid presses on the three-word example gave ten requests matching the values captured at pointer down. After clearing a search the next press had to keep the draft, which led to moving its source out of the reader keyed by scope. On a 360 px screen the left edge of Copy started 28 px outside the screen. With six compact buttons the first now starts at 16 px. At 1440 px the actions stay with their picture while a separate draft is edited.
+- The first wider Chromium pass found nine failures among 46 cases. Restored the full prompt action, stopped a queue row capturing Remove, moved Edit clear of the word targets, waited for the viewer to release focus and restored the menu anchor. Keep the menu open after rechecking a host so a second choice works there. The next 30 settings and focus cases passed across both engines.
+- Preparing replacements for the previous tests exposed missing writer warm-up on focus, a source thumbnail visible only inside a dialog and a lost reference count on the queue. Restored all three. Two initial mismatches also came from the exact punctuation of a probe error and the new status element. All 90 desk tests passed with 283 assertions. Corrected four lint issues in those tests and rechecked the two affected files, 60 passed and 200 assertions.
+- Two 360 px tests in each browser checked the video source cue, reduced motion and keyboard access. A separate case checked returning to the folded desk after clearing the queue. All passed, including retention of a selected range in the middle of a draft. The later destination work changes the previous picture for a pinned item in a collection. Hold it to the correct neighbour in each scope and keep the Unsorted case too.
+- In the subsequent pair of engine runs, the library destination and replay scenarios passed 42 of 42. A separate set passed 53 of 54 desk cases. WebKit failed to return focus after a missing-writer note. Focus the actual Enhance or Tell story trigger before opening its note. Keep the keyboard shortcut path separate.
+- Keep the strip request owner for both Extend entry points. The active desk handles focus on mount directly, so the temporary dock bridge leaves when the desk takes over. Check for any transient draft, textarea or legacy dock opening while a scope request is held.
+- Rechecked the desk after the shared clip and focus fixes. All 18 selected browser cases across the two engines passed. They cover switching scope, a focused Cancel during a followed arrival, both ways to Extend during strip movement, writer setup on Enhance, and the later library preview. The revised resize observer showed the refusal once and reported no browser errors when changing between 390 × 844, 1440 × 900, 360 × 640 and 844 × 390.
+
+#### T3.1 Resolving a sentence
+
+- Use the raw variable tokens to place locks, then derive the occurrence keys again after drawing the branches. Keep a lock through an edit only when all minimal placements of the edit agree on the unchanged token. Keep braces copied from actual historical text inert, even beside new live tokens. Keep the text, seed, locks and compact variation hints in the current tab.
+- The match for a past batch pins the stored values and checks the exact template, text and boundaries of each generated passage. When a list is gone, a fill is ambiguous or a replacement changes the wording, show plain text.
+- On a repeat, prefer a coherent variation over a second identical line. Keep nine small signatures in the draft and examine at most 64 candidate values in weighted order. Verify the change with the resolver. Zero-weight choices stay manual. Store the winning words in the batch so replay is independent of the recent list.
+- Integrated checks passed. All 99 tests in five files passed with 12,708 assertions, including the 1,000-seed repeated-word test, weighted choices, stored drafts and verified batch text. Typecheck and changed-file lint passed.
+
+#### T3.2 Freeze the press
+
+- Bind the displayed parts, locked image seed and settings before starting asynchronous work. Put the fixed passages on the queue item so a list value that happens to look like a token stays literal through filling, Enhance, Stop and reload. A changed draft refuses a stale press.
+- Generating from an old batch takes its settings before the new draft has rendered. Give each accepted press its own identity and a fresh word roll. Keep the existing submission path when there is no displayed sentence.
+- All 300 tests in 18 files passed with 1,275 assertions. All nine existing submission suites ran unchanged. The new suite checked ten rapid presses, literal token syntax, Enhance, frozen fills, Stop, Resume, reload, capacity, both layout families, the loading guard and the previous picture’s settings. Typecheck and changed-file lint passed.
+
+#### T3.3 Words
+
+- Hand choices lock the word. Unlock keeps its value for the current press. Wheel works while focused and steps once per gesture. Left and right move along the sentence, up and down change an eligible word. The preview has its own space. The touch menu offers Previous and Next.
+- Share the coherence, subject and weight rules with the library. Queue one of each asks before adding more than eight. A sweep from handwritten text carries no template record.
+- The 18 word and sweep tests passed with 288 assertions. The five existing axis row cases passed with 29 assertions. Typecheck and changed-file lint passed. Both browsers passed all three word cases each, six in 9.7 s, including geometry, drag, wheel, arrows, filter, blocked reasons, locks and the exact confirmed sweep. The separate offline preview of this milestone also passed all 184 selected cases, 92 per engine in 9.7 min.
+
+#### T3.4 Front picture or draft
+
+- Moving by hand returns to the front picture. Editing a past picture copies its settings, references and verified words. Generate uses the action held at pointer down if a new arrival changes the strip before release. Re-roll keeps the draft intact.
+- Undo restores the previous draft and its uploads without overwriting newer queue entries. A missing reference asks for a review. A retired model stays unavailable through a reader remount until a replacement is picked. A preliminary regression test reproduced the model falling back after remount. The requirement now travels with the draft and clears on a model change.
+- Carry the source outside the reader. A submission that clears search or changes scope remembers the active field and its selection. A manual move or another focused control cancels that return.
+- Extract the shared controller with the first mounted desk so the draft has one owner. Remove the strip’s temporary Composer and its phone backdrop at the same time. Line up keeps its existing editor until T3.7.
+- Reproduced the final three M2 observations in both browsers. Click and drag lost arrow focus, a neighbour disappearing during a press left the desk inert, and selecting text in a floating note moved the strip. Focus the strip for a deliberate mouse move, resolve the destination before starting motion and leave pointer events in the note to the note.
+- All eight regressions failed before the fixes. All eight passed after, alongside all 18 desk cases. Both engines passed 13 each in 1.6 min combined. All 11 state, fork and hook tests passed with 68 assertions. Typecheck and changed-file lint passed.
+
+#### T3.5 Settings sentence
+
+- Use the same anchored menus and composition dialogs as Classic. Keep key setup actionable and show unavailable choices with their explanations. The desk builds the layout key from the resolved sentence.
+- All 35 unchanged ChipSelect, DurationChip and Moss tests passed with 162 assertions. The first browser run passed eight of ten. Both engines found the return to images missing because the control arrived one task after clip length. Include it with clip length, then keep it in Tools. The same ten cases passed in both engines combined. Typecheck and changed-file lint passed.
+
+#### T3.6 Composing
+
+- The shared controller owns eligibility, readouts, shortcuts and handlers. Keep the existing picker throughout this milestone. The message inventory is included in the commit. The desk gives the full prompt a dedicated control and keeps its picture actions attached to the front picture.
+- Put Edit prompt among the tools so no word covers it. Clicking plain text still edits. Keep the queue's Remove press out of the parent drag gesture.
+
+- Give Generate its visible count as its accessible name. Keep a blocked prompt reachable with its exact status as the description. Count the unlocked words that can change after the press separately from instructions the writer still has to fill.
+- Keep the chosen source frame inside the existing source button at phone width. Show a single scan during motion preparation and a static outline with reduced motion. Name the selected, uploading and failed states there. Repeat the status in the dialog while the desk is inert. Removing a source puts focus on Add source still.
+
+- At 360 × 640 the tools needed 327 px in a 220 px row. With the later destination the settings needed 420 px in 328 px. At 844 × 390 the split desk gave those rows 256 and 364 px. Adopt the compact control advice from Claude Code Opus 5.6 at xhigh. Keep both the draft shortcut and the separate picture edit action directly available, with Attach and Templates. Show Enhance directly when it is the only remaining action. More tools holds the other combinations and returns focus on Escape. Settings keep the actual buttons, including the destination. Shorten the connecting words and give the model less space first.
+- Checked the running preview at 360 × 640. Each of five tools had at least 44 px. Generate kept 104 px. Keyboard navigation reached Clear and Escape returned to More tools. The picture position and full prompt link now use the full row when the draft has no full prompt link of its own.
+- The first combined preview run passed 23 of 30. A hot update left two store instances, one imported with the update timestamp and one without. Both source cues passed in both engines after starting the preview with the complete fixture. A separate WebKit tap issue remained. The browser delivered touch down and up with id 0, then a click as mouse id 1. Accept a compatibility mouse click for a completed touch on the same button. Preserve the original pointer-down action, including the stale-press checks.
+- Both preview reruns passed all ten compact cases per engine, including a visual viewport reduced to 182 px. Integrated checks passed all 216 existing Composer tests across 11 files with 609 assertions, typecheck and changed-file lint. All 16 composing cases passed across Chromium and WebKit, including removal and reorder, Undo, Stop, Resume, template provenance, the writer note, paste, drop and keyboard return.
+
+#### T3.7 New and Line up
+
+- Keep the strip desk open. In Line up, one compact row restores the mounted editor. A separate Queue button opens the dialog in one press and leaves the desk folded. After Clear the absent queue trigger gives focus to Edit. An empty desktop editor folds on a picture press. Let the feed reserve hold the pressed picture in place through release. Use the same desk for both layouts.
+- Wait for a closing viewer to give up its focus trap before placing a handed-off image or clip in the draft. The New frame takes the draft ratio and accepts drops.
+- All 19 handoff unit tests passed with 79 assertions. Typecheck and changed-file lint passed. Both browsers passed the initial 48 handoff and typing cases. The native event logs exposed a problem despite the passing assertions. Playwright action snapshots waited for a deliberately held paint, causing ten Chromium update timeouts (4,451 to 4,802 ms).
+- Match the original typing probe by recording native events instead of action snapshots for the deliberately held updates only. Playwright requires this option at file scope, so move these nine cases to their own file. Keep every input and assertion. Require a recorded transition and reject native timeouts. All 34 typing cases passed again in 1.4 min, with ten held updates per engine and zero timeouts. Callback to update measured 4.8 to 33.1 ms in Chromium and 5 to 43 ms in WebKit. All 14 handoff cases passed on the same product code.
+- Inspected the running offline studio at 1440 × 900 and 360 × 640. An arrow press moved the front from the second picture to the first, kept the strip target focused and settled within 38 sampled frames. All six phone picture actions and the entire 104 px Generate button fit. A first check used the studio without a fill responder and produced no request to generate. With the writer fixture enabled, one press sent the locked lighting value and the completed fill. The new picture came to the front, the draft remained active and switching to Line up preserved the exact raw tokens with a single editor. Spotted a comma wrapping before its instruction on the phone.
+
+#### M3 narrow sentence check
+
+- A comma started the second line after a rolled lighting word at 360 px, despite 67 px of room on the first. Took the typography guidance from Claude Code Opus 5.6 at xhigh. Keep punctuation on the same line and outside the button using an inline group. Let the marks take their actual width and allow long values to wrap inside the control. Keep the existing clamp, balanced opening, accessible name and sentence text.
+- The two new cases failed for both lengths in both browsers before the change. All ten word cases then passed across the two engines, and the two new cases passed separately in Firefox. Checked 320, 360, 390, 768 and 1440 px at 100% and 200% root text size. Ten unit cases passed with 115 assertions. Corrected two regular expression lint errors. In a fresh 360 px studio with writing and fill responses enabled, the comma stayed on the first line. One press sent the locked lighting value, comma and writer response. The displayed sentence kept the instruction for the next press.
+
+### M3 desk gate, first pass
+
+- Typecheck and lint passed. Of 3,594 web tests, 3,592 passed. The two failures caught the editing field using the monospace face and five layout rules coupling 44 px controls to width. The gate stopped before the build.
+- The editor now uses the interface face. Desk buttons and their tracks share one 44 px size across devices. The options list keeps the same minimum height on every screen. Both unchanged guard suites passed all 41 tests with 2,206 assertions.
+
+#### M3 gate and input corrections
+
+- The next static run, 3,594 web tests (66,652 assertions in 328 files, 126.06 s), build (2.77 s) and CSP verification passed. Chromium passed 236 of 238 in 16.7 min. WebKit reached case 216 before the session ended. Both showed the same two failures. This run did not pass the gate.
+- At 844 × 390 the toolbar intercepted a hover on the centre of its picture. Brought the short landscape layout forward from T4.3. As advised by Claude Code Opus 5.6 at xhigh, the strip takes the left side and the desk takes 45% on the right, with a 360 px minimum. Added the landscape width to the compact controls check.
+- The other trace showed New waiting behind the moving picture for almost a second. Follow the picture could change the room before editing began. With the same design guidance, keep New and the independent draft usable throughout motion. Lock only the picture actions until rest. The room still waits 250 ms and changes at most once per second.
+- A transfer check exposed lost Line up presses delivered to the document root during capture. Restored the existing modal-aware handling for Generate, Stop and Enhance in Line up only. A root click over the strip must never submit a picture. All six action cases initially failed across the two engines. Both strip safeguards passed. Four new glide probes also found that role queries match inert buttons. They now require the buttons to exist, check inert ancestry, try focusing each one and require focus to stay on the strip. Enter and Space must open the draft before release, and the caret must work after rest.
+- All 22 focused checks passed across Chromium and WebKit in 1.5 min, including both original failures with their original assertions.
+
+#### M3 targeted checks
+
+- The replacement full run completed typecheck and was stopped during lint at the operator's direction. No Classic project started. The focused run passed 51 tests with 2,283 assertions across the desk, room and two style guards. Changed-file lint found one redundant fallback on the sentence's inert flag. Removed it, linted that file successfully and repeated the six affected keyboard and room cases across both engines. All six passed in 45.7 s.
+- In the earlier browser run, proof and live each crossed 61 pictures with a 540 MiB decoded estimate. Chromium p95 was 16.67 ms for both, with maxima of 33.335 and 16.67 ms and no long tasks. WebKit p95 was 27 ms for both, with maxima of 45 and 67 ms. WebKit had no long task reporting. Those measurements precede the landscape and input fixes.
+
+#### M3 first review and corrections, 2026-12-24
+
+- The first review rejected the desk with two high and four medium findings. Both additional observations were also confirmed. All eight were addressed before confirmation.
+- Resume now uses the pictured settings for queued prompts that need them and refuses an unavailable target. Already submitted work keeps its saved settings. Frozen writer instructions can resume before the library arrives. A video draft exposes any leftover references for removal. A file dropped on its empty frame replaces the source still. Tell story uses the pictured source and ratio.
+- The first word change keeps keyboard focus, the menu and a drag. Selecting or checking the same model preserves the count and ratio. A late host check cannot overwrite a draft opened while it ran. Generating again keeps the saved draft available for Undo.
+- Scoped types passed on the desk, strip, fixture and regression tests with their imports. Lint caught a redundant update and unsafe test wrappers. Both were corrected and the affected files passed. The two unit files passed 32 tests with 79 assertions. The saved fill case passed again after the fixture type correction.
+- Nine focused cases passed in Chromium (35.5 s) and WebKit (22.5 s), including the exact queue and story requests. Chromium passed six cases in 33.0 s covering the final probe and story test wrappers, queue order and Undo, still drop, draft restoration and missing references. No full suites were started.
+
+#### M3 second review and corrections, 2026-12-24
+
+- The second review confirmed all eight earlier corrections. It found a high-impact composition reset, a focus loss when following a result, and a missed follow after Resume. All three are fixed.
+- Changing words now removes the old boxes or caption while retaining MOSS and Ideogram settings. The chip and the outgoing request use the same sentence. A new picture replaces its batch controls while the draft’s word controls stay mounted. Resume starts following on the explicit press.
+- Both two-press tests passed, with 14 assertions covering the retained modes and discarded previews. The targeted type check passed. Lint caught a ref write through a prop and a redundant expression. The card now owns its focus reference and lint passed.
+- Chromium and WebKit passed 16 focused cases together in 39.0 s. These include the picture’s composition after a word step, an open menu on New and keyboard focus on a picture through a delayed receipt, the three ways to step, both full-prompt openers and following a three-item queue.
+
+#### M3 third review and corrections, 2026-12-24
+
+- The review confirmed the previous eleven fixes. It found six further issues and a minor reference cleanup issue. Reproduced all seven. All three new unit cases failed before the fixes, then 29 passed with 9,351 assertions. The five browser reproductions first failed in Chromium.
+- A last macro pass on a list option now keeps genuine writer instructions distinct from token text in an option. Past templates compare against the same outer trim as submission while retaining the original template body. Replacing a reference skips deletion for uploads tied to a past picture.
+- Keep the desk mounted while history loads or fails. Delay the initial position until real rows arrive. Transfer focus when an editor closes, keep Generate or the selected word through a change of scope, and focus Edit in Line up on an intentional press.
+- Scoped types and lint passed. Both browsers passed the five cases plus the earlier selection test (12 in 43.4 s). A held first history page passed in both (2 in 11.4 s). The draft kept the caret when the newest picture arrived. Continuing confirmation under the operator’s instruction to obtain a passing review before merging.
+
+#### M3 fourth review and corrections, 2026-12-24
+
+- The fourth review confirmed all prior corrections. Both findings concerned Resume. Preserve the active MOSS or Ideogram mode without applying a preview to other queued words. Decide model availability from the current selection so a direct replacement unlocks Resume. Keep separate notices for lost files.
+- Corrected the three observations as well. A gated library leaves writer directives literal, the recent-choice comparison uses visible braces, and a pictured image can reopen its template while the video draft stays parked. An additional round trip confirmed that a trimmed picture also retains its template identity after the fork.
+- Four unit cases and four Chromium cases failed before the changes. All four unit cases then passed (14 assertions). Scoped types and lint passed. The four Chromium cases passed. The shared WebKit cache went missing before launch, so that attempt provided no WebKit evidence. Restored the same pinned revision in a temporary project cache. The four WebKit cases passed in 18.2 s. Seven related unit cases (39 assertions) and four Chromium cases (23.6 s) also passed. All generation requests used local fixtures.
+
+#### M3 fifth review and corrections, 2026-12-24
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous corrections. It rejected a separate cause of lost focus. A value that crossed the 80-character opening phrase boundary remounted the word in another text block. Keep the active word in its block for the duration of keyboard, wheel, drag and menu use. Each case checks the identity of the actual control and a second step.
+- Fixed both smaller observations. A missing reference still stops a first press on the picture. After review the draft can resume just the queued prompts with the remaining references. Clear removes the stale notice. Activating an already open Draft frame focuses the mounted field and preserves its selection.
+- All seven cases reproduced before the fixes, including a second activation to distinguish a mounted editor from a fresh one. Seven passed in Chromium and seven in WebKit (1.0 min together). Three focused unit cases passed with 22 assertions. Scoped typing passed. Lint caught a redundant fallback. The queue now shares one eligibility condition and the scoped lint and type recheck passed. Four further Chromium checks passed in 35.4 s, including refusal of a retired model and the exact submitted reference IDs.
+
+#### M3 sixth review and corrections, 2026-12-24
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous fixes and found a lost press. With three rolls queued, Stop retained those three but lost the sentence that started the drain. Both plain text and a writer blank reproduced the loss. A separate check found the same problem while an earlier press awaited its receipt.
+- Save the frozen press in order before an admission wait and keep a source roll in the drain. Stop and reload preserve the words, blanks, settings and request key. Resume sent the four prompts once in their original order. A successful wait put the pressed sentence between earlier and later stashes. The four Stop and retry checks passed with 39 assertions, nine neighbouring drain cases with 33 assertions, and the two final wait cases with 15 assertions.
+- All three minor issues reproduced in Chromium. Animate now keeps the motion editor when the parked image contains words. Wheeling from the desk returns focus to the strip. A picture with all list choices locked offers Unlock all before Roll, unless a macro can vary. Six checks passed across Chromium and WebKit in 20.4 s. Scoped types passed. Lint caught a test promise type, corrected to use the project's explicit empty result. The test and scoped lint and typing rechecks passed.
+
+#### M3 seventh review and corrections, 2026-12-24
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous corrections and rejected a new case of wrong settings. With three requests streaming, choosing Queue one of each on a different picture caused three more requests immediately. Desk sweeps now wait for a fresh Generate or Resume. That press binds the displayed settings before any earlier queue can take them. The wait survives reload. The existing library queue keeps its behavior.
+- Fixed three observations. Stop saves a frozen variation during Enhance, during a grouped writer call and while waiting to send. Keep paid work and its key, respect Clear and never recover a sent request twice. The second word keeps its menu when selected before the first closes. Only preparation and capacity use the live region.
+- Four unit reproductions failed before the changes. The first menu fixture covered the whole sentence, so the regression test uses the real desk at 1000 by 480, where the second menu closed early. Both browser regressions and two neighboring cases passed in Chromium (4 in 31.1 s) and WebKit (4 in 16.4 s). The queue test saw three requests until Resume, then three with the pictured model, ratio, count and both references. Focused units passed (4 and 14, 138 assertions), including a paid fill behind an unanswered request. Added a missing two-prompt guard in the test after the scoped type check. That case, types and lint passed.
+
+#### M3 review, round 8
+
+- Claude Code Opus 5.6 on xhigh confirmed the earlier fixes and rejected the loss of focus when a writer finishes after the reader moves on. In Pinned, start a fill, step back and select text in another draft. Chromium reproduced a blur on admission. Keep the editor mounted while the picture list changes and make only stale picture actions inert. Five cases per engine passed in 32.1 s, including the same field, no blur, correct selection and continued typing.
+- Fixed three observations. Remember the pictured still model for the return from a video. Follow the design advice to send a pictured H3 script unchanged when the displayed text matches, including after undo. Edited scripts retain T3.2 motion preparation. A failed writer or refused direct press now keeps a separate Not sent row with its own Try again. It survives reload, never joins Generate or Resume and preserves the exact prepared request after a refusal.
+- All six new unit cases failed before the fixes and passed afterward. The browser check then caught Generate counting a held prompt. Exclude it from both the total and the enabled state. The same browser case passed in both engines in 11.2 s, comparing the original and retried request and preserving the next sentence. Ten related queue and script cases passed with 125 assertions. Fixed two test types and one lint finding. Scoped types, changed-file lint and the compiler guard for the changed view passed.
+
+#### M3 review, round 9
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous corrections. The reviewer found two more retry paths. Both failed under test. After a second refusal, the Retry toast sent an unrelated paused request. Keep the retry tied to its own row through every retry action. While a retry streamed, a separate Generate sent one prompt despite counting four. A later explicit Generate or Resume now lets the running queue take the requested work.
+- Corrected both observations. Persist frozen cloud variations while the writer works, replace that copy with the completed text and release it at admission. A switch of looks retains the same explicit retry for a refused picture.
+- All three new queue tests passed after reproducing the failures. The third originally lost both buffered presses on reload. Fixed a type error in that test and ran eleven related checks including compiler guards, Stop, Clear, refusals and reload. All passed with 128 assertions. Scoped types and changed-file lint passed. The two switch checks passed in 17.3 s, including the original key, seed, prompt and untouched draft.
+
+#### M3 review, round 10
+
+- Claude Code Opus 5.6 on xhigh found a remaining recovery error. A retry could finish while a later press in the same queue failed. Its toast still targeted the first picture. Retry now names the failed rows, and Resume includes eligible work that joined while the first picture rendered.
+- The six new unit cases reproduced the failures. The first correction still changed two seeds. Save the exact refused request for a manual retry. Capacity backoff keeps its existing seed rules. A two-failure check also found that restoring one row at a time reversed their order. Keep the order alongside surviving rows. Try again can now add a second held row while the first streams. An earlier Generate retains the three sweep rows already counted at its press.
+- A late acceptance moved the front from the picture being read to the new tile during a word choice. Stop following when that picture's menu opens. Chromium and WebKit kept the picture, text, focus and Escape return in both checks (20.4 s).
+- Scoped types and lint passed after correcting a possibly undefined test value. The final queue checks passed 18 cases with 145 assertions in 5.29 s across four files. The explicit two-refusal case records both original requests in order, exactly once each.
+
+#### M3 review, round 11
+
+- Claude Code Opus 5.6 on xhigh confirmed the earlier corrections and found two display failures. A 1280 × 720 window clipped 14 px from the sentence. Brought the whole-line rules forward from T4.3 and measure the slot as well as each block. Both browsers now show complete lines and the exact full text at 1280 × 720 and 1440 × 790.
+- Long sentences hid some interactive words. Adopted the design consultation's searchable, ordered list and Back to words action. Only visible words take arrow focus. The separate full prompt keeps its exact text. In Chromium and WebKit at 1440 and 360 with touch, selecting word 30 changed the actual request. Filtering, focus on return and both Escape steps passed in both engines (2 checks in 13.8 s). Inspected the running desk, list, narrow More tools shortcut and value controls at 360 × 640 and 1280 × 720.
+- Corrected both observations. A fork waits for the selected source still to finish uploading. The failed press no longer drops the upload from Undo. Undo followed by Animate used the replaced still in both browsers. Those checks and the four word selections passed in the same run. A targeted Retry formerly stranded a replay waiting for capacity (four requests instead of five). It now takes over that exact replay and leaves stopped rows alone.
+- Fixed a duplicate local name, test types, lint errors and ambiguous toast/status selectors in the new checks. Scoped types (266 files), changed-file lint, the three retry checks and four final checks covering the replay, fork, Undo and prompt compiler passed. No broad suites or live generation.
+
+#### M3 review, round 12
+
+- Claude Code Opus 5.6 on xhigh found a Resume bug that calling the action directly had missed. Clicking the rendered capacity toast reproduced a TypeError. Passing the click event to the pump as a set of row ids broke recovery. Resume now calls the queue with no argument. Verified that it submits only the saved roll and leaves the draft unchanged. Four focused queue tests passed with 22 assertions in 1.74 s.
+- Three browser checks reproduced additional observations. Model selection cancelled the pending still before the fork guard. Enhance used a different picture, model and count if the strip moved during the press. The lower part of Retry after a failed first load was covered at 360 × 640. Guard model selection before handing off, share the pointer handling of Generate and Enhance, and reserve the full status row. Also replaced the word list separator with a comma for R22.
+- Changed-file lint and scoped types passed (263 files). Both engines passed all six focused cases, including exact submitted text and settings, still replacement through Undo, Line up without a writer and hit tests at the top, middle and bottom of Retry. Chromium took 40.3 s and WebKit 31.1 s. No production deployment.
+
+#### M3 review, round 13
+
+- Reproduced three failures in Chromium. A story clip showed the short beat where Animate used the longer motion script. The pictured sentence, Edit and the outgoing request now agree. Show full prompt still opens the exact saved beat. Older clips with one text use it for motion too.
+- Moving from the strip to Line up lost the pending still indicator and exposed Animate with the previous still. Both desks now subscribe to the same upload. An older response cannot finish a newer ticket. Verified that the shortcut sends nothing during replacement and that the only request contains the new upload.
+- The initial load error also needs the full row at 844 by 390. Retry is hittable at its upper edge, centre and lower edge at both 360 and 844 px.
+- Scoped types passed. Fixed the lint finding on the stored prompt fallback and passed affected-file lint. Twelve focused unit cases passed with 37 assertions in 1.51 s. All seven affected browser cases passed in Chromium (36.0 s) and WebKit (26.9 s).
 
 ## Discovered (not approved)
 

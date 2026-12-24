@@ -1,6 +1,6 @@
 import type { VariableList } from '@atelier/shared';
 import type { AxisEvaluation } from '../../lib/promptResolver';
-import type { Ref, RefObject } from 'react';
+import type { ReactNode, Ref, RefObject } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useExitTransition } from '../../hooks/useExitTransition';
@@ -20,7 +20,13 @@ interface AxisDropdownProps {
   open: boolean;
   onClose: () => void;
   label: string;
-  anchorRef: RefObject<HTMLButtonElement | null>;
+  anchorRef: RefObject<HTMLElement | null>;
+  word?: {
+    readonly locked: boolean;
+    readonly initialFilter: string;
+    readonly actions: ReactNode;
+    readonly panelClass: string;
+  };
   evaluations: readonly AxisEvaluation[];
   currentPin: string | undefined;
   lists: readonly VariableList[];
@@ -40,18 +46,20 @@ export default function AxisDropdown({
   label,
   anchorRef,
   evaluations,
+  word,
   currentPin,
   lists,
   menuRootRef,
   onPickRandom,
   onPickOption,
 }: AxisDropdownProps) {
-  const isSheet = useIsPromptPickerSheet();
+  const useSheet = useIsPromptPickerSheet();
+  const isSheet = useSheet && !word;
   const titleId = useId();
   const filterId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const filterRef = useRef<HTMLInputElement | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(word?.initialFilter ?? '');
   const outsideRefs = [panelRef, anchorRef];
   // Dismissals (Escape, outside pointer, the close button, the sheet scrim,
   // a platform close) play the shared exit before the parent unmounts the
@@ -65,7 +73,7 @@ export default function AxisDropdown({
     ? evaluations.filter((evaluation) => evaluation.option.value.toLowerCase().includes(needle))
     : evaluations;
   const focusableEvaluations = filtered.filter((evaluation) => evaluation.admissible);
-  const randomActive = currentPin === undefined;
+  const randomActive = word ? word.locked : currentPin === undefined;
   const activeOptionIndex = focusableEvaluations.findIndex((evaluation) => evaluation.option.id === currentPin);
   const { setRowRef: setMenuRowRef, onKeyDown: onMenuKeyDown, focusAt: focusMenuAt } = useRovingTabIndex<HTMLButtonElement>(
     1 + focusableEvaluations.length,
@@ -123,11 +131,11 @@ export default function AxisDropdown({
     <div
       ref={bindToastHost}
       data-axis-menu="true"
-      className={`${styles.menuPanel} ${isSheet ? styles.menuSheet : `${styles.menuPopover} ${anchors.panel}`}`}
+      className={`${styles.menuPanel} ${word ? word.panelClass : isSheet ? styles.menuSheet : `${styles.menuPopover} ${anchors.panel}`}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      data-anchor-place={isSheet ? undefined : 'below-start'}
+      data-anchor-place={isSheet || word ? undefined : 'below-start'}
       {...popoverProps}
       {...closingProps}
       onKeyDown={(event) => {
@@ -158,6 +166,7 @@ export default function AxisDropdown({
         value={query}
         onChange={(event) => { setQuery(event.target.value); }}
       />
+      {word?.actions}
       <ul className={styles.menuList} role="list">
         <li>
           <button
@@ -167,8 +176,8 @@ export default function AxisDropdown({
             aria-pressed={randomActive}
             onClick={onPickRandom}
           >
-            <I.dice />
-            <span className={styles.menuName}>Random</span>
+            {word ? <I.lock /> : <I.dice />}
+            <span className={styles.menuName}>{word ? word.locked ? 'Unlock' : 'Lock' : 'Random'}</span>
             {randomActive ? <span className={styles.menuCheck}><I.check /></span> : null}
           </button>
         </li>

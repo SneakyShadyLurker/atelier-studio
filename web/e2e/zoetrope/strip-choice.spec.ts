@@ -278,12 +278,12 @@ test('loading a new scope keeps the previous front and leaves the desk folded', 
   const held = await page.evaluateHandle(() => {
     const original = window.fetch.bind(window);
     const state = { release: (): void => { throw new Error('No request to release'); }, unfolded: false };
-    const composer = document.querySelector('#atelier-composer');
-    if (!composer?.hasAttribute('data-collapsed')) throw new Error('Expected the docked Composer');
+    const composer = document.querySelector('[data-desk]');
+    if (composer?.getAttribute('data-source') !== 'front') throw new Error('Expected the front picture');
     const observer = new MutationObserver(() => {
-      if (!composer.hasAttribute('data-collapsed')) state.unfolded = true;
+      if (document.querySelector('[data-desk][data-source="draft"], [data-desk] textarea, #atelier-composer:not([data-desk])')) state.unfolded = true;
     });
-    observer.observe(composer, { attributes: true, attributeFilter: ['data-collapsed'] });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-source'] });
     window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
       const [input] = args;
       const url = input instanceof Request ? input.url : String(input);
@@ -299,8 +299,11 @@ test('loading a new scope keeps the previous front and leaves the desk folded', 
   await expect(page.locator('[data-stale] [data-strip]')).toBeVisible();
   expect(await held.evaluate(value => value.unfolded)).toBe(false);
   await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await expect(page.locator('[data-desk]')).toHaveAttribute('data-source', 'front');
   await held.evaluate(value => { value.release(); });
   await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
+  await expect(page.locator('[data-desk]')).toHaveAttribute('data-source', 'front');
+  expect(await held.evaluate(value => value.unfolded)).toBe(false);
 });
 
 test('a followed arrival returns keyboard focus when Cancel goes away', async ({ page }) => {
@@ -364,3 +367,20 @@ for (const state of ['finished', 'failed']) {
     await expect(strip(page)).toHaveAttribute('data-rest', latest);
   });
 }
+
+test('a late acceptance keeps the word menu on the picture being read', async ({ page }) => {
+  await start(page, '&fork=words');
+  await queue(page, 'following');
+  const word = page.getByRole('spinbutton', { name: 'lighting' });
+  await word.press('Enter');
+  const filter = page.getByRole('dialog').getByRole('textbox');
+  await filter.fill('light');
+  await queue(page, 'accepted');
+  await expect(strip(page).locator('[data-tile="queued-tile"]')).toBeAttached();
+  await expect(strip(page)).toHaveAttribute('data-rest', latest);
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveValue('light');
+  await page.keyboard.press('Escape');
+  await expect(word).toBeFocused();
+  await expect(action(page, 'Newer pictures')).toBeVisible();
+});

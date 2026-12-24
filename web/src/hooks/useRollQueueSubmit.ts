@@ -3,6 +3,7 @@ import {
   MAX_PROMPT_CHARS,
   type GenerateRequest,
   type Model,
+  type PromptLibraryResponse,
   type Ratio,
   type VideoDurationFrames,
 } from '@atelier/shared';
@@ -20,6 +21,8 @@ import {
   useAtelierStore,
 } from '../store/atelier';
 import { isAbortError } from '../lib/abort';
+import { quoteBraces } from '../lib/literalText';
+import { commitRoll, draftForSentence, type ShownSentence } from '../lib/commitRoll';
 import { resolveComposerPrompt, type ComposerLibrary } from '../lib/resolveComposerPrompt';
 import {
   AI_FILL_BATCH_MAX,
@@ -31,7 +34,7 @@ import { nextSeed } from '../lib/seed';
 import { UNCERTAIN_SUBMISSION_NOTICE } from '../lib/errorCopy';
 import { beginInFlight, inFlightRollIds, insertWaitingRoll, settleInFlight } from '../lib/rollQueuePersist';
 import { composerRoll, makeSubmissionRequest } from '../lib/rollQueueSubmit/request';
-import { enhanceFieldsOf, prepareItem } from '../lib/rollQueueSubmit/prepare';
+import { enhanceFieldsOf, hasFill, prepareItem } from '../lib/rollQueueSubmit/prepare';
 import { runCoalescedFlush } from '../lib/rollQueueSubmit/coalesced';
 import {
   admitPrepared,
@@ -74,15 +77,25 @@ interface UseRollQueueSubmitArgs {
   setComposerExpanded: (expanded: boolean) => void;
   // Prompt-library data for resolving {{var::}} in hand-typed prompts; undefined
   // when the library is gated (macros still resolve, var lists stay verbatim).
-  library: ComposerLibrary | undefined;
+  library: (ComposerLibrary & Partial<Pick<PromptLibraryResponse, 'templates'>>) | undefined;
   // True while an ENTITLED user's library is still loading (data not yet
   // fetched, not gated). Resolving {{var::}} in this window would draw from
   // empty lists and leak the raw token to the model, so we block instead.
   libraryPending: boolean;
 }
 
+// A press on a past batch creates the draft and submits it in the same
+// event. React has not had a turn to refresh the old draft's settings.
+export interface SentenceTarget {
+  readonly model: Model;
+  readonly ratio: Ratio;
+  readonly duration: VideoDurationFrames | undefined;
+}
+
 interface UseRollQueueSubmitResult {
+  submitSentence: (shown: ShownSentence, enhance?: boolean, target?: SentenceTarget) => void;
   submitDraft: () => void;
+  resumeQueue: (target?: SentenceTarget, retryId?: string) => void;
   /**
    * An Enhance press: the composer prompt resolved with a fresh roll, filled,
    * rewritten through /enhance-prompt, then submitted. The draft is untouched.
@@ -100,6 +113,8 @@ interface UseRollQueueSubmitResult {
 }
 
 interface SubmitDraftOptions {
+  readonly shown?: ShownSentence;
+  readonly target?: SentenceTarget | undefined;
   readonly preparedRequest?: GenerateRequest;
   /**
    * Works only the queue: an internal restart of work already submitted, or
@@ -107,6 +122,10 @@ interface SubmitDraftOptions {
    * whatever the composer now shows.
    */
   readonly queueOnly?: boolean;
+  /** A press on Resume in the queue, distinct from automatic restarts and retry toasts. */
+  readonly explicitResume?: boolean;
+  /** Specific refused rows on Try again or Retry, never the open draft. */
+  readonly retryIds?: ReadonlySet<string>;
   /** Buffered presses to flush, each with its own settings and turn. */
   readonly coalescedItems?: readonly BufferedFireItem[];
   /** The feed pin of the press an internal restart continues. */
@@ -126,9 +145,9 @@ interface SubmitDraftOptions {
 
 export function useRollQueueSubmit({
   draft,
-  effectiveModel,
-  effectiveRatio,
-  effectiveDuration,
+  effectiveModel: defaultModel,
+  effectiveRatio: defaultRatio,
+  effectiveDuration: defaultDuration,
   generate,
   fireGenerate,
   addToast,
@@ -136,7 +155,6 @@ export function useRollQueueSubmit({
   library,
   libraryPending,
 }: UseRollQueueSubmitArgs): UseRollQueueSubmitResult {
-  const effectiveModelId = effectiveModel?.id ?? '';
   const draftPropRef = useRef(draft);
   useLayoutEffect(() => { draftPropRef.current = draft; }, [draft]);
   // Controller for the in-progress drain, so the Stop button can abort it from
@@ -154,11 +172,17 @@ export function useRollQueueSubmit({
   // invalid composer) leaves them queued whoever joins, as it always has.
   const drainLibraryRef = useRef<RollSubmission | null>(null);
   const drainEnhanceOnlyRef = useRef(false);
+  const drainSelection = useRef<{
+    paused: Set<string>;
+    allowed: Set<string>;
+    again: Set<string>;
+  } | null>(null);
   // Plain Generate presses not yet finished, by press key, with their settings.
-  const libraryPressesRef = useRef(new Map<string, RollSubmission>());
+  const libraryPressesRef = useRef(new Map<string, { submission: RollSubmission; queued: string[] }>());
   // Explicit Resume may adopt a capacity-held replay, but only after its
   // current POST answers. Interrupt backoff and hand off this one owner.
   const standaloneAdmissionRef = useRef<{
+    key: string;
     controller: AbortController;
     settled: Promise<void>;
   } | null>(null);
@@ -237,20 +261,46 @@ export function useRollQueueSubmit({
   const submitDraftAsync = useCallback(async (options: SubmitDraftOptions = {}) => {
     // One idempotency key per press, minted before any await. A coalesced item
     // already carries the key its own press minted.
+    const effectiveModel = options.target?.model ?? defaultModel;
+    const effectiveModelId = effectiveModel?.id ?? '';
+    const effectiveRatio = options.target?.ratio ?? defaultRatio;
+    const effectiveDuration = options.target ? options.target.duration : defaultDuration;
     const pressKey = crypto.randomUUID();
     const queueOnly = options.queueOnly === true;
     const preparedRequest = options.preparedRequest;
     const { coalescedItems } = options;
     const store = useAtelierStore.getState;
-    const currentDraft = draftPropRef.current ?? store().draft;
+    const currentDraft = options.target || options.shown ? store().draft : draftPropRef.current ?? store().draft;
+    // A replay can still own an unanswered POST. Never bind a sweep added
+    // during that wait to settings from before the reader queued it.
+    const deskSweeps = new Set((!queueOnly || options.explicitResume) && !coalescedItems
+      ? store().draft.rollQueue.filter(roll => roll.awaitingPress).map(roll => roll.id) : []);
     // Clear or a template switch retires this press, including while Resume
     // waits to adopt a standalone replay's unanswered POST.
     const pressEpoch = store().queueEpoch;
+    // A row retry grants no permission to send older paused work. New
+    // presses can still join the owner while this one is running.
+    const { retryIds } = options;
+    const allowed = new Set(retryIds);
+    const pausedRows = new Set<string>();
+    if (retryIds) {
+      for (const roll of store().draft.rollQueue) if (!allowed.has(roll.id)) pausedRows.add(roll.id);
+      // Another Generate can already have committed a sweep, but still
+      // be waiting for an earlier press to receive its answer.
+      for (const press of libraryPressesRef.current.values()) {
+        for (const id of press.queued) pausedRows.delete(id);
+      }
+    }
+    const requested = (roll: QueuedRoll) => roll.heldForRetry ? allowed.has(roll.id) : !pausedRows.has(roll.id);
     // Resume and a press behind a stopped drain can wait without holding
     // an admission turn. A lost receipt pauses those waiters too.
     const { paused } = sequencer.snapshot();
     const standalone = queueOnly ? standaloneAdmissionRef.current : null;
     if (standalone) {
+      // A stale Retry must not stop another press. When taking over
+      // backoff, include that live replay but leave older work paused.
+      if (retryIds && !store().draft.rollQueue.some(roll => retryIds.has(roll.id))) return;
+      pausedRows.delete(standalone.key);
       const resumeController = new AbortController();
       pressControllersRef.current.add(resumeController);
       standalone.controller.abort();
@@ -283,14 +333,27 @@ export function useRollQueueSubmit({
       if (state.view.kind !== 'unsorted') state.setView(APP_VIEW_UNSORTED);
       if (state.q !== '' && state.q === qAtPress) state.setQ('');
     });
+    const picker = store().promptPickerDraft;
+    const lockedSeed = picker.lockSeed ? picker.seed : null;
+    const shown = options.shown;
+    const committed = shown ? commitRoll(shown, currentDraft, library?.templates, lockedSeed) : null;
+    if (shown && (!committed || effectiveModel?.supportsI2V)) {
+      addToast('The prompt changed. Try again.', 'soft');
+      return;
+    }
+    // A layout is reusable only for the sentence it was previewed against.
+    // Resume has no active sentence. Bind the mode on the desk even if
+    // the preview was made for resolved words and the draft holds tokens.
+    const pressDraft = committed || options.target
+      ? draftForSentence(currentDraft, committed?.text ?? currentDraft.prompt) : currentDraft;
     const { prompt: draftPrompt, provenance: _draftProvenance, seed: capturedSeed, idempotencyKey: _capturedKey, ...pressRequest } = preparedRequest ?? toGenerateRequest(
-      currentDraft,
+      pressDraft,
       effectiveModelId,
       effectiveRatio,
       effectiveModel,
       effectiveDuration,
     );
-    const activePrompt = queueOnly ? '' : draftPrompt.trim();
+    const activePrompt = queueOnly ? '' : (shown?.body ?? draftPrompt).trim();
     const motionFields: MotionFields = {
       ...(currentDraft.i2vSourcePrompt ? { sourcePrompt: currentDraft.i2vSourcePrompt } : {}),
       ...(effectiveDuration !== undefined ? { durationFrames: effectiveDuration } : {}),
@@ -302,7 +365,6 @@ export function useRollQueueSubmit({
       } : {}),
     };
     const effectiveCap = effectiveModel?.maxCountPerBatch;
-    const picker = store().promptPickerDraft;
     const wantsMotion = preparedRequest === undefined && effectiveModel?.promptFormat === 'h3-motion';
     // Enhance is an image action: a replay is never rewritten again, and a
     // motion model formats its own prompt instead.
@@ -317,7 +379,7 @@ export function useRollQueueSubmit({
     if (activeIdeogram) pressRequest.ideogram = ideogramSettings(activeIdeogram);
     const activeMoss = preparedRequest === undefined ? pressRequest.moss : undefined;
     if (activeMoss) {
-      if (wantsEnhance || activeMoss.plan) delete pressRequest.moss;
+      if (wantsEnhance || (activeMoss.plan && !options.target && !committed)) delete pressRequest.moss;
       else pressRequest.moss = { mode: activeMoss.mode };
     }
     const submission: RollSubmission = {
@@ -325,7 +387,7 @@ export function useRollQueueSubmit({
         ...pressRequest,
         count: preparedRequest === undefined && effectiveCap !== undefined && pressRequest.count > effectiveCap ? effectiveCap : pressRequest.count,
       },
-      lockedSeed: preparedRequest === undefined ? (picker.lockSeed ? picker.seed : null) : capturedSeed ?? null,
+      lockedSeed: preparedRequest === undefined ? (committed ? committed.lockedSeed : lockedSeed) : capturedSeed ?? null,
       wantsMotion,
       motionFields: preparedRequest === undefined ? motionFields : {},
       ...(preparedRequest === undefined ? {} : { prepared: true as const }),
@@ -357,10 +419,20 @@ export function useRollQueueSubmit({
       && effectiveModel?.supportsI2V !== true
       && !requiresKey
       && canSubmitDraft(currentDraft, effectiveModel);
+    // Only a new user press may submit desk sweeps. Bind before waking a
+    // running pump so an earlier press cannot supply its own references.
+    if (libraryRollsBindable && deskSweeps.size) {
+      const rollQueue = store().draft.rollQueue.map(roll => {
+        if (!roll.awaitingPress || !deskSweeps.has(roll.id)) return roll;
+        const { awaitingPress: _held, ...ready } = roll;
+        return { ...ready, submission };
+      });
+      store().setDraft({ rollQueue });
+    }
     // Historical replay never resumes paused work, even when old rolls carry
     // bound settings. It joins an active owner, or admits only its own click.
-    const canTake = (roll: QueuedRoll): boolean => preparedRequest === undefined
-      && (roll.submission !== undefined || libraryRollsBindable);
+    const canTake = (roll: QueuedRoll): boolean => preparedRequest === undefined && requested(roll)
+      && (roll.submission !== undefined || (!roll.awaitingPress && libraryRollsBindable));
     // Snapshot the queue from the LIVE store, not the closed-over draft prop, so
     // a rapid double-submit can't re-fire rolls the first invocation already
     // cleared (the prop closure would still show the stale, full queue). A
@@ -370,6 +442,7 @@ export function useRollQueueSubmit({
     const queuedRolls = byok
       ? (effectiveModel?.supportsI2V === true ? [] : liveQueue.filter((roll) => roll.submission === undefined))
       : liveQueue.filter(canTake);
+    if (retryIds && !queuedRolls.some(roll => retryIds.has(roll.id) || standalone?.key === roll.id)) return;
     // Each item is either a queued roll (with its own provenance) or the active
     // draft prompt (with the draft's provenance). Map over the structured rolls,
     // not bare strings, so per-roll provenance survives to the wire. Queued rolls
@@ -379,6 +452,7 @@ export function useRollQueueSubmit({
       key: r.id,
       text: r.text,
       provenance: r.provenance,
+      ...(r.resolved ? { resolved: r.resolved } : {}),
     }));
 
     // The actionable ai-fill failure message for the HEAD item (see
@@ -447,8 +521,7 @@ export function useRollQueueSubmit({
     // It pins the feed as the press whose work it continues would.
     // A restart that continues an Enhance press keeps that press's limit: it
     // takes only rolls carrying their own settings (`restrict`). A flush names
-    // the limit per buffered press; a toast action is the user's own queue
-    // press and works the whole queue.
+    // the limit per buffered press. Toast actions carry their own selection.
     const ensureDrain = (pin: () => void = pinFeedScope, restrict: boolean = boundOnly) => {
       if (owned() && !store().draining) {
         void submitDraftAsyncRef.current({ queueOnly: true, pinFeedScope: pin, ...(restrict ? { boundOnly: true } : {}) });
@@ -503,29 +576,44 @@ export function useRollQueueSubmit({
     if (preparedRequest !== undefined) {
       activeItem = { key: pressKey, text: preparedRequest.prompt, provenance: preparedRequest.provenance, submission };
     } else if (activePrompt.length > 0) {
-      if (libraryPending && (activePrompt.includes('{{var::') || hasAiFillTokens(activePrompt))) {
+      const liveTokens = libraryPending && shown ? quoteBraces(shown.body, shown.roll.literal)?.body ?? activePrompt : activePrompt;
+      if (libraryPending && (liveTokens.includes('{{var::') || hasAiFillTokens(liveTokens))) {
         addToast('Prompt Library still loading — try again in a moment.', 'soft');
       } else {
-        const resolved = resolveComposerPrompt(activePrompt, library, nextSeed());
+        // A pictured I2V script may contain literal template grammar.
+        const literalMotion = options.target?.model.supportsI2V && effectiveModelId === currentDraft.forkModelId
+          && currentDraft.forkMotionScript === activePrompt;
+        const resolved = shown?.sentence ?? (literalMotion ? { text: activePrompt, warnings: [] }
+          : resolveComposerPrompt(activePrompt, library, nextSeed()));
         if (resolved.warnings.length > 0) {
           addToast(resolved.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
         }
         const resolvedText = resolved.text.trim();
         // Static skeleton only (aiFillMeasuredLength); the FINAL filled text is
         // re-checked post-fill and server-side.
-        const measuredLength = aiFillMeasuredLength(resolvedText);
+        const measuredLength = committed?.length ?? aiFillMeasuredLength(resolvedText);
         if (measuredLength > MAX_PROMPT_CHARS) {
           addToast(`Prompt is too long after expanding tokens — ${measuredLength} / ${MAX_PROMPT_CHARS} chars.`, 'error');
         } else if (resolvedText.length > 0) {
-          const bound = activeIdeogram && resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? {
+          const layoutMatches = committed ? committed.resolved === true
+            : resolvedText === activePrompt && !hasAiFillTokens(activePrompt);
+          const picturedScript = wantsMotion && options.target && currentDraft.forkModelId === effectiveModelId
+            && currentDraft.forkMotionScript === resolvedText && (!committed || committed.resolved === true);
+          const bound = picturedScript ? { ...submission, wantsMotion: false }
+            : activeIdeogram && layoutMatches ? {
             ...submission, request: { ...submission.request, ideogram: activeIdeogram },
           } : activeMoss && !wantsEnhance ? {
             ...submission, request: {
               ...submission.request,
-              moss: resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? activeMoss : { mode: activeMoss.mode },
+              moss: layoutMatches ? activeMoss : { mode: activeMoss.mode },
             },
           } : submission;
-          activeItem = { key: pressKey, text: resolvedText, provenance: currentDraft.provenance, submission: bound };
+          activeItem = {
+            key: pressKey, text: resolvedText, submission: bound,
+            provenance: committed ? committed.provenance : currentDraft.provenance,
+            ...(committed ? { resolved: committed.resolved } : literalMotion ? { resolved: true } : {}),
+          };
+          if (committed) store().setDraft({ roll: committed.next });
         } else {
           // Non-empty raw prompt that resolved to nothing (comment / noop only).
           addToast('Prompt resolved to empty — nothing to generate.', 'soft');
@@ -548,7 +636,7 @@ export function useRollQueueSubmit({
     // now, or starts meanwhile, binds them to this press's settings from then
     // on, so they never wait for a further press behind an Enhance retry.
     if (libraryRollsBindable && !queueOnly) {
-      libraryPressesRef.current.set(pressKey, submission);
+      libraryPressesRef.current.set(pressKey, { submission, queued: queuedRolls.map(roll => roll.id) });
       if (store().draining && drainEnhanceOnlyRef.current && drainLibraryRef.current === null) {
         drainLibraryRef.current = submission;
         // The lift changes what the drain may take, not the queue it watches.
@@ -558,19 +646,61 @@ export function useRollQueueSubmit({
         if (queue.some((roll) => roll.submission === undefined)) store().setDraft({ rollQueue: [...queue] });
       }
     }
+    // What the head of a drain this press starts follows, fixed now, before
+    // any wait: the rolls queued or still held by a stopped drain (its
+    // in-flight copies), and earlier presses not yet finished, which a
+    // capacity refusal may requeue later. Rolls stashed while this press waits
+    // for its turn or for that drain to settle go after its head.
+    const queuedBeforeHead: ReadonlySet<string> = new Set(byok || activeItem === null ? [] : [
+      ...inFlightRollIds(),
+      ...liveQueue.map((roll) => roll.id),
+      ...earlierPressKeys,
+    ]);
     let savedFill = false;
     // Keep the original seed, settings and identity if this page reloads
     // while waiting for an earlier POST or this submission's receipt.
     const savePendingFill = (item: FireItem, after: ReadonlySet<string>) => {
       const request = item.submission?.request;
-      const localFill = item.submission?.queueAiFill && hasAiFillTokens(stripCardNotesToken(item.text));
+      const localFill = item.submission?.queueAiFill && hasFill(item);
       if ((!request?.aiFill && !request?.retryAiFillBatchId && !localFill) || !live()) return false;
       waitingAfter = after;
       beginInFlight([composerRoll(item)], after);
       return true;
     };
+    // The desk already shows the next variation. Until admission takes
+    // ownership, Stop must return this one, including any paid fill, to
+    // its original position. A sent POST owns its own recovery instead.
+    let unsent: FireItem | null = null;
+    // Keep a reload copy from the press until the POST takes ownership.
+    // A server-side fill already has a longer-lived receipt copy.
+    let savedUnsent = false;
+    const rememberUnsent = (item: FireItem | null) => {
+      unsent = item;
+      if (item && committed && !savedFill && live()) {
+        beginInFlight([composerRoll(item)], queuedBeforeHead);
+        savedUnsent = true;
+      } else if (!item && savedUnsent) {
+        if (!savedFill) settleInFlight([pressKey]);
+        savedUnsent = false;
+      }
+    };
+    const holdRefused = (item: FireItem | null = unsent) => {
+      if (!committed || !item || !owned()) return;
+      const held = { ...composerRoll(item), heldForRetry: true as const };
+      store().setDraft({ rollQueue: insertWaitingRoll(store().draft.rollQueue, held, queuedBeforeHead) });
+    };
+    const keepOnStop = (item: FireItem) => {
+      if (!committed) return;
+      rememberUnsent(item);
+      pressController.signal.addEventListener('abort', () => {
+        if (!unsent || !owned()) return;
+        waitingAfter = queuedBeforeHead;
+        enqueue(unsent, true);
+      }, { once: true });
+    };
     const finishPress = () => {
-      if (savedFill) settleInFlight([pressKey]);
+      unsent = null;
+      if (savedFill || savedUnsent) settleInFlight([pressKey]);
       libraryPressesRef.current.delete(pressKey);
       pressControllersRef.current.delete(pressController);
       unfinishedPressKeysRef.current.delete(pressKey);
@@ -588,7 +718,7 @@ export function useRollQueueSubmit({
       && queuedRolls.length === 0
       && activeItem !== null
       && library !== undefined
-      && hasAiFillTokens(stripCardNotesToken(activeItem.text))
+      && hasFill(activeItem)
     ) {
       const now = Date.now();
       if (coalescedItemsRef.current.length === 0) coalesceFirstAtRef.current = now;
@@ -605,8 +735,11 @@ export function useRollQueueSubmit({
       // also ends the press's upload hold.
       const turn = sequencer.reserve();
       pressControllersRef.current.add(pressController);
+      keepOnStop(activeItem);
       coalescedItemsRef.current.push({
         item: activeItem,
+        rememberUnsent,
+        holdRefused,
         settle,
         turn: {
           ready: turn.ready,
@@ -641,16 +774,6 @@ export function useRollQueueSubmit({
     // Non-BYOK, NO QUEUE: prepared at once, then POSTed at this press's turn.
     const direct = !byok && !queueOnly && queuedRolls.length === 0
       && !store().draining && drainSettledRef.current === null;
-    // What the head of a drain this press starts follows, fixed now, before
-    // any wait: the rolls queued or still held by a stopped drain (its
-    // in-flight copies), and earlier presses not yet finished, which a
-    // capacity refusal may requeue later. Rolls stashed while this press waits
-    // for its turn or for that drain to settle go after its head.
-    const queuedBeforeHead: ReadonlySet<string> = new Set(byok || activeItem === null ? [] : [
-      ...inFlightRollIds(),
-      ...liveQueue.map((roll) => roll.id),
-      ...earlierPressKeys,
-    ]);
     // Every direct press takes a turn, and so does any press made while turns
     // are still held: it must not pass an earlier press that is preparing or
     // waiting for its answer. A queue-only press takes ownership immediately
@@ -664,6 +787,29 @@ export function useRollQueueSubmit({
     // saturated the enhance pool in the silent-drop incident. The running drain
     // re-reads the LIVE queue every pass, so this press's resolved composer item
     // can join it without starting a parallel owner.
+    // A later Generate or Resume grants the running retry permission
+    // to take the rows on the button. A retry or a replay never does.
+    const current = store().draining ? drainSelection.current : null;
+    if (current && retryIds) {
+      // Keep one pump. A new Try again can arrive while a different
+      // accepted picture is streaming, including a retry of a prior refusal.
+      for (const roll of store().draft.rollQueue) {
+        if (!retryIds.has(roll.id)) continue;
+        current.allowed.add(roll.id);
+        current.paused.delete(roll.id);
+        current.again.add(roll.id);
+      }
+      store().setDraft({ rollQueue: [...store().draft.rollQueue] });
+      finishPress();
+      return;
+    }
+    if (current?.paused.size && !byok && !boundOnly
+      && !preparedRequest && (!queueOnly || options.explicitResume)) {
+      current.paused.clear();
+      if (libraryRollsBindable) drainLibraryRef.current = submission;
+      // With no new head there would be no insertion to wake the pump.
+      if (!activeItem) store().setDraft({ rollQueue: [...store().draft.rollQueue] });
+    }
     if (!byok && turn === null && store().draining) {
       if (activeItem !== null) {
         joinDrain(activeItem);
@@ -754,7 +900,7 @@ export function useRollQueueSubmit({
         let savedRetry = false;
         const handoffController = new AbortController();
         const standaloneSettled = Promise.withResolvers<undefined>();
-        const standaloneOwner = { controller: handoffController, settled: standaloneSettled.promise };
+        const standaloneOwner = { key: replayItem.key, controller: handoffController, settled: standaloneSettled.promise };
         standaloneAdmissionRef.current = standaloneOwner;
         const unsubscribe = useAtelierStore.subscribe((state) => {
           if (state.queueEpoch !== pressEpoch) epochController.abort();
@@ -810,7 +956,8 @@ export function useRollQueueSubmit({
         savedFill = savePendingFill(activeItem, queuedBeforeHead);
         let head: SingleFillOutcome;
         try {
-          head = await prepareItem(prepareContext(pressController.signal), activeItem);
+          keepOnStop(activeItem);
+          head = await prepareItem({ ...prepareContext(pressController.signal), onFilled: rememberUnsent }, activeItem);
         } catch (error) {
           // Retired by Stop or unmount mid-preparation: nothing is sent.
           if (isAbortError(error)) return;
@@ -820,8 +967,10 @@ export function useRollQueueSubmit({
         // The working state covers preparation, not the wait for earlier presses.
         endResolvingOnce();
         await turnOrAbort(turn, pressController.signal);
-        // Stop, Clear or a template switch since the press: nothing is sent or queued.
+        // Stop has already saved the unsent variation. Clear or unmount discards it.
         if (!live()) return;
+        if (head === null || 'preserve' in head) holdRefused();
+        rememberUnsent(null);
         if (head === null) { addToast(fillError.message ?? "Couldn't prepare the prompt — nothing to generate.", 'error'); return; }
         if ('preserve' in head) return;                                    // quota: toast already shown
         if (turn.paused() && !store().draining) {
@@ -844,7 +993,7 @@ export function useRollQueueSubmit({
         // A saved press joining a drain already counts toward the cap, even
         // when server preparation leaves the text unchanged.
         const paid = savedFill || head.text !== stripCardNotesToken(activeItem.text);
-        const admitted = await admitPrepared(admission, { item: head, paid });
+        const admitted = await admitPrepared(admission, { item: head, paid, holdRefused });
         // A press Stop retired after its POST was sent stays queued, as a
         // stopped drain leaves its rolls, for the next press.
         if (admitted === 'queued') {
@@ -857,10 +1006,19 @@ export function useRollQueueSubmit({
         return;
       }
 
-      // The pump has not taken this head yet. Persist its exact local fill
-      // while an earlier turn or a stopped drain still owns admission.
-      if (activeItem && (turn ?? drainSettledRef.current)) savedFill = savePendingFill(activeItem, queuedBeforeHead);
-      if (savedFill && activeItem) {
+      // A frozen sentence is no longer in the field. Keep it in press
+      // order even before the pump can take it. Leave preparation to the
+      // pump so a stopped press never starts an extra writer request.
+      const waiting = turn ?? drainSettledRef.current;
+      const waitingSentence = waiting && activeItem?.resolved !== undefined ? activeItem : null;
+      if (waitingSentence) {
+        waitingAfter = queuedBeforeHead;
+        beginInFlight([composerRoll(waitingSentence)], queuedBeforeHead);
+        savedFill = true;
+      } else if (activeItem && waiting) {
+        savedFill = savePendingFill(activeItem, queuedBeforeHead);
+      }
+      if (savedFill && activeItem && !waitingSentence) {
         const prepared = await prepareItem(prepareContext(pressController.signal), activeItem);
         if (!live()) return;
         if (prepared && 'text' in prepared) {
@@ -870,18 +1028,21 @@ export function useRollQueueSubmit({
       }
       if (turn !== null) {
         await turnOrAbort(turn, pressController.signal);
-        // Stop, Clear or a template switch meanwhile discards this press, as it
-        // would the head of a running drain.
-        if (!live()) return;
+        if (!live()) {
+          // Stop keeps the press. Clear and template switches revoke ownership.
+          if (waitingSentence) enqueue(waitingSentence, true);
+          return;
+        }
       }
 
       // ── Non-BYOK with a QUEUE: the durable single-owner drain (pump.ts) ──
       const previousDrain = !store().draining && !paused() ? drainSettledRef.current : null;
       if (previousDrain) {
         await turnOrAbort({ ready: previousDrain }, pressController.signal);
-        // Clear or a template switch meanwhile discards this press, as it would
-        // the head of a running drain.
-        if (!live()) return;
+        if (!live()) {
+          if (waitingSentence) enqueue(waitingSentence, true);
+          return;
+        }
       }
       // Transfer the saved head exactly once. It already counts towards
       // admission and must not be refused for taking its own last slot.
@@ -905,10 +1066,12 @@ export function useRollQueueSubmit({
       const drainController = new AbortController();
       drain.controller = drainController;
       drainAbortRef.current = drainController;
+      const again = new Set<string>();
+      drainSelection.current = { paused: pausedRows, allowed, again };
       drainEnhanceOnlyRef.current = boundOnly;
       drainLibraryRef.current = libraryRollsBindable
         ? submission
-        : boundOnly ? [...libraryPressesRef.current.values()].at(-1) ?? null : null;
+        : boundOnly ? [...libraryPressesRef.current.values()].at(-1)?.submission ?? null : null;
       store().setDraining(true);
       // Presses behind this one now see the drain and join its queue.
       turn?.release();
@@ -925,13 +1088,14 @@ export function useRollQueueSubmit({
       let firstFired = false;
       await runDrainPump({
         signal: drainController.signal,
+        again,
         pendingHead: activeItem,
         queuedBeforeHead,
         prepareContext,
         makeRequest: makeReq,
         // Read every pass: a Generate press met while the drain runs lifts a
         // bound-only limit (drainLibraryRef).
-        canTake: (roll) => roll.submission !== undefined || drainLibraryRef.current !== null,
+        canTake: roll => requested(roll) && (roll.submission !== undefined || (!roll.awaitingPress && drainLibraryRef.current !== null)),
         get defaultSubmission() { return drainLibraryRef.current ?? undefined; },
         generate,
         addToast,
@@ -944,7 +1108,16 @@ export function useRollQueueSubmit({
           pinFeedScope();
           endResolvingOnce();
         },
-        submitQueueOnly: () => { void submitDraftAsyncRef.current({ queueOnly: true }); },
+        submitQueueOnly: failed => {
+          // Retry names the failed rows, not the press that opened the
+          // pump. Resume also includes unfinished work that joined it.
+          const selection = failed ?? (allowed.size
+            ? new Set(store().draft.rollQueue.filter(requested).map(roll => roll.id))
+            : undefined);
+          void submitDraftAsyncRef.current(selection
+            ? { queueOnly: true, boundOnly: true, retryIds: selection }
+            : { queueOnly: true });
+        },
       });
     } finally {
       endResolvingOnce();
@@ -955,6 +1128,7 @@ export function useRollQueueSubmit({
       if (drainAbortRef.current === drain.controller) {
         drainAbortRef.current = null;
         if (drain.controller) {
+          drainSelection.current = null;
           drainLibraryRef.current = null;
           drainEnhanceOnlyRef.current = false;
         }
@@ -966,10 +1140,9 @@ export function useRollQueueSubmit({
       }
     }
   }, [
-    effectiveModelId,
-    effectiveModel,
-    effectiveDuration,
-    effectiveRatio,
+    defaultModel,
+    defaultDuration,
+    defaultRatio,
     fireGenerate,
     generate,
     setComposerExpanded,
@@ -1001,6 +1174,13 @@ export function useRollQueueSubmit({
   // A Generate press starts a single-owner drain that works the whole queue. A
   // press while it is running adds the active composer item to that owner's live
   // queue instead of spawning an overlapping pass.
+  const submitSentence = useCallback((shown: ShownSentence, enhance = false, target?: SentenceTarget) => {
+    void submitDraftAsync(target?.model.supportsI2V ? { target } : { shown, enhance, target });
+  }, [submitDraftAsync]);
+  const resumeQueue = useCallback((target?: SentenceTarget, retryId?: string) => {
+    void submitDraftAsyncRef.current(retryId ? { queueOnly: true, boundOnly: true, retryIds: new Set([retryId]) }
+      : { queueOnly: true, explicitResume: true, target });
+  }, []);
   const submitDraft = useCallback(() => { void submitDraftAsync(); }, [submitDraftAsync]);
   const submitEnhanced = useCallback(() => { void submitDraftAsync({ enhance: true }); }, [submitDraftAsync]);
   // Feed actions must stay stable while the composer draft changes. Read the
@@ -1022,5 +1202,5 @@ export function useRollQueueSubmit({
     useAtelierStore.getState().setDraining(false);
   }, [retirePresses, abortCoalescedFlushes, discardCoalesced]);
 
-  return { submitDraft, submitEnhanced, submitPrepared, stopDraining, retryingPrepared };
+  return { submitDraft, submitSentence, resumeQueue, submitEnhanced, submitPrepared, stopDraining, retryingPrepared };
 }

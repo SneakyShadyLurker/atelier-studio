@@ -11,6 +11,7 @@ export interface FireItem {
   // same roll dedupes server-side. Never minted per request or per pass.
   readonly key: string;
   text: string;
+  readonly resolved?: Exclude<QueuedRoll['resolved'], undefined>;
   provenance: GenerateRequest['provenance'];
   /**
    * The settings of the press that made this item, carried like the key.
@@ -21,6 +22,9 @@ export interface FireItem {
 
 export interface BufferedFireItem {
   readonly item: FireItem;
+  /** Keep completed writer work through Stop, until admission takes over. */
+  readonly rememberUnsent?: (item: FireItem | null) => void;
+  readonly holdRefused?: (item?: FireItem) => void;
   /** Ends the press's "preparing" feedback. Idempotent. */
   readonly settle: () => void;
   /** The press's place in the POST order, reserved when it was made. */
@@ -217,6 +221,8 @@ export interface DrainPumpContext {
   readonly onFirstFire: () => void;
   /** Keep presses waiting for this answer paused until a fresh user action. */
   readonly onUncertain: () => void;
-  /** The Retry and Resume toast actions: a queue-only press. */
-  readonly submitQueueOnly: () => void;
+  /** Explicit retries joining this pump, consumed once per request. */
+  readonly again: Set<string>;
+  /** Retry names only the failed rolls. Resume continues eligible queued work. */
+  readonly submitQueueOnly: (failed?: ReadonlySet<string>) => void;
 }

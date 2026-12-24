@@ -112,10 +112,11 @@ interface StudioViewsProps {
   studio: Studio;
   collectionsPage?: ReactNode;
   strip?: ReactNode;
+  desk?: ReactNode;
   onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
 }
 
-export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }: StudioViewsProps) {
+export function StudioViews({ studio, collectionsPage, strip, desk, onChoosePicture }: StudioViewsProps) {
   const {
     promptLibrary, promptsEnabled, draftSettings, view, isViewPending, stageKey, stageNav,
     setComposerExpanded, composerResetKey, setComposerResetKey, canvasResetKey, modelsQuery,
@@ -166,7 +167,7 @@ export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }:
       <Suspense fallback={<LazyFallback label="Loading view" />}>
       {strip ? (
         <div className={styles.viewSwap} data-testid="feed" data-stale={isFeedStale || undefined}
-          inert={feedInert || isViewPending || undefined}>
+          inert={isViewPending || undefined}>
           <ErrorBoundary resetKeys={[canvasResetKey]} fallback={canvasErrorFallback}>
             {strip}
           </ErrorBoundary>
@@ -259,7 +260,7 @@ export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }:
       </>
       )}
       </Suspense>
-      {!strip && feedInert && (
+      {!strip && !desk && feedInert && (
         <button
           type="button"
           className={styles.composerScrim}
@@ -276,7 +277,7 @@ export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }:
             the Composer subtree and losing local interaction state.
           */}
           <ErrorBoundary resetKeys={[composerResetKey]} fallback={composerErrorFallback}>
-            <ViewTransition default="none" enter="composer-enter" exit="composer-exit" update={COMPOSER_FRAME_UPDATE}>
+            {desk ?? <ViewTransition default="none" enter="composer-enter" exit="composer-exit" update={COMPOSER_FRAME_UPDATE}>
             <ComposerDock
               models={models}
               modelById={modelById}
@@ -301,7 +302,7 @@ export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }:
               retryingPrepared={retryingPrepared}
               onRetryModels={onRetryModels}
             />
-            </ViewTransition>
+            </ViewTransition>}
           </ErrorBoundary>
         </>
       )}

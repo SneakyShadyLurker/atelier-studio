@@ -203,7 +203,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Keeps `id="atelier-composer"` for the skip link and `anchor-name: --atelier-composer` for toasts.
   - Accept: every message string in `Composer/index.tsx` has a place in the desk (checklist in the task's commit).
   - Covers: R19, R38. Depends on: T3.5. → verify: all `Composer.*` tests unedited, `composing.spec.ts`
-- [ ] **T3.7 The empty frame and hand-offs**
+- [x] **T3.7 The empty frame and hand-offs**
   - Files: new `web/src/zoetrope/strip/EmptyFrame.tsx`; `useEditFromTile`, `useAnimateFromTile`, `useExtendFromTile` (focus target only); `Shell.tsx` (the old Composer leaves the new look)
   - The frame takes the draft's ratio, shows its first reference, reads New or Draft, and accepts dropped images. Edit, Animate and Extend land there with the right field focused.
   - Covers: R11, R17, R19. Depends on: T3.6. → verify: `handoff.spec.ts`, `composer-typing` cases repeated for the desk in both engines
@@ -759,6 +759,14 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Checked the running preview at 360 × 640. Each of five tools had at least 44 px. Generate kept 104 px. Keyboard navigation reached Clear and Escape returned to More tools. The picture position and full prompt link now use the full row when the draft has no full prompt link of its own.
 - The first combined preview run passed 23 of 30. A hot update left two store instances, one imported with the update timestamp and one without. Both source cues passed in both engines after starting the preview with the complete fixture. A separate WebKit tap issue remained. The browser delivered touch down and up with id 0, then a click as mouse id 1. Accept a compatibility mouse click for a completed touch on the same button. Preserve the original pointer-down action, including the stale-press checks.
 - Both preview reruns passed all ten compact cases per engine, including a visual viewport reduced to 182 px. Integrated checks passed all 216 existing Composer tests across 11 files with 609 assertions, typecheck and changed-file lint. All 16 composing cases passed across Chromium and WebKit, including removal and reorder, Undo, Stop, Resume, template provenance, the writer note, paste, drop and keyboard return.
+
+#### T3.7 New and Line up
+
+- Keep the strip desk open. In Line up, one compact row restores the mounted editor. A separate Queue button opens the dialog in one press and leaves the desk folded. After Clear the absent queue trigger gives focus to Edit. An empty desktop editor folds on a picture press. Let the feed reserve hold the pressed picture in place through release. Use the same desk for both layouts.
+- Wait for a closing viewer to give up its focus trap before placing a handed-off image or clip in the draft. The New frame takes the draft ratio and accepts drops.
+- All 19 handoff unit tests passed with 79 assertions. Typecheck and changed-file lint passed. Both browsers passed the initial 48 handoff and typing cases. The native event logs exposed a problem despite the passing assertions. Playwright action snapshots waited for a deliberately held paint, causing ten Chromium update timeouts (4,451 to 4,802 ms).
+- Match the original typing probe by recording native events instead of action snapshots for the deliberately held updates only. Playwright requires this option at file scope, so move these nine cases to their own file. Keep every input and assertion. Require a recorded transition and reject native timeouts. All 34 typing cases passed again in 1.4 min, with ten held updates per engine and zero timeouts. Callback to update measured 4.8 to 33.1 ms in Chromium and 5 to 43 ms in WebKit. All 14 handoff cases passed on the same product code.
+- Inspected the running offline studio at 1440 × 900 and 360 × 640. An arrow press moved the front from the second picture to the first, kept the strip target focused and settled within 38 sampled frames. All six phone picture actions and the entire 104 px Generate button fit. A first check used the studio without a fill responder and produced no request to generate. With the writer fixture enabled, one press sent the locked lighting value and the completed fill. The new picture came to the front, the draft remained active and switching to Line up preserved the exact raw tokens with a single editor. Spotted a comma wrapping before its instruction on the phone.
 
 ## Discovered (not approved)
 

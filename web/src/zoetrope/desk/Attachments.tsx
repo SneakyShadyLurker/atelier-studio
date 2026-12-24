@@ -36,7 +36,7 @@ export function Attachments({ controls, desk }: { controls: ComposerController; 
   const action = isI2VMode ? i2vSourceUploadId ? 'Replace source still' : 'Add source still'
     : full ? 'Replace last reference' : 'Attach reference images';
   return <>
-    <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(true); }}
+    <button type="button" inert={desk.changing || undefined} aria-haspopup="dialog" aria-expanded={open} onClick={() => { setOpen(true); }}
       aria-label={isI2VMode ? caption + (i2vSourceUploadId ? ', selected' : '') + (status ? ', ' + status : '') : label}>
       {isI2VMode ? <>
         <span className={styles.sourceThumb} data-composing={composing || undefined}>

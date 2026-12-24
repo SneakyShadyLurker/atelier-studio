@@ -35,7 +35,7 @@ interface Props {
 export function Desk({ studio, editorReturn, picture, first, moving, source, intent, returnFocus, lineup, visitDraft, children }: Props) {
   const draft = source === 'draft' || !picture;
   const front = draft ? undefined : picture.batch;
-  const desk = useDesk(studio, front, intent, !!lineup);
+  const desk = useDesk(studio, front, intent, { lineup: !!lineup, moving });
   const { model, draft: displayed, shown, modelId, ratio, duration, refs, setEditing } = desk;
   const [preview, host] = useState<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -96,7 +96,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
   const sentence = controls.isI2VMode ? displayed.motionPrompt ?? '' : shown.sentence.text;
   return <div ref={root} id="atelier-composer" data-desk="" data-collapsed={lineup?.collapsed ? true : undefined} data-desk-batch={picture?.batch.id}
     data-source={draft ? 'draft' : 'front'} className={styles.desk}
-    data-drag={dragging || undefined} inert={!draft && moving || undefined}
+    data-drag={dragging || undefined}
     data-testid="composer-drop-surface"
     onDragOver={event => {
       if (!event.dataTransfer.types.includes('Files')) return;
@@ -118,7 +118,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
       if (!event.currentTarget.contains(event.relatedTarget)) controls.setComposerFocused(false);
     }}
     onKeyDown={event => {
-      if (event.defaultPrevented || isImeComposing(event) || event.repeat || !event.currentTarget.contains(event.target as Node)) return;
+      if (desk.changing || event.defaultPrevented || isImeComposing(event) || event.repeat || !event.currentTarget.contains(event.target as Node)) return;
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
         if (event.shiftKey) controls.enhanceFrom(controls.enhanceButtonRef);
@@ -162,7 +162,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
         event.currentTarget.focus({ preventScroll: true });
         controls.setQueueExpanded(true);
       }}>Queue ({controls.rollQueue.length})</button>}
-    <div className={styles.arrival}>{children}</div>
+    <div className={styles.arrival} inert={desk.changing || undefined}>{children}</div>
     {picture && <BatchRow key={picture.batch.id} studio={studio} picture={picture}
       first={first} moving={moving} editing={desk.editing} edit={draft ? undefined : edit} returnFocus={returnFocus} />}
     {draft && (desk.editing ? <SentenceEditor leave={() => {
@@ -173,12 +173,12 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
           });
         }} focusOnMount={!lineup} controls={controls} desk={desk} />
         : <DraftSentence prompt={sentence} edit={edit} />)}
-    <div className={styles.status}>
+    <div className={styles.status} inert={desk.changing || undefined}>
       <div ref={host} />
       <Readouts controls={controls} studio={studio} desk={desk} />
     </div>
     <SettingsLine controls={controls} studio={studio} desk={desk} />
-    <Tools controls={controls} studio={studio} desk={desk} resumeDraft={() => { intent('edit'); setEditing(true); }} />
-    <GenerateButton controls={controls} disabled={studio.retryingPrepared || !model} />
+    <Tools lineup={!!lineup} controls={controls} studio={studio} desk={desk} resumeDraft={() => { intent('edit'); setEditing(true); }} />
+    <GenerateButton changing={desk.changing} lineup={!!lineup} controls={controls} disabled={studio.retryingPrepared || !model} />
   </div>;
 }

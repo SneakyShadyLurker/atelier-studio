@@ -77,14 +77,18 @@ function keepDraft(draft: ComposerDraft, restore: () => void) {
   });
 }
 
-export function useDesk(studio: Studio, front: Batch | undefined, intent: (event: DeskEvent) => void, startEditing = false) {
+export function useDesk(studio: Studio, front: Batch | undefined, intent: (event: DeskEvent) => void,
+  { lineup = false, moving = false }: { lineup?: boolean; moving?: boolean } = {}) {
   const live = useAtelierStore(state => state.draft);
   const [seed] = useState(nextSeed);
   const { modelById, modelsQuery, promptLibrary } = studio;
   const library = promptLibrary.data;
   const refs = useReferences(front);
   const [warning, setWarning] = useState<string | null>(null);
-  const [editing, setEditing] = useState(startEditing);
+  const [editing, setEditing] = useState(lineup);
+  // Only actions tied to the front picture have to wait for the glide.
+  // Opening the draft and typing there never depend on the picture.
+  const changing = !!front && moving;
   const undo = useRef<string | null>(null);
   const draftRoll = useMemo(() => live.roll ?? rollFromPins(live.prompt, null, seed, {}), [live.roll, live.prompt, seed]);
   const source = useMemo(() => front && batchSentence(front, library), [front, library]);
@@ -111,6 +115,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
     undo.current = null;
   }
   function activate(event: DeskEvent) {
+    if (changing) return false;
     if (refs.pending || refs.error) {
       store().addToast(refs.error ? 'Check references again.' : 'Checking references…', 'soft');
       return false;
@@ -161,7 +166,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
     if (activate('setting')) run();
   }
   return {
-    draft, shown, library, model, modelId, ratio, duration, front,
+    draft, shown, library, model, modelId, ratio, duration, front, changing,
     editing: editing && !front, setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit,
     problem: settingError ?? (fork ? fork.warning : warning), refs,
   };

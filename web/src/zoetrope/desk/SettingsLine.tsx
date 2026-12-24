@@ -24,7 +24,7 @@ export function SettingsLine({ studio, desk, controls }: Props) {
     desk: { draft, open: () => desk.activate('setting') },
     modelId, ratio, prompt, chip: styles.choice,
   };
-  return <div className={styles.settings} role="group" aria-label="Generation settings">
+  return <div className={styles.settings} inert={desk.changing || undefined} role="group" aria-label="Generation settings">
     <span data-qualifier="">Make</span>
     {countLocked ? <span data-tip={model?.outputsVideo ? 'One clip at a time' : controls.isLocalPool ? 'One tile at a time' : 'One image per batch'}>one<span data-qualifier="">{model?.outputsVideo ? ' clip' : ' image'}</span></span>
       : <ChipSelect textClass={styles.choice} ariaLabel="Count" value={visibleCount}

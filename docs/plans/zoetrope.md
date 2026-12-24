@@ -778,6 +778,14 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Typecheck and lint passed. Of 3,594 web tests, 3,592 passed. The two failures caught the editing field using the monospace face and five layout rules coupling 44 px controls to width. The gate stopped before the build.
 - The editor now uses the interface face. Desk buttons and their tracks share one 44 px size across devices. The options list keeps the same minimum height on every screen. Both unchanged guard suites passed all 41 tests with 2,206 assertions.
 
+#### M3 gate and input corrections
+
+- The next static run, 3,594 web tests (66,652 assertions in 328 files, 126.06 s), build (2.77 s) and CSP verification passed. Chromium passed 236 of 238 in 16.7 min. WebKit reached case 216 before the session ended. Both showed the same two failures. This run did not pass the gate.
+- At 844 × 390 the toolbar intercepted a hover on the centre of its picture. Brought the short landscape layout forward from T4.3. As advised by Claude Code Opus 5.6 at xhigh, the strip takes the left side and the desk takes 45% on the right, with a 360 px minimum. Added the landscape width to the compact controls check.
+- The other trace showed New waiting behind the moving picture for almost a second. Follow the picture could change the room before editing began. With the same design guidance, keep New and the independent draft usable throughout motion. Lock only the picture actions until rest. The room still waits 250 ms and changes at most once per second.
+- A transfer check exposed lost Line up presses delivered to the document root during capture. Restored the existing modal-aware handling for Generate, Stop and Enhance in Line up only. A root click over the strip must never submit a picture. All six action cases initially failed across the two engines. Both strip safeguards passed. Four new glide probes also found that role queries match inert buttons. They now require the buttons to exist, check inert ancestry, try focusing each one and require focus to stay on the strip. Enter and Space must open the draft before release, and the caret must work after rest.
+- All 22 focused checks passed across Chromium and WebKit in 1.5 min, including both original failures with their original assertions.
+
 ## Discovered (not approved)
 
 (none yet)

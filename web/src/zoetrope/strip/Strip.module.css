@@ -195,3 +195,26 @@
   from { clip-path: inset(0 46%); }
   to { clip-path: inset(0); }
 }
+
+/* A short, wide viewport has room alongside the picture. Keep the
+   explanation with the picture and let the desk use the full height. */
+@media (width >= 768px) and (height < 510px) {
+  .page:not([data-archive]) {
+    grid-template-columns: minmax(0, 1fr) max(360px, 45%);
+    grid-template-rows: minmax(88px, 1fr) auto;
+    align-items: center;
+  }
+
+  .page:not([data-archive]) .strip {
+    grid-area: 1 / 1;
+    align-self: stretch;
+  }
+
+  .page:not([data-archive]) > [data-desk] {
+    grid-area: 1 / 2 / 3;
+  }
+
+  .page:not([data-archive]) > .reason {
+    grid-area: 2 / 1;
+  }
+}

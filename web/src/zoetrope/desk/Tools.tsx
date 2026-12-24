@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { useRootClickRescue } from '../../components/Composer/useRootClickRescue';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import type { Studio } from '../../app/useStudio';
 import PromptPicker from '../../components/PromptPicker';
@@ -14,13 +15,14 @@ import type { Desk } from './useDesk';
 import styles from './Compose.module.css';
 
 interface Props {
+  lineup: boolean;
   studio: Studio;
   desk: Desk;
   controls: ComposerController;
   resumeDraft: () => void;
 }
 
-export function Tools({ studio, desk, controls, resumeDraft }: Props) {
+export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
   const {
     promptPickerOpen, closePicker, openPicker, modelOptions, handleModelChange, rollQueue, canStop,
     enhanceFrom, enhanceButtonRef, enhanceWorking, canEnhanceNow, enhanceAvailable, textModelGate,
@@ -41,6 +43,11 @@ export function Tools({ studio, desk, controls, resumeDraft }: Props) {
     setMore(false);
     trigger.current?.focus({ preventScroll: true });
   };
+  const stop = useRef<HTMLButtonElement>(null);
+  useRootClickRescue([
+    { ref: stop, active: lineup && canStop, activate: () => { stop.current?.click(); } },
+    { ref: enhanceButtonRef, active: lineup && canEnhanceNow, activate: () => { enhanceButtonRef.current?.click(); } },
+  ]);
   return <div className={styles.tray}>
     <div className={styles.tools} data-desk-tools="">
       {desk.editing ? <button type="button" onClick={() => { desk.setEditing(false); }}>Done</button>
@@ -48,27 +55,27 @@ export function Tools({ studio, desk, controls, resumeDraft }: Props) {
           {(desk.front !== undefined || !storedDraft) && <button type="button" aria-label="Expand composer" data-tip="Edit your draft" onClick={resumeDraft}>
             {storedDraft ? <I.layers /> : <I.plus />}<span className={styles.wordLabel}>{desk.front && storedDraft ? 'Draft' : null}</span>
           </button>}
-          {(desk.front !== undefined || storedDraft) && <button type="button" aria-label="Edit prompt" data-edit-sentence=""
+          {(desk.front !== undefined || storedDraft) && <button type="button" aria-label="Edit prompt" data-edit-sentence="" inert={desk.changing || undefined}
             data-tip={desk.front ? 'Edit this picture’s prompt' : 'Edit your draft'} onClick={desk.edit}>
             {desk.front ? <><I.pencil className={styles.shortIcon} /><span className={styles.wordLabel}>Edit</span></> : <I.pencil />}
           </button>}
         </>}
       <Attachments desk={desk} controls={controls} />
       {promptPickerAvailable(studio.promptsEnabled, model) && <>
-        <button type="button" aria-haspopup="dialog" aria-expanded={promptPickerOpen}
+        <button type="button" inert={desk.changing || undefined} aria-haspopup="dialog" aria-expanded={promptPickerOpen}
           onClick={() => { if (promptPickerOpen) closePicker(); else openPicker(); }} aria-label="Templates"><I.library className={styles.shortIcon} /><span className={styles.wordLabel}>Templates</span></button>
         <PromptPicker open={promptPickerOpen} onClose={closePicker} onUseTemplate={desk.useTemplate}
           modelId={modelId} onModelChange={handleModelChange} modelOptions={modelOptions}
           targetContextLine={<span>{model?.name}, {ratio}, {controls.visibleCount} per prompt</span>} />
       </>}
-      <button ref={trigger} type="button" className={styles.moreTools} aria-expanded={more}
+      <button ref={trigger} type="button" inert={desk.changing || undefined} className={styles.moreTools} aria-expanded={more}
         aria-controls={id} aria-label="More tools" data-queued={rollQueue.length > 0 || canStop || undefined}
         onClick={() => {
           if (more) { close(); return; }
           setMore(true);
           requestAnimationFrame(() => { extra.current?.querySelector('button')?.focus({ preventScroll: true }); });
         }}><I.more /></button>
-      <div className={styles.extra} id={id} ref={extra} data-open={more} onKeyDown={event => {
+      <div className={styles.extra} inert={desk.changing || undefined} id={id} ref={extra} data-open={more} onKeyDown={event => {
         if (!more || child || event.nativeEvent.isComposing || event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
@@ -78,7 +85,7 @@ export function Tools({ studio, desk, controls, resumeDraft }: Props) {
         if (more && !child && next instanceof Node && !extra.current?.contains(next) && next !== trigger.current
           && !(next instanceof Element && next.closest('dialog, [role="dialog"]'))) setMore(false);
       }}>
-        {canStop && <button type="button" onClick={() => { close(); studio.stopDraining(); }}>Stop</button>}
+        {canStop && <button ref={stop} type="button" onClick={() => { close(); studio.stopDraining(); }}>Stop</button>}
         {enhanceAvailable && <button type="button" data-enhance="" aria-label="Enhance and generate" ref={enhanceButtonRef}
           aria-disabled={!canEnhanceNow || undefined} aria-busy={enhanceWorking || undefined}
           data-tip={textModelGate.availability === 'none' ? 'Needs a text model' : 'Rewrite and generate'}

@@ -130,7 +130,7 @@ test('dropping on the empty frame makes that still the reference preview', async
 
 test.describe('compact desk', () => {
   test.use({ hasTouch: true });
-  for (const [width, height] of [[360, 640], [390, 844]] as const) {
+  for (const [width, height] of [[360, 640], [390, 844], [844, 390]] as const) {
     test('whole targets and keyboard return at ' + String(width), async ({ page }) => {
       await page.setViewportSize({ width, height });
       await openDesk(page);

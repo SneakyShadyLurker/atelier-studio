@@ -1,14 +1,19 @@
 import { useRef } from 'react';
+import { useRootClickRescue } from '../../components/Composer/useRootClickRescue';
 import type { ComposerController } from '../../hooks/useComposerController';
 import { takePress, type DeskPress } from './deskSource';
 import styles from './Compose.module.css';
 
-export function GenerateButton({ controls, disabled }: { controls: ComposerController; disabled: boolean }) {
+export function GenerateButton({ changing, lineup, controls, disabled }: { changing: boolean; lineup: boolean; controls: ComposerController; disabled: boolean }) {
   // A new front can arrive while a finger is down. Keep the action of
   // the painted button for this pointer, never take the replacement's.
   const held = useRef<(DeskPress<() => void> & { tapped?: boolean }) | null>(null);
   const { generateBaseLabel, generateWorking, submit, showRollCount, totalToFire } = controls;
-  return <button type="button" className={styles.generate} data-generate=""
+  // During a Line up transition, the browser can deliver a press to the
+  // document root. Only Line up has this capture and a fixed draft.
+  const button = useRef<HTMLButtonElement>(null);
+  useRootClickRescue([{ ref: button, active: lineup && !disabled && controls.canSubmitNow, activate: submit }]);
+  return <button ref={button} type="button" inert={changing || undefined} className={styles.generate} data-generate=""
     disabled={disabled} aria-disabled={controls.generateDisabled || undefined}
     aria-describedby={controls.generateDisabled ? controls.statusId : undefined}
     aria-busy={generateWorking || undefined}

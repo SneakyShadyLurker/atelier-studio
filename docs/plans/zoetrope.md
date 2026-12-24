@@ -252,11 +252,11 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: `web/src/components/TextModels/*`
   - Shared setup, Your picks, Providers and the four dialogs. Inherited values are lighter and named as inherited. Effort keeps its real names.
   - Covers: R30, R36. Depends on: T5.1. → verify: `TextModels` tests unedited, Classic `text-models.spec.ts`, `text-models-look.spec.ts`
-- [ ] **Ship point M5.**
+- [x] **Ship point M5.**
 
 ## M6 Choosing where a batch lands
 
-- [ ] **T6.1 API**
+- [x] **T6.1 API**
   - Files: `shared/src/index.ts` (`GenerateRequest.collectionId?`, `GenerateResponse.collectionId`), `api/src/routes/generate.schema.ts`, `api/src/routes/generate.ts`, `api/src/routes/generate.replay.ts`, `api/src/orchestrator/createBatch.ts`, their tests, `docs/architecture.md`
   - Ownership is checked in the transaction that inserts the row, as the template id is today. An unknown or foreign id stores null and answers null, with the same status and timing path as a deleted one. A replayed idempotency key answers with the stored batch's collection. Both acceptance paths always state where the batch is. No migration.
   - Accept: old clients that omit the field behave as today; a foreign id is indistinguishable from a missing one.
@@ -975,6 +975,16 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The editor and both submission guards now resolve the same visible template. Brainstorm uses an image model for its own request. Use prompt leaves a draft's image preferences alone. A picture keeps its exact model, count, ratio and checked references through an outage. The library explains the outage and the desk waits for a successful recheck.
 - Fixed five smaller issues too. An image lock follows the new roll and stays out of clips. Phone creation opens the list after the last deletion. A failed reference check offers Check again. A late save retires the old draft name.
 - Three new focused unit cases failed before the fixes and passed after them with seven assertions. Five Chromium regressions reproduced. All six cases including Animate passed in 32.9 s. WebKit passed five and returned to the front picture in the sixth. Chromium returned to Draft, so an assumption about the return position also failed there. The final test steps left to an image and explicitly resumes the parked draft. Both engines verified the still and exact text in 11.9 s. Both also passed the separate global handoff case. Scoped types (321 files), lint, build (3.35 s) and CSP passed.
+
+### M5 ship decision
+
+- Approved in the third independent review. All seven findings from rounds one and two were fixed. The reviewer confirmed the three latest corrections and all sections read. Both offline scans passed across 68 changed files. The targeted checks and build above passed. Merged as #93, `681a9fb`. The merged tree matches `06961b2`. No deployment.
+- Carry six minor observations into the next web task. Check image locks during queue restarts, missing references on Use prompt, first-roll retention, Line up Reopen with parked video, a renamed draft's Resume label and the source of a shared default. The default preview also exposed a phone focus conflict after closing a writer note. Keep the explicit opener.
+
+#### T6.1 Record the accepted collection for each generation
+
+- Resolve the requested collection against the owner inside the batch insert transaction. Omission, deletion just before insert, an unknown id and a foreign id land in Unsorted. Return the actual stored destination on creation and replay, including after a later move. No migration.
+- Scoped API types passed across 294 files. Nine focused acceptance and replay tests passed with 59 assertions in 486 ms. One shared type fixture lacked the new field. Added it and a nullable destination check. The focused shared type check (12 files) and two wire tests passed, as did lint on the changed files.
 
 ## Discovered (not approved)
 

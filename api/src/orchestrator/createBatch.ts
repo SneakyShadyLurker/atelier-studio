@@ -73,6 +73,13 @@ export function createBatch(
 
   db.transaction(() => {
     ensureUser(db, userId, now);
+    // Resolve ownership inside the insert transaction. Unknown, deleted and
+    // foreign destinations all take the same path to Unsorted.
+    if (req.collectionId !== undefined) {
+      batch.collection_id = db.query<{ id: string }, [string, string]>(
+        'SELECT id FROM collections WHERE user_id = ? AND id = ?',
+      ).get(userId, req.collectionId)?.id ?? null;
+    }
     // The existing user/created_at index supplies a durable acceptance clock.
     // UUID order cannot break same-millisecond ties, and wall time can regress.
     // Include every row (running, completed or archived), across all pools.

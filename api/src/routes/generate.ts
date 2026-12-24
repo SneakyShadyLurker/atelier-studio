@@ -307,6 +307,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
 
   try {
     const request: ResolvedGenerateRequest = {
+      ...(parsed.value.collectionId === undefined ? {} : { collectionId: parsed.value.collectionId }),
       prompt,
       ...(ideogram ? { ideogram } : {}),
       ...(moss ? { moss } : {}),
@@ -492,6 +493,7 @@ export const generateRoutes = new Hono<AppEnv>().post('/generate', async (c) => 
 
     return c.json({
       batchId: prepared.batch.id,
+      collectionId: prepared.batch.collection_id,
       tiles: prepared.tiles.map((tile) => ({
         tileId: tile.id,
         tileIndex: tile.tile_index,

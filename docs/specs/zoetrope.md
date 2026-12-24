@@ -1,6 +1,6 @@
 # Zoetrope: redesign of the Atelier web client
 
-Status: corrected after the plan review of 2026-12-22; waiting for the operator's go-ahead for M0. Plan: `docs/plans/zoetrope.md`.
+New browsers open Zoetrope by default. Classic remains available during the [M7 rollout](../plans/zoetrope.md#m7-cutover).
 Visual reference: `docs/plans/zoetrope-mockup/index.html` (open the file in a browser; `overview.png` for a glance). It is kept locally and not in the repository.
 Base commit: `a9a98a5`.
 

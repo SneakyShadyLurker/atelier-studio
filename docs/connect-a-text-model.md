@@ -35,8 +35,8 @@ Add these lines to the API's environment file (`api/.env` for a local install,
 `infra/docker/.env` for Docker), then restart the API.
 
 1. Name who may manage text models. Use the exact signed-in usernames,
-   separated by commas. Nobody else sees the Text models view, and the admin
-   routes answer "not found" to them.
+   separated by commas. Other users can choose their own models once you
+   connect one. Admin routes answer "not found" to them.
 
    ```dotenv
    TEXT_PROVIDER_ADMINS=alice
@@ -62,11 +62,10 @@ Add these lines to the API's environment file (`api/.env` for a local install,
    OPENROUTER_API_KEY=<your OpenRouter key>
    ```
 
-After the restart, sign in as one of the admins. A **Text models** row (a
-chip icon) appears near the bottom of the sidebar, between **Prompt Library**
-and **Archive**. Click it to open the Text models view. The
-[Admin guide](admin-guide.md#2-open-the-admin-panel) shows where with a
-screenshot. With nothing connected yet it opens on the **Providers** tab,
+After the restart, sign in as one of the admins. Open **Text models**
+at the top or in **Menu**. In Classic, use the sidebar. See the
+[Admin guide](admin-guide.md#2-open-the-admin-panel) for the controls.
+With nothing connected yet it opens on the **Providers** tab,
 which shows "No text model yet" and an **Add provider** button.
 
 ## Connect a local model
@@ -275,8 +274,7 @@ on reference images per request), **JSON output**, **Reasoning levels** and
 ## Choose which model writes what
 
 The **Shared setup** tab of Text models decides which model each feature
-uses for everyone. Each model choice has an effort chip beside it for models
-with reasoning levels.
+uses for everyone. You can also choose an effort for models with reasoning levels.
 
 1. **Default model**, at the top of the **Features** panel: every feature
    uses it unless one is assigned below. Set this first. One default is
@@ -286,8 +284,8 @@ with reasoning levels.
    **Stories** (Story planner, Story segments) and **Prompt
    Library** (AI fill, Brainstorm, Template drafts, List drafts, Dimension
    inference, Dimension rescue) and **Prompt formatting** (Caption writer).
-   An unassigned feature shows the default model after a ↳; **Default model
-   (…)** in the menu clears an assignment.
+   An unassigned feature names its default model. Choose **Default model
+   (…)** in the menu to clear an assignment.
 
    The **Caption writer** is set here only; people cannot pick their own.
    Assigned, it is a lock: it writes every Ideogram caption, in Enhance and in
@@ -313,11 +311,11 @@ attached, "None of the available text models accepts images".
 
 ## Let people pick their own model
 
-Once a model is connected, everyone sees **Text models** in the sidebar and
-can set their own model per feature there, under **Your picks** (admins open
-that tab; everyone else sees only that page). A feature left alone follows
-the shared setup and shows the model it inherits after a ↳; **Shared setup
-(…)** in its menu goes back to that. The Prompt Library features are listed
+Once a model is connected, everyone can open **Text models** and choose
+a model per feature under **Your picks**. Admins open that tab. Everyone
+else sees only that page. Each feature names the model it inherits.
+Choose **Shared setup (…)** in its menu to restore that choice.
+The Prompt Library features are listed
 only for people with Prompt Library access. A person can pick any model that
 is switched on and not offline, and for models with reasoning levels, a
 reasoning effort. Models without levels show "Effort fixed by the model".
@@ -355,7 +353,7 @@ another model, it only picks one that screens at least as strictly. Leave the sw
 
 | What you see | What to do |
 |---|---|
-| No **Text models** row in the sidebar | Add your exact signed-in username to `TEXT_PROVIDER_ADMINS` and restart the API. |
+| No **Text models** admin controls | Add your exact signed-in username to `TEXT_PROVIDER_ADMINS` and restart the API. |
 | "Could not reach the server: …" (connection refused) | Check that the model server is running and that the Base URL, including the port, is right. Under Docker, replace `localhost` (see [When Atelier runs in Docker](#when-atelier-runs-in-docker)). |
 | "The server refused the key (401)" or "(403)" | Re-check the API key, then click **Replace key** under **Edit provider** (the pencil next to the provider's name). Check that the key has access and credit. |
 | "The server answered with a redirect. Enter the address it redirects to instead." | Atelier never follows redirects. Use the final address, often `https://` instead of `http://`, or with `/v1` added. |

@@ -106,6 +106,9 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   const duration = fork ? front?.durationFrames : studio.effectiveDuration;
   const settingError = modelsQuery.isSuccess && !model ? 'Choose an available model.'
     : model && !model.supportedRatios.includes(ratio) ? 'Choose a supported ratio.' : null;
+  // A fork must be reviewed before sending. Once copied, the notice
+  // describes what was left behind, not a fault in the remaining files.
+  const resumeBlocked = !!(settingError ?? fork?.warning);
 
   useLayoutEffect(() => {
     if (!front && !live.roll && store().draft === live && live.prompt) store().setDraft({ roll: draftRoll });
@@ -158,7 +161,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
     studio.submitSentence(shown, enhance, { model, ratio, duration });
   }
   function resume() {
-    if (!model || settingError || fork?.warning || !activate('generate')) return false;
+    if (!model || resumeBlocked || !activate('generate')) return false;
     studio.resumeQueue({ model, ratio, duration });
     return true;
   }
@@ -180,10 +183,14 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   function setting(run: () => void) {
     if (activate('setting')) run();
   }
+  function clearDraft(clear: () => void) {
+    setMissing(null);
+    clear();
+  }
   return {
     draft, shown, library, model, modelId, ratio, duration, front, changing,
     editing: !!editing && !front, initialEditor: editing === 'initial', setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit, resume,
-    problem: settingError ?? (fork ? fork.warning : warning), refs,
+    problem: settingError ?? (fork ? fork.warning : warning), refs, clearDraft, resumeBlocked,
   };
 }
 

@@ -821,6 +821,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Corrected the three observations as well. A gated library leaves writer directives literal, the recent-choice comparison uses visible braces, and a pictured image can reopen its template while the video draft stays parked. An additional round trip confirmed that a trimmed picture also retains its template identity after the fork.
 - Four unit cases and four Chromium cases failed before the changes. All four unit cases then passed (14 assertions). Scoped types and lint passed. The four Chromium cases passed. The shared WebKit cache went missing before launch, so that attempt provided no WebKit evidence. Restored the same pinned revision in a temporary project cache. The four WebKit cases passed in 18.2 s. Seven related unit cases (39 assertions) and four Chromium cases (23.6 s) also passed. All generation requests used local fixtures.
 
+#### M3 fifth review and corrections, 2026-12-24
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous corrections. It rejected a separate cause of lost focus. A value that crossed the 80-character opening phrase boundary remounted the word in another text block. Keep the active word in its block for the duration of keyboard, wheel, drag and menu use. Each case checks the identity of the actual control and a second step.
+- Fixed both smaller observations. A missing reference still stops a first press on the picture. After review the draft can resume just the queued prompts with the remaining references. Clear removes the stale notice. Activating an already open Draft frame focuses the mounted field and preserves its selection.
+- All seven cases reproduced before the fixes, including a second activation to distinguish a mounted editor from a fresh one. Seven passed in Chromium and seven in WebKit (1.0 min together). Three focused unit cases passed with 22 assertions. Scoped typing passed. Lint caught a redundant fallback. The queue now shares one eligibility condition and the scoped lint and type recheck passed. Four further Chromium checks passed in 35.4 s, including refusal of a retired model and the exact submitted reference IDs.
+
 ## Discovered (not approved)
 
 (none yet)

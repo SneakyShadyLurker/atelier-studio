@@ -89,6 +89,8 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
       visitDraft?.();
       intent('edit');
       setEditing(true);
+      // Reopening the Draft frame can leave the same editor mounted.
+      root.current?.querySelector<HTMLTextAreaElement>('[data-sentence] textarea')?.focus({ preventScroll: true });
     }
     useAtelierStore.getState().setComposerExpanded(false);
   }, [expanded, studio.mainInert, openPicker, intent, setEditing, visitDraft]);

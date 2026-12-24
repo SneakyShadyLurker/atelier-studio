@@ -9,7 +9,7 @@ export function QueueList({ studio, controls, desk }: { studio: Studio; controls
   const close = () => { controls.setQueueExpanded(false); };
   const { rollQueue, removeQueuedRoll, reorderQueuedRolls, clearRollQueue } = controls;
   const needsTarget = rollQueue.some(roll => !roll.submission);
-  const blocked = desk.changing || controls.targetDisabled || !!desk.problem
+  const blocked = desk.changing || controls.targetDisabled || desk.resumeBlocked
     || controls.isI2VMode || !!desk.model?.requiresKey;
   function resume() {
     if (needsTarget) {

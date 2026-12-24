@@ -3,6 +3,43 @@ import { button, desk, editDraft, openDesk, prompt, requests, step, strip } from
 
 const word = (page: Page) => desk(page).getByRole('spinbutton', { name: 'lighting' });
 
+test('opening the Draft frame again returns to the mounted editor', async ({ page }) => {
+  await openDesk(page);
+  await editDraft(page, 'Awaiting more');
+  await step(page, 'ArrowRight', ':draft');
+  await page.locator('[data-strip-target]').press('Enter');
+  await expect(prompt(page)).toBeFocused();
+  await page.locator('[data-strip-target]').focus();
+  await expect(page.locator('[data-strip-target]')).toBeFocused();
+  await expect(prompt(page)).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(prompt(page)).toBeFocused();
+  await page.keyboard.type(' detail');
+  await expect(prompt(page)).toHaveValue('Awaiting more detail');
+});
+
+for (const clear of [false, true]) {
+  test('a missing reference after ' + (clear ? 'Clear' : 'review') + ' does not strand a queue', async ({ page }) => {
+    await openDesk(page, '&fork=words&refs=1&missingRef=studio-ref-1');
+    const notice = desk(page).getByText(/reference is no longer available/);
+    await expect(notice).toBeVisible();
+    await word(page).click();
+    await page.getByRole('button', { name: 'Queue one of each (3)' }).click();
+    await button(page, 'Edit prompt').click();
+    await expect(notice).toBeVisible();
+    if (clear) {
+      await button(page, 'Clear composer').click();
+      await expect(notice).toHaveCount(0);
+    }
+    await button(page, 'Queue (3)').click();
+    const queue = page.getByRole('dialog', { name: 'Roll queue' });
+    await expect(queue.getByRole('button', { name: 'Resume' })).toBeEnabled();
+    await queue.getByRole('button', { name: 'Resume' }).click();
+    await expect.poll(async () => (await requests(page)).length).toBe(3);
+    for (const request of await requests(page)) expect(request.refImageIds ?? []).toEqual(clear ? [] : ['studio-ref-2']);
+  });
+}
+
 for (const input of ['keyboard', 'menu', 'drag']) {
   test('two steps on a picture keep the same ' + input + ' interaction', async ({ page }) => {
     await openDesk(page, '&fork=words');

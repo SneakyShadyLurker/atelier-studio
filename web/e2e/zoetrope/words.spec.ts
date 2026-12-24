@@ -3,6 +3,41 @@ import { expect, test, type Page } from '@playwright/test';
 const word = (page: Page) => page.getByRole('spinbutton', { name: 'lighting' });
 const path = '/e2e/zoetrope/words.html';
 
+for (const input of ['keyboard', 'wheel', 'drag', 'menu']) {
+  test('stepping across the opening phrase keeps the ' + input + ' interaction', async ({ page }) => {
+    await page.goto(path + '?boundary');
+    const light = word(page);
+    await expect(light).toHaveText('soft window light 0');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const original = await light.evaluateHandle(node => node);
+    const box = await light.boundingBox();
+    if (!box) throw new Error('Missing lighting control');
+    const x = box.x + 8;
+    const y = box.y + box.height / 2;
+    await light.focus();
+    if (input === 'drag') {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y - 25, { steps: 4 });
+    } else if (input === 'menu') {
+      await light.press('Enter');
+      await page.getByRole('button', { name: 'Next', exact: true }).click();
+    } else if (input === 'wheel') {
+      await page.mouse.move(x, y);
+      await page.mouse.wheel(0, 40);
+    } else await page.keyboard.press('ArrowDown');
+    await expect(light).toHaveText('overcast light 2');
+    expect(await light.evaluate((node, first) => node === first, original)).toBe(true);
+    if (input === 'menu') await page.keyboard.press('Escape');
+    await expect(light).toBeFocused();
+    if (input === 'drag') {
+      await page.mouse.move(x, y - 50, { steps: 4 });
+      await page.mouse.up();
+    } else await page.keyboard.press('ArrowDown');
+    await expect(light).toHaveText('soft window light 3');
+  });
+}
+
 async function withinDesk(page: Page, selector: string) {
   const edges = await page.locator(selector).evaluate(node => {
     const rect = node.getBoundingClientRect();

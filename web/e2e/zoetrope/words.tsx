@@ -7,6 +7,7 @@ import { useAtelierStore } from '../../src/store/atelier';
 import '../../src/styles/global.css';
 import styles from '../../src/zoetrope/desk/Desk.module.css';
 import { Words } from '../../src/zoetrope/desk/Words';
+import { promptLead } from '../../src/zoetrope/desk/promptLead';
 import { promptLibrary } from '../studio/fixture';
 
 const source = promptLibrary.variableLists[0];
@@ -26,7 +27,9 @@ const library: PromptLibraryResponse = {
     options: [{ id: 'quiet', listId: 'mood', sortOrder: 0, tagIds: ['quiet'], weight: 1, value: 'quiet' }],
   }],
 };
-const body = punctuation ? 'A lighthouse in ({{var::lighting}}), {{ai-fill: describe the sky}}'
+const boundary = new URLSearchParams(location.search).has('boundary');
+const body = boundary ? 'A portrait beside the canal, photographed in late spring with {{var::lighting}}, by the {{var::mood}} water'
+  : punctuation ? 'A lighthouse in ({{var::lighting}}), {{ai-fill: describe the sky}}'
   : '{{var::lighting}} and {{var::mood}}';
 function Sample() {
   const [roll, change] = useState(() => rollFromPins(body, null, 23, { lighting: 'value-0', mood: 'quiet' }));
@@ -38,7 +41,8 @@ function Sample() {
     <section>
       <div className={styles.sentence}>
         <Words library={library} shown={{ body, roll, sentence }} preview={preview} change={change}
-          leadLength={sentence.text.length} leadClass={styles.lead} restClass={styles.rest} />
+          leadLength={boundary ? promptLead(sentence.text).lead.length : sentence.text.length}
+          leadClass={styles.lead} restClass={styles.rest} />
       </div>
       <div ref={host} />
       <output>{items.length}</output>

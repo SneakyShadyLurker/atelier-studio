@@ -134,7 +134,7 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
           }}>Queue ({rollQueue.length})</button>}
         <QueueList studio={studio} controls={controls} desk={desk} />
         {!desk.front && controls.canClear && <button type="button" aria-label="Clear composer"
-          onClick={() => { close(); controls.clearAll(); }}>Clear</button>}
+          onClick={() => { close(); desk.clearDraft(controls.clearAll); }}>Clear</button>}
       </div>
     </div>
   </div>;

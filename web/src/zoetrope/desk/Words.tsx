@@ -23,6 +23,7 @@ export function Words({ shown, library, leadLength, preview, change, leadClass, 
   const { sentence, roll } = shown;
   const [roving, setRoving] = useState<number | null>(null);
   const [hot, setHot] = useState<number | null>(null);
+  const [held, setHeld] = useState<{ index: number; inLead: boolean } | null>(null);
   const [open, setOpen] = useState<{ index: number; filter: string } | null>(null);
   const group = useRef<HTMLSpanElement>(null);
   const anchor = useRef<HTMLElement>(null);
@@ -67,29 +68,51 @@ export function Words({ shown, library, leadLength, preview, change, leadClass, 
       next.text = next.text.slice(run.after.length);
     }
   }
+  // A longer or shorter choice can move the natural line break across a
+  // control. Keep its React parent until focus leaves, including a trip
+  // into its menu, or we lose pointer capture and the menu's return target.
+  let boundary = leadLength;
+  if (held) {
+    let start = 0;
+    for (const { part, text, before, after } of runs) {
+      const end = start + before.length + text.length + after.length;
+      if (part.kind === 'word' && part.address.index === held.index) {
+        boundary = held.inLead ? Math.max(boundary, end) : Math.min(boundary, start);
+        break;
+      }
+      start = end;
+    }
+  }
   let cursor = 0;
   for (const { part, text, before, after } of runs) {
-    const to = cursor < leadLength ? lead : rest;
+    const to = cursor < boundary ? lead : rest;
     if (part.kind === 'word') {
       const index = part.address.index;
+      const hold = () => { setHeld({ index, inLead: to === lead }); };
       const control = <Word key={index} word={part} active={current === part} expanded={menu === part}
         eligible={() => evaluateWord(part, sentence, library)}
         inspect={on => {
           if (on) {
             setHot(index);
-            if (document.activeElement === node(index)) setRoving(index);
-          } else setHot(old => old === index ? null : old);
+            if (document.activeElement === node(index)) {
+              hold();
+              setRoving(index);
+            }
+          } else {
+            setHot(old => old === index ? null : old);
+            if (!open) setHeld(old => old?.index === index ? null : old);
+          }
         }}
         focusWord={offset => { focusWord(part, offset); }}
-        choose={id => { choose(part, id); }} open={filter => { reveal(part, filter); }} />;
+        choose={id => { choose(part, id); }} open={filter => { hold(); reveal(part, filter); }} />;
       to.push(before || after
         ? <span key={index} className={styles.cluster}>{before}{control}{after}</span>
         : control);
     } else if (part.kind === 'fill') {
       to.push(<span key={'fill-' + String(cursor)} className={styles.fill}>{part.instruction}</span>);
-    } else if (cursor < leadLength && cursor + text.length > leadLength) {
-      lead.push(text.slice(0, leadLength - cursor));
-      rest.push(text.slice(leadLength - cursor));
+    } else if (cursor < boundary && cursor + text.length > boundary) {
+      lead.push(text.slice(0, boundary - cursor));
+      rest.push(text.slice(boundary - cursor));
     } else if (text) to.push(text);
     cursor += before.length + text.length + after.length;
   }

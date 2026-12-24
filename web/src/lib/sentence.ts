@@ -31,6 +31,29 @@ export interface Sentence extends ResolveResult {
 
 const plain = (text: string): SentencePart => ({ kind: 'plain', text });
 
+// A macro in an option can change its length on the resolver's last pass.
+// Keep blanks in order, counting literal option tokens too, but only allow
+// the blanks that the original prompt marked as instructions.
+function afterMacros(parts: SentencePart[], text: string): SentencePart[] {
+  if (!parts.some(part => part.kind === 'fill')) return [plain(text)];
+  const blanks = (input: string) => findTokens(input).filter(token => token.text.startsWith('{{ai-fill:'));
+  const genuine = parts.flatMap(part => blanks(part.text).map(() => part.kind === 'fill'));
+  const resolved = blanks(text);
+  if (genuine.length !== resolved.length) return [plain(text)];
+  const out: SentencePart[] = [];
+  let cursor = 0;
+  for (const [index, token] of resolved.entries()) {
+    if (!genuine[index]) continue;
+    const instruction = parseAiFillTokens(token.text).slots[0]?.instruction;
+    if (!instruction) continue;
+    if (cursor < token.start) out.push(plain(text.slice(cursor, token.start)));
+    out.push({ kind: 'fill', text: token.text, instruction });
+    cursor = token.end;
+  }
+  if (cursor < text.length || !out.length) out.push(plain(text.slice(cursor)));
+  return out;
+}
+
 function partsFor(
   result: ResolveResult,
   lists: readonly VariableList[],
@@ -94,7 +117,7 @@ function partsFor(
   expand(body.length);
   // A post-pass transformation inside an option can erase a boundary.
   // Never guess which part of the final sentence is still editable.
-  if (!parts.length || parts.map(part => part.text).join('') !== text) return [plain(text)];
+  if (!parts.length || parts.map(part => part.text).join('') !== text) return afterMacros(parts, text);
   return parts;
 }
 
@@ -175,6 +198,20 @@ function recoverFills(text: string, segments: readonly string[]): string[] | nul
   return fills.reverse();
 }
 
+// Generate trims the outer edges only. Keep the template body verbatim for
+// provenance and never trim spaces next to a blank in the middle.
+function submittedParts(sentence: Sentence) {
+  const start = sentence.text.length - sentence.text.trimStart().length;
+  const end = sentence.text.trimEnd().length;
+  let offset = 0;
+  return sentence.parts.map(part => {
+    const left = offset;
+    offset += part.text.length;
+    if (left >= start && offset <= end) return part;
+    return { ...part, text: sentence.text.slice(Math.max(left, start), Math.min(offset, end)) };
+  });
+}
+
 export function matchBatchRoll(batch: Pick<Batch, 'prompt' | 'provenance'>, library: PromptLibraryResponse | undefined) {
   const record = batch.provenance;
   if (!record?.templateId || !library) return null;
@@ -191,11 +228,12 @@ export function matchBatchRoll(batch: Pick<Batch, 'prompt' | 'provenance'>, libr
     used.add(pinAt(record.pins, key) === undefined ? listName : key);
   }
   if (Object.keys(record.pins).some(key => !used.has(key))) return null;
-  const { staticSegments } = fixedPassages(sentence.parts);
+  const trimmed = submittedParts(sentence);
+  const { staticSegments } = fixedPassages(trimmed);
   const fills = recoverFills(batch.prompt, staticSegments);
   if (!fills) return null;
   let i = 0;
-  const parts = sentence.parts.map(part => part.kind === 'fill' ? plain(fills[i++] ?? '') : part);
+  const parts = trimmed.map(part => part.kind === 'fill' ? plain(fills[i++] ?? '') : part);
   if (parts.map(part => part.text).join('') !== batch.prompt) return null;
   return { body, roll, sentence: { ...sentence, text: batch.prompt, parts } };
 }

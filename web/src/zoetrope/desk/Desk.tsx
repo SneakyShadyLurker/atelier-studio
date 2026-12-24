@@ -179,7 +179,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
           runWhenReachable(() => {
             root.current?.querySelector<HTMLElement>('[data-fold], [data-edit-sentence], [aria-label="Expand composer"]')?.focus({ preventScroll: true });
           });
-        }} focusOnMount={!lineup} controls={controls} desk={desk} />
+        }} focusOnMount={!desk.initialEditor} controls={controls} desk={desk} />
         : <DraftSentence prompt={front ? batchPromptLabel(front) : sentence} edit={edit} card={card} />}
     <div className={styles.status} inert={desk.changing || undefined}>
       <div ref={host} />

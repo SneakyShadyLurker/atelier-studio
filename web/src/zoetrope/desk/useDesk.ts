@@ -85,7 +85,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   const library = promptLibrary.data;
   const refs = useReferences(front);
   const [warning, setWarning] = useState<string | null>(null);
-  const [editing, setEditing] = useState(lineup);
+  const [editing, setEditing] = useState<boolean | 'initial'>(lineup ? 'initial' : false);
   // Only actions tied to the front picture have to wait for the glide.
   // Opening the draft and typing there never depend on the picture.
   const changing = !!front && moving;
@@ -143,7 +143,15 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   }
   function submit(enhance = false) {
     if (!activate('generate') || !model || settingError || fork?.warning) return;
-    if (shown.sentence.parts.some(part => part.kind === 'word' || part.kind === 'fill')) setEditing(false);
+    if (shown.sentence.parts.some(part => part.kind === 'word' || part.kind === 'fill')) {
+      // Move focus before the field is removed. A change of scope can then
+      // carry that same Generate control into the replacement reader.
+      const field = document.activeElement;
+      if (editing && field instanceof HTMLTextAreaElement) {
+        field.closest('[data-desk]')?.querySelector<HTMLElement>('[data-generate]')?.focus({ preventScroll: true });
+      }
+      setEditing(false);
+    }
     studio.submitSentence(shown, enhance, { model, ratio, duration });
   }
   function resume() {
@@ -171,7 +179,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   }
   return {
     draft, shown, library, model, modelId, ratio, duration, front, changing,
-    editing: editing && !front, setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit, resume,
+    editing: !!editing && !front, initialEditor: editing === 'initial', setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit, resume,
     problem: settingError ?? (fork ? fork.warning : warning), refs,
   };
 }

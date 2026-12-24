@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { runWhenReachable } from '../../lib/focus';
 import { useRootClickRescue } from '../../components/Composer/useRootClickRescue';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import type { Studio } from '../../app/useStudio';
@@ -50,7 +51,13 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
   ]);
   return <div className={styles.tray}>
     <div className={styles.tools} data-desk-tools="">
-      {desk.editing ? <button type="button" onClick={() => { desk.setEditing(false); }}>Done</button>
+      {desk.editing ? <button type="button" onClick={event => {
+        const tray = event.currentTarget.parentElement;
+        desk.setEditing(false);
+        runWhenReachable(() => {
+          tray?.querySelector<HTMLElement>('[data-edit-sentence], [aria-label="Expand composer"]')?.focus({ preventScroll: true });
+        });
+      }}>Done</button>
         : <>
           {(desk.front !== undefined || !storedDraft) && <button type="button" aria-label="Expand composer" data-tip="Edit your draft" onClick={resumeDraft}>
             {storedDraft ? <I.layers /> : <I.plus />}<span className={styles.wordLabel}>{desk.front && storedDraft ? 'Draft' : null}</span>

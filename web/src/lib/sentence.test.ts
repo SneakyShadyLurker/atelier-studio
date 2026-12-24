@@ -160,3 +160,25 @@ test('literal braces from a picture stay literal when included in a new fill ins
     staticSegments: ['At sea ', ' at dusk'], instructions: ['describe ' + stored],
   });
 });
+
+test('post-pass dice keep real blanks including a dice instruction, never option-supplied blanks', () => {
+  const body = '{{var::literal}} {{var::macro}} {{ai-fill: light on {{var::macro}}}} at {{ai-fill: time}}';
+  const lib = library(body, list('macro', '{{roll::1d1}} lamp'), list('literal', '{{ai-fill: from the option}}'));
+  const sentence = resolveSentence(body, lib, roll(9));
+  expect(join(sentence.parts)).toBe(sentence.text);
+  expect(fixedPassages(sentence.parts)).toEqual({
+    staticSegments: ['{{ai-fill: from the option}} 1 lamp ', ' at ', ''], instructions: ['light on 1 lamp', 'time'],
+  });
+});
+
+test('stored prompts retain their words after the same edge trim used by Generate', () => {
+  for (const body of ['A {{var::hair}}\n', '{{// note}}\nA {{var::hair}}', '  A {{var::hair}} {{ai-fill: light}} \n']) {
+    const lib = library(body);
+    const record = { ...provenance, pins: { 'hair#0': 'hair1' } };
+    const prompt = body.includes('ai-fill') ? 'A braid in mist' : 'A braid';
+    const match = matchBatchRoll({ prompt, provenance: record }, lib);
+    expect(match?.body).toBe(body);
+    expect(join(match?.sentence.parts ?? [])).toBe(prompt);
+    expect(words(match?.sentence.parts ?? []).map(w => w.text)).toEqual(['braid']);
+  }
+});

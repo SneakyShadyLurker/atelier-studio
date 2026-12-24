@@ -90,7 +90,7 @@ async function runAttachRefImages(
     try {
       await deps.mutateFileAsync(clientId, file);
       for (const ref of evicted) {
-        if (ref.serverId) deps.deleteUploadMutate(ref.serverId);
+        if (ref.serverId && !ref.fromBatch) deps.deleteUploadMutate(ref.serverId);
       }
       return true;
     } catch {

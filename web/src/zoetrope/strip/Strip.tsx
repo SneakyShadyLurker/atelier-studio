@@ -40,20 +40,17 @@ export default function Strip({ studio }: { studio: Studio }) {
   const [loadedScope, setLoadedScope] = useState(scope);
   if (!isFeedStale && scope !== loadedScope) setLoadedScope(scope);
   const saved = useAtelierStore(state => state.stripAnchors.get(isFeedStale ? loadedScope : scope));
-  if (history.isLoading) return <p role="status">Loading pictures</p>;
-  if (!batches.length && history.isError) return <div role="status">
-    <p>{studio.historyError}</p><button type="button" onClick={studio.onHistoryRetry}>Retry</button>
-  </div>;
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
   const start = !isFeedStale && reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, saved);
-  return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={start} replayFocusRef={replayFocusRef} editorReturn={editorReturn} source={source} intent={intent} />;
+  const pending = history.isLoading || (!batches.length && history.isError);
+  return <Reader key={isFeedStale ? 'placeholder' : scope} studio={studio} scope={scope} feed={feed} start={pending ? null : start} replayFocusRef={replayFocusRef} editorReturn={editorReturn} source={source} intent={intent} />;
 }
 
 interface Props {
   studio: Studio;
   scope: string;
   feed: StripContents;
-  start: string;
+  start: string | null;
   replayFocusRef: React.RefObject<string | null>;
   editorReturn?: EditorReturn;
   source: DeskSource;
@@ -67,7 +64,11 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
   } = studio;
   const live = !isFeedStale && !isViewPending;
   const reduced = useReducedMotion();
-  const [opening] = useState(start);
+  // Keep the draft and controls mounted through loading, failure and retry.
+  // Wait for the first real page before consuming a handoff or saving an anchor.
+  const [initial, setInitial] = useState(start);
+  if (initial === null && start !== null) setInitial(start);
+  const opening = initial ?? DRAFT;
   const [settled, setSettled] = useState(opening);
   const [retry, setRetry] = useState<MediaRetry | null>(null);
   const target = useRef<HTMLButtonElement>(null);
@@ -220,12 +221,14 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
   }, [live, moving, feed, mounted]);
   useRoom(studio, stage, live && !moving && picture?.tile.status === 'done' ? settled : null);
   useLayoutEffect(() => {
-    if (live) reader.take(view, debouncedQ);
-  }, [live, reader, view, debouncedQ]);
+    if (live && initial !== null) reader.take(view, debouncedQ);
+  }, [live, reader, view, debouncedQ, initial]);
   useLayoutEffect(() => {
     atEndRef.current = atEnd && driver.atRest;
-    if (live && driver.atRest && settled !== OLDER) useAtelierStore.getState().rememberStrip(scope, settled);
-  }, [atEnd, driver, live, settled, scope]);
+    if (live && initial !== null && driver.atRest && driver.position?.tileId === settled && settled !== OLDER) {
+      useAtelierStore.getState().rememberStrip(scope, settled);
+    }
+  }, [atEnd, driver, live, settled, scope, initial]);
   useImperativeHandle(canvasHandleRef, () => ({
     focusRestored(ids) {
       const removed = lastRemoved.current;
@@ -334,7 +337,7 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
     <Desk studio={studio} uploadStill={uploadStill} editorReturn={live ? editorReturn : undefined} visitDraft={visitDraft} picture={picture} source={source} intent={intent} moving={moving}
       first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>
       <div className={styles.actions}>
-        {history.isFetchNextPageError
+        {history.isLoading ? <p role="status">Loading pictures</p> : history.isFetchNextPageError
           ? <button type="button" onClick={() => { returnFocus(); onHistoryLoadMore(); }}>Retry older pictures</button>
           : history.isError
             ? <p role="status">{studio.historyError}<button type="button" onClick={() => { returnFocus(); onHistoryRetry(); }}>Retry</button></p>

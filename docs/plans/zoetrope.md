@@ -808,6 +808,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Both two-press tests passed, with 14 assertions covering the retained modes and discarded previews. The targeted type check passed. Lint caught a ref write through a prop and a redundant expression. The card now owns its focus reference and lint passed.
 - Chromium and WebKit passed 16 focused cases together in 39.0 s. These include the picture’s composition after a word step, an open menu on New and keyboard focus on a picture through a delayed receipt, the three ways to step, both full-prompt openers and following a three-item queue.
 
+#### M3 third review and corrections, 2026-12-24
+
+- The review confirmed the previous eleven fixes. It found six further issues and a minor reference cleanup issue. Reproduced all seven. All three new unit cases failed before the fixes, then 29 passed with 9,351 assertions. The five browser reproductions first failed in Chromium.
+- A last macro pass on a list option now keeps genuine writer instructions distinct from token text in an option. Past templates compare against the same outer trim as submission while retaining the original template body. Replacing a reference skips deletion for uploads tied to a past picture.
+- Keep the desk mounted while history loads or fails. Delay the initial position until real rows arrive. Transfer focus when an editor closes, keep Generate or the selected word through a change of scope, and focus Edit in Line up on an intentional press.
+- Scoped types and lint passed. Both browsers passed the five cases plus the earlier selection test (12 in 43.4 s). A held first history page passed in both (2 in 11.4 s). The draft kept the caret when the newest picture arrived. Continuing confirmation under the operator’s instruction to obtain a passing review before merging.
+
 ## Discovered (not approved)
 
 (none yet)

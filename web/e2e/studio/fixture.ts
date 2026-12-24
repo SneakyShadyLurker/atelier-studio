@@ -583,6 +583,14 @@ export function installOfflineResponses(
         && (!query || batch.prompt.toLowerCase().includes(query)));
       const historyItems = delayedMedia ? items.map((batch) => ({ ...batch, tiles: batch.tiles.map((tile) => ({ ...tile, url: `/e2e/motion-image.svg?id=${tile.id}` })) })) : items;
       const newestFirst = [...historyItems].reverse();
+      if (motionParams.get('holdHistory') === '1') {
+        return new Promise(resolve => {
+          window.addEventListener('studio-release-history', () => {
+            motionParams.delete('holdHistory');
+            resolve(json({ items: newestFirst, nextCursor: null }));
+          }, { once: true });
+        });
+      }
       if (!paged) return Promise.resolve(json({ items: newestFirst, nextCursor: null }));
       const offset = Number(url.searchParams.get('cursor') ?? 0);
       const end = offset + Number(url.searchParams.get('limit') ?? 30);

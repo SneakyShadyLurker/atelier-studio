@@ -6,6 +6,12 @@ import { runWhenReachable } from '../../lib/focus';
 import type { Desk } from './useDesk';
 import styles from './Compose.module.css';
 
+// A new request ID on an otherwise identical server error should not
+// interrupt the reader every time the inventory refreshes.
+function explanation(error: string | null) {
+  return error?.replace(/ \(req: req_[^)]+\)$/, '');
+}
+
 // Keep Retry focused through refetches. When it leaves, follow the current
 // layout only if the reader has not already moved to another control.
 function retryRef(button: HTMLButtonElement | null) {
@@ -24,13 +30,15 @@ function retryRef(button: HTMLButtonElement | null) {
 
 export function Readouts({ studio, controls, desk }: { studio: Studio; controls: ComposerController; desk: Desk }) {
   const { refs, problem, model } = desk;
-  const { models, modelById, modelsQuery, modelError, onRetryModels } = studio;
+  const { models, modelById, modelsQuery, modelError } = studio;
   const missing = models.length === 0;
   // An automatic refresh clears the query error while it fetches. Keep the
   // last alert in place until the poll settles or the reader asks to retry.
-  const [lastError, setLastError] = useState(modelError);
-  if (!modelsQuery.isPending && lastError !== modelError) setLastError(modelError);
   const [retrying, setRetrying] = useState(false);
+  const [lastError, setLastError] = useState(modelError);
+  if (!retrying && !modelsQuery.isPending && explanation(lastError) !== explanation(modelError)) {
+    setLastError(modelError);
+  }
   const loading = missing && (retrying || (modelsQuery.isPending && !modelsQuery.isFetched));
   const busy = retrying || modelsQuery.isFetching;
   const unavailable = missing && !loading;
@@ -51,8 +59,9 @@ export function Readouts({ studio, controls, desk }: { studio: Studio; controls:
       aria-disabled={busy || undefined} onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         if (busy) return;
+        setLastError(null);
         setRetrying(true);
-        void onRetryModels().finally(() => { setRetrying(false); });
+        void modelsQuery.refetch().finally(() => { setRetrying(false); });
       }}>Retry</button>}
     {refs.error && <button type="button" onClick={refs.retry}>Check again</button>}
     {model && <InFlightIndicator plain pool={model.pool} cap={model.concurrencyCapPerUser}

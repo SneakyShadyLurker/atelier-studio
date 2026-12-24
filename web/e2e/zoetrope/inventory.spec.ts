@@ -95,6 +95,20 @@ test('a pointer Retry returns focus and the selected text after recovery', async
   expect(await requests(page)).toEqual([]);
 });
 
+test('a failed first request keeps its explanation during a background poll', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/e2e/studio/index.html?defaultLook=1&holdModels=1');
+  await answer(page, 1, 'error');
+  await expect(alert(page)).toHaveText('Model list could not be read');
+  await page.clock.fastForward(30_100);
+  await expect.poll(() => reads(page)).toBe(2);
+  await expect(retry(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(alert(page)).toHaveText('Model list could not be read');
+  await answer(page, 2, 'available');
+  await expect(retry(page)).toHaveCount(0);
+  await expect(alert(page)).toHaveCount(0);
+});
+
 test('a background inventory poll leaves a settled alert in place', async ({ page }) => {
   await page.clock.install();
   await page.goto('/e2e/studio/index.html?defaultLook=1&holdModels=1');
@@ -107,6 +121,7 @@ test('a background inventory poll leaves a settled alert in place', async ({ pag
   await expect(loading(page)).toHaveCount(0);
   await answer(page, 2, 'error');
   await expect(retry(page)).toBeEnabled();
+  await expect(alert(page)).toHaveText('Model list could not be read');
   const failure = await alert(page).innerText();
   await page.clock.fastForward(30_100);
   await expect.poll(() => reads(page)).toBe(3);
@@ -115,6 +130,19 @@ test('a background inventory poll leaves a settled alert in place', async ({ pag
   await answer(page, 3, 'available');
   await expect(alert(page)).toHaveCount(0);
   await expect(retry(page)).toHaveCount(0);
+});
+
+test('background failures keep the first request id until an explicit retry', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/e2e/studio/index.html?defaultLook=1&modelsFail=6');
+  await expect(alert(page)).toContainText('req_fedcba98', { timeout: 15_000 });
+  await page.clock.fastForward(30_100);
+  await expect(retry(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(retry(page)).toBeEnabled({ timeout: 10_000 });
+  await expect(alert(page)).toContainText('req_fedcba98');
+  await retry(page).click();
+  await expect(retry(page)).toHaveCount(0);
+  await expect(alert(page)).toHaveCount(0);
 });
 
 test('a narrow strip fits a server error with its request id above the settings', async ({ page }) => {

@@ -535,7 +535,7 @@ export function useStudio() {
   const onRatioChange = useCallback((ratio: Ratio) => { setDraft({ ratio }); }, [setDraft]);
   const onDurationChange = useCallback((durationFrames: VideoDurationFrames) => { setDraft({ durationFrames }); }, [setDraft]);
   const onCountChange = useCallback((count: Count) => { setDraft({ count }); }, [setDraft]);
-  const onRetryModels = useCallback(() => refetchModels(), [refetchModels]);
+  const onRetryModels = useCallback(() => { void refetchModels(); }, [refetchModels]);
   const handleComposerTellStory = useCallback((ratio: Ratio = effectiveStoryRatio) => {
     // The desk can fork a past clip immediately before this callback.
     const { extendsTileId, i2vSourcePrompt, i2vSourceUploadId } = useAtelierStore.getState().draft;

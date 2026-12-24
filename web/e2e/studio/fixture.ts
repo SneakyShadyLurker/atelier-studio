@@ -650,7 +650,7 @@ export function installOfflineResponses(
       return new Promise<Response>(resolve => {
         window.addEventListener('studio:models', event => {
           const result: unknown = (event as CustomEvent<unknown>).detail;
-          resolve(result === 'error' ? json({ error: 'Models unavailable' }, 400)
+          resolve(result === 'error' ? json({ error: 'Model list could not be read' }, 400)
             : json(result === 'empty' ? [] : inventory));
         }, { once: true });
       });
@@ -658,7 +658,7 @@ export function installOfflineResponses(
     if (url.pathname === '/api/models' && modelsFailures > 0) {
       modelsFailures -= 1;
       const failure = json({ error: 'Models unavailable' }, 503);
-      failure.headers.set('X-Request-Id', 'abcdef123456');
+      failure.headers.set('X-Request-Id', modelsFailures > 0 ? 'fedcba987654' : 'abcdef123456');
       return Promise.resolve(failure);
     }
     if (url.pathname === '/api/models') return modelsDelay > 0

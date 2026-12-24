@@ -28,7 +28,7 @@ function visit(fiber: Fiber): void {
   if (typeof fiber.type === 'function' && (previous === null || (fiber.flags & PERFORMED_WORK) !== 0)) {
     renders.push({ name: (fiber.type as { name: string }).name, props: fiber.memoizedProps ?? {} });
   }
-  if (previous !== null && fiber.child === previous.child) return;
+  if (fiber.child === previous?.child) return;
   for (let child = fiber.child; child !== null; child = child.sibling) visit(child);
 }
 

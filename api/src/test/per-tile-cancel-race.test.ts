@@ -5,14 +5,15 @@ describe('per-tile cancel races', () => {
   test('canceling one loading tile does not disturb a sibling tile that already completed', async () => {
     const { app, db } = testRuntime({
       LOCAL_TIMEOUT_MS: '5000',
-      MOCK_PROVIDER_DELAY_MS: '1000',
-      MOCK_PROVIDER_TILE_DELAYS: '25,1000',
+      MOCK_PROVIDER_DELAY_MS: '4500',
+      MOCK_PROVIDER_TILE_DELAYS: '25,4500',
       MAX_CONCURRENT_TILES: '2',
       MAX_CONCURRENT_TILES_PER_USER: '2',
     });
     const { batchId } = await submitGenerate(app, { prompt: 'mixed', modelId: 'mock-slow', ratio: '1:1', count: 2 }, 'alice');
     const generation = openBatchEvents(app, batchId, 'alice');
-    await Bun.sleep(100);
+    const doneTiles = db.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM tiles WHERE status = 'done'");
+    for (const deadline = Date.now() + 4_000; doneTiles.get()?.count === 0 && Date.now() < deadline;) await Bun.sleep(5);
     const loading = db
       .query<{ batch_id: string; id: string }, []>("SELECT batch_id, id FROM tiles WHERE status = 'loading'")
       .get();

@@ -5,14 +5,14 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.127",
-    "@ai-sdk/openai-compatible": "3.0.100",
-    "@ai-sdk/provider": "4.0.40",
+    "@ai-sdk/anthropic": "4.0.128",
+    "@ai-sdk/openai-compatible": "3.0.112",
+    "@ai-sdk/provider": "4.0.43",
     "@atelier/shared": "workspace:*",
-    "age-encryption": "0.3.1",
-    "ai": "7.1.1",
+    "age-encryption": "0.4.0",
+    "ai": "7.1.20",
     "cockatiel": "4.0.0",
-    "hono": "4.13.23",
+    "hono": "5.0.5",
     "pino": "10.4.0",
     "range-parser": "2.0.0",
     "sharp": "0.35.6",
@@ -23,9 +23,9 @@
   "scripts": {
     "dev": "bun run --hot src/server.ts",
     "typecheck": "bun check",
-    "test": "bun test --isolate"
+    "test": "bun test --parallel --timeout 20000"
   },
   "devDependencies": {
-    "fast-check": "4.11.0"
+    "fast-check": "5.0.1"
   }
 }

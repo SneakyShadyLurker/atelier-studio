@@ -109,7 +109,7 @@ If two cards coexist, the card describing the keyboard-focused prompt takes Esca
 
 Expected feature floors, from MDN and browser-compat-data. These are floors, not test results; a build target or `CSS.supports` is a gate, not proof of interoperability.
 
-The conservative expected boundary for the complete native behavior is Chromium 137+, Firefox 147+ and Safari 26.2+. The `firefox-anchors` project runs in Firefox 159 alongside Chromium and WebKit; Firefox places anchored popovers without ancestor transforms, which is why the virtualized feed window, Sidebar rail, Archive grid and PromptPicker template list are offset with `top` and why a lifted tile's label sits 2px closer there.
+The conservative expected boundary for the complete native behavior is Chromium 137+, Firefox 147+ and Safari 26.2+. The `firefox-anchors` project runs in Firefox 162 alongside Chromium and WebKit; Firefox places anchored popovers without ancestor transforms, which is why the virtualized feed window, Sidebar rail, Archive grid and PromptPicker template list are offset with `top` and why a lifted tile's label sits 2px closer there.
 
 | Feature | Chromium | Firefox | Safari |
 |---|---|---|---|

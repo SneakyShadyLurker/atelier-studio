@@ -1,4 +1,4 @@
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { timingSafeEqual } from 'node:crypto';
 import type { AppEnv } from '../server-env';
 import { USER_ID_PATTERN } from '../user-id';
@@ -22,7 +22,7 @@ const safeKeyCompare = (presented: string, expected: string): boolean => {
 };
 
 export const authelia = () =>
-  createMiddleware<AppEnv>(async (c, next) => {
+  defineMiddleware<AppEnv>(async (c, next) => {
     const expectedProxyKey = c.var.config.TRUSTED_PROXY_KEY;
     if (expectedProxyKey !== undefined) {
       const presented = c.req.header(PROXY_KEY_HEADER);

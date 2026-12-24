@@ -1,4 +1,4 @@
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import type { AppEnv } from '../server-env';
 
 // CSRF defense for state-changing methods: requires Origin (or Referer
@@ -24,7 +24,7 @@ function originHost(headerValue: string | undefined): string | null {
 }
 
 export const csrfGuard = () =>
-  createMiddleware<AppEnv>(async (c, next) => {
+  defineMiddleware<AppEnv>(async (c, next) => {
     if (!c.var.config.CSRF_PROTECT) {
       await next();
       return;

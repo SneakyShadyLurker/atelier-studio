@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { restoreFetch } from '../../test/helpers';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { isLocalWriter } from './retry';
 import { genericTextModel, testTextModelProvider } from '../../test/textModelProvider';
 
@@ -73,7 +73,7 @@ describe('text model retry policy', () => {
 
   test('mixed transient failures and refusals share a cap and stop on the first terminal outcome', async () => {
     const outcomes = fc.constantFrom('transient', 'refusal', 'success', 'auth', 'filter');
-    await fc.assert(fc.asyncProperty(fc.boolean(), fc.array(outcomes, { minLength: 6, maxLength: 6 }), async (local, sequence) => {
+    await fc.assert(fc.property(fc.boolean(), fc.array(outcomes, { minLength: 6, maxLength: 6 }), async (local, sequence) => {
       const expected = sequence.findIndex((kind) => kind === 'success' || kind === 'auth'
         || (!local && (kind === 'refusal' || kind === 'filter')));
       const upstream = scripted(sequence.map((kind) => () => {

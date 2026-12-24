@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import type {
   CancelStoryResponse,
   Ratio,
@@ -83,7 +83,7 @@ function isResponse(value: RegistryEntry | Response): value is Response {
   return value instanceof Response;
 }
 
-const localModelsGate = createMiddleware<AppEnv>(async (c, next) => {
+const localModelsGate = defineMiddleware<AppEnv>(async (c, next) => {
   if (!localModelsAllowed(c.var.config, c.var.userId)) {
     return c.json({ error: 'not found' }, 404);
   }

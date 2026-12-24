@@ -50,7 +50,7 @@ const server = Bun.serve({
     if (response.ok && url.pathname === `/api/img/${tileIds.legacy}` && !url.searchParams.has('media')) {
       const legacyHeaders = new Headers(response.headers);
       legacyHeaders.set('Cache-Control', 'private, max-age=31536000, immutable');
-      response = new Response(response.body, { status: response.status, headers: legacyHeaders });
+      response = new Response(response.body, { status: response.status, headers: [...legacyHeaders] });
     }
     requests.push({ user, path: url.pathname, query: url.search, status: response.status,
       scopeHeader: request.headers.has('X-Atelier-Session-Scope'), cache: response.headers.get('Cache-Control') });

@@ -496,9 +496,7 @@ export function loadLocalModelCatalog(options: LoadLocalModelCatalogOptions): Lo
   const residencyWeights = new Map<string, string>();
   for (const { model, weights } of registered) {
     const key = model.residencyKey ?? model.id;
-    const first = residencyWeights.get(key);
-    if (first === undefined) residencyWeights.set(key, weights);
-    else if (first !== weights) {
+    if (residencyWeights.getOrInsert(key, weights) !== weights) {
       throw new LocalModelCatalogError('rows sharing a residency key load different weights', model.manifestPath);
     }
   }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import * as z from 'zod/mini';
 import {
   applyListChanges,
@@ -340,8 +340,8 @@ describe('placeListOperations: properties (R2.7)', () => {
     });
   });
 
-  test('the result is a valid change set with unique in-range targets', () => {
-    fc.assert(fc.property(scenarioArb, ({ scenario, placed }) => {
+  test('the result is a valid change set with unique in-range targets', async () => {
+    await fc.assert(fc.property(scenarioArb, ({ scenario, placed }) => {
       expect(isListChangeSet(scenario.base.length, placed.changes)).toBe(true);
       const targets = placed.changes.flatMap((c) => c.op === 'add' ? [] : [c.index]);
       expect(new Set(targets).size).toBe(targets.length);
@@ -350,8 +350,8 @@ describe('placeListOperations: properties (R2.7)', () => {
     }), runs);
   });
 
-  test('surviving adds keep the model order', () => {
-    fc.assert(fc.property(scenarioArb, ({ scenario, placed }) => {
+  test('surviving adds keep the model order', async () => {
+    await fc.assert(fc.property(scenarioArb, ({ scenario, placed }) => {
       const addValues = scenario.operations.flatMap((op) =>
         typeof op === 'object' && op !== null && !Array.isArray(op) && op.op === 'add' && typeof op.value === 'string' ? [op.value.trim()] : []);
       let from = 0;
@@ -364,8 +364,8 @@ describe('placeListOperations: properties (R2.7)', () => {
     }), runs);
   });
 
-  test('for every accepted subset a value an edit or an add brought in is held by no other row', () => {
-    fc.assert(fc.property(scenarioArb, ({ scenario, placed, accepted }) => {
+  test('for every accepted subset a value an edit or an add brought in is held by no other row', async () => {
+    await fc.assert(fc.property(scenarioArb, ({ scenario, placed, accepted }) => {
       const acceptedIds = new Set(accepted);
       // An edit brings a value in when it changes the row's lookup key.
       const renamed = new Set(placed.changes.flatMap((c) => (
@@ -442,8 +442,8 @@ describe('applyListChanges: property (R1.6)', () => {
 
   const makeAdded = (add: Extract<ListChange, { op: 'add' }>): Row => ({ key: 1000 + add.id, value: add.value, weight: add.weight, extra: { tag: -1 } });
 
-  test('the result is the base with accepted edits and removes, then accepted adds; nothing is mutated', () => {
-    fc.assert(fc.property(caseArb, ({ rows, changes, accepted }) => {
+  test('the result is the base with accepted edits and removes, then accepted adds; nothing is mutated', async () => {
+    await fc.assert(fc.property(caseArb, ({ rows, changes, accepted }) => {
       expect(isListChangeSet(rows.length, changes)).toBe(true);
       const before = structuredClone(rows);
       const changesBefore = structuredClone(changes);
@@ -513,13 +513,13 @@ describe('uniqueListName (R2.5)', () => {
     fc.constantFrom('hair_color', 'n'.repeat(64), 'n'.repeat(70), ' hair color '),
   );
 
-  test('property: a blank proposal returns null', () => {
-    fc.assert(fc.property(blankArb, fc.array(fc.string()), (proposed, existing) => {
+  test('property: a blank proposal returns null', async () => {
+    await fc.assert(fc.property(blankArb, fc.array(fc.string()), (proposed, existing) => {
       expect(uniqueListName(proposed, existing, 64)).toBeNull();
     }), runs);
   });
 
-  test('property: a non-blank proposal returns a non-blank name within the limit that is not taken', () => {
+  test('property: a non-blank proposal returns a non-blank name within the limit that is not taken', async () => {
     // Existing sets built from the proposal itself force the suffix path,
     // including stems cut to fit `_10` and beyond.
     const caseArb = nameArb
@@ -533,7 +533,7 @@ describe('uniqueListName (R2.5)', () => {
           maxChars: fc.constantFrom(64, 64, 12, 6),
         });
       });
-    fc.assert(fc.property(caseArb, ({ proposed, existing, maxChars }) => {
+    await fc.assert(fc.property(caseArb, ({ proposed, existing, maxChars }) => {
       const name = uniqueListName(proposed, existing, maxChars);
       expect(name).not.toBeNull();
       if (name === null) return;

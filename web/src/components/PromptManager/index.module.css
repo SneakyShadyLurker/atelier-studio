@@ -1579,7 +1579,7 @@
   composes: inlineInput;
   flex: none;
   margin-block-end: 8px;
-  font-size: 16px;
+  font-size: var(--text-base);
 }
 
 .searchStatus {

@@ -94,9 +94,9 @@ export function startUnsealSocket(options: {
   let verifying: ReturnType<typeof verifyStoredArtifacts> | null = null;
   const server = Bun.serve({
     unix: path,
-    // No idle timeout applies to Unix-socket servers (Bun's types reject the
-    // option; a 12 s silent handler completes, verified on Bun 1.4.2), so a
-    // long /verify is not cut off.
+    // Bun closes a silent connection after 10 s by default, on a Unix socket
+    // too, and /verify answers only once every stored artifact was read.
+    idleTimeout: 0,
     async fetch(request) {
       const { pathname } = new URL(request.url);
       if (request.method === 'GET' && pathname === '/status') {

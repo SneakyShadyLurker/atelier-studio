@@ -126,12 +126,7 @@ const configLoggers = new WeakMap<Config, AppLogger>();
 // (provider registries). Same options as the boot logger, so their events
 // share its JSON shape, level and redaction.
 export function loggerForConfig(config: Config): AppLogger {
-  let logger = configLoggers.get(config);
-  if (!logger) {
-    logger = createLogger(config);
-    configLoggers.set(config, logger);
-  }
-  return logger;
+  return configLoggers.getOrInsertComputed(config, createLogger);
 }
 
 export function nextReqId(): string {

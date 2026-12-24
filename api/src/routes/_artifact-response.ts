@@ -28,25 +28,32 @@ export function artifactResponseHeaders(mime: string): Record<string, string> {
 // exact plaintext Content-Length. If the ciphertext fails to authenticate
 // after headers are sent (truncation, tampering) the body errors — the client
 // sees an aborted response, never a silently short "success" — and
-// `onStreamError` records it.
+// `onStreamError` records it. A body the reader gave up on (a disconnect, or
+// the answer to a HEAD request) is not a failure and is not recorded.
 export function artifactStreamResponse(
   artifact: { readonly stream: ReadableStream<Uint8Array>; readonly size: number },
   headers: Record<string, string>,
   onStreamError: (error: unknown) => void,
 ): Response {
   const reader = artifact.stream.getReader();
+  let canceled = false;
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const { done, value } = await reader.read();
+        // Cancel settles a read that was still waiting; the controller is
+        // closed by then and would throw.
+        if (canceled) return;
         if (done) controller.close();
         else controller.enqueue(value);
       } catch (error) {
+        if (canceled) return;
         onStreamError(error);
         controller.error(error);
       }
     },
     cancel(reason) {
+      canceled = true;
       return reader.cancel(reason);
     },
   });

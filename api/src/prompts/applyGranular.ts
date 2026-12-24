@@ -34,6 +34,7 @@ export function applyBundlesGranular(
   // sort orders may have gaps, so array length cannot be the append ordinal.
   // Keep IDs in canonical order for the rare safe-integer normalization path.
   const tagIdsByDim = new Map<string, string[]>();
+  const tagIdsOfDim = (dimId: string): string[] => tagIdsByDim.getOrInsertComputed(dimId, () => []);
   const maxTagSortByDim = new Map<string, number>();
   for (const d of liveSnap.dimensions) tagIdsByDim.set(d.id, []);
   const allTagRows = db
@@ -43,9 +44,7 @@ export function applyBundlesGranular(
     )
     .all(userId);
   for (const row of allTagRows) {
-    const arr = tagIdsByDim.get(row.dimension_id);
-    if (arr) arr.push(row.id);
-    else tagIdsByDim.set(row.dimension_id, [row.id]);
+    tagIdsOfDim(row.dimension_id).push(row.id);
     maxTagSortByDim.set(row.dimension_id, Math.max(maxTagSortByDim.get(row.dimension_id) ?? -1, row.sort_order));
   }
   const beforeParents = new Map(allTagRows.map((row) => [row.id, row.parent_id]));
@@ -55,22 +54,11 @@ export function applyBundlesGranular(
       `SELECT ot.option_id, ot.tag_id, ot.polarity FROM option_tags ot
        JOIN variable_options vo ON vo.id = ot.option_id WHERE vo.user_id = ?`,
     ).all(userId)) {
-      const membership = memberships.get(row.option_id) ?? { require: [], exclude: [] };
-      membership[row.polarity].push(row.tag_id);
-      memberships.set(row.option_id, membership);
+      memberships.getOrInsertComputed(row.option_id, () => ({ require: [], exclude: [] }))[row.polarity].push(row.tag_id);
     }
     return memberships;
   };
   const beforeMemberships = readMemberships();
-  const tagIdsOfDim = (dimId: string): string[] => {
-    let arr = tagIdsByDim.get(dimId);
-    if (!arr) {
-      arr = [];
-      tagIdsByDim.set(dimId, arr);
-    }
-    return arr;
-  };
-
   const ensureTag = (dimId: string, label: string): string => {
     const key = tagIdentity(dimId, label);
     const known = tagIdByKey.get(key);

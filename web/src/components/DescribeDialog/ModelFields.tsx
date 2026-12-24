@@ -26,7 +26,7 @@ export function ModelFields({ choice, disabled }: ModelFieldsProps) {
 
   const unavailable = state.kind === 'unavailable';
   const levels = choice.effortLevels;
-  const effortFixed = levels !== null && levels.length === 0;
+  const effortFixed = levels?.length === 0;
 
   return (
     <div className={styles.row}>

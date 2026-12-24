@@ -134,7 +134,7 @@ type ProbeState<R> =
 export function useHeldWhileRunning<S extends ProbeState<unknown>>(state: S): { readonly shown: S; readonly busy: boolean } {
   const [held, setHeld] = useState<S | null>(null);
   // Compared by content: owners may rebuild the state object every render.
-  const same = (a: S | null, b: S) => a !== null && a.kind === b.kind
+  const same = (a: S | null, b: S) => a?.kind === b.kind
     && (a.kind === 'report' ? b.kind === 'report' && a.report === b.report
       : a.kind === 'error' ? b.kind === 'error' && a.message === b.message : true);
   if ((state.kind === 'report' || state.kind === 'error') && !same(held, state)) setHeld(state);

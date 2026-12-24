@@ -1,4 +1,4 @@
-import type { Batch, Model, PromptLibraryResponse } from '@atelier/shared';
+import type { Batch, PromptLibraryResponse } from '@atelier/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -8,7 +8,7 @@ import { fixtureModels } from '../test/fixtures/models';
 import { APP_VIEW_UNSORTED, useAtelierStore } from './store/atelier';
 
 void mock.module('./components/Canvas', () => ({
-  default: ({ batches }: { batches: readonly Batch[]; modelById: ReadonlyMap<string, Model> }) => {
+  default: ({ batches }: { batches: readonly Batch[] }) => {
     if (batches.some((batch) => batch.id === 'corrupt-history')) {
       throw new Error('corrupt history data');
     }

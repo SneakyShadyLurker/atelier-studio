@@ -1,6 +1,5 @@
 import { defineConfig, type Plugin } from 'vite';
-import babel from '@rolldown/plugin-babel';
-import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import react from '@vitejs/plugin-react';
 import { dedupeCssText } from './scripts/dedupeCss.ts';
 
 function dedupeCssModules(): Plugin {
@@ -50,12 +49,10 @@ function devInlineStyles(): Plugin {
 // The dev proxy key is hardcoded `/api`, and so is the SPA's runtime API base
 // (`API_BASE` in src/api/client.ts); neither reads an environment variable.
 export default defineConfig(({ mode }) => ({
-  // React Compiler (stable Babel path, default `infer` mode) memoizes
-  // components and hooks; `test/setup.ts` applies the same compiler to unit tests.
-  // The Babel pass runs in worker threads because it dominates build time, so
-  // every Babel option passed here must stay worker-transferable (module names
-  // or the plugin-react preset, no inline functions).
-  plugins: [react(), babel({ parallel: true, presets: [reactCompilerPreset()] }), devInlineStyles(), dedupeCssModules()],
+  // React Compiler (the native `oxc-transform-react` port, default `infer`
+  // mode) memoizes components and hooks; `test/setup.ts` runs unit tests
+  // through the same compiler.
+  plugins: [react({ compiler: true }), devInlineStyles(), dedupeCssModules()],
   server: {
     port: 5173,
     strictPort: true,

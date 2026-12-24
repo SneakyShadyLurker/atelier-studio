@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { TEST_SERVER_HOSTNAME } from './server';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -106,6 +106,23 @@ describe('encrypted artifact serving', () => {
     expect(response.status).toBe(200);
     expect(await rejectionOf(response.arrayBuffer())).toBeInstanceOf(Error);
     expect(runtime.logs.some((line) => line.includes('artifact_decrypt_failed'))).toBe(true);
+  });
+
+  test('a HEAD answer and a reader that goes away log no decrypt failure', async () => {
+    const runtime = testRuntime({ LOG_LEVEL: 'error' });
+    configureStorageKeyring(await createUnsealedKeyring(new DbUserKeyStore(runtime.db)));
+    const tileId = crypto.randomUUID();
+    seedDoneTile(runtime, 'alice', tileId);
+    await writeAtomic(runtime.config.DATA_DIR, 'images', 'alice', tileId, 'png', PNG);
+
+    const head = await runtime.app.fetch(new Request(imageRequest(`/api/img/${tileId}`, 'alice'), { method: 'HEAD' }));
+    expect(head.status).toBe(200);
+    expect(head.headers.get('Content-Length')).toBe(String(PNG.length));
+    // The first read of the artifact is still pending when the reader leaves.
+    const gone = await runtime.app.fetch(imageRequest(`/api/img/${tileId}`, 'alice'));
+    await gone.body?.cancel();
+    await Bun.sleep(20);
+    expect(runtime.logs.filter((line) => line.includes('artifact_decrypt_failed'))).toEqual([]);
   });
 
   test('a sealed read answers 503 when its wait expires and serves after unseal', async () => {
@@ -245,6 +262,7 @@ describe('unseal socket', () => {
     writeFileSync(join(runtime.config.DATA_DIR, 'images', 'alice', 'stray.png'), PNG);
 
     const socket = join(tempDir(), 'unseal.sock');
+    const serve = spyOn(Bun, 'serve');
     const server = startUnsealSocket({
       path: socket,
       keyring,
@@ -252,6 +270,10 @@ describe('unseal socket', () => {
       db: runtime.db,
       logger: runtime.logger,
     });
+    // /verify stays silent for as long as reading every artifact takes, so
+    // Bun's default 10 s idle timeout must not apply to this socket.
+    expect(serve.mock.calls[0]?.[0]).toMatchObject({ unix: socket, idleTimeout: 0 });
+    serve.mockRestore();
     try {
       const call = (path: string, init: RequestInit = {}) => fetch(`http://localhost${path}`, { ...init, unix: socket });
       expect(await (await call('/status')).json()).toEqual({ sealed: true });

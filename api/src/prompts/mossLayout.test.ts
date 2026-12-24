@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import {
   MOSS_LAYOUT_SYSTEM_PROMPT,
   MOSS_PANEL_SLOTS,
@@ -129,11 +129,11 @@ describe('slot-form layouts', () => {
     expect(normalizeMossLayout(stored ?? '')).toBe(stored);
   });
 
-  test('normalizing any valid layout is idempotent and keeps every caption', () => {
+  test('normalizing any valid layout is idempotent and keeps every caption', async () => {
     const text = fc.string({ minLength: 1, maxLength: 40 }).filter((value) => value.trim().length > 0);
     const people = fc.constantFrom<readonly string[]>(MOSS_PERSON_SLOTS[2], MOSS_PERSON_SLOTS[3], MOSS_PANEL_SLOTS)
       .chain((slots) => fc.tuple(fc.shuffledSubarray([...slots], { minLength: slots.length }), fc.array(text, { minLength: slots.length, maxLength: slots.length })));
-    fc.assert(fc.property(text, people, (summary, [slots, captions]) => {
+    await fc.assert(fc.property(text, people, (summary, [slots, captions]) => {
       const raw = layout(slots.map((slot, index) => ({ slot, caption: captions[index] })), summary);
       const stored = normalizeMossLayout(raw);
       expect(stored).not.toBeNull();

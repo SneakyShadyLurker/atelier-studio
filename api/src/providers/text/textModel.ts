@@ -431,7 +431,7 @@ function tappedFetch(fetch: typeof globalThis.fetch, tap: WireTap, graceMs: numb
     return new Response(tappedBody(response.body, tap, graceMs), {
       status: response.status,
       statusText: response.statusText,
-      headers: response.headers,
+      headers: [...response.headers],
     });
   };
   return Object.assign(tapped, { preconnect: fetch.preconnect });

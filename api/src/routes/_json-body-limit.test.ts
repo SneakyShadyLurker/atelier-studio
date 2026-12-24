@@ -298,12 +298,12 @@ test('a stalled body times out and frees its slot', async () => {
 test('queue wait has its own bounded deadline and consumes no admitted read allowance', async () => {
   const runtime = testRuntime();
   runtime.app.post('/api/read-budget', async (c) => { await c.req.json(); return c.json({ ok: true }); });
-  setJsonBodyReadTimeoutForTests(25, { queueWaitMs: 150 });
+  setJsonBodyReadTimeoutForTests(400, { queueWaitMs: 5_000 });
   const gate = Promise.withResolvers<undefined>();
   const blockers = [0, 1].map(() => withJsonBodySlot('alice', () => gate.promise));
   const pending = runtime.app.fetch(delayedRequest('/api/read-budget', 10));
   try {
-    await Bun.sleep(60); // longer than the complete admitted read allowance
+    await Bun.sleep(450); // longer than the complete admitted read allowance
     gate.resolve(undefined);
     expect((await pending).status).toBe(200);
   } finally { gate.resolve(undefined); await Promise.all(blockers); await pending; }

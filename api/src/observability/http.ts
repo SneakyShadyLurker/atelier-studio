@@ -1,5 +1,5 @@
 import { REQUEST_ID_HEADER } from '@atelier/shared';
-import { createMiddleware } from 'hono/factory';
+import { defineMiddleware } from 'hono/handler';
 import { nextReqId, bindRequestLogger } from './logger';
 import type { AppEnv } from '../server-env';
 
@@ -15,7 +15,7 @@ function requestIdFromHeader(value: string | null): string | undefined {
 }
 
 export const requestLogger = () =>
-  createMiddleware<AppEnv>(async (c, next) => {
+  defineMiddleware<AppEnv>(async (c, next) => {
     const reqId = requestIdFromHeader(c.req.header(REQUEST_ID_HEADER) ?? null) ?? nextReqId();
     const logger = bindRequestLogger(c.var.rootLogger, reqId);
     c.set('logger', logger);

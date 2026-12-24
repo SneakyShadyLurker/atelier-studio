@@ -5,11 +5,13 @@ import { relative, resolve } from 'node:path';
 const root = resolve(import.meta.dir, '../..');
 const source = resolve(root, 'web/src');
 const names = ['2xs', 'xs', 'sm', 'md', 'base', 'lg', 'xl', 'display'];
+const RAMP_SIZE = new RegExp(`(?:^|\\s)var\\(--text-(?:${names.join('|')})\\)(?=[\\s/]|$)`);
 const allowed = new Set(['inherit', ...names.map((name) => `var(--text-${name})`)]);
 
 // The `font:` shorthand can set a size too (`font: 12px/1.4 var(--sans)`), and
 // the codebase already uses `font: inherit` widely — a literal size there would
-// silently bypass the ramp, so it is checked alongside `font-size`.
+// silently bypass the ramp, so it is checked alongside `font-size`. It must
+// name a ramp token as its size: `font: 500 var(--text-md) var(--sans)`.
 export function findOffRampFontSizes(css: string): { line: number; value: string }[] {
   const stripped = css.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
   const invalid: { line: number; value: string }[] = [];
@@ -21,8 +23,10 @@ export function findOffRampFontSizes(css: string): { line: number; value: string
   for (const match of stripped.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/g)) {
     const value = match[1]?.trim() ?? '';
     if (value === 'inherit') continue;
-    const carriesLength = /(^|[\s/])[0-9.]+(px|rem|em|%)/.test(value) || /var\(--(?!text-)/.test(value);
-    if (carriesLength) invalid.push({ line: lineOf(match.index), value });
+    // A ramp token in the size position (not after the line-height slash), and
+    // no literal length beside it.
+    const onRamp = RAMP_SIZE.test(value) && !/(^|[\s/])[0-9.]+[a-z%]/.test(value);
+    if (!onRamp) invalid.push({ line: lineOf(match.index), value });
   }
   return invalid;
 }
@@ -44,6 +48,10 @@ describe('type scale', () => {
     expect(findOffRampFontSizes('.a{font-size:12px}')).toEqual([{ line: 1, value: '12px' }]);
     expect(findOffRampFontSizes('.a{font-size: 0.75rem;}')).toEqual([{ line: 1, value: '0.75rem' }]);
     expect(findOffRampFontSizes('.a{font: 12px/1.4 var(--sans);}')).toEqual([{ line: 1, value: '12px/1.4 var(--sans)' }]);
+    for (const value of ['var(--size) var(--sans)', '500 1.25vw var(--sans)', 'small var(--sans)', 'var(--text-md)/20px var(--sans)', 'var(--size)/var(--text-base) var(--sans)']) {
+      expect(findOffRampFontSizes(`.a{font: ${value};}`)).toEqual([{ line: 1, value }]);
+    }
+    expect(findOffRampFontSizes('.a{font: 500 var(--text-md) var(--sans);}')).toEqual([]);
     expect(findOffRampFontSizes('.a{font: inherit; font-size: var(--text-sm);}')).toEqual([]);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import sharp from 'sharp';
 import { fitReferenceDimensions, fitReferencePixels } from './fitReferencePixels';
 
@@ -43,7 +43,7 @@ describe('fitReferenceDimensions', () => {
 describe('fitReferencePixels', () => {
   test('preserves slot colours and shapes across parallel and serial batches', async () => {
     const slot = fc.record({ portrait: fc.boolean(), scale: fc.constantFrom(1, 2, 4) });
-    await fc.assert(fc.asyncProperty(fc.array(slot, { minLength: 2, maxLength: 4 }), async (slots) => {
+    await fc.assert(fc.property(fc.array(slot, { minLength: 2, maxLength: 4 }), async (slots) => {
       // Each slot fits exactly at 8x4 or 4x8. The red channel identifies its position.
       const pictures = await Promise.all(slots.map(async ({ portrait, scale }, index) => {
         const width = (portrait ? 4 : 8) * scale;

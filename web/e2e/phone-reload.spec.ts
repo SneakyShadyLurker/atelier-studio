@@ -2,6 +2,12 @@ import { expect, test } from '@playwright/test';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
 
+// This page boots the real session entry. Only these vertical feed and
+// sidebar scenarios require the old look, including after a reload.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'classic'); });
+});
+
 test('phone feed limits offscreen rows and only mounts rail images while the menu is open', async ({ page }) => {
   await page.goto('/e2e/studio/session.html');
   const feed = page.getByTestId('canvas-scroller');

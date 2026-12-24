@@ -1021,6 +1021,11 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 - Verified that copying a simulated preview copies the writer's actual answer and that a pin can be removed from Line up. The new subject case first looked for Use prompt on a changed template. Verified Save and use with separate scene and subject locks instead. Corrected the singular word count. React logged an interrupted view transition during quick template changes. Both browsers retained the right selection and locks.
 - Scoped type checks and lint passed. 29 distinct focused unit tests passed, including the three regressions. Six small groups on the integration branch passed 44 browser cases, 22 per engine. The groups took 16.7, 32.6, 25.7, 47.2, 16.6 and 23.1 seconds. Web build took 4.95 seconds. CSP verification passed for the inline script, nginx header, 11 directives and four security headers. No production use or physical phone check is claimed.
 
+#### T7.1 phone reload correction
+
+- The first review identified one missed caller. The two phone reload checks open the session page, bypassing the studio entry. Chromium reproduced the failure. It showed the new strip while the test waited for a vertical feed row. Set the preference in this file alone. The real session page remains unseeded. Every assertion stayed in place.
+- Scoped type checking and lint passed. Both cases passed in Chromium and WebKit, four checks in 28.5 seconds, covering offscreen rows and images, two submissions, scrolling, exact draft recovery and clearing without another submission.
+
 ## Discovered (not approved)
 
 (none yet)

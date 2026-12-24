@@ -114,7 +114,9 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, {
     }
 
     return () => {
-      if (preserveOutsideFocus && !lostFocus() && !container.contains(document.activeElement)) return;
+      const focused = document.activeElement;
+      // A click on a plain label can focus the tab panel around the trigger.
+      if (preserveOutsideFocus && !lostFocus() && !container.contains(focused) && !focused?.contains(returnTarget)) return;
       if (returnTarget?.isConnected) {
         returnTarget.focus();
         return;

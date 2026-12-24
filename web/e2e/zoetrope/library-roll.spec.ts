@@ -741,3 +741,42 @@ test.describe('touch in the rolled sentence', () => {
     expect(await requests(page)).toEqual([]);
   });
 });
+
+test('dragging a filter selection outside the dialog keeps the typed word', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDesk(page, '&rollWords=2');
+  await visit(page);
+  const trigger = roll(page).getByRole('button', { name: /^lighting 1 of 2, / });
+  await trigger.click();
+  const menu = page.getByRole('dialog', { name: 'lighting 1 of 2' });
+  const filter = menu.getByPlaceholder('Filter values...');
+  await filter.fill('dusk');
+  const box = await filter.boundingBox();
+  const panel = await menu.boundingBox();
+  if (!box || !panel) throw new Error('Missing filter or choices');
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 54, y);
+  await page.mouse.down();
+  await page.mouse.move(panel.x - 12, y, { steps: 6 });
+  await page.mouse.up();
+  await expect(menu).not.toHaveAttribute('data-closing', 'true');
+  await expect(filter).toHaveValue('dusk');
+  await expect(filter).toBeFocused();
+  await expect.poll(() => filter.evaluate((node: HTMLInputElement) =>
+    node.value.slice(node.selectionStart ?? 0, node.selectionEnd ?? 0))).toBe('dusk');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+});
+
+test('dismissing the choices on a plain label returns focus to the edited word', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDesk(page, '&rollWords=2');
+  await visit(page);
+  const trigger = roll(page).getByRole('button', { name: /^lighting 2 of 2, / });
+  await trigger.click();
+  const menu = page.getByRole('dialog', { name: 'lighting 2 of 2' });
+  await expect(menu.getByPlaceholder('Filter values...')).toBeFocused();
+  await roll(page).getByText('lighting 1 of 2', { exact: true }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

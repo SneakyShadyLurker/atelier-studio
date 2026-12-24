@@ -101,6 +101,40 @@ test('an offline failure recovers on reconnect, without asking the reader to ret
   await expect(page.getByText("You're offline.", { exact: false })).toHaveCount(0);
 });
 
+test('a paused search leaves the draft available until the browser reconnects', async ({ page, context }) => {
+  await start(page);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
+  await context.setOffline(true);
+  await open(page);
+  await search(page).fill('harbour');
+  await search(page).press('Enter');
+  await expect(page.getByText("You're offline. Pictures will load when you're back.")).toBeVisible();
+  await expect(button(page, 'Archive batch')).toHaveCount(0);
+  await button(page, 'Expand composer').click();
+  await prompt(page).fill('An unfinished portrait');
+  await context.setOffline(false);
+  await expect(strip(page).locator('[data-tile="studio-extra-tile-4-2"]')).toBeAttached();
+  await expect(prompt(page)).toBeFocused();
+  await expect(prompt(page)).toHaveValue('An unfinished portrait');
+  await expect(page.getByText("You're offline.", { exact: false })).toHaveCount(0);
+});
+
+test('a failed search carries the matching front and keyboard focus through Retry', async ({ page }) => {
+  await start(page, '&readBlocked=search');
+  await target(page).press('ArrowLeft');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await open(page);
+  await search(page).fill('courtyard');
+  await search(page).press('Enter');
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('studio:allow-read')));
+  await retry.press('Enter');
+  await expect(target(page)).toBeFocused();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await expect(target(page)).toBeFocused();
+});
+
 test('Close search clears the phone filter and returns focus to the opener', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await start(page);

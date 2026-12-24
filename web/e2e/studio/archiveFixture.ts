@@ -2,7 +2,7 @@ import type { ArchivedTile, Batch, CollectionsResponse } from '@atelier/shared';
 
 // Keep tile ids and archive order faithful to the cursor API. Deleting a
 // picture permanently excludes it both from Restore and from live history.
-export function archiveFixture(feed: readonly Batch[], scopes: CollectionsResponse, archived: Set<string>, failWrite: boolean) {
+export function archiveFixture(feed: readonly Batch[], scopes: CollectionsResponse, archived: Set<string>, failWrite: boolean, splitDates = false) {
   const hour = 3_600_000;
   const now = Date.now();
   const dates = new Map<string, number>();
@@ -15,6 +15,7 @@ export function archiveFixture(feed: readonly Batch[], scopes: CollectionsRespon
       dates.set(tile.id, now - age * hour);
     }
   }
+  if (splitDates) dates.set('studio-tile-4-2', now - hour);
   const visible = (id: string) => archived.has(id) && !deleted.has(id);
   const count = (rows: readonly Batch[]) => rows.reduce((acc, row) => acc + row.tiles.filter(t => visible(t.id)).length, 0);
   return (url: URL, method: string) => {

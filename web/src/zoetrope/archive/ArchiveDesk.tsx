@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { DialogShell } from '../../components/DialogShell';
 import { captionText } from '../../lib/captionText';
+import { archiveFocusAfterConfirm } from '../../lib/focus';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import { appViewEquals, useAtelierStore } from '../../store/atelier';
 import type { Picture } from '../strip/useStripItems';
@@ -76,7 +77,7 @@ export function ArchiveDesk({ studio, picture, now, moving, returnFocus, childre
     </DialogShell>}
     {confirm && <ConfirmDialog open title="Delete permanently?"
       body="This deletes this picture from disk. You can’t undo this."
-      confirmLabel="Delete" cancelLabel="Cancel" danger closeOnBackdrop={false}
+      confirmLabel="Delete" cancelLabel="Cancel" danger closeOnBackdrop={false} focusOnConfirm={archiveFocusAfterConfirm}
       onCancel={() => { setConfirm(false); }} onConfirm={() => { mutate(onArchivePermanentDelete); }} />}
   </div>;
 }

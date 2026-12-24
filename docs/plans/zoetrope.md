@@ -913,6 +913,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A live 667 by 375 check caught only 7 px of Generate visible before scrolling. Followed fresh guidance from Claude Code Opus 5.6 on xhigh. A 280 px strip and 360 px desk can sit side by side from 640 px wide when under 510 px tall. Kept the 768 px phone breakpoint for controls. Replaced the scroll step with a first-view assertion, checked nine hit points, both prompt lengths and the 44 px controls. Ten focused Chromium and WebKit checks passed in 21.9 s. In the running fixture, rotated 720 by 395 through portrait to 667 by 375 while typing, then submitted the exact edited text. At 390 px, opened the full archive prompt, cancelled Delete and restored the front picture. Focus returned to the remaining sibling.
 - Scoped types and lint passed. Six keyboard tests and two CSS guards passed. Chromium and WebKit passed the 12 keyboard and motion cases in 1.4 min. Two Firefox anchored menu and nested Undo cases passed in 13.5 s using the pinned browser in a temporary cache. The offline anchor harness logged unavailable text providers. The web build passed in 2.86 s and CSP verification passed. No production deployment.
 
+#### M4 review corrections
+
+- Claude Code Opus 5.6 on xhigh found three material problems and two smaller ones. All six initial reproductions failed on the reviewed code. Real offline events paused a search with a previous result still present. The draft now remains available and Archive waits for a successful read before reporting an empty scope.
+- A trace showed that Retry briefly reinstated stale pictures and removed focus from the reader. Keep the matching anchor until a result arrives, withhold that placeholder during retry and transfer focus to a safe destination after Archive commands. Cancel still returns to the opener. The viewer now steps through archived siblings in strip order even when their archive dates differ.
+- Both Chromium and WebKit passed the five search and seven archive scenarios in targeted runs. This includes failed Delete and Empty archive, recovery after reconnect, ordinary loading and the split-date viewer case. Nine focused unit tests passed with 36 assertions. After the final history change, four targeted streaming and refresh tests passed with 12 assertions. Changed-file lint and scoped types passed (311 files with imports). The web build took 3.15 s and all CSP checks passed.
+
 ## Discovered (not approved)
 
 (none yet)

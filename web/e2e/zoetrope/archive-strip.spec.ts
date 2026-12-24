@@ -103,6 +103,55 @@ test('a failed restore leaves the picture and its controls available', async ({ 
   await expect(target(page)).toBeFocused();
 });
 
+test('an offline archive scope never reports an empty result before reconnecting', async ({ page, context }) => {
+  await start(page);
+  await context.setOffline(true);
+  await action(page, 'Scope, Archive').click();
+  await page.getByRole('menuitemradio', { name: 'Pinned 2' }).click();
+  await expect(page).toHaveURL(/archive=pinned/);
+  await expect(page.getByText(/Nothing archived/)).toHaveCount(0);
+  await expect(page.getByText(/You're offline/)).toBeVisible();
+  await context.setOffline(false);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
+  await expect(page.getByText(/You're offline/)).toHaveCount(0);
+});
+
+test('archive Retry hands keyboard focus to the first picture', async ({ page }) => {
+  await page.goto('/e2e/studio/index.html?view=archive&archiveDemo=1&readBlocked=archive');
+  const retry = action(page, 'Retry');
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('studio:allow-read')));
+  await retry.press('Enter');
+  await expect(strip(page)).toHaveAttribute('data-rest', last);
+  await expect(target(page)).toBeFocused();
+});
+
+for (const [command, confirm] of [['Delete', 'Delete'], ['Empty archive', 'Delete all']] as const) {
+  test('failed ' + command + ' returns focus to the same picture', async ({ page }) => {
+    await start(page, '&archiveWriteError=1');
+    await action(page, command).press('Enter');
+    await modal(page).getByRole('button', { name: confirm, exact: true }).press('Enter');
+    await expect(page.getByText('Could not change archive', { exact: true }).first()).toBeVisible();
+    await expect(modal(page)).toHaveCount(0);
+    await expect(strip(page)).toHaveAttribute('data-rest', last);
+    await expect(action(page, command)).toBeEnabled();
+    await expect(target(page)).toBeFocused();
+  });
+}
+
+test('viewer Next follows the strip across separate archive dates', async ({ page }) => {
+  await page.goto('/e2e/studio/index.html?view=archive&archiveDemo=1&splitDates');
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await target(page).press('ArrowLeft');
+  await expect(strip(page)).toHaveAttribute('data-rest', last);
+  await target(page).press('Enter');
+  await modal(page).getByRole('button', { name: 'Next image' }).click();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await page.keyboard.press('Escape');
+  await expect(modal(page)).toHaveCount(0);
+  await expect(target(page)).toBeFocused();
+});
+
 test('older archive pages keep a 60 picture window and omit the draft', async ({ page }) => {
   await start(page, '&batches=140');
   await target(page).press('Home');

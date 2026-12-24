@@ -30,6 +30,7 @@ import styles from './Strip.module.css';
 
 export default function Strip({ studio }: { studio: Studio }) {
   const { batches, historyQuery: history, effectiveRatio, view, debouncedQ, reader, isFeedStale } = studio;
+  const offline = history.isPaused && !batches.length;
   const feed = useStripItems(batches, history.hasNextPage, effectiveRatio);
   const scope = stripScope(view, debouncedQ);
   const replayFocusRef = useRef<string | null>(null);
@@ -41,15 +42,15 @@ export default function Strip({ studio }: { studio: Studio }) {
   const [previous, setPrevious] = useState({ scope, base, carry: undefined as string | undefined });
   const saved = useAtelierStore(state => state.stripAnchors.get(scope));
   const prior = useAtelierStore(state => state.stripAnchors.get(previous.scope));
-  if (!isFeedStale && !history.isLoading && previous.scope !== scope) {
+  const pending = offline || history.isLoading || (saved === undefined && history.refreshingEmpty) || (!batches.length && history.isError);
+  if (!isFeedStale && !pending && previous.scope !== scope) {
     const carry = debouncedQ.trim() && prior && previous.base === base && feed.pictures.has(prior) ? prior : undefined;
     setPrevious({ scope, base, carry });
   }
   const handoff = isFeedStale ? null : reader.peek(view, debouncedQ);
   const position = isFeedStale ? prior : previous.carry ?? saved;
   const start = !isFeedStale && reader.atEnd(view, debouncedQ) ? feed.newest : openingPicture(feed, handoff, position);
-  const pending = history.isLoading || (saved === undefined && history.refreshingEmpty) || (!batches.length && history.isError);
-  return <Reader studio={studio} scope={scope} feed={feed} start={pending ? null : start} replayFocusRef={replayFocusRef} source={source} intent={intent} />;
+  return <Reader studio={studio} scope={scope} feed={feed} start={pending ? null : start} offline={offline} replayFocusRef={replayFocusRef} source={source} intent={intent} />;
 }
 
 interface Props {
@@ -61,6 +62,7 @@ interface Props {
   source: DeskSource;
   intent: (event: DeskEvent) => void;
   archiveTime?: number;
+  offline?: boolean;
 }
 
 function openingWindow(feed: StripContents, opening: string) {
@@ -68,7 +70,7 @@ function openingWindow(feed: StripContents, opening: string) {
   return feed.items.slice(first, first + WINDOW_SIZE);
 }
 
-export function Reader({ studio, scope, feed, replayFocusRef, start, source, intent, archiveTime }: Props) {
+export function Reader({ studio, scope, feed, replayFocusRef, start, source, intent, archiveTime, offline = false }: Props) {
   const {
     view, debouncedQ, isFeedStale, isViewPending, canvasHandleRef, reader, handleOpenTile,
     setComposerExpanded,
@@ -93,8 +95,8 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
   useLayoutEffect(() => {
     if (!live || replayFocusRef.current !== scope) return;
     replayFocusRef.current = null;
-    if (document.activeElement === document.body && useAtelierStore.getState().followingSubmissions) returnFocus();
-  }, [live, replayFocusRef, scope, returnFocus]);
+    if (document.activeElement === document.body && (archive || useAtelierStore.getState().followingSubmissions)) returnFocus();
+  }, [archive, live, replayFocusRef, scope, returnFocus]);
   const [moving, setMoving] = useState(false);
   const [nearStart, setNearStart] = useState(false);
   const [lastSeen, setLastSeen] = useState(feed.newest);
@@ -346,11 +348,11 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
       batch={picture.batch} index={picture.index} open={open} returnFocus={returnFocus} />;
   const navigation = (
       <div className={styles.actions} inert={!live || undefined}>
-        {!archive && start === null && !history.isError ? <p role="status">Loading pictures</p> : history.isFetchNextPageError
+        {offline ? null : !archive && start === null && !history.isError ? <p role="status">Loading pictures</p> : history.isFetchNextPageError
           ? <button type="button" onClick={() => { returnFocus(); onHistoryLoadMore(); }}>Retry older pictures</button>
           : history.isError
             ? archive ? <p role="status">{studio.archiveError}<button type="button" onClick={() => { returnFocus(); onHistoryRetry(); }}>Retry</button></p>
-              : feed.pictures.size > 0 && <HistoryError studio={studio} />
+              : feed.pictures.size > 0 && <HistoryError studio={studio} returnFocus={returnFocus} />
             : newer && <button type="button" aria-label={unseen ? 'Newer pictures' : 'Newest'} onClick={() => {
                 intent('manual');
                 stopFollowing();
@@ -387,7 +389,9 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
     </div>
     <div role="status" className="srOnly" aria-atomic="true">{live && !moving && picture &&
       <span key={picture.tile.id}>{pictureName(picture)}</span>}</div>
-    {!archive && live && (start !== null || history.isError) && !feed.pictures.size && !history.hasNextPage && <EmptyMessage studio={studio} />}
+    {offline ? <p role="status" className={styles.notice}>You're offline. Pictures will load when you're back.</p>
+      : !archive && live && (start !== null || history.isError) && !feed.pictures.size && !history.hasNextPage &&
+        <EmptyMessage studio={studio} returnFocus={returnFocus} />}
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
     {archiveTime !== undefined
       ? <ArchiveDesk key={settled} studio={studio} now={archiveTime} picture={picture} moving={moving}

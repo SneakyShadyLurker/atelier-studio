@@ -5,7 +5,12 @@ import styles from './Strip.module.css';
 
 /** Only offer the offline explanation when a read actually failed.
  * A false connection hint by itself never disables a working studio. */
-export function HistoryError({ studio }: { studio: Studio }) {
+interface ReadState {
+  studio: Studio;
+  returnFocus: () => void;
+}
+
+export function HistoryError({ studio, returnFocus }: ReadState) {
   const [offline, setOffline] = useState(() => !navigator.onLine);
   const retry = studio.onHistoryRetry;
   useEffect(() => {
@@ -22,12 +27,12 @@ export function HistoryError({ studio }: { studio: Studio }) {
     };
   }, [retry]);
   return <p role="status">{offline ? "You're offline. Pictures will load when you're back."
-    : <>{studio.historyError ?? "Your pictures didn't load."}<button type="button" onClick={retry}>Retry</button></>}</p>;
+    : <>{studio.historyError ?? "Your pictures didn't load."}<button type="button" onClick={() => { returnFocus(); retry(); }}>Retry</button></>}</p>;
 }
 
-export function EmptyMessage({ studio }: { studio: Studio }) {
+export function EmptyMessage({ studio, returnFocus }: ReadState) {
   const { view, debouncedQ, collectionsQuery, historyQuery } = studio;
-  if (historyQuery.isError) return <div className={styles.notice}><HistoryError studio={studio} /></div>;
+  if (historyQuery.isError) return <div className={styles.notice}><HistoryError studio={studio} returnFocus={returnFocus} /></div>;
   const scope = scopeTitle(view, collectionsQuery.data?.items ?? []);
   const q = debouncedQ.trim();
   const search = q.length > 64 ? q.slice(0, 63) + '…' : q;

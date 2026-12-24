@@ -68,9 +68,12 @@ export const EMPTY_COLLECTIONS: readonly Collection[] = [];
 function buildArchiveLightboxBatch(
   tile: ArchivedTile,
   archiveItems: readonly ArchivedTile[],
+  strip: boolean,
 ): Batch {
-  const tiles = archiveItems
-    .filter((item) => item.batchId === tile.batchId)
+  const siblings = archiveItems.filter((item) => item.batchId === tile.batchId);
+  // Match the strip's direction between events, preserving tile order within each.
+  if (strip) siblings.sort((a, b) => a.archivedAt - b.archivedAt);
+  const tiles = siblings
     .map((item) => ({
       id: item.id,
       seed: item.seed,
@@ -220,7 +223,7 @@ export function useStudio() {
   // Trailing-edge debounce of store `q` feeding the history infinite query +
   // Canvas reconcile without subscribing AppContent to every search keystroke.
   const [debouncedQ, searchNow] = useDebouncedStoreQ(250);
-  const historyQuery = useHistory(view, debouncedQ);
+  const historyQuery = useHistory(view, debouncedQ, ui === 'zoetrope');
   const archiveScope = view.kind === 'archive' ? view.scope : undefined;
   const archiveQuery = useArchiveQuery(archiveScope, view.kind === 'archive');
   const collectionsQuery = useCollections();
@@ -706,8 +709,8 @@ export function useStudio() {
       ? archiveQuery.items.find((item) => item.id === lightbox.tileId)
       : undefined;
     if (!tile) return undefined;
-    return buildArchiveLightboxBatch(tile, archiveQuery.items);
-  }, [lightbox, view.kind, archiveQuery.items]);
+    return buildArchiveLightboxBatch(tile, archiveQuery.items, ui === 'zoetrope');
+  }, [lightbox, view.kind, archiveQuery.items, ui]);
   const resolveKeyboardLightboxBatch = useCallback((batchId: string) => {
     if (archiveLightboxBatch?.id === batchId) return archiveLightboxBatch;
     return batches.find((batch) => batch.id === batchId);

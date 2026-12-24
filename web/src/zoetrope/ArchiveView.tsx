@@ -16,6 +16,12 @@ export default function ArchiveView({ studio }: { studio: Studio }) {
   const saved = useAtelierStore(state => state.stripAnchors.get(scope));
   const feed = useMemo(() => archiveContents(history.items, history.hasNextPage), [history.items, history.hasNextPage]);
   const empty = useRef<HTMLHeadingElement>(null);
+  const status = useRef<HTMLDivElement>(null);
+  const retry = () => {
+    replayFocusRef.current = scope;
+    status.current?.focus({ preventScroll: true });
+    onArchiveRetry();
+  };
   const previous = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (history.items.length) {
@@ -24,16 +30,18 @@ export default function ArchiveView({ studio }: { studio: Studio }) {
     }
     // Empty archive removes the cache before refetching. Keep the focus
     // handoff across that loading state, until there is an actual destination.
-    if (previous.current !== scope || !empty.current) return;
+    if (!empty.current || (previous.current !== scope && replayFocusRef.current !== scope)) return;
     previous.current = null;
-    if (document.activeElement === document.body) empty.current.focus({ preventScroll: true });
-  }, [scope, history.items.length, history.isLoading, history.isError]);
+    replayFocusRef.current = null;
+    if (document.activeElement === document.body || document.activeElement === status.current) empty.current.focus({ preventScroll: true });
+  }, [scope, history.items.length, history.isPending, history.isPaused, history.isError]);
   return <>
     <h2 className="srOnly">Archive</h2>
     {!history.items.length
-      ? <div className={styles.empty}>
-        {history.isLoading ? <p role="status">Loading archive</p>
-          : history.isError ? <div role="status">{archiveError}<button type="button" onClick={onArchiveRetry}>Retry</button></div>
+      ? <div className={styles.empty} ref={status} tabIndex={-1}>
+        {history.isPaused ? <p role="status">You're offline. Pictures will load when you're back.</p>
+          : history.isPending ? <p role="status">Loading archive</p>
+          : history.isError ? <div role="status">{archiveError}<button type="button" onClick={retry}>Retry</button></div>
           : <h3 ref={empty} tabIndex={-1}>{view.kind === 'archive' && view.scope.kind !== 'all'
             ? 'Nothing archived in this scope.' : 'Nothing archived.'}</h3>}
       </div>

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { flushSync } from 'react-dom';
 import { scopeTitle } from '../lib/viewChrome';
+import { archiveFocusAfterConfirm } from '../lib/focus';
 import Lightbox from '../components/Lightbox';
 import { batchSuccessor, focusSuccessor } from '../lib/focusSuccessor';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -135,6 +136,7 @@ export function AppDialogs({ studio }: { studio: Studio }) {
             : `This permanently deletes ${emptyArchiveCount} ${emptyArchiveCount === 1 ? 'image' : 'images'} from disk. This cannot be undone.`
           }
           confirmLabel="Delete all"
+          focusOnConfirm={studio.ui === 'zoetrope' ? archiveFocusAfterConfirm : undefined}
           cancelLabel="Cancel"
           danger
           closeOnBackdrop={false}

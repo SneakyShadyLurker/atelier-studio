@@ -1039,6 +1039,12 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 - Extended the four phone cases to measure all 44 points on both buttons after Done, tap Show full prompt and compare the entire dialog with the draft. All eight passed in 48.9 seconds. Both breakpoint checks, scoped types, lint, build (6.39 seconds) and CSP passed. Across T7.1 the targeted runs covered 31 distinct unit cases and 64 browser cases, counting each engine separately.
 - Before this last layout adjustment, three fresh local origins on the built app opened the new bar, strip and desk with synthetic data. Median first paint was 56 ms and first contentful paint 72 ms. The warmup page took 9,768 ms, so these numbers say little about cold startup. With both looks included, the final T7.1 entry is 449,625 bytes. The initial scripts linked in HTML total 338,039 bytes gzip against 308,260 at the base. Linked CSS totals 40,991 bytes gzip against 34,535. T7.5 still needs the replacement-only build and comparison.
 
+#### T7.1 Short landscape windows
+
+- The final review approved the default change, merged at `a35a669`, with two minor observations. Keep the existing single font preload and its test together until T7.3 replaces the old fonts. The current preload fetches 41,832 bytes for Classic. The planned replacement fetches the 34,312-byte text face used by Zoetrope.
+- Checked the wider Line up desk against the merged app. At 844 × 390 a variable preview had 8 pixels for a 22-pixel line. The desk now grows to fit it when the keyboard is closed. The line measured 22 of 22 pixels at 844 × 390, 768 × 520 and 1024 × 480. The draft survived closing and reopening the desk.
+- Scoped type checks and lint passed, as did both breakpoint tests and the web build with CSP verification. Four focused browser cases passed in 20.3 seconds across Chromium and WebKit, covering the preview and keyboard search. The production interval remains outstanding.
+
 ## Discovered (not approved)
 
 (none yet)

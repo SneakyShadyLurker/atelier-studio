@@ -47,6 +47,7 @@ test('Resume sends only the queued words with the pictured settings and both ref
   await expect(queue).toContainText('Test Alpha, 4:5, 1 per prompt, 2 references');
   await queue.getByRole('button', { name: 'Resume' }).click();
   await expect.poll(async () => (await requests(page)).length).toBe(3);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-3-tile');
   for (const request of await requests(page)) {
     expect(request).toMatchObject({
       modelId: 'local-test-alpha', ratio: '4:5', count: 1, refImageIds: ['studio-ref-1', 'studio-ref-2'],
@@ -54,6 +55,56 @@ test('Resume sends only the queued words with the pictured settings and both ref
     expect(request.prompt).toContain('An editorial portrait in ');
   }
 });
+
+test('a different word keeps the composition picked for the original picture', async ({ page }) => {
+  await openDesk(page, '&settingsLine&fork=composition');
+  await expect(button(page, 'Front and back')).toBeVisible();
+  await word(page).press('ArrowDown');
+  await expect(word(page)).toHaveText('warm dusk light');
+  await expect(button(page, 'Front and back')).toBeVisible();
+  await button(page, 'Generate').click();
+  await expect.poll(async () => (await requests(page))[0]?.moss).toEqual({ mode: 'diptych' });
+});
+
+for (const menu of [false, true]) {
+  test('a followed arrival keeps the ' + (menu ? 'word menu on New' : 'focused word on a picture'), async ({ page }) => {
+    await openDesk(page, '&fork=words');
+    if (menu) {
+      await step(page, 'ArrowRight', ':draft');
+      await editDraft(page, 'Sky in {{var::lighting}}');
+      await button(page, 'Done').click();
+    }
+    const receipt = await page.evaluateHandle(() => {
+      const original = window.fetch.bind(window);
+      const state = { release: (): void => { throw new Error('No receipt to release'); } };
+      window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
+        const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+        const response = original(...args);
+        if (!url.endsWith('/api/generate')) return response;
+        return new Promise<Response>(resolve => { state.release = () => { resolve(response); }; });
+      }, original);
+      return state;
+    });
+    const light = word(page);
+    await light.press('Control+Enter');
+    await expect.poll(async () => (await requests(page)).length).toBe(1);
+    if (menu) await light.press('Enter');
+    const next = page.getByRole('dialog').getByRole('button', { name: 'Next', exact: true });
+    if (menu) await expect(next).toBeVisible();
+    else await expect(light).toBeFocused();
+    const before = await light.innerText();
+    await receipt.evaluate(state => { state.release(); });
+    await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
+    if (menu) {
+      await expect(next).toBeVisible();
+      await next.click();
+    } else {
+      await expect(light).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+    }
+    await expect(light).not.toHaveText(before);
+  });
+}
 
 test('Resume refuses a retired model on a picture and on its draft', async ({ page }) => {
   await openDesk(page, '&fork=words&retired=local-test-alpha');

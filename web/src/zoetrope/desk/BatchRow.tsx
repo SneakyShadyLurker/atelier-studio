@@ -5,11 +5,10 @@ import { BatchPanels } from '../../components/Batch/BatchPanels';
 import { RelativeTime } from '../../components/Batch/RelativeTime';
 import { I } from '../../components/icons/I';
 import { stopFollowing } from '../strip/useStripFollow';
-import { useBatchControls } from '../../hooks/useBatchActions';
-import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
+import { useBatchControls, type usePromptCard } from '../../hooks/useBatchActions';
+import { queueLabel } from '../../lib/queueLabel';
 import { sequenceChipLabel, storyChipLabel } from '../../lib/videoSequences';
 import type { Picture } from '../strip/useStripItems';
-import { DraftSentence, type SentenceEdit } from './Sentence';
 import styles from './Desk.module.css';
 
 interface Props {
@@ -19,16 +18,15 @@ interface Props {
   first: boolean;
   moving: boolean;
   editing: boolean;
-  edit: SentenceEdit;
-  draftPrompt: string | undefined;
+  card: ReturnType<typeof usePromptCard> | undefined;
 }
 
-export function BatchRow({ studio, picture, returnFocus, first, edit, moving, editing, draftPrompt }: Props) {
+export function BatchRow({ studio, picture, returnFocus, first, moving, editing, card }: Props) {
   const { batch } = picture;
   const { view, debouncedQ, promptsEnabled, modelById, handleBatchAction: act, collectionsQuery } = studio;
   const actions = useBatchControls({
     batch, activeView: view, q: debouncedQ, promptsEnabled, modelById, onBatchAction: act, directActions: true,
-  }, studio.stripExtension);
+  }, studio.stripExtension, card);
   const {
     moveBtnRef, moveOpen, openMove, moreOpen, setMoreOpen, moreBtnRef, hasMoreItems, togglePin,
     promptTruncated, setPromptTruncated, promptOpen, setPromptOpen, batchModel,
@@ -70,20 +68,17 @@ export function BatchRow({ studio, picture, returnFocus, first, edit, moving, ed
       <button ref={moreBtnRef} type="button" aria-label="More actions" data-tip="More actions" aria-haspopup="menu"
         disabled={!hasMoreItems} aria-expanded={moreOpen} onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
+          card?.rememberTrigger(event.currentTarget);
           setFromFull(false);
           setMoreOpen(!moreOpen);
         }}><I.more /><span>More</span></button>
     </div>
-    {!editing && <DraftSentence edit={edit} prompt={draftPrompt ?? batchPromptLabel(batch)}
-      pictureCard={draftPrompt === undefined ? {
-        open: promptOpen, onClose: () => { setPromptOpen(false); },
-        onTruncatedChange: setPromptTruncated, returnFocusRef: fromFull ? full : moreBtnRef,
-      } : undefined} />}
     <div className={styles.facts} inert={moving || undefined}>
-      {draftPrompt !== undefined && batch.prompt && <BatchPrompt prompt={'Picture ' + String(picture.index + 1) + ' of ' + String(batch.tiles.length)}
+      {!card && batch.prompt && <BatchPrompt prompt={'Picture ' + String(picture.index + 1) + ' of ' + String(batch.tiles.length)}
         storedPrompt={batch.prompt} open={promptOpen} onClose={() => { setPromptOpen(false); }}
         onTruncatedChange={setPromptTruncated} returnFocusRef={fromFull ? full : moreBtnRef} />}
-      {(draftPrompt === undefined || editing) && batch.prompt && promptTruncated && <button type="button" ref={full} onClick={() => {
+      {(card !== undefined || editing) && batch.prompt && promptTruncated && <button type="button" ref={full} onClick={event => {
+        card?.rememberTrigger(event.currentTarget);
         setFromFull(true);
         setPromptOpen(true);
       }}>Show full prompt</button>}

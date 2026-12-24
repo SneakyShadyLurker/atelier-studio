@@ -1,4 +1,5 @@
 import type { AiFillBatchItem, GenerateRequest, PromptLibraryResponse } from '@atelier/shared';
+import { ideogramSettings } from '@atelier/shared';
 import { staticSegmentsLength } from '@atelier/shared/ai-fill';
 import type { ComposerDraft } from '../store/atelier';
 import { fixedPassages, type Sentence } from './sentence';
@@ -23,6 +24,21 @@ export interface CommittedRoll {
   readonly provenance: GenerateRequest['provenance'];
   readonly lockedSeed: number | null;
   readonly next: SentenceRoll;
+}
+
+// A preview belongs to its exact sentence. The reader's composition
+// choices survive a word change. Model, ratio and reference checks still
+// run in the composition controls and when building the request.
+export function draftForSentence(draft: ComposerDraft, prompt: string): ComposerDraft {
+  const { moss, ideogram } = draft;
+  const next = { ...draft, prompt };
+  if (moss && moss.prompt !== prompt) {
+    next.moss = { ...moss, prompt, options: { mode: moss.options.mode } };
+  }
+  if (ideogram && ideogram.prompt !== prompt) {
+    next.ideogram = { ...ideogram, prompt, options: ideogramSettings(ideogram.options) };
+  }
+  return next;
 }
 
 // No resolver here. The exact words painted on the desk are the source

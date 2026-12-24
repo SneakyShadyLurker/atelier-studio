@@ -801,6 +801,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Scoped types passed on the desk, strip, fixture and regression tests with their imports. Lint caught a redundant update and unsafe test wrappers. Both were corrected and the affected files passed. The two unit files passed 32 tests with 79 assertions. The saved fill case passed again after the fixture type correction.
 - Nine focused cases passed in Chromium (35.5 s) and WebKit (22.5 s), including the exact queue and story requests. Chromium passed six cases in 33.0 s covering the final probe and story test wrappers, queue order and Undo, still drop, draft restoration and missing references. No full suites were started.
 
+#### M3 second review and corrections, 2026-12-24
+
+- The second review confirmed all eight earlier corrections. It found a high-impact composition reset, a focus loss when following a result, and a missed follow after Resume. All three are fixed.
+- Changing words now removes the old boxes or caption while retaining MOSS and Ideogram settings. The chip and the outgoing request use the same sentence. A new picture replaces its batch controls while the draft’s word controls stay mounted. Resume starts following on the explicit press.
+- Both two-press tests passed, with 14 assertions covering the retained modes and discarded previews. The targeted type check passed. Lint caught a ref write through a prop and a redundant expression. The card now owns its focus reference and lint passed.
+- Chromium and WebKit passed 16 focused cases together in 39.0 s. These include the picture’s composition after a word step, an open menu on New and keyboard focus on a picture through a delayed receipt, the three ways to step, both full-prompt openers and following a three-item queue.
+
 ## Discovered (not approved)
 
 (none yet)

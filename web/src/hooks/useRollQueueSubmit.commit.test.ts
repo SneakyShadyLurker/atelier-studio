@@ -167,7 +167,7 @@ for (const family of ['moss', 'ideogram'] as const) {
         items: [{ label: 'object', caption: 'cloud', bbox: [25, 30, 475, 970] }],
       } } },
     } : {
-      ideogram: { ...common, references: [], options: { mode: 'auto', caption } },
+      ideogram: { ...common, references: [], options: { mode: 'layout', boxes: true, caption } },
     });
     act(() => { h.press(); h.press(); });
     await waitFor(() => { expect(h.requests).toHaveLength(2); });
@@ -175,9 +175,11 @@ for (const family of ['moss', 'ideogram'] as const) {
     expect(h.requests[1]?.prompt).not.toBe(first);
     if (family === 'moss') {
       expect(h.requests[0]?.moss?.plan?.summary).toBe(first);
+      expect(h.requests[1]?.moss?.mode).toBe('layout');
       expect(h.requests[1]?.moss?.plan).toBeUndefined();
     } else {
       expect(h.requests[0]?.ideogram?.caption).toBe(caption);
+      expect(h.requests[1]?.ideogram).toMatchObject({ mode: 'layout', boxes: true });
       expect(h.requests[1]?.ideogram?.caption).toBeUndefined();
     }
   });

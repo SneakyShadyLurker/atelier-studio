@@ -1,4 +1,5 @@
 import type { Studio } from '../../app/useStudio';
+import { draftForSentence } from '../../lib/commitRoll';
 import ChipSelect from '../../components/Composer/ChipSelect';
 import DurationChip from '../../components/Composer/DurationChip';
 import RatioChip from '../../components/Composer/RatioChip';
@@ -21,7 +22,7 @@ export function SettingsLine({ studio, desk, controls }: Props) {
   const prompt = sentence.text.trim();
   const references = draft.refImages.flatMap(item => item.serverId ? [item.serverId] : []);
   const composition = {
-    desk: { draft, open: () => desk.activate('setting') },
+    desk: { draft: draftForSentence(draft, prompt), open: () => desk.activate('setting') },
     modelId, ratio, prompt, chip: styles.choice,
   };
   return <div className={styles.settings} inert={desk.changing || undefined} role="group" aria-label="Generation settings">

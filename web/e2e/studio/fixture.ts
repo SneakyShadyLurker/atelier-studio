@@ -295,6 +295,9 @@ export function installOfflineResponses(
     };
     return {
       ...batch, ratio: '4:5', prompt: 'An editorial portrait in soft window light, with a quiet cinematic mood',
+      ...(fork === 'composition' ? {
+        modelId: 'preview-boxes', modelLabel: 'With boxes', moss: { mode: 'diptych' as const },
+      } : {}),
       provenance: { templateName: 'Editorial portrait', templateId: 'editorial', rollSeed: 11, pins: { lighting: 'lighting-0' } },
     };
   }) : paper ? feedWithRefs.map((batch, index) => {

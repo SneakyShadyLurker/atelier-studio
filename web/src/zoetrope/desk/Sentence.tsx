@@ -1,4 +1,5 @@
-import { useRef, useState, type RefObject } from 'react';
+import type { RefObject } from 'react';
+import type { usePromptCard } from '../../hooks/useBatchActions';
 import BatchPrompt from '../../components/Batch/BatchPrompt';
 import { promptLead } from './promptLead';
 import type { Desk } from './useDesk';
@@ -42,22 +43,19 @@ export function Sentence({ prompt, edit, ...card }: Props) {
   </div>;
 }
 
-// A step can turn the picture into a draft mid-drag. Keep the same word
-// controls mounted and change only which full-prompt card they drive.
-export function DraftSentence({ prompt, edit, pictureCard }: {
+// A step can start a draft mid-drag. A new picture can arrive mid-choice.
+// The sentence stays on the desk while the picture controls are replaced.
+export function DraftSentence({ prompt, edit, card }: {
   prompt: string;
-  edit?: SentenceEdit | undefined;
-  pictureCard?: Omit<Props, 'prompt' | 'edit'> | undefined;
+  edit: SentenceEdit;
+  card: ReturnType<typeof usePromptCard>;
 }) {
-  const [cut, setCut] = useState(false);
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const { promptOpen, setPromptOpen, promptTruncated, setPromptTruncated, returnFocusRef } = card;
   return <>
-    <Sentence edit={edit} prompt={prompt || 'Describe a picture'} {...(pictureCard ?? {
-      open, onClose: () => { setOpen(false); }, onTruncatedChange: setCut, returnFocusRef: trigger,
-    })} />
-    {!pictureCard && cut && <div className={styles.draftFull}>
-      <button ref={trigger} type="button" onClick={() => { setOpen(true); }}>Show full prompt</button>
+    <Sentence edit={edit} prompt={prompt || 'Describe a picture'} open={promptOpen} onClose={() => { setPromptOpen(false); }}
+      onTruncatedChange={setPromptTruncated} returnFocusRef={returnFocusRef} />
+    {!edit.desk.front && promptTruncated && <div className={styles.draftFull}>
+      <button ref={returnFocusRef} type="button" onClick={() => { setPromptOpen(true); }}>Show full prompt</button>
     </div>}
   </>;
 }

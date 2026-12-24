@@ -451,7 +451,7 @@ export function useStudio() {
     generateFn(request).catch(() => { /* handled in onError */ });
   }, [generateFn]);
 
-  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitSentence: sendSentence, resumeQueue, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
+  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitSentence: sendSentence, resumeQueue: resume, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
     effectiveModel,
     effectiveRatio,
     effectiveDuration,
@@ -478,6 +478,10 @@ export function useStudio() {
     beginFollowing();
     sendSentence(...args);
   }, [beginFollowing, sendSentence]);
+  const resumeQueue = useCallback((...args: Parameters<typeof resume>) => {
+    beginFollowing();
+    resume(...args);
+  }, [beginFollowing, resume]);
   const submitEnhanced = useCallback(() => {
     beginFollowing();
     sendEnhanced();

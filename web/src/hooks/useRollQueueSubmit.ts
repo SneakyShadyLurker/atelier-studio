@@ -22,7 +22,7 @@ import {
 } from '../store/atelier';
 import { isAbortError } from '../lib/abort';
 import { quoteBraces } from '../lib/literalText';
-import { commitRoll, type ShownSentence } from '../lib/commitRoll';
+import { commitRoll, draftForSentence, type ShownSentence } from '../lib/commitRoll';
 import { resolveComposerPrompt, type ComposerLibrary } from '../lib/resolveComposerPrompt';
 import {
   AI_FILL_BATCH_MAX,
@@ -311,7 +311,7 @@ export function useRollQueueSubmit({
     }
     // A layout is reusable only for the sentence it was previewed against.
     const { prompt: draftPrompt, provenance: _draftProvenance, seed: capturedSeed, idempotencyKey: _capturedKey, ...pressRequest } = preparedRequest ?? toGenerateRequest(
-      committed ? { ...currentDraft, prompt: committed.text } : currentDraft,
+      committed ? draftForSentence(currentDraft, committed.text) : currentDraft,
       effectiveModelId,
       effectiveRatio,
       effectiveModel,

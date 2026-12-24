@@ -36,16 +36,26 @@ export function useBatchActions(options: Options) {
   return useBatchControls(options, extension);
 }
 
+export function usePromptCard() {
+  const [promptTruncated, setPromptTruncated] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const returnFocusRef = useRef<HTMLButtonElement | null>(null);
+  function rememberTrigger(button: HTMLButtonElement) {
+    returnFocusRef.current = button;
+  }
+  return { promptTruncated, setPromptTruncated, promptOpen, setPromptOpen, returnFocusRef, rememberTrigger };
+}
+
 export function useBatchControls({
   batch, activeView, q, modelById, promptsEnabled, onBatchAction, directActions = false,
-}: Options, extension: ExtendFromTileResult) {
+}: Options, extension: ExtendFromTileResult, sharedCard?: ReturnType<typeof usePromptCard>) {
   const [moveOpen, setMoveOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   // The header prompt is cut off (BatchPrompt measures it), so the More menu
   // offers its full text; the card itself opens only from that item.
-  const [promptTruncated, setPromptTruncated] = useState(false);
-  const [promptOpen, setPromptOpen] = useState(false);
+  const localCard = usePromptCard();
+  const { promptOpen, setPromptOpen, promptTruncated, setPromptTruncated } = sharedCard ?? localCard;
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const moveBtnRef = useRef<HTMLButtonElement | null>(null);
   const moreFocusRef = useRef<HTMLElement | null>(null);

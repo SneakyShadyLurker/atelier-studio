@@ -1,6 +1,8 @@
 import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { useComposerController } from '../../hooks/useComposerController';
+import { usePromptCard } from '../../hooks/useBatchActions';
+import { batchPromptLabel } from '../../lib/queueLabel';
 import { runWhenReachable } from '../../lib/focus';
 import { isImeComposing } from '../../lib/ime';
 import { modelSelectionPatch } from '../../lib/modelSelection';
@@ -48,6 +50,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
     if (draft) editorReturn?.(root.current, setEditing);
   }, [editorReturn, draft, setEditing, desk.editing]);
   const edit = { desk, preview };
+  const card = usePromptCard();
   const controls = useComposerController({
     models: studio.models, modelById: studio.modelById,
     modelId, ratio, count: displayed.count, durationFrames: duration,
@@ -169,15 +172,15 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
       }}>Queue ({controls.rollQueue.length})</button>}
     <div className={styles.arrival} inert={desk.changing || undefined}>{children}</div>
     {picture && <BatchRow key={picture.batch.id} studio={studio} picture={picture}
-      first={first} moving={moving} editing={desk.editing} edit={edit} draftPrompt={draft ? sentence : undefined} returnFocus={returnFocus} />}
-    {draft && (desk.editing ? <SentenceEditor leave={() => {
+      first={first} moving={moving} editing={desk.editing} card={front ? card : undefined} returnFocus={returnFocus} />}
+    {desk.editing ? <SentenceEditor leave={() => {
           if (lineup) lineup.toggle();
           else setEditing(false);
           runWhenReachable(() => {
             root.current?.querySelector<HTMLElement>('[data-fold], [data-edit-sentence], [aria-label="Expand composer"]')?.focus({ preventScroll: true });
           });
         }} focusOnMount={!lineup} controls={controls} desk={desk} />
-        : !picture && <DraftSentence prompt={sentence} edit={edit} />)}
+        : <DraftSentence prompt={front ? batchPromptLabel(front) : sentence} edit={edit} card={card} />}
     <div className={styles.status} inert={desk.changing || undefined}>
       <div ref={host} />
       <Readouts controls={controls} studio={studio} desk={desk} />

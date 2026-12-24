@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { button, desk, editDraft, openDesk, prompt, requests, strip } from './deskPage';
 
 test.use({ hasTouch: true });
@@ -254,6 +254,21 @@ test('search folds an expanded Line up desk on a short screen without losing the
   await expect(desk(page)).toHaveAttribute('data-keyboard', 'short');
 });
 
+async function expectFullTouchRow(control: Locator) {
+  await expect(control).toBeVisible();
+  const hit = await control.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    let reachable = 0;
+    for (let y = 0.5; y < 44; y++) {
+      const target = document.elementFromPoint(box.left + box.width / 2, box.top + y);
+      if (node.contains(target)) reachable++;
+    }
+    return { reachable, height: box.height };
+  });
+  expect(hit.height).toBeGreaterThanOrEqual(44);
+  expect(hit.reachable).toBe(44);
+}
+
 for (const [width, height] of [[390, 844], [360, 640], [667, 375], [568, 320]] as const) {
   test('the Line up minimize button keeps its full touch row at ' + String(width), async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -268,18 +283,7 @@ for (const [width, height] of [[390, 844], [360, 640], [667, 375], [568, 320]] a
     const picture = page.locator('[data-feed-tile="studio-generated-1-tile"] [data-media-ready="true"]');
     await expect(picture).toBeInViewport();
     const minimize = button(page, 'Minimize composer');
-    await expect(minimize).toBeVisible();
-    const hit = await minimize.evaluate(node => {
-      const box = node.getBoundingClientRect();
-      let reachable = 0;
-      for (let y = 0.5; y < 44; y++) {
-        const target = document.elementFromPoint(box.left + box.width / 2, box.top + y);
-        if (node.contains(target)) reachable++;
-      }
-      return { reachable, height: box.height };
-    });
-    expect(hit.height).toBeGreaterThanOrEqual(44);
-    expect(hit.reachable).toBe(44);
+    await expectFullTouchRow(minimize);
     await expect.poll(() => picture.evaluate(node => {
       const feed = node.closest('[data-testid="canvas-scroller"]')?.getBoundingClientRect();
       const desk = document.querySelector('[data-desk]')?.getBoundingClientRect();
@@ -309,5 +313,15 @@ for (const [width, height] of [[390, 844], [360, 640], [667, 375], [568, 320]] a
     await expect(minimize).toBeInViewport({ ratio: 1 });
     await expect(generate).toBeInViewport({ ratio: 1 });
     await expect(prompt(page)).toHaveValue(raw);
+
+    const long = 'Grey sandstone steps descend past the lighthouse to a sheltered bay. '.repeat(9).trim();
+    await prompt(page).fill(long);
+    await button(page, 'Done').tap();
+    const show = button(page, 'Show full prompt');
+    await expectFullTouchRow(show);
+    await expectFullTouchRow(minimize);
+    await expect(generate).toBeInViewport({ ratio: 1 });
+    await show.tap();
+    await expect(page.getByRole('dialog', { name: 'Full prompt' })).toHaveText(long);
   });
 }

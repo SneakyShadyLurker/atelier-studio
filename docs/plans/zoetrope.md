@@ -1033,6 +1033,12 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 - Chromium and WebKit passed the full 44-point check, collapse and reopen, menu hit, long variable preview and draft retention at 390 × 844, 360 × 640, 667 × 375 and 568 × 320 (eight cases in 33.3 seconds). Six search, keyboard and layout cases passed in 28.4 seconds. Two breakpoint tests, scoped type checks and lint passed. The web build took 10.49 seconds and CSP verification passed.
 - Keep the switch after this merge. The production interval at M7a is still outstanding. The operator owns deployment.
 
+#### T7.1 Reading long prompts in Line up
+
+- Review of the phone changes found that after Done the sentence overlapped Show full prompt. Chromium at 390 × 844 reproduced it with only 23 of 44 vertical tap points reaching the button. The row now fits its contents. In short landscape the button shares the top row with Minimize and the sentence. Without the button the sentence can use the full remaining width.
+- Extended the four phone cases to measure all 44 points on both buttons after Done, tap Show full prompt and compare the entire dialog with the draft. All eight passed in 48.9 seconds. Both breakpoint checks, scoped types, lint, build (6.39 seconds) and CSP passed. Across T7.1 the targeted runs covered 31 distinct unit cases and 64 browser cases, counting each engine separately.
+- Before this last layout adjustment, three fresh local origins on the built app opened the new bar, strip and desk with synthetic data. Median first paint was 56 ms and first contentful paint 72 ms. The warmup page took 9,768 ms, so these numbers say little about cold startup. With both looks included, the final T7.1 entry is 449,625 bytes. The initial scripts linked in HTML total 338,039 bytes gzip against 308,260 at the base. Linked CSS totals 40,991 bytes gzip against 34,535. T7.5 still needs the replacement-only build and comparison.
+
 ## Discovered (not approved)
 
 (none yet)

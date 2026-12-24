@@ -371,10 +371,10 @@
     width: calc(100% - 32px);
   }
 
-  /* The Line up draft has neither a batch caption nor an arrival.
-     Separate the textarea from the bottom edge of the touch target. */
+  /* The caption row is empty while editing. After Done it must fit
+     Show full prompt. Leave a gap between adjacent touch targets. */
   .bed .desk:not([data-collapsed], [data-keyboard]) {
-    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) 0 var(--desk-control) var(--desk-control) 48px;
+    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) auto var(--desk-control) var(--desk-control) 48px;
     row-gap: 1px;
   }
 }
@@ -384,7 +384,7 @@
      corners, leaving the bottom of the newest picture above the desk. */
   .bed .desk:not([data-collapsed], [data-keyboard]) {
     grid-template-areas:
-      'actions sentence sentence sentence'
+      'actions sentence sentence full'
       'status status tools tools'
       'settings settings settings generate';
     grid-template-columns: max-content minmax(0, 1fr) 124px 104px;
@@ -395,6 +395,10 @@
     padding-block: 4px;
     /* More tools opens upward into the gallery. */
     overflow: visible;
+  }
+
+  .bed .desk:not([data-collapsed], [data-keyboard]):not(:has([data-draft-full])) [data-sentence] {
+    grid-column-end: -1;
   }
 
   .bed .desk:not([data-collapsed], [data-keyboard]) .fold {

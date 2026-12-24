@@ -54,7 +54,7 @@ export function DraftSentence({ prompt, edit, card }: {
   return <>
     <Sentence edit={edit} prompt={prompt || 'Describe a picture'} open={promptOpen} onClose={() => { setPromptOpen(false); }}
       onTruncatedChange={setPromptTruncated} returnFocusRef={returnFocusRef} />
-    {!edit.desk.front && promptTruncated && <div className={styles.draftFull}>
+    {!edit.desk.front && promptTruncated && <div className={styles.draftFull} data-draft-full="">
       <button ref={returnFocusRef} type="button" onClick={() => { setPromptOpen(true); }}>Show full prompt</button>
     </div>}
   </>;

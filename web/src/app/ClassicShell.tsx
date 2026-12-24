@@ -218,7 +218,7 @@ export function StudioViews({ studio, collectionsPage, strip, desk, onChoosePict
           </ErrorBoundary>
         ) : view.kind === 'text-models' ? (
           <ErrorBoundary fallback={viewErrorFallback}>
-            <TextModels onBack={onManagedViewBack} />
+            <TextModels onBack={onManagedViewBack} zoetrope={studio.ui === 'zoetrope'} />
           </ErrorBoundary>
         ) : (
           <>

@@ -248,7 +248,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 - [x] **T5.4 Dimensions, checks and settings**
   - Files: `DimensionEditor`, `DimensionProposal`, `CoverageCard`, `DiagnosisCard`, `HelpPanel`, `SettingsPanel`, `ModelStepsSection`, `ModelResolutionSection`
   - Covers: R30, R35. Depends on: T5.3. → verify: their tests unedited, `library-dimensions.spec.ts`
-- [ ] **T5.5 Text models as sentences**
+- [x] **T5.5 Text models as sentences**
   - Files: `web/src/components/TextModels/*`
   - Shared setup, Your picks, Providers and the four dialogs. Inherited values are lighter and named as inherited. Effort keeps its real names.
   - Covers: R30, R36. Depends on: T5.1. → verify: `TextModels` tests unedited, Classic `text-models.spec.ts`, `text-models-look.spec.ts`
@@ -956,6 +956,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 - Required tags are underlined, excluded tags struck through and neutral tags unmarked. Keep the labels, keyboard cycle, weight input, hierarchy and focus ring. The help panel explains the same workflow as the desk. Focus the actual help opener before opening, so WebKit returns to it on Escape.
 - Scoped type checks and lint passed. Seven targeted dimension, help, settings and coverage tests passed with 37 assertions in 1.37 s. Chromium and WebKit passed all six checks at 360, 768 and 1440 px in 17.9 s. They exercised all three tag states, the displayed weight, the dimension and parent controls, help dismissal, focus and Settings without page overflow.
+
+#### T5.5 Present text model and effort choices in sentences
+
+- Keep the same controls and request values in Shared setup and Your picks. Mark inherited picks in lighter type with their source. Keep model-specific effort names, writer mode and fixed, locked and offline states. Scope the presentation to the new view and its dialogs.
+- Scoped types and lint passed. Five targeted tests passed with 44 assertions in 1.17 s. Chromium and WebKit passed 12 checks in 28.8 s, including the effort write at 360, 768 and 1440 px, personal access and all four provider dialogs at 390 and 1440 px. Two shared Chromium checks passed in 8.1 s for arrow navigation and the default effort write.
+- M5 build took 2.83 s. CSP verification passed for one inline script, one server policy, eleven meta directives and four security headers. Validation used the small targeted runs recorded for each task.
 
 ## Discovered (not approved)
 

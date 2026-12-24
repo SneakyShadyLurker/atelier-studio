@@ -208,6 +208,15 @@ for (const [width, height, among] of [
   }
 }
 
+test('all five settings fit the narrowest phone without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openDesk(page, '&batches=12');
+  await states['an older picture']?.go?.(page);
+  const settings = desk(page).getByRole('group', { name: 'Generation settings' });
+  await expect(settings.getByRole('button')).toHaveCount(5);
+  expect(await settings.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+});
+
 test('letters on the docked desk of Line up stay light, where no sunbeam falls', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });

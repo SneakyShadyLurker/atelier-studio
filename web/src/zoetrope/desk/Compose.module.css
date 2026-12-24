@@ -5,6 +5,7 @@
 }
 
 .desk {
+  --status-row: var(--desk-control);
   anchor-name: --atelier-composer;
   position: relative;
   display: grid;
@@ -14,7 +15,7 @@
     'status status status generate'
     'settings settings settings generate'
     'tools tools tools generate';
-  grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control);
+  grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--status-row) var(--desk-control) var(--desk-control);
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   gap: 0 16px;
@@ -38,7 +39,8 @@
   min-width: 0;
 }
 
-.status:has([data-word-preview]) .readouts {
+.status:has([data-word-preview]) .readouts:not([data-inventory]),
+.status:has([data-inventory]) > :first-child {
   display: none;
 }
 
@@ -71,6 +73,20 @@
 .readouts [data-danger] {
   color: var(--ink);
   font-weight: 600;
+}
+
+.desk:has([data-inventory]) {
+  --status-row: minmax(var(--desk-control), max-content);
+}
+
+.readouts[data-inventory] {
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.readouts[data-inventory] button[aria-disabled='true'] {
+  color: var(--ink-3);
 }
 
 .readouts span:empty {
@@ -242,7 +258,7 @@
 
   .desk {
     grid-template-columns: minmax(0, 1fr) var(--desk-control) 56px;
-    grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
+    grid-template-rows: var(--desk-control) minmax(0, 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
     grid-template-areas:
       'actions actions arrival'
       'sentence sentence sentence'
@@ -257,7 +273,7 @@
   /* Only the strip can give an empty actions row to the prompt. Line up
      always needs the full row for its Minimize button. */
   .desk[data-source='draft']:not([data-desk-batch]):not([data-keyboard]):not(:has(.fold, .arrival button, .arrival p)) {
-    grid-template-rows: 0 minmax(0, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
+    grid-template-rows: 0 minmax(0, 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
   }
 
   .tools {
@@ -295,7 +311,7 @@
   }
 
   .desk {
-    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) repeat(3, var(--desk-control)) 48px;
+    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
     overflow-y: auto;
   }
 }
@@ -360,6 +376,19 @@
   display: none;
 }
 
+/* Keep the same live region and retry button through a fold. The preview
+   and Queue keep the whole row below, even when an error needs two lines. */
+.bed [data-collapsed='true']:has([data-inventory]) {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.bed [data-collapsed='true'] > .status:has([data-inventory]) {
+  display: block;
+  order: -1;
+  flex: 0 0 100%;
+}
+
 .bed [data-collapsed='true'] .fold {
   flex: 1;
   min-width: var(--desk-control);
@@ -374,7 +403,7 @@
   /* The caption row is empty while editing. After Done it must fit
      Show full prompt. Leave a gap between adjacent touch targets. */
   .bed .desk:not([data-collapsed], [data-keyboard]) {
-    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) auto var(--desk-control) var(--desk-control) 48px;
+    grid-template-rows: var(--desk-control) minmax(var(--desk-control), 1fr) auto var(--status-row) var(--desk-control) 48px;
     row-gap: 1px;
   }
 }
@@ -384,7 +413,7 @@
      needs room below the field. Keep specificity low so the side-by-side
      strip layout below 510px can still use its full-height rows. */
   .desk:has([data-resolved]):where(:not([data-collapsed], [data-keyboard])) {
-    grid-template-rows: var(--desk-control) minmax(min-content, 1fr) repeat(3, var(--desk-control));
+    grid-template-rows: var(--desk-control) minmax(min-content, 1fr) var(--status-row) var(--desk-control) var(--desk-control);
     height: auto;
   }
 }
@@ -398,7 +427,7 @@
       'status status tools tools'
       'settings settings settings generate';
     grid-template-columns: max-content minmax(0, 1fr) 124px 104px;
-    grid-template-rows: minmax(min-content, 1fr) var(--desk-control) 48px;
+    grid-template-rows: minmax(min-content, 1fr) var(--status-row) 48px;
     height: clamp(152px, 100svh - 212px - env(safe-area-inset-bottom), 204px);
     min-height: min-content;
     gap: 4px 8px;
@@ -437,7 +466,7 @@
   .desk[data-desk-batch],
   .desk[data-source='draft']:not(:has(.fold)) {
     grid-template-columns: minmax(0, 1fr) var(--desk-control) 56px;
-    grid-template-rows: var(--desk-control) minmax(56px, 1fr) var(--desk-control) var(--desk-control) var(--desk-control) 48px;
+    grid-template-rows: var(--desk-control) minmax(56px, 1fr) var(--desk-control) var(--status-row) var(--desk-control) 48px;
     grid-template-areas:
       'actions actions arrival'
       'sentence sentence sentence'
@@ -470,7 +499,7 @@
   padding-block: 4px;
   padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
   width: 100%;
-  grid-template-rows: minmax(52px, 1fr) var(--desk-control) var(--desk-control) 48px;
+  grid-template-rows: minmax(52px, 1fr) var(--status-row) var(--desk-control) 48px;
   grid-template-columns: minmax(0, 1fr) 108px;
   grid-template-areas:
     'sentence sentence'
@@ -499,7 +528,7 @@
     'sentence generate'
     'settings tools'
     'status status';
-  grid-template-rows: minmax(48px, 1fr) var(--desk-control) var(--desk-control);
+  grid-template-rows: minmax(48px, 1fr) var(--desk-control) var(--status-row);
 }
 
 .desk[data-keyboard='short'] .generate {

@@ -359,7 +359,14 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 
 ## Test ledger (filled in T7.2)
 
-(none yet)
+### Preparation before the production trial
+
+The private inventory at `86cff18` covers 142 files and 1,649 test declarations. It links 1,527 declarations to possible successors and proposes retirement reasons for 66. Of the 80 still open, 24 have partial matches and 56 have no match. A match still needs a behavior check. These are draft decisions. T7.2 depends on the production trial and remains open.
+
+- Keep all six Canvas scroll checks unchanged. The phone path still distinguishes a reader scroll from a programmatic one. Only the old desktop Composer yield events are candidates for removal. All six checks passed. Seven room and theme tests passed with 59 assertions.
+- In the offline Archive fixture, the list returned two pictures but the scope menu reported zero. The fixture now derives the collection summary from the same surviving pictures. Both browsers showed two before Restore and one afterward. A failed thumbnail switched to the original after one cache read.
+- In Chromium and WebKit the four focused Archive cases passed, eight passes in two groups of 8.2 and 22 seconds. The other cases cover keyboard return from the viewer, selection after leaving Archive during a failed restore and video poster reuse. Two retry cases also passed in both engines in 16.1 seconds. Scoped lint and types passed after fixing an unbound fetch callback in the fixture.
+- The proposals are isolated from the application. Keep Classic and the switch through production use. No production trial or independent acceptance of the proposals has taken place.
 
 ## Measurements
 
@@ -1058,6 +1065,22 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 
 - Review identified a drag across the dialog edge that still dismissed the choices and a plain label press that returned focus to the entire Templates panel. Both reproduced in Chromium. A completed click now checks the start and end of the press. A focused ancestor gives focus back to the edited word. Verified the full selected text remained in the open filter and the second trigger regained focus in the live app.
 - All eight focused Library cases passed in 27.1 seconds across Chromium and WebKit. All four motion cases passed in 10.8 seconds. Nine focused unit tests, scoped types, changed-file lint, build (31.36 seconds) and CSP passed on the correction.
+
+#### T7.1 Model loading and recovery on the desk
+
+- Library focus merged at `850b71f`. Three focused Chromium cases then reproduced a danger treatment during the initial model load, a failure without an alert and hidden recovery on a folded phone. The folded Retry control measured 0 × 0 pixels.
+- Followed Claude Code Opus 5.6 on xhigh. One live region stays mounted through a fold. A pending first request shows a neutral loading line. A failed or empty result offers Retry above the folded preview. Retry stays focused but ignores repeated activation while busy. Success restores the editor or Edit only if focus stayed on Retry. Kept the existing error wording.
+- In the running studio with a simulated 503 at 320 × 640 the alert measured 232 × 44 pixels, Retry 44 × 44 and the folded preview 288 × 44. The expanded editor ended at 492 px and the status row began at 494 px. No physical phone or production request was used.
+- Both browsers initially put the strip caret at 14 after the test's Home key. The test now sets and checks a known caret before releasing the response and requires the same position afterward. Fixed two void-expression lint errors in the test. The four focused cases passed in Chromium and WebKit, eight passes in 46.8 seconds. These include three queued prompts across a failed load and Retry, repeated activation, text selection and editing during recovery. Scoped types (260 files), changed-file lint, seven unit tests (22 assertions), web build (42.39 seconds) and CSP passed.
+
+- Independent review found a focus loss when clicking Retry in WebKit. It also flagged background refreshes and longer server errors. Confirmed all three. A pointer press now gives Retry focus so typing after recovery replaces the selected text. The 30-second background poll keeps the last alert visible. Only a first load or an explicit retry shows loading.
+- Included the request ID in the simulated 503. On the 320 px strip the full message extended 10.625 px into the Model button. The status row now grows for inventory messages. The alert ended and the button began at 540 px. In Chromium and WebKit all 14 targeted checks passed in 1.1 minutes. Scoped types, changed-file lint, 18 focused units (44 assertions), web build (32.29 seconds) and CSP passed on the correction.
+
+- The second review confirmed the runtime corrections and rejected the promise returned to a caller expecting a void callback. Focused lint reproduced the error. Restored the shared callback and used the query directly for the new desk. Both shared source files now match main. Added a distinct first failure before polling and reproduced a changing alert when the server returned a different request ID. Keep the first ID for an unchanged error until the person retries. This checks rendered alert text. Screen reader announcements were not measured.
+- On the latest local correction, scoped types passed across 348 files. Lint passed on the desk, both callers and the browser files. Twelve focused units passed with 24 assertions. Eight inventory cases passed in each of Chromium and WebKit, 16 passes in 1.1 minutes. Web build (14.22 seconds) and CSP passed. Initial JavaScript totaled 338,317 compressed bytes against 308,260 at baseline. This still includes the switch. No full-suite or final retirement measurement is claimed.
+- The two reviews used Claude Code Opus 5.6 on xhigh. The last verdict on `6c5013b` was REJECT. The follow-up remains local pending independent acceptance. The production interval and removal tasks stay open. The private test inventory now links 1,475 of 1,649 declarations to candidate successors. Another 40 have proposed retirement reasons and 159 remain open. A focused draft test confirmed that Undo after Clear restores only the roll left at the removal commit.
+
+- On the release request, a third independent review approved the correction and rollout guides. It confirmed the focus, alert, layout and shared callback fixes. Corrected two guide examples to match the desk's **Auto** button and the strip's **Refine 3 of 8** format. Ship with the switch for the production trial. Classic removal remains gated on that trial.
 
 ## Discovered (not approved)
 

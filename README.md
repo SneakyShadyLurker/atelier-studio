@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/atelier-hero.webp" alt="Atelier: a canvas of generated images above the prompt composer, with the Library rail of collections and history on the left" width="900">
+  <img src="docs/assets/atelier-hero.webp" alt="Classic view. Atelier: a canvas of generated images above the prompt composer, with the Library rail of collections and history on the left" width="900">
 </p>
 
 ---
@@ -37,6 +37,10 @@ to the right backend, streams previews as they render and keeps every batch in
 server-side history. It sits behind your own authentication proxy and keeps
 each user's work separate, down to per-user encryption of every stored image
 and clip.
+
+New browsers open the picture strip. If you see the sidebar shown above,
+choose **Try the new look**. The [user guide](docs/user-guide.md) covers
+both the switch and the new controls.
 
 ## Start here
 
@@ -92,9 +96,10 @@ For a manual walkthrough, open [Getting started](docs/getting-started.md).
 ### ✦ One prompt box, every backend
 GPT Image through a CLIProxyAPI-compatible upstream, Google Gemini with each
 user's own key, and local MOSS, MiniMax H3 Image and Ideogram models on ComfyUI
-share one composer, one model menu and one history. Partial previews
-stream over SSE, batches queue when a pool is busy, and in-flight tiles can be
-canceled.
+share a prompt desk and a history. Choose a destination on the settings line,
+then generate. Watch the pictures arrive in the strip or choose **Line up**
+to compare batches in a vertical feed. Previews stream over SSE. When a pool is
+busy, batches wait in a queue. You can cancel work in progress.
 
 ### ✦ Prompt Library
 Reusable templates, weighted variable lists and tag dimensions that keep random
@@ -140,8 +145,8 @@ volume they live on.
 - **Gemini BYOK**: each user brings their own Google key, encrypted on the server
 - **Ephemera character cards**: turn a finished image into a character card in
   [Ephemera](#sister-project-ephemera)
-- **Polish**: light and dark themes, a lightbox with zoom, keyboard shortcuts,
-  and layouts built for phones, tablets and desktops
+- **Viewing pictures** with zoom, keyboard shortcuts and a background you
+  can set to black, white or **Follow the picture** on desktop and mobile
 
 ## Sister project: Ephemera
 

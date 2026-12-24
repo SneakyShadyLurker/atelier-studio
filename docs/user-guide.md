@@ -4,38 +4,46 @@ Atelier keeps your generations in server-side history, scoped to your signed-in
 username. If you have not installed it yet, start with [Getting started](getting-started.md)
 or [Deployment](deployment.md).
 
+## Switch layouts
+
+New browsers open the picture strip. From Classic, choose **Try the new
+look** in the sidebar. To return, choose **Back to the old look** at the
+top (**Old look** in a narrow window) or open the menu on a phone.
+The switch keeps your draft, queue and place. Each browser remembers
+its choice. If browser storage is blocked, Atelier starts in Classic.
+The steps below use the new look. Screenshots show Classic.
+
 ## Generate your first image
 
-1. Select a model with the model chip in the composer at the bottom of the
-   screen. The chip shows a short family name, such as `GPT`, `Banana` or
-   `Mock`; hover it for the full model name. The menu groups the models
-   available on this installation into Local and Cloud, and marks models that
-   need your own key with a lock and **Needs your API key**.
-2. Enter a prompt describing the picture you want.
-3. Choose an aspect ratio with the ratio chip (for example `1:1`) and the number
-   of images with the count chip (`×1` to `×4`). The available choices depend
-   on the model. MiniMax H3 Image renders one image per roll, because the
-   model's ComfyUI implementation supports batch size 1 only; press Generate
-   again for more variations. Leave its steps at the default 6 in Prompt
-   Library → Settings → Model steps: the model is distilled for exactly that
-   count.
-4. Press **Generate**, or **Cmd+Enter** on macOS / **Ctrl+Enter** elsewhere while
-   editing the prompt. Each press queues one more batch, so press it as many
-   times as you want variations; there is no need to wait for the last one.
+1. Choose **New** at the right end of the strip. If you've already started
+   writing, this frame reads **Draft**. Your desk below the picture keeps
+   the draft in this tab while you browse.
+2. Click the prompt on the desk and describe the picture you want.
+3. Use the settings below the prompt. Choose the image count, aspect ratio
+   and model there. The model menu groups Local and Cloud models and shows
+   which ones need your API key. If the list fails to load, choose **Retry**.
+   You can keep editing while the list loads. Settings depend on the model.
+   MiniMax H3 Image renders one image per roll. Press **Generate** again
+   for more variations. Keep the default six steps in **Prompt Library**
+   under **Settings**, **Model steps**. H3 is distilled for that count.
+   The last name on the line tells you where the pictures will go. In a
+   collection it starts with that collection. In **Pinned** it starts with
+   **Unsorted**. Choose the name to change the destination.
+4. Press **Generate** or, while editing, **Cmd+Enter** on macOS or
+   **Ctrl+Enter** elsewhere. Each press queues one batch. You can ask for
+   several variations without waiting for the first to finish.
    Once your waiting batches reach the server's limit (60 by default), further
-   presses wait in the roll queue and start as capacity frees; **Stop** appears
-   beside Generate while that queue drains. **Enhance**, beside Generate (or
-   **Shift+Cmd+Enter** / **Shift+Ctrl+Enter**), generates from a text model's
-   rewrite of the prompt instead; see Prompt Library below.
-5. Watch the tiles. Some providers stream previews; others return only the
-   finished image. A queued batch waits for capacity. Local models show the
-   sampler step (for example `12/25`) and, after a few steps, the estimated
-   time left. Models with a second refining pass show `Refine 3/8` for it, and
+   presses wait in the roll queue and start as capacity frees. **Stop**
+   appears while that queue drains.
+5. Watch the pictures appear in the strip. Some providers stream previews.
+   Others return only the finished image. A queued batch waits for capacity. Local models show the
+   sampler step (for example `12 of 25`) and, after a few steps, the estimated
+   time left. Models with a second refining pass show `Refine 3 of 8` for it, and
    `Finishing` means sampling is done and the image is being saved. Cloud
    providers report no steps, so their tiles show the elapsed time instead.
 
 **Leaving the tab during AI Fill.** When you press **Generate** for a local
-still image, each batch can appear in the feed as **Preparing prompt…**.
+still image, each batch can appear in the strip as **Preparing prompt…**.
 Once a batch appears, you can switch apps, reload or close the tab. The
 server finishes filling the prompt and generating the images. Open history
 to check the result. If you pressed Generate several times, check that each
@@ -54,64 +62,71 @@ on a model you can use without adding a key.
 Choose **Mock Fast** only when testing a development installation. Its small
 solid-colour images do not reflect your prompt.
 
-For Gemini, open **API keys** at the bottom of the sidebar and save your own
+For Gemini, open **API keys** in **Menu** and save your own
 Google key first. If the dialog reports that BYOK is not configured, the server
 operator needs to set `BYOK_ENCRYPTION_KEY`. Provider credits and quotas belong
 to the configured service or your own key.
 
 Text features such as **Enhance** need a text model, which an admin connects
-in the **Text models** view, listed in the sidebar below **Prompt Library**
-for admins. If they answer "No text model is set up", ask
+in the **Text models** view. If they answer "No text model is set up", ask
 your operator, or follow [Connect a text model](connect-a-text-model.md) if
 you run the server yourself.
 
 ## Open, download and reuse results
 
-When there’s room, two or three images share a row so you can compare
-them side by side. On narrow screens, scroll down to see the rest of the
-batch. Hover over an image to reveal its actions. On a touchscreen, the
-actions stay visible along the bottom of the image.
+The strip runs from oldest on the left to newest on the right. Pictures
+from the current batch appear in colour. Drag, scroll, choose a picture or
+use the left and right arrow keys on the strip. On a phone, swipe or tap
+either side of the front picture to step one place.
 
-Click a finished tile to open the lightbox. Use the arrows to move between
-images in the batch and **Escape** to close it. You can zoom an image and
-download the finished file. A download is a decrypted copy on your computer;
-keep it somewhere appropriate for its contents.
+Open the front picture to see it large. Use the arrows to move within its
+batch. Zoom in to inspect details or download the finished file. A download
+is a decrypted copy on your computer. Keep it somewhere appropriate for
+its contents. Press **Escape** to return to the same picture.
 
 **Edit from this image** puts a finished image into a new reference-based
 request when an editing model is available. It leaves the original result in
 history. Change the prompt and generate again to create a new batch.
 
-On a desktop, the composer tucks itself into its bar when you click a batch or
-scroll the feed, or after a few seconds of not touching it while images are
-generating, so your results get the whole view. Your prompt, references and
-queue stay as they are, and the bar keeps **Generate**. Click the bar, press
-Enter, or start typing while the bar is focused to bring it back.
+To compare batches in a vertical feed, choose **Line up**. Choose it again to
+return to the strip. On a phone, look in **Menu** for this and other
+controls that don’t fit across the top. Under **Room**, choose **Always
+black**, **Always white** or **Follow the picture**.
 
-On a phone, tap the prompt bar at the bottom of the screen to start typing.
-The composer opens above the keyboard. If the controls don’t all fit, scroll
-inside the composer to reach **Generate**. Tap the down arrow at the top to
-collapse it. When you tap the bar again, the prompt comes back into view.
+The strip follows a batch you start in this tab. Work from another tab or
+device appears on the right without moving the picture you're looking at.
+Choose **Newer pictures** to catch up. If an older page fails to load,
+choose **Retry older pictures**. Closing your browser leaves accepted work running. Use
+the cancel control on a batch to stop it.
 
-The feed keeps your place. New results appear at the bottom, and the view
-follows them only while you are already there. When you scroll more than a
-screen above your newest results, a **Jump to latest** button appears above the
-composer, with a dot when a batch arrived or finished below. A batch started on
-another device shows up within about a minute while the tab is visible. If a
-refresh fails, a "Couldn’t refresh" row with **Retry** appears at the bottom of
-the feed; the results you already have stay on screen. A queued batch is
-announced as queued until it starts generating. Video clips play when most of
-the clip is on screen (touch) or under the pointer, and pause while the viewer
-is open. An empty **Pinned** view says "Nothing pinned yet" and an empty
-collection says "This collection is empty".
+## Edit a prompt and try variations
 
-Refresh the page to reconnect to server history. Closing the browser is not a
-cancel operation; use the batch's cancel control when you want to stop work.
+Move through the strip to read the prompt for each batch. **Show full
+prompt** opens the exact text that was saved, even when the picture has a
+shorter caption. **Copy prompt** copies that same text.
+
+Change a setting or edit the sentence on a past batch to start a draft
+from it. The original stays in history. If you have another draft, use
+**Undo** to get it back. To run an old batch again and keep your draft,
+choose **Re-roll** under the picture.
+
+In a template prompt, select a variable word to see its choices. Filter
+the list or read why a choice is blocked. With the word focused, press
+the up or down arrow to step through allowed choices. You can also drag
+the word or use the wheel. Choosing a value locks that word. Choose
+**Unlock** to let it vary again.
+
+**Generate** sends the words you see. An AI fill shows its instruction
+until a text model writes the missing passage. After each press, unlocked
+words can change for the next picture. To edit the underlying tokens, use
+**Edit prompt**. Some older batches show plain text because the current
+lists can no longer reproduce the saved words.
 
 ## Work with reference images
 
-Choose **Attach reference images** in the composer, then describe what you
-want to do with the picture. Look for the paperclip when space is tight or
-you’ve already added a picture. GPT accepts up to four references and Gemini
+Choose **Attach** on the desk, then **Attach reference images**. Once
+you've added a picture, open **References** to manage the set. Describe
+what to change in the prompt. GPT accepts up to four references and Gemini
 up to ten. MiniMax
 H3 Image and Ideogram 4.6 take up to three pictures. MOSS Base uses text.
 If your operator enables the optional MOSS models, **MOSS Edit** accepts
@@ -144,23 +159,22 @@ files in `DATA_DIR`.
 
 ## Organise your work
 
-In the **Library** sidebar, the inbox marks **Unsorted** work and the star
-marks **Pinned** batches. Folders are your collections. Choose **New collection**,
-then use **Move to collection** on a batch to file it. Pin a batch to make
-it easier to find, or use search to look for prompt text.
+Choose the scope name at the top to browse **Unsorted**, **Pinned** or
+a collection. Use **Search prompts** to find text in the current scope.
+Choose **Collections** to manage your folders. Pin a batch to find it
+again without moving it.
 
-Each batch header has **Re-roll**, **Move to collection** and **Archive batch**
-actions. **Copy prompt** is beside them on larger screens and under **More** on
-phones. A long prompt is cut off in the header: open the batch's **More** (⋯)
-menu and choose **Show full prompt** to read all of it, then press Escape or
-click elsewhere to close it. Nothing opens when you rest the pointer on a
-prompt. In the Archive the same action sits on the tile beside **Restore**. To create a destination while moving a batch, choose **New collection**,
-enter its name, then select **Move** or press Enter.
+Use **Move to collection** under a picture to file the batch. To make
+a folder while moving it, choose **New collection**, enter its name and
+select **Move** or press Enter. If a destination disappears before a
+new batch starts, Atelier tells you and puts it in **Unsorted**.
 
-Archiving removes work from the active views. Open **Archive** to restore
-archived results, or delete them permanently. Archived work is retained for
-30 days before expiry; permanent deletion and **Empty archive** cannot be
-undone. Download anything you want to keep before permanently deleting it.
+Choose **Archive batch** to remove a batch from active views.
+Open **Archive** to see how long each archived picture has left. Pictures
+fade as they approach the 30-day limit. Use **Restore** to bring one back.
+**Delete** permanently removes one picture. **Empty archive** affects all
+scopes, even if you're looking at one collection. Download anything you
+want to keep first. Neither permanent action can be undone.
 
 Atelier tabs open in the same browser stay in step: a batch you generate,
 archive, move, pin or cancel in one tab shows up in the others without a
@@ -180,17 +194,33 @@ New installations do not include the operator's personal Prompt Library.
 - **Variable lists** provide alternatives for parts of a template.
 - **Dimensions** group tags that keep related choices coherent.
 - **Settings** holds the Model steps and Render resolution
-  options. Which text model writes for you is under **Text models** in the
-  sidebar (see below).
+  options. Choose the model that writes for you under **Text models**.
 
 In **Settings → Model steps**, turn on **MOSS fast mode** to limit MOSS
 renders to 16 steps. Lower step counts still apply. The switch starts off
 and leaves your saved counts intact. It applies when a batch starts, including
 batches already in the queue.
 
-Start with a simple reusable template, then add variables as you need them.
-Choose **Templates** in the composer to open the picker. A roll queue lets
-you prepare multiple prompts before generating them.
+Open **Prompt Library** and choose a template to see its sentence.
+**Roll again** and **Simulate** draw new words and preview the finished
+prompt. If it contains AI instructions, both actions send them to a text
+model. Neither creates a picture. Choose **Copy** to keep the wording.
+The desk and queue keep the instructions, so Generate can fill them in
+differently.
+
+Choose **Lock seed** to hold the draw. Look under **More** on smaller
+screens. While locked, only **Simulate** can preview the result. It
+reuses a finished preview if the draw and instructions are unchanged.
+
+With the seed unlocked, **Stash and roll** queues the sentence and draws
+another. To try every allowed value for a word, choose **Sweep** beside
+it. Check the count on the queue button. If there are more than eight
+prompts, confirm the count to add them.
+
+Choose **Use prompt** to take the sentence to the desk. When the template
+has unsaved changes, compare **Edited** with **Saved**. **Save and use**
+saves the changes first. If you already have a different draft, choose
+whether to replace it or **Keep desk prompt**.
 
 Reordering templates, variable lists or dimensions keeps the current editor
 open, including its unsaved draft.
@@ -230,8 +260,8 @@ The dialog also shows the **Model** and
 **Reasoning** level that write the draft. They are your **Template drafts**
 pick under **Text models**, **Your picks**, so a change made in the dialog
 stays for later drafts and shows there too.
-If an admin locked the prompt writer for the image model selected in the
-Composer, the dialog names that model instead and there is nothing to pick.
+If an admin locked the prompt writer for the image model selected on the
+desk, the dialog names that model instead and there is nothing to pick.
 
 **Draft List** in the variable list editor does the same for a list's
 options. On an empty list it asks what the list should hold and fills the
@@ -268,15 +298,12 @@ its options stay unsaved until you press **Save list**.
 These dialogs show the **Model** and **Reasoning** fields too; they are your
 **List drafts** pick.
 
-**Enhance** asks a text model to rewrite the prompt and generates from the
-rewrite. Every press rolls the prompt's tokens afresh, rewrites that result and
-starts one batch, so you can press it repeatedly without waiting; the prompt
-itself, including any `{{var::…}}` lists, stays as you wrote it. It fires the
-prompt in the Composer only: rolls waiting in the queue stay there for
-**Generate**. The rewrite
-that rendered is the batch's prompt: use **Copy prompt** on the batch to keep
-it. **Shift+Cmd+Enter** on macOS / **Shift+Ctrl+Enter** elsewhere presses
-Enhance from the prompt. **Brainstorm** produces ideas
+**Enhance** asks a text model to rewrite the sentence on the desk and
+generates from its rewrite. Your template tokens stay editable. Prompts
+waiting in the queue stay there for **Generate**. Use **Copy prompt** on
+the finished batch to keep the rewrite. While editing, press
+**Shift+Cmd+Enter** on macOS or **Shift+Ctrl+Enter** elsewhere to enhance.
+**Brainstorm** produces ideas
 for the queue, and `{{ai-fill: instruction}}` asks a text model to fill a part
 of a template at generation time. These actions need a text model connected by
 an admin. A working image provider or local GPU alone does not provide one.
@@ -292,16 +319,13 @@ Atelier tells you and stops that prompt, even for an automatic rewrite.
 Other prompts can continue. In a story, the refused segment stops the story
 and earlier clips remain available.
 
-Once a text model is connected, **Text models** appears in the sidebar. Its
+Once a text model is connected, you can open **Text models**. Its
 **Your picks** page (a tab of that name for admins) lists each feature with a
 model menu, grouped under **Composer**, **Stories** and, if you have the
-Prompt Library, **Prompt Library**. A feature you leave alone follows the
-shared setup your admin chose: its chip shows the model it uses after a ↳,
-and **Shared setup (…)** in the menu, with that model's name, brings a
-feature back to it. Pick another model to use it for that feature, then
-choose a reasoning effort if the model offers levels: the chip reads
-**Default effort** until you do, and models without levels show "Effort fixed
-by the model". A model that is offline right now cannot be picked, and if
+Prompt Library, **Prompt Library**. Each feature names the model it inherits.
+Choose a different model to override it, or choose **Shared setup (…)**
+to restore the shared choice. If the model supports reasoning levels,
+select an effort or keep **Default effort**. A model that is offline right now cannot be picked, and if
 your pick goes offline, the feature uses the shared setup until it is back.
 
 <img src="assets/your-picks.webp" alt="The Your picks page of Text models: a note naming image models with their own prompt writer, then the Composer and Stories features, one with its own model and effort and the rest showing the inherited model after a ↳" width="900">
@@ -316,7 +340,7 @@ unless the operator switches expansion off. The batch shows the result.
 
 #### Composing a MOSS image
 
-Open **MOSS / Auto** in the composer. **Auto** looks for placement cues
+Open **Auto** on the settings line. **Auto** looks for placement cues
 first. It can expand a short sketch that needs more detail. **Original**
 keeps your text, **Enhance** develops it without boxes, and **Preserve**
 keeps your wording while allowing placement. **Layout** asks for boxes.

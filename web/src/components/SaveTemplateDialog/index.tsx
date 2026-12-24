@@ -7,6 +7,8 @@ import { runWhenReachable } from '../../lib/focus';
 import { isImeComposing } from '../../lib/ime';
 import { useAtelierStore } from '../../store/atelier';
 import { DialogShell } from '../DialogShell';
+import { nextSeed } from '../../lib/seed';
+import { openLibrary } from '../../zoetrope/library/navigation';
 import { deriveTemplateName } from './deriveTemplateName';
 import btn from '../../styles/buttons.module.css';
 import styles from '../../styles/dialog.module.css';
@@ -60,8 +62,9 @@ function SaveTemplateDialogInner({ prompt, keepSubmitFocus }: { prompt: string; 
     create.mutate(
       { name: name.trim(), body: prompt },
       {
-        onSuccess: () => {
+        onSuccess: created => {
           close();
+          if (keepSubmitFocus) openLibrary({ templateId: created.id, rollSeed: nextSeed(), pins: {}, prompt });
           addToast('Saved to templates');
         },
         onError: (error) => { setInlineError(messageForError(error)); },

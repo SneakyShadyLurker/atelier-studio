@@ -42,7 +42,7 @@ export function Desk({ studio, picture, first, moving, source, intent, returnFoc
   const [preview, host] = useState<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const expanded = useAtelierStore(state => state.composerExpanded);
-  const openPicker = useAtelierStore(state => state.pickerOpen);
+  const arriveWithRoll = useAtelierStore(state => state.arriveWithRoll);
   const root = useRef<HTMLDivElement>(null);
   useDeskViewport(root, desk.editing && !lineup?.collapsed, lineup ? 'lineup' : 'strip', lineup?.toggle);
   const placed = useRef(new WeakSet<HTMLTextAreaElement>());
@@ -81,16 +81,25 @@ export function Desk({ studio, picture, first, moving, source, intent, returnFoc
   useLayoutEffect(() => {
     // While the viewer is leaving it still owns the strip position and
     // the focus trap. Consume the handoff only once the desk is reachable.
-    if (!expanded || studio.mainInert) return;
-    if (!openPicker) {
+    if (studio.mainInert) return;
+    if (arriveWithRoll && useAtelierStore.getState().arriveWithRoll) {
+      useAtelierStore.setState({ arriveWithRoll: false });
+      setEditing(false);
+      intent('use-prompt');
+      runWhenReachable(() => {
+        root.current?.querySelector<HTMLElement>('[role="spinbutton"], [data-edit-sentence]')?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    if (expanded) {
       visitDraft?.();
       intent('edit');
       setEditing(true);
       // Reopening the Draft frame can leave the same editor mounted.
       root.current?.querySelector<HTMLTextAreaElement>('[data-sentence] textarea')?.focus({ preventScroll: true });
     }
-    useAtelierStore.getState().setComposerExpanded(false);
-  }, [expanded, studio.mainInert, openPicker, intent, setEditing, visitDraft]);
+    if (expanded) useAtelierStore.getState().setComposerExpanded(false);
+  }, [expanded, studio.mainInert, arriveWithRoll, intent, setEditing, visitDraft]);
   useLayoutEffect(() => {
     if (source === 'front' && !expanded) setEditing(false);
   }, [source, expanded, setEditing]);

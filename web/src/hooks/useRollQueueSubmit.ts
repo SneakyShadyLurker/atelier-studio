@@ -334,7 +334,9 @@ export function useRollQueueSubmit({
       if (state.q !== '' && state.q === qAtPress) state.setQ('');
     });
     const picker = store().promptPickerDraft;
-    const lockedSeed = picker.lockSeed ? picker.seed : null;
+    const lockedSeed = options.target
+      ? currentDraft.imageSeed?.locked ? currentDraft.imageSeed.value : null
+      : picker.lockSeed ? picker.seed : null;
     const shown = options.shown;
     const committed = shown ? commitRoll(shown, currentDraft, library?.templates, lockedSeed) : null;
     if (shown && (!committed || effectiveModel?.supportsI2V)) {
@@ -870,7 +872,8 @@ export function useRollQueueSubmit({
         void import('../components/ByokDialog');
         pinFeedScope();
         // The keyed press's own settings, never a queued roll's.
-        fireGenerate(makeSubmissionRequest(submission, filledHead));
+        const imageSeed = activeItem === null ? queuedRolls[0]?.imageSeed : undefined;
+        fireGenerate(makeSubmissionRequest(imageSeed === undefined ? submission : { ...submission, lockedSeed: imageSeed }, filledHead));
         return;
       }
 

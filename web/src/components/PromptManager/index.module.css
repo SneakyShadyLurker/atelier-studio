@@ -1407,3 +1407,75 @@
     overflow: auto;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .body[data-template-page] .paneNew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .manager .body[data-template-page]:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .body[data-template-page]:not([data-template-page='list']) > .resourcePane {
+    display: none;
+  }
+
+  :global(:root[data-ui='zoetrope']) .manager .body[data-template-page] .resourceScroll {
+    max-height: none;
+  }
+}
+
+.templateSearch {
+  composes: inlineInput;
+  flex: none;
+  margin-block-end: 8px;
+  font-size: 16px;
+}
+
+.searchStatus {
+  overflow-wrap: anywhere;
+}
+
+/* Keep both panes mounted when a keyboard covers the lower part of the
+   window. The header scrolls out of the way, but remains reachable. */
+:global(:root) .manager[data-keyboard] {
+  position: fixed;
+  inset: auto 0 calc(100% - var(--visible-bottom));
+  height: var(--visible-height);
+  overflow-y: auto;
+  padding-block: 0;
+  background: var(--bg);
+  z-index: var(--z-composer);
+}
+
+.manager[data-keyboard] > header {
+  flex: none;
+}
+
+.manager[data-keyboard] > .body {
+  flex: 0 0 100%;
+}
+
+.manager[data-keyboard='short'] .resourcePane {
+  padding-block: 0;
+  overflow-y: auto;
+}
+
+.manager[data-keyboard='short'] .resourceScroll {
+  flex: none;
+  overflow: visible;
+  max-height: none;
+}
+
+.manager[data-keyboard='short'] .templateSearch {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}

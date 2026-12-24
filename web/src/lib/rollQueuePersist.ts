@@ -175,7 +175,8 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
     || !SOURCES.has(value.source as QueuedRoll['source'])
   ) return null;
 
-  const { resolved } = value;
+  const { resolved, imageSeed } = value;
+  if (imageSeed !== undefined && (!isSeed(imageSeed) || imageSeed > 0xffff_ffff)) return null;
   if (resolved !== undefined && resolved !== true && !isAiFill(resolved)) return null;
   const provenance = value.provenance === undefined ? undefined : parseProvenance(value.provenance);
   const submission = value.submission === undefined ? undefined : parseSubmission(value.submission);
@@ -187,6 +188,7 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
     id: value.id,
     text: value.text,
     seed: value.seed,
+    ...(imageSeed !== undefined ? { imageSeed } : {}),
     source: value.source as QueuedRoll['source'],
     ...(value.awaitingPress === true ? { awaitingPress: true as const } : {}),
     ...(value.heldForRetry === true ? { heldForRetry: true as const } : {}),

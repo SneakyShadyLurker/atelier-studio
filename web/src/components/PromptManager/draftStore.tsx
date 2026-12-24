@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { PromptPickerDraft } from '../../store/atelier';
 import type { ListOptionDraft } from '@atelier/shared';
 import { registerUnsavedWork } from '../../lib/preloadRecovery';
 import type { TemplateReview } from './templateReview';
@@ -163,6 +164,21 @@ function sameDraft<T>(a: T | undefined, b: T): boolean {
 
 /** In-memory drafts scoped to one mounted App/session. Never persisted. */
 export class PromptDraftStore {
+  private readonly rolls = new Map<string, PromptPickerDraft>();
+  private parkedName: string | null = null;
+  getRoll(key: string) { return this.rolls.get(key); }
+  setRoll(key: string, value: PromptPickerDraft): void {
+    this.rolls.set(key, value);
+    this.notify();
+  }
+  getParkedName = (): string | null => this.parkedName;
+  resumeNew(): void {
+    const name = this.parkedName;
+    if (name === null) return;
+    this.parkedName = null;
+    this.setSelection({ ...this.selection, templateId: null, newTemplateName: name });
+  }
+
   private readonly templates = new Map<string, TemplateDraft>();
   // Open rework reviews, under the template's draft key. Kept apart from the
   // template drafts: the editor drops its draft whenever the body is clean,
@@ -193,6 +209,10 @@ export class PromptDraftStore {
     const current = this.selection;
     if (current.templateId === next.templateId && current.listId === next.listId
       && current.dimensionId === next.dimensionId && current.newTemplateName === next.newTemplateName) return;
+    if (current.newTemplateName !== null && next.newTemplateName === null &&
+        (this.templates.has('new') || this.templateReviews.has('new'))) {
+      this.parkedName = current.newTemplateName;
+    }
     this.selection = { ...next };
     this.notify();
   }
@@ -226,9 +246,9 @@ export class PromptDraftStore {
 
   getTemplate(id: string): TemplateDraft | undefined { return this.templates.get(id); }
   setTemplate(id: string, draft: TemplateDraft): void {
-    const added = !this.templates.has(id);
+    if (sameDraft(this.templates.get(id), draft)) return;
     this.templates.set(id, draft);
-    if (added) this.notify();
+    this.notify();
   }
   deleteTemplate(id: string): void { if (this.templates.delete(id)) this.notify(); }
   clearTemplateIfUnchanged(id: string, submitted: TemplateDraft): void {

@@ -82,7 +82,14 @@ export function collectionFallbackView(view: AppView): AppView {
   return view.kind === 'archive' ? APP_VIEW_ARCHIVE : APP_VIEW_UNSORTED;
 }
 
+export interface ImageSeed {
+  readonly value: number;
+  readonly locked: boolean;
+}
+
 export interface ComposerDraft {
+  /** The image seed is independent of the word choices in roll. */
+  imageSeed?: ImageSeed | undefined;
   /** Raw prompt text stays editable. The roll only addresses words in it. */
   roll?: SentenceRoll | undefined;
   /** A historical model stays selected until an explicit replacement, even across a reader remount. */
@@ -152,6 +159,9 @@ export interface QueuedRoll {
   readonly awaitingPress?: true;
   /** A refused desk press can be sent only by its own Try again button. */
   readonly heldForRetry?: true;
+
+  /** A library sweep keeps its locked image seed until the press binds the other settings. */
+  readonly imageSeed?: number;
   /** Absent on legacy items. A frozen sentence is never parsed again. */
   readonly resolved?: FrozenRoll;
   readonly id: string;
@@ -382,7 +392,22 @@ interface SaveTemplateSlice {
   closeSaveTemplate: () => void;
 }
 
+export interface LibraryVisit {
+  readonly imageSeed?: ImageSeed | null;
+  readonly view: AppView;
+  readonly q: string;
+  readonly lineup: boolean;
+  readonly target?: {
+    readonly templateId: string | null;
+    readonly rollSeed: number;
+    readonly pins: Readonly<Record<string, string>>;
+    readonly prompt: string;
+  };
+}
+
 interface PromptLibraryUiSlice {
+  libraryVisit: LibraryVisit | null;
+  arriveWithRoll: boolean;
   promptManagerTab: PromptManagerTab;
   setPromptManagerTab: (tab: PromptManagerTab) => void;
   /** null until a tab is chosen this session; the view then picks its default. */
@@ -873,6 +898,8 @@ const createSaveTemplateSlice: StateCreator<AtelierState, [], [], SaveTemplateSl
 });
 
 const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibraryUiSlice> = (set) => ({
+  libraryVisit: null,
+  arriveWithRoll: false,
   promptManagerTab: 'templates',
   setPromptManagerTab: (tab) => { set({ promptManagerTab: tab }); },
   textModelsTab: null,

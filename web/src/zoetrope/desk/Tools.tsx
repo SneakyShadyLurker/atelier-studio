@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { useRootClickRescue } from '../../components/Composer/useRootClickRescue';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import type { Studio } from '../../app/useStudio';
-import PromptPicker from '../../components/PromptPicker';
+import { openLibrary } from '../library/navigation';
 import TextModelNote from '../../components/TextModelNote';
 import { I } from '../../components/icons/I';
 import type { ComposerController } from '../../hooks/useComposerController';
@@ -26,11 +26,11 @@ interface Props {
 
 export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
   const {
-    promptPickerOpen, closePicker, openPicker, modelOptions, handleModelChange, rollQueue, canStop,
+    handleModelChange, rollQueue, canStop,
     enhanceFrom, enhanceButtonRef, enhanceWorking, canEnhanceNow, enhanceAvailable, textModelGate,
     gateTextAction, tellStoryButtonRef, textNote, setTextNote, exitToImageModelId, isI2VMode,
   } = controls;
-  const { model, modelId, shown, ratio, changeRoll } = desk;
+  const { model, shown, changeRoll } = desk;
   const storedDraft = useAtelierStore(state => !!state.draft.prompt || !!state.draft.motionPrompt || state.draft.refImages.length > 0);
   const choice = shown.sentence.parts.some(part => part.kind === 'word');
   const canRoll = shown.sentence.parts.some(part => part.kind === 'word' && !part.locked)
@@ -77,13 +77,8 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
           </button>}
         </>}
       <Attachments desk={desk} controls={controls} />
-      {promptPickerAvailable(studio.promptsEnabled, model) && <>
-        <button type="button" inert={desk.changing || undefined} aria-haspopup="dialog" aria-expanded={promptPickerOpen}
-          onClick={() => { if (promptPickerOpen) closePicker(); else openPicker(); }} aria-label="Templates"><I.library className={styles.shortIcon} /><span className={styles.wordLabel}>Templates</span></button>
-        <PromptPicker open={promptPickerOpen} onClose={closePicker} onUseTemplate={desk.useTemplate}
-          modelId={modelId} onModelChange={handleModelChange} modelOptions={modelOptions}
-          targetContextLine={<span>{model?.name}, {ratio}, {controls.visibleCount} per prompt</span>} />
-      </>}
+      {promptPickerAvailable(studio.promptsEnabled, model) &&
+        <button type="button" inert={desk.changing || undefined} onClick={() => { openLibrary(); }} aria-label="Templates"><I.library className={styles.shortIcon} /><span className={styles.wordLabel}>Templates</span></button>}
       <button ref={trigger} type="button" inert={desk.changing || undefined} className={styles.moreTools} aria-expanded={more}
         aria-controls={id} aria-label="More tools" data-queued={rollQueue.length > 0 || canStop || undefined}
         onClick={() => {

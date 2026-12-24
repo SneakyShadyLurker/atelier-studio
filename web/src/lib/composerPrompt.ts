@@ -63,18 +63,23 @@ export function installComposerPromptPersistence(): () => void {
       const state = useAtelierStore.getState();
       // A tab may have changed the shared model preference in the meantime.
       const forkModelId = roll && saved.forkModelId === state.draft.modelId ? state.draft.modelId : undefined;
-      state.setDraft({ prompt: saved.prompt, roll, forkModelId });
+      const seed = saved.imageSeed;
+      const imageSeed = isRecord(seed) && typeof seed.locked === 'boolean' && typeof seed.value === 'number'
+        && Number.isInteger(seed.value) && seed.value >= 0 && seed.value <= 0xffff_ffff
+        ? { value: seed.value, locked: seed.locked } : undefined;
+      state.setDraft({ prompt: saved.prompt, roll, forkModelId, imageSeed });
     } else {
       storageRemove(storage, rolled === null ? TEXT : ROLLED);
     }
   }
 
   // A discarded page may never receive pagehide. Save each edit immediately.
-  return useAtelierStore.subscribe(({ draft: { prompt, roll, forkModelId } }, previous) => {
+  return useAtelierStore.subscribe(({ draft: { prompt, roll, forkModelId, imageSeed } }, previous) => {
     if (isSessionLocked()) return;
-    if (prompt === previous.draft.prompt && roll === previous.draft.roll && forkModelId === previous.draft.forkModelId) return;
+    if (prompt === previous.draft.prompt && roll === previous.draft.roll
+      && forkModelId === previous.draft.forkModelId && imageSeed === previous.draft.imageSeed) return;
     const key = roll ? ROLLED : TEXT;
     storageRemove(storage, roll ? TEXT : ROLLED);
-    if (!prompt || !storageSet(storage, key, JSON.stringify({ cacheScope, prompt, roll, forkModelId }))) storageRemove(storage, key);
+    if (!prompt || !storageSet(storage, key, JSON.stringify({ cacheScope, prompt, roll, forkModelId, imageSeed }))) storageRemove(storage, key);
   });
 }

@@ -80,3 +80,24 @@ test('composer prompt ignores corrupt storage and drops stale text on a failed w
     Object.defineProperty(sessionStorage, 'setItem', { configurable: true, value: original });
   }
 });
+
+test('the tab restores the image lock with the rolled draft independently of the word seed', () => {
+  openSession(alice);
+  const roll = { seed: 126, templateId: null, locks: [] };
+  const imageSeed = { value: 0, locked: true };
+  setDraft({ prompt: 'A new day', roll, imageSeed });
+  stop?.();
+  setDraft({ prompt: '', roll: undefined, imageSeed: undefined });
+  openSession(alice);
+  expect(useAtelierStore.getState().draft).toMatchObject({ prompt: 'A new day', roll, imageSeed });
+});
+
+test('the tab restores an image lock on a plain sentence with no rolled words', () => {
+  openSession(alice);
+  const imageSeed = { value: 17, locked: true };
+  setDraft({ prompt: 'Painted glass', roll: undefined, imageSeed });
+  stop?.();
+  setDraft({ prompt: '', imageSeed: undefined });
+  openSession(alice);
+  expect(useAtelierStore.getState().draft).toMatchObject({ prompt: 'Painted glass', imageSeed });
+});

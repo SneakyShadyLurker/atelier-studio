@@ -291,7 +291,17 @@ export function installOfflineResponses(
   const paper = motionParams.get('paper') === '1';
   // Alternate adjacent batches in the actual Unsorted scope. Three studio
   // rows between the numbered studies and the latest picture are collected.
-  const feed = history ?? (fork ? feedWithRefs.map((batch): Batch => {
+  const slots = Number(motionParams.get('rollWords') ?? 0);
+  const selectedTemplate = motionParams.get('reopen');
+  const studioLibrary = slots ? {
+    ...promptLibrary,
+    templates: promptLibrary.templates.map(template => template.id === 'editorial' ? {
+      ...template, body: Array.from({ length: slots }, () => '{{var::lighting}}').join(' and '),
+    } : template),
+  } : { ...promptLibrary, templates: [...promptLibrary.templates] };
+  const feed: readonly Batch[] = selectedTemplate ? feedWithRefs.map(batch => batch.id === 'studio-batch-4' ? {
+    ...batch, provenance: { templateId: selectedTemplate, templateName: 'Editorial portrait', rollSeed: 2921, pins: { 'lighting#0': 'lighting-1' } },
+  } : batch) : history ?? (fork ? feedWithRefs.map((batch): Batch => {
     if (batch.id !== 'studio-batch-4') return batch;
     if (fork === 'clip') return {
       ...batch, modelId: videoModel.id, modelLabel: videoModel.name, ratio: '16:9',
@@ -363,6 +373,33 @@ export function installOfflineResponses(
     if (method === 'GET' && ((readingBlocked === 'search' && url.pathname === '/api/history' && url.searchParams.has('q'))
       || (readingBlocked === 'archive' && url.pathname === '/api/archive'))) {
       return Promise.resolve(Response.json({ error: 'Could not load pictures' }, { status: 409 }));
+    }
+    if (motionParams.has('rollWords') && url.pathname === '/api/prompts/templates' && method === 'POST') {
+      const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { name: string; body: string };
+      const created = { ...body, id: 'template-' + String(studioLibrary.templates.length),
+        createdAt: now, updatedAt: now, sortOrder: studioLibrary.templates.length };
+      studioLibrary.templates.push(created);
+      return Promise.resolve(json(created));
+    }
+    if (motionParams.has('rollWords') && url.pathname.startsWith('/api/prompts/templates/') && method === 'PATCH') {
+      const id = url.pathname.split('/').at(-1);
+      const old = studioLibrary.templates.find(item => item.id === id);
+      if (!old) return Promise.resolve(json({ error: 'Missing template' }, 404));
+      const saved = { ...old, ...JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { name: string; body: string } };
+      const commit = () => {
+        studioLibrary.templates = studioLibrary.templates.map(item => item.id === id ? saved : item);
+        return json(saved);
+      };
+      if (motionParams.has('holdTemplateSave')) {
+        document.documentElement.setAttribute('data-save-held', '');
+        return new Promise(resolve => {
+          window.addEventListener('studio:allow-save', () => {
+            document.documentElement.removeAttribute('data-save-held');
+            resolve(commit());
+          }, { once: true });
+        });
+      }
+      return Promise.resolve(commit());
     }
     const archivedResponse = archiveApi?.(url, method);
     if (archivedResponse) return Promise.resolve(archivedResponse);
@@ -585,7 +622,7 @@ export function installOfflineResponses(
       ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(inventory)); }, modelsDelay); })
       : Promise.resolve(json(inventory));
     if (url.pathname === '/api/collections') return Promise.resolve(json(scopes));
-    if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : promptLibrary));
+    if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : studioLibrary));
     if (url.pathname === '/api/history') {
       if (historyError || historyDown) {
         return Promise.resolve(json({ error: 'History unavailable' }, 503));

@@ -261,7 +261,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Ownership is checked in the transaction that inserts the row, as the template id is today. An unknown or foreign id stores null and answers null, with the same status and timing path as a deleted one. A replayed idempotency key answers with the stored batch's collection. Both acceptance paths always state where the batch is. No migration.
   - Accept: old clients that omit the field behave as today; a foreign id is indistinguishable from a missing one.
   - Covers: R40, R41. Depends on: M3. → verify: `bun run --cwd api test`, static
-- [ ] **T6.2 Web**
+- [x] **T6.2 Web**
   - Files: `web/src/api/generate.ts`, `web/src/hooks/useGenerate.ts`, `useRollQueueSubmit.ts`, `web/src/hooks/useHistoryWorkRunning.ts`, `web/src/components/Composer/InFlightIndicator.tsx`, `useComposerController.ts`, new `web/src/hooks/useActiveWork.ts` and test, `web/src/lib/rollQueuePersist.ts`, `web/src/lib/historicalGeneration.ts`, `web/src/app/useStudio.ts`, `SettingsLine.tsx`
   - The destination is part of a press's bound settings, so queued rolls keep it through Stop and reload. `GenerateAcceptance` carries the server's answer, and the first cached row uses that answer, never the request; today the row is pinned to Unsorted. A server that does not answer the field is read as Unsorted. The view stays when the reader is already in that scope. A changed destination in the response shows one notice. Re-roll and Retry stay with their batch's collection.
   - `useActiveWork` counts running and queued pictures over every cached scope, each batch once, although Pinned and searches mirror it. It replaces the Unsorted-only reads behind the working state, the slot count and the queue count, in both looks.
@@ -985,6 +985,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 - Resolve the requested collection against the owner inside the batch insert transaction. Omission, deletion just before insert, an unknown id and a foreign id land in Unsorted. Return the actual stored destination on creation and replay, including after a later move. No migration.
 - Scoped API types passed across 294 files. Nine focused acceptance and replay tests passed with 59 assertions in 486 ms. One shared type fixture lacked the new field. Added it and a nullable destination check. The focused shared type check (12 files) and two wire tests passed, as did lint on the changed files.
+
+#### T6.2 Bind new pictures to their chosen collection
+
+- A desk press captures the destination before any writing or queue delay. Pinned starts in Unsorted. A history action uses the batch's collection. Changing the destination leaves the shown picture and draft alone. Stop, reload and Resume preserve the original choice. Acceptance selects the first cache row and missing or stale collections produce one generic notice. A shared snapshot counts ongoing pictures once across searches, Pinned and collections.
+- Took all six small M5 follow-ups. A restarted queue uses the desk lock. The initial template roll persists across tabs. Line up can reopen a template with parked motion. Use prompt warns before omitting deleted references and copies those still available. Resume uses the edited name. Shared setup names the Default model, while Your picks names shared setup. Fixed a separate WebKit focus conflict. The missing-writer note's own focus return now runs last.
+- Twelve destination and count tests passed (54 assertions), plus five slot tests (8 assertions). Reproduced two other failures in focused unit tests and three in Chromium. Eight follow-up unit tests passed (27 assertions). Scoped type checks through 295 files and lint passed after handling an empty renamed draft explicitly.
+- Initial destination checks passed 8/8. Another 8/10 passed for sweeps, delayed writers, Stop, Resume and Retry after Enhance. Both engines showed a queued destination but hid the next one after Stop. The dialog now separates saved rolls from new prompts. At 360 px the new destination fits and all three saved rolls resume in the original collection. Both engines passed the correction and reference case (4/4), library handoff (6/6), diagnosis, coverage, focus and model labels (8/8), and Pinned Re-roll with and without a collection (8/8). Updated the exact queue sentence check to include Unsorted alongside model, ratio, count and references, and checked both inherited labels. Web build (3.27 s) and CSP passed.
 
 ## Discovered (not approved)
 

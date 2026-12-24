@@ -120,10 +120,10 @@ test('choosing the active scope keeps the Composer docked', async ({ page }) => 
   await expect(action(page, 'Expand composer')).toBeVisible();
 });
 
-for (const from of ['Pinned', 'search']) {
+for (const from of ['Pinned', 'Pinned in a collection', 'search']) {
   test('keyboard Re-roll restores the strip after leaving ' + from, async ({ page }) => {
-    await start(page);
-    if (from === 'Pinned') {
+    await start(page, from === 'Pinned' ? '&pinnedUnsorted' : '');
+    if (from !== 'search') {
       await action(page, 'Scope, Unsorted').click();
       await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
       await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
@@ -136,7 +136,13 @@ for (const from of ['Pinned', 'search']) {
     await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
     await expect(target(page)).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await expect(strip(page)).toHaveAttribute('data-rest', latest);
+    if (from === 'Pinned in a collection') {
+      await expect(action(page, 'Scope, Campaign studies')).toBeVisible();
+      await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-2-2');
+    } else {
+      await expect(action(page, 'Scope, Unsorted')).toBeVisible();
+      await expect(strip(page)).toHaveAttribute('data-rest', latest);
+    }
   });
 }
 
@@ -250,10 +256,10 @@ for (const lineup of [false, true]) {
   });
 }
 
-for (const pinned of [true, false]) {
-  test('Review Generate again keeps keyboard navigation from ' + (pinned ? 'Pinned' : 'Unsorted'), async ({ page }) => {
-    await start(page, '&review=1');
-    if (pinned) {
+for (const origin of ['Pinned', 'Pinned in a collection', 'Unsorted']) {
+  test('Review Generate again keeps keyboard navigation from ' + origin, async ({ page }) => {
+    await start(page, origin === 'Pinned' ? '&review=1&pinnedUnsorted' : '&review=1');
+    if (origin !== 'Unsorted') {
       await action(page, 'Scope, Unsorted').click();
       await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
       await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
@@ -267,7 +273,13 @@ for (const pinned of [true, false]) {
     await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
     await expect(target(page)).toBeFocused();
     await page.keyboard.press('ArrowLeft');
-    await expect(strip(page)).toHaveAttribute('data-rest', latest);
+    if (origin === 'Pinned in a collection') {
+      await expect(action(page, 'Scope, Campaign studies')).toBeVisible();
+      await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-2-2');
+    } else {
+      await expect(action(page, 'Scope, Unsorted')).toBeVisible();
+      await expect(strip(page)).toHaveAttribute('data-rest', latest);
+    }
   });
 }
 

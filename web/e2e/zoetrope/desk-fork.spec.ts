@@ -122,7 +122,7 @@ test('Resume sends only the queued words with the pictured settings and both ref
   await page.getByRole('button', { name: 'Queue one of each (3)' }).click();
   await button(page, 'Queue (3)').click();
   const queue = page.getByRole('dialog', { name: 'Roll queue' });
-  await expect(queue).toContainText('Test Alpha, 4:5, 1 per prompt, 2 references');
+  await expect(queue).toContainText('Test Alpha, 4:5, 1 per prompt in Unsorted, 2 references');
   await queue.getByRole('button', { name: 'Resume' }).click();
   await expect.poll(async () => (await requests(page)).length).toBe(3);
   await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-3-tile');

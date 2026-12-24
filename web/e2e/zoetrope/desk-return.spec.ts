@@ -34,47 +34,62 @@ test('Generate from a token editor hands the keyboard to the next press', async 
   await expect.poll(async () => (await requests(page)).length).toBe(2);
 });
 
-test('a late writer from Pinned cannot interrupt new typing after stepping away', async ({ page }) => {
-  await openDesk(page, '&batches=4&textModels=1&aiFillDelay=20');
-  await page.getByRole('button', { name: 'Scope, Unsorted' }).click();
-  await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
-  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
-  const writer = await page.evaluateHandle(() => {
-    const original = window.fetch.bind(window);
-    const held = { pending: false, release: (): void => { throw new Error('No writer request'); } };
-    window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
-      const [input] = args;
-      const url = input instanceof Request ? input.url : String(input);
-      if (!url.includes('/api/prompts/ai-fill')) return original(...args);
-      return new Promise<Response>(resolve => {
-        held.pending = true;
-        held.release = () => { resolve(original(...args)); };
-      });
-    }, original);
-    return held;
+for (const stepped of [false, true]) {
+  test('a late writer from Pinned keeps the active field ' + (stepped ? 'after stepping away' : 'while following'), async ({ page }) => {
+    await openDesk(page, '&batches=4&textModels=1&aiFillDelay=20');
+    await page.getByRole('button', { name: 'Scope, Unsorted' }).click();
+    await page.getByRole('menuitemradio', { name: 'Pinned 1' }).click();
+    await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-2');
+    const writer = await page.evaluateHandle(() => {
+      const original = window.fetch.bind(window);
+      const held = { pending: false, release: (): void => { throw new Error('No writer request'); } };
+      window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
+        const [input] = args;
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.includes('/api/prompts/ai-fill')) return original(...args);
+        return new Promise<Response>(resolve => {
+          held.pending = true;
+          held.release = () => { resolve(original(...args)); };
+        });
+      }, original);
+      return held;
+    });
+    await editDraft(page, 'The coast in {{ai-fill: weather}}');
+    await prompt(page).press('Control+Enter');
+    await expect.poll(() => writer.evaluate(state => state.pending)).toBe(true);
+    if (stepped) {
+      await step(page, 'ArrowLeft', 'studio-tile-1-1');
+      await editDraft(page, 'Next sentence');
+    } else {
+      await button(page, 'Edit prompt').click();
+      await expect(prompt(page)).toBeFocused();
+      await prompt(page).fill('Next sentence');
+    }
+    const typing = await prompt(page).evaluateHandle(node => {
+      const field = node as HTMLTextAreaElement;
+      field.setSelectionRange(5, 13);
+      const state = { field, blurred: false };
+      field.addEventListener('blur', () => { state.blurred = true; });
+      return state;
+    });
+    await writer.evaluate(state => { state.release(); });
+    await expect.poll(async () => (await requests(page))[0]?.prompt).toBe('The coast in warm dusk light');
+    expect((await requests(page))[0]?.collectionId).toBeUndefined();
+    if (stepped) {
+      await expect(page.getByRole('button', { name: 'Scope, Pinned' })).toBeVisible();
+      await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-1-1');
+    } else {
+      await expect(page.getByRole('button', { name: 'Scope, Unsorted' })).toBeVisible();
+      await expect(strip(page)).toHaveAttribute('data-rest', 'studio-generated-1-tile');
+    }
+    await expect(page.locator('[data-stale]')).toHaveCount(0);
+    expect(await typing.evaluate(({ field, blurred }) => ({
+      focused: document.activeElement === field, blurred, start: field.selectionStart, end: field.selectionEnd,
+    }))).toEqual({ focused: true, blurred: false, start: 5, end: 13 });
+    await page.keyboard.type('picture');
+    await expect(prompt(page)).toHaveValue('Next picture');
   });
-  await editDraft(page, 'The coast in {{ai-fill: weather}}');
-  await prompt(page).press('Control+Enter');
-  await expect.poll(() => writer.evaluate(state => state.pending)).toBe(true);
-  await step(page, 'ArrowLeft', 'studio-tile-1-1');
-  await editDraft(page, 'Next sentence');
-  const typing = await prompt(page).evaluateHandle(node => {
-    const field = node as HTMLTextAreaElement;
-    field.setSelectionRange(5, 13);
-    const state = { field, blurred: false };
-    field.addEventListener('blur', () => { state.blurred = true; });
-    return state;
-  });
-  await writer.evaluate(state => { state.release(); });
-  await expect.poll(async () => (await requests(page))[0]?.prompt).toBe('The coast in warm dusk light');
-  await expect(page.getByRole('button', { name: 'Scope, Unsorted' })).toBeVisible();
-  await expect(page.locator('[data-stale]')).toHaveCount(0);
-  expect(await typing.evaluate(({ field, blurred }) => ({
-    focused: document.activeElement === field, blurred, start: field.selectionStart, end: field.selectionEnd,
-  }))).toEqual({ focused: true, blurred: false, start: 5, end: 13 });
-  await page.keyboard.type('picture');
-  await expect(prompt(page)).toHaveValue('Next picture');
-});
+}
 
 for (const from of ['Generate', 'word']) {
   test('a press from Pinned keeps focus on the same ' + from, async ({ page }) => {

@@ -59,8 +59,8 @@ export interface CanonicalMirror {
 }
 
 // Begin an optimistic write against every cached history scope that shows the
-// batch: the scope the user acts in, plus any other scope (the canonical
-// Unsorted feed the SSE stream writes, Pinned, a collection, a search) that
+// batch: the scope the user acts in, plus any other scope (the current
+// stream destination, Pinned, a collection or a search) that
 // also holds the row. Cancels in-flight refetches on each and snapshots each
 // for rollback. It deliberately does NOT remove anything: the caller applies
 // its entity-specific removal (tile vs batch) to every key in `keys`,
@@ -212,12 +212,10 @@ export function useScopedBatchPatch<TInput extends { batchId: string }>(
   return useMutation({
     mutationKey: HISTORY_WRITE_MUTATION_KEY,
     mutationFn: (input: TInput) => patchBatch(input.batchId, options.toPatch(input)),
-    // The patch lands in every cached scope that shows the batch, not only the
-    // acted-on one: the canonical Unsorted feed (the SSE write target) and any
-    // other cached scope would otherwise keep the old collection or pin until
-    // their next server read, and while a stream runs that read can be a long
-    // way off. A scope the batch leaves drops it; a scope it would newly join
-    // waits for the settle re-read (canonical placement needs the server row).
+    // Apply the patch everywhere the batch appears. Stream updates can
+    // otherwise keep old pins and collections visible until the next read.
+    // Drop a batch from a scope it leaves. New scopes need the server row
+    // to place it when the mutation settles.
     onMutate: async (input): Promise<CanonicalMirror> => {
       const mirror = await beginCanonicalMirror(queryClient, activeKey, input.batchId, { kind: 'patch', patch: options.toOptimistic(input) });
       for (const key of mirror.keys) {

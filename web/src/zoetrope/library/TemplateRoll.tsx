@@ -44,6 +44,15 @@ export function TemplateRoll({ library, store, template, modelId, target, unavai
   const edits = useSyncExternalStore(store.subscribe, () => store.getTemplate(id));
   const review = useSyncExternalStore(store.subscribe, () => !!store.getTemplateReview(id));
   const draft = useSyncExternalStore(store.subscribe, () => store.getRoll(id)) ?? initial;
+  // Keep the first preview even if the user leaves before editing a word.
+  useLayoutEffect(() => {
+    if (!store.getRoll(id)) store.setRoll(id, initial);
+  }, [store, id, initial]);
+  const deleted = target?.missing?.size ?? 0;
+  const referenceCount = target?.front?.tiles.find(tile => tile.refImageIds?.length)?.refImageIds?.length;
+  const warning = deleted === 0 ? null : deleted === referenceCount
+    ? 'All references were deleted. Use prompt copies everything else.'
+    : (deleted === 1 ? '1 reference was' : String(deleted) + ' references were') + ' deleted. Use prompt copies the rest.';
   // Template pins are local to the template. The image lock belongs to
   // the visit and only transfers to the desk on Use prompt.
   const imageSeed = useAtelierStore(s => s.libraryVisit ? s.libraryVisit.imageSeed : s.draft.imageSeed);
@@ -299,6 +308,7 @@ export function TemplateRoll({ library, store, template, modelId, target, unavai
       {sentence.warnings.map((message, index) => <p role="status" key={String(index)}>{message}</p>)}
       {problem && <p role="alert">{length > MAX_PROMPT_CHARS ? 'Shorten this prompt before using it.' : 'Finish the text to roll.'}</p>}
       {unavailable && <p role="status">{unavailable}</p>}
+      {warning && confirm !== 'use' && <p role="status">{warning}</p>}
       {retryReferences && <button type="button" onClick={retryReferences}>Check again</button>}
       {!unavailable && target?.front && target.model.availability?.ok === false &&
         <p role="status">{target.model.name} is offline. You can prepare this edit now and generate when it's back.</p>}
@@ -309,6 +319,7 @@ export function TemplateRoll({ library, store, template, modelId, target, unavai
         if (event.key === 'Escape' && !event.nativeEvent.isComposing && !saving) { event.preventDefault(); event.stopPropagation(); cancel(); }
       }}>
       {confirm === 'use' ? <>
+        {warning && <p role="status">{warning}</p>}
         <p>{motion
           ? edited ? 'Save this template and replace your video draft with an image prompt?' : 'Replace your video draft with an image prompt?'
           : edited ? 'Save this template and replace the prompt on the desk?' : 'Replace the prompt on the desk?'}</p>

@@ -93,11 +93,14 @@ export function FeatureRow({ label, description, note, model, effort, below, wri
 }
 
 /** A chip value: quiet when inherited or unset; the ↳ is decorative. */
-export function ChipText({ value }: { readonly value: ChipValue }) {
+export function ChipText({ value, source = 'shared setup' }: {
+  readonly value: ChipValue;
+  readonly source?: 'shared setup' | 'Default model';
+}) {
   const sentence = useContext(SentenceLook);
   if (!value.quiet) return value.text;
   if (sentence) return <span className={styles.inherited}>
-    {value.inherited ? 'Inherited from shared setup, ' : ''}{value.text}
+    {value.inherited ? 'Inherited from ' + source + ', ' : ''}{value.text}
   </span>;
   return (
     <span className={styles.unsetValue}>

@@ -9,7 +9,6 @@ import {
 } from '@atelier/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  APP_VIEW_UNSORTED,
   appViewEquals,
   canSubmitDraft,
   holdSubmissionUploads,
@@ -33,6 +32,7 @@ import {
 import { nextSeed } from '../lib/seed';
 import { UNCERTAIN_SUBMISSION_NOTICE } from '../lib/errorCopy';
 import { beginInFlight, inFlightRollIds, insertWaitingRoll, settleInFlight } from '../lib/rollQueuePersist';
+import { destinationView } from './useDestination';
 import { composerRoll, makeSubmissionRequest } from '../lib/rollQueueSubmit/request';
 import { enhanceFieldsOf, hasFill, prepareItem } from '../lib/rollQueueSubmit/prepare';
 import { runCoalescedFlush } from '../lib/rollQueueSubmit/coalesced';
@@ -65,6 +65,8 @@ const CAPACITY_TOAST = 'At capacity — queued, will generate automatically.';
 interface UseRollQueueSubmitArgs {
   /** Optional override for standalone tests; App omits it and reads live store draft at submit time. */
   draft?: ComposerDraft | undefined;
+  /** Omitted by Classic. Null selects Unsorted explicitly in the desk. */
+  collectionId?: string | null | undefined;
   effectiveModel: Model | undefined;
   effectiveRatio: Ratio;
   /** Resolved clip length; undefined on image models. */
@@ -145,6 +147,7 @@ interface SubmitDraftOptions {
 
 export function useRollQueueSubmit({
   draft,
+  collectionId,
   effectiveModel: defaultModel,
   effectiveRatio: defaultRatio,
   effectiveDuration: defaultDuration,
@@ -268,6 +271,7 @@ export function useRollQueueSubmit({
     const pressKey = crypto.randomUUID();
     const queueOnly = options.queueOnly === true;
     const preparedRequest = options.preparedRequest;
+    const destination = preparedRequest ? preparedRequest.collectionId : collectionId;
     const { coalescedItems } = options;
     const store = useAtelierStore.getState;
     const currentDraft = options.target || options.shown ? store().draft : draftPropRef.current ?? store().draft;
@@ -330,11 +334,15 @@ export function useRollQueueSubmit({
     const pinFeedScope = options.pinFeedScope ?? (() => {
       const state = store();
       if (!appViewEquals(state.view, viewAtPress)) return;
-      if (state.view.kind !== 'unsorted') state.setView(APP_VIEW_UNSORTED);
+      if (collectionId !== undefined && (queueOnly || state.q !== qAtPress || !state.followingSubmissions)) return;
+      const next = destinationView(destination ?? null);
+      if (!appViewEquals(state.view, next)) state.setView(next);
       if (state.q !== '' && state.q === qAtPress) state.setQ('');
     });
     const picker = store().promptPickerDraft;
-    const lockedSeed = options.target
+    // Queue-only restarts lack a new press target. The desk still binds a
+    // destination (including null for Unsorted). Only Classic omits both.
+    const lockedSeed = options.target || collectionId !== undefined
       ? currentDraft.imageSeed?.locked && !effectiveModel?.outputsVideo && !effectiveModel?.supportsI2V
         ? currentDraft.imageSeed.value : null
       : picker.lockSeed ? picker.seed : null;
@@ -388,6 +396,7 @@ export function useRollQueueSubmit({
     const submission: RollSubmission = {
       request: {
         ...pressRequest,
+        ...(destination ? { collectionId: destination } : {}),
         count: preparedRequest === undefined && effectiveCap !== undefined && pressRequest.count > effectiveCap ? effectiveCap : pressRequest.count,
       },
       lockedSeed: preparedRequest === undefined ? (committed ? committed.lockedSeed : lockedSeed) : capturedSeed ?? null,
@@ -611,8 +620,11 @@ export function useRollQueueSubmit({
               moss: layoutMatches ? activeMoss : { mode: activeMoss.mode },
             },
           } : submission;
+          // Bind a fresh image seed to this desk variation once. Stop and
+          // resume must send the same request without locking later rolls.
+          const settings = committed && bound.lockedSeed === null ? { ...bound, lockedSeed: nextSeed() } : bound;
           activeItem = {
-            key: pressKey, text: resolvedText, submission: bound,
+            key: pressKey, text: resolvedText, submission: settings,
             provenance: committed ? committed.provenance : currentDraft.provenance,
             ...(committed ? { resolved: committed.resolved } : literalMotion ? { resolved: true } : {}),
           };
@@ -1144,6 +1156,7 @@ export function useRollQueueSubmit({
       }
     }
   }, [
+    collectionId,
     defaultModel,
     defaultDuration,
     defaultRatio,

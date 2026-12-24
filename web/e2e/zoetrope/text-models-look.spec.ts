@@ -13,7 +13,7 @@ for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(url + '&textAdmin=1');
     const motion = route(page, 'Motion writer');
-    await expect(motion).toContainText('Inherited from shared setup, Atlas');
+    await expect(motion).toContainText('Inherited from Default model, Atlas');
     await expect(motion.getByRole('button', { name: /Reasoning effort/ })).toHaveCount(0);
     await expect(route(page, 'Enhance')).toContainText('Effort fixed by the model');
     await expect(route(page, 'Test Alpha')).toContainText('Low effort');

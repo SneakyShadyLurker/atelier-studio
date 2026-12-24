@@ -225,7 +225,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
                       ariaLabel={`Model for ${label}, currently ${display}`}
                       valueDisplay={assigned !== undefined ? display
                         : pickTask === undefined ? <ChipText value={{ text: SAME_AS_ENHANCE_LABEL, quiet: true, inherited: false }} />
-                          : <ChipText value={sharedUnsetChip(inheritedName)} />}
+                          : <ChipText value={sharedUnsetChip(inheritedName)} source="Default model" />}
                       {...(title === undefined ? {} : { valueTitle: title })}
                       options={pickTask === undefined ? captionOptions : taskOptions}
                       value={assigned ?? NONE}

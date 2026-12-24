@@ -36,6 +36,7 @@ export interface LibraryTarget {
   model: Model;
   replaceVideo?: boolean;
   front?: Batch;
+  missing?: ReadonlySet<string>;
 }
 
 // A draining queue is independent of the desk. A newer edit, model change,
@@ -62,7 +63,7 @@ function installPrompt(before: ComposerDraft, shown: ShownSentence, imageSeed?: 
   // Copy the same settings as a first edit of the picture. Apply the
   // new text afterwards so an old composition cannot describe new words.
   const source = front && model ? forkBatch(before, front, { ...shown, body: front.prompt },
-    new Map([[model.id, model]]), new Set()).draft : before;
+    new Map([[model.id, model]]), target.missing ?? new Set()).draft : before;
   const applied = patchComposerDraft(source, {
     // An effective model may only be a temporary host fallback. Preserve
     // preferences on an image draft. forkBatch already pins a copied model.
@@ -77,7 +78,8 @@ function installPrompt(before: ComposerDraft, shown: ShownSentence, imageSeed?: 
   let restored = false;
   supersedeSourceHandoffs();
   useAtelierStore.setState({ draft: applied });
-  addToast('Prompt on the desk', 'soft', 8000, {
+  const notice = target?.missing?.size ? 'Prompt on the desk. Deleted references were left out.' : 'Prompt on the desk';
+  addToast(notice, 'soft', 8000, {
     label: 'Undo',
     onClick: () => {
       const current = useAtelierStore.getState().draft;

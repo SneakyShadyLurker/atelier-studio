@@ -1,8 +1,6 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
-import type { Batch, Model } from '@atelier/shared';
+import type { Model } from '@atelier/shared';
 import { memo, useDeferredValue, useMemo, ViewTransition } from 'react';
-import { historyOpts } from '../../api/history';
-import type { ActiveModelCounts } from '../../lib/historyAggregation';
+import { useActiveWork, type ActiveCounts } from '../../hooks/useActiveWork';
 import styles from './index.module.css';
 
 interface InFlightIndicatorProps {
@@ -31,11 +29,8 @@ function InFlightIndicator({
   aiFillActive,
   labelById,
 }: InFlightIndicatorProps) {
-  const historyQuery = useInfiniteQuery(historyOpts({ kind: 'unsorted' }, '', false));
-  const activeByModel = historyQuery.data?.activeByModel;
-  const { count, queueDepth } = activeByModel
-    ? countFromActiveByModel(activeByModel, modelById, pool)
-    : countFromBatches(historyQuery.data?.pages.flatMap((page) => page.items) ?? [], modelById, pool);
+  const activeByModel = useActiveWork(work => work.byModel);
+  const { count, queueDepth } = countFromActiveByModel(activeByModel, modelById, pool, plain);
 
   const atCap = cap > 0 && count >= cap;
   const queueText = queueDepth > 0 ? `${queueDepth} queued` : null;
@@ -109,35 +104,21 @@ function joinNames(names: readonly string[]): string {
 }
 
 function countFromActiveByModel(
-  activeByModel: Readonly<Record<string, ActiveModelCounts>>,
+  activeByModel: ReadonlyMap<string, ActiveCounts>,
   modelById: ReadonlyMap<string, Model>,
   pool: Model['pool'],
+  pictures: boolean,
 ): { count: number; queueDepth: number } {
   let runningTiles = 0;
-  let queuedBatches = 0;
+  let queueDepth = 0;
   for (const [modelId, model] of modelById) {
     if (model.pool !== pool) continue;
-    const counts = activeByModel[modelId];
+    const counts = activeByModel.get(modelId);
     if (!counts) continue;
     runningTiles += counts.runningTiles;
-    queuedBatches += counts.queuedBatches;
+    queueDepth += pictures ? counts.queuedTiles : counts.queuedBatches;
   }
-  return { count: runningTiles, queueDepth: queuedBatches };
-}
-
-function countFromBatches(
-  batches: readonly Batch[],
-  modelById: ReadonlyMap<string, Model>,
-  pool: Model['pool'],
-): { count: number; queueDepth: number } {
-  let runningTiles = 0;
-  let queuedBatches = 0;
-  for (const batch of batches) {
-    if (modelById.get(batch.modelId)?.pool !== pool) continue;
-    if (batch.status === 'running') runningTiles += batch.tiles.filter((tile) => tile.status === 'loading').length;
-    else if (batch.status === 'queued') queuedBatches += 1;
-  }
-  return { count: runningTiles, queueDepth: queuedBatches };
+  return { count: runningTiles, queueDepth };
 }
 
 export default memo(InFlightIndicator);

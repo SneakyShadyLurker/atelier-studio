@@ -26,6 +26,7 @@ interface RollQueueListProps {
   onClear: () => void;
   pinnedHeaderRow?: ReactNode;
   targetContextLine?: ReactNode;
+  destinationFor?: (roll: QueuedRoll) => string;
   variant: 'inline' | 'panel';
   ariaLabel?: string;
 }
@@ -40,6 +41,7 @@ export default function RollQueueList({
   onClear,
   pinnedHeaderRow,
   targetContextLine,
+  destinationFor,
   variant,
   ariaLabel,
 }: RollQueueListProps) {
@@ -77,6 +79,10 @@ export default function RollQueueList({
       },
     }, release);
   };
+  function describe(roll: QueuedRoll) {
+    const destination = destinationFor?.(roll);
+    return destination ? destination + ', ' + rollLabel(roll) : rollLabel(roll);
+  }
   const statusText = `${rolls.length} roll${rolls.length === 1 ? '' : 's'} queued`;
 
   return (
@@ -108,13 +114,13 @@ export default function RollQueueList({
             ref={(el) => { if (el) queueRowRefs.current.set(roll.id, el); else queueRowRefs.current.delete(roll.id); }}
             tabIndex={0}
             aria-roledescription="Draggable queued roll"
-            aria-label={`Queued roll ${index + 1} of ${rolls.length}: ${rollLabel(roll)}`}
+            aria-label={`Queued roll ${index + 1} of ${rolls.length}: ${describe(roll)}`}
             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             {...queueReorder.pointerHandlers(roll.id)}
             {...(queueReorder.keyboardHandlers(roll.id) ?? {})}
           >
             <span className={styles.drag} aria-hidden="true"><I.grip /></span>
-            <span className={styles.prompt}>{rollLabel(roll)}</span>
+            <span className={styles.prompt}>{describe(roll)}</span>
             {roll.heldForRetry && onRetry
               ? <button type="button" className={styles.clear} disabled={retryDisabled}
                   aria-label={'Try again, ' + roll.text.slice(0, 32)}

@@ -6,9 +6,17 @@ import type { Desk } from './useDesk';
 import styles from './Compose.module.css';
 
 export function QueueList({ studio, controls, desk }: { studio: Studio; controls: ComposerController; desk: Desk }) {
+  function collection(id: string | null) {
+    if (!id) return 'Unsorted';
+    const list = studio.collectionsQuery.data;
+    if (!list) return 'Loading collection';
+    return list.items.find(item => item.id === id)?.name ?? 'Unsorted';
+  }
   const close = () => { controls.setQueueExpanded(false); };
   const { rollQueue, removeQueuedRoll, reorderQueuedRolls, clearRollQueue } = controls;
   const needsTarget = rollQueue.some(roll => !roll.submission);
+  const saved = rollQueue.some(roll => !!roll.submission);
+  const destination = <>{controls.visibleCount} per prompt in {collection(studio.destination.id)}</>;
   const blocked = desk.changing || controls.targetDisabled || desk.resumeBlocked
     || controls.isI2VMode || !!desk.model?.requiresKey;
   function resume() {
@@ -35,9 +43,13 @@ export function QueueList({ studio, controls, desk }: { studio: Studio; controls
       {rollQueue.length ? <RollQueueList rolls={rollQueue} onRemove={removeQueuedRoll}
         retryDisabled={studio.retryingPrepared} onRetry={id => { studio.resumeQueue(undefined, id); close(); }}
         onReorder={reorderQueuedRolls} onClear={clearRollQueue} variant="panel" ariaLabel="Composer roll-queue"
-        targetContextLine={!needsTarget ? <span>Using saved settings</span>
-          : blocked ? <span>{desk.problem ?? (controls.isI2VMode || desk.model?.requiresKey ? 'Choose an available image model.' : controls.statusMessage)}</span>
-          : <span>{desk.model?.name}, {desk.ratio}, {controls.visibleCount} per prompt, {controls.refImages.length} {controls.refImages.length === 1 ? 'reference' : 'references'}</span>}
+        destinationFor={roll => roll.submission ? collection(roll.submission.request.collectionId ?? null) : ''}
+        targetContextLine={<div className={styles.queueSettings}>
+          {saved && <span>Saved rolls keep their settings</span>}
+          {!needsTarget ? <span>New prompts use {destination}</span>
+            : blocked ? <span>{desk.problem ?? (controls.isI2VMode || desk.model?.requiresKey ? 'Choose an available image model.' : controls.statusMessage)}</span>
+            : <span>{saved && 'New prompts use '}{desk.model?.name}, {desk.ratio}, {destination}, {controls.refImages.length} {controls.refImages.length === 1 ? 'reference' : 'references'}</span>}
+        </div>}
         pinnedHeaderRow={controls.promptHasContent ? <span>Current prompt, {desk.shown.sentence.text}</span> : undefined} />
         : <p>The queue is empty.</p>}
     </div>

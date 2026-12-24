@@ -1,6 +1,5 @@
-// A cancel removes the tile or batch from every cached history scope that
-// shows it (the acted-on scope, the canonical Unsorted feed the SSE stream
-// writes, and any other cached scope holding the row).
+// Cancel removes the tile or batch from every cached scope holding it,
+// including the stream destination and any pinned or filtered copies.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteBatch, deleteTile, historyKeys } from '../api/history';
 import { useAtelierStore } from '../store/atelier';

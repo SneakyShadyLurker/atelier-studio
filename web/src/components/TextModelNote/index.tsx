@@ -62,6 +62,9 @@ export default function TextModelNote({ open, action, anchorRef, onClose, escape
   const bindModalChrome = useModalChrome({
     open: open && topLevel,
     onCancel: requestClose,
+    // Give the focus trap's explicit anchor the last word. On a WebKit
+    // pointer click the old active element can be the surrounding tab panel.
+    deferRestore: false,
     portalRef: portalRootRef,
     toastHostRef: panelRef,
     containerKey: isPhone,

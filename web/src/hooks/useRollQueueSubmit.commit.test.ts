@@ -49,6 +49,7 @@ beforeEach(() => {
 afterEach(() => { globalThis.fetch = realFetch; });
 
 function mount(body = normal, opts: {
+  destination?: string;
   literal?: boolean;
   pending?: boolean;
   model?: Model;
@@ -69,6 +70,7 @@ function mount(body = normal, opts: {
   const toasts: string[] = [];
   const actions: ToastAction[] = [];
   const hook = renderHook(() => useRollQueueSubmit({
+    collectionId: opts.destination,
     effectiveModel: opts.model ?? model, effectiveRatio: '1:1', effectiveDuration: undefined,
     generate: (req, options) => {
       requests.push(req);
@@ -91,6 +93,19 @@ function mount(body = normal, opts: {
   }
   return { ...hook, shown, press, requests, toasts, actions };
 }
+
+test('a queue restart without a fresh desk target uses the image lock, never an old picker lock', async () => {
+  const h = mount(normal, { destination: 'night' });
+  act(() => {
+    state().setPickerSeed(87);
+    state().setPickerLockSeed(true);
+    state().setDraft({ imageSeed: { locked: true, value: 157 } });
+    state().stashRoll({ id: 'idea', text: 'Northern sky', source: 'brainstorm', seed: 1 });
+    h.result.current.resumeQueue();
+  });
+  await waitFor(() => { expect(h.requests).toHaveLength(1); });
+  expect(h.requests[0]).toMatchObject({ prompt: 'Northern sky', collectionId: 'night', seed: 157 });
+});
 
 test('ten synchronous presses use the ten displayed sentences and the same locked image seed', async () => {
   const h = mount();
@@ -693,4 +708,37 @@ test('clicking the capacity toast resumes only the saved roll, never the active 
   expect(h.requests.map(r => [r.idempotencyKey, r.prompt])).toEqual([['keep', 'Queued picture'], ['keep', 'Queued picture']]);
   expect(state().draft.rollQueue).toHaveLength(0);
   expect(state().draft.prompt).toBe(normal);
+});
+
+for (const enhance of [false, true]) {
+  test('the accepted press binds its own destination through ' + (enhance ? 'Enhance' : 'a fill'), async () => {
+    const selection = { destination: 'night' };
+    const h = mount(normal + ' at {{ai-fill: time}}', selection);
+    act(() => { h.press(enhance); });
+    selection.destination = 'day';
+    h.rerender();
+    act(() => { h.press(enhance); });
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    expect(h.requests.map(req => req.collectionId)).toEqual(['night', 'day']);
+  });
+}
+
+test('Stop and reload keep the bound collection even when resumed elsewhere', async () => {
+  const h = mount(normal, {
+    destination: 'night', model: { ...model, pool: 'local' },
+    post: () => Promise.reject(new ApiError(429, 'queue full', { code: 'QUEUE_FULL', retry_after_seconds: 30 })),
+  });
+  act(() => { h.press(); });
+  await waitFor(() => { expect(state().draft.rollQueue).toHaveLength(1); });
+  act(() => { h.result.current.stopDraining(); });
+  h.unmount();
+  const saved = loadRollQueue();
+  expect(saved[0]?.submission?.request.collectionId).toBe('night');
+  useAtelierStore.setState(initialAtelierState, true);
+  const resumed = mount('', { destination: 'day', model: { ...model, pool: 'local' } });
+  state().setDraft({ rollQueue: saved });
+  act(() => { resumed.result.current.resumeQueue(); });
+  await waitFor(() => { expect(resumed.requests).toHaveLength(1); });
+  expect(resumed.requests[0]).toEqual(h.requests[0]);
+  expect(resumed.requests[0]?.collectionId).toBe('night');
 });

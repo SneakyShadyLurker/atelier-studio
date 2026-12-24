@@ -28,6 +28,7 @@ export function useArchiveUndoToast(focusRestored?: FocusRestored) {
     let undone = false;
     const toastId = addToast(text, 'success', ARCHIVE_UNDO_TOAST_MS, {
       label: 'Undo',
+      archiveUndo: true,
       onClick: () => {
         if (undone) return;
         undone = true;

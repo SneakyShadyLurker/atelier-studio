@@ -364,7 +364,7 @@
   padding-inline: max(var(--page-margin), env(safe-area-inset-left)) max(var(--page-margin), env(safe-area-inset-right));
 }
 
-@media (width >= 768px) and (height < 510px) {
+@media (width >= 640px) and (height < 510px) {
   .desk[data-desk-batch],
   .desk[data-source='draft']:not(:has(.fold)) {
     grid-template-columns: minmax(0, 1fr) var(--desk-control) 56px;

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useKeyboardScopeActive, useKeyboardScoped } from '../../hooks/useKeyboard';
 import { tapTarget } from './plan';
 import type { StripDriver } from './driver';
 import { DRAFT } from './useStripItems';
@@ -188,8 +189,26 @@ export function useStripInput({ driver, enabled, manual, open, move, returnFocus
     }
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-    if (!enabled || event.altKey || event.ctrlKey || event.metaKey) return;
+  // The target handles its own events synchronously. When a page has
+  // just opened, let the first arrow find it without requiring a mouse.
+  // Never borrow a key from a field, button, menu, dialog or selection.
+  const background = (event: KeyboardEvent) => {
+    if (event.target !== document.body && event.target !== document.getElementById('atelier-content')) return;
+    if (event.defaultPrevented || event.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (window.getSelection()?.isCollapsed === false || document.querySelector('[aria-modal="true"], [role="menu"], dialog[open]')) return;
+    const target = stage.current?.querySelector<HTMLButtonElement>('[data-strip-target]');
+    if (!target || target.closest('[inert]')) return;
+    target.focus({ preventScroll: true });
+    if (document.activeElement === target) onKeyDown(event);
+  };
+  useKeyboardScopeActive('strip', enabled);
+  useKeyboardScoped('strip', 'ArrowLeft', background, enabled);
+  useKeyboardScoped('strip', 'ArrowRight', background, enabled);
+  useKeyboardScoped('strip', 'Home', background, enabled);
+  useKeyboardScoped('strip', 'End', background, enabled);
+
+  function onKeyDown(event: ReactKeyboardEvent<HTMLButtonElement> | KeyboardEvent) {
+    if (!enabled || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const key = event.key;
     if (key === 'ArrowDown') {
       const bar = stage.current?.querySelector('[data-actions-for]');

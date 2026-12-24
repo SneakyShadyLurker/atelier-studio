@@ -3,7 +3,7 @@ import { button, desk, editDraft, openDesk, prompt, requests, strip } from './de
 
 test.use({ hasTouch: true });
 
-for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768], [844, 390], [1440, 620], [1920, 1080]] as const) {
+for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768], [667, 375], [720, 395], [844, 390], [1440, 620], [1920, 1080]] as const) {
   test('the frame, desk and primary controls fit ' + String(width) + ' by ' + String(height), async ({ page }) => {
     await page.setViewportSize({ width, height });
     await openDesk(page);
@@ -23,7 +23,7 @@ for (const [width, height] of [[360, 640], [390, 844], [768, 1024], [1024, 768],
     expect(dimensions.width).toBeLessThanOrEqual(width);
     expect(dimensions.bar.bottom).toBeLessThanOrEqual(dimensions.strip.top + 1);
     expect(dimensions.desk.bottom).toBeLessThanOrEqual(height + 1);
-    if (height === 390) expect(dimensions.strip.right).toBeLessThanOrEqual(dimensions.desk.left + 1);
+    if (height < 510 && width >= 640) expect(dimensions.strip.right).toBeLessThanOrEqual(dimensions.desk.left + 1);
     else expect(dimensions.strip.bottom).toBeLessThanOrEqual(dimensions.desk.top + 1);
     if (width < 768) {
       await expect(page.getByRole('button', { name: 'Open menu' })).toBeVisible();
@@ -106,8 +106,13 @@ for (const promptKind of ['caption', 'long']) {
       if (width < 768 && height < 560) {
         expect(bounds.slot).toBeGreaterThanOrEqual(44);
         await expect(sentence).toBeInViewport({ ratio: 0.99 });
-        await button(page, 'Generate').scrollIntoViewIfNeeded();
         await expect(button(page, 'Generate')).toBeInViewport({ ratio: 0.99 });
+        const exposed = await button(page, 'Generate').evaluate(node => {
+          const box = node.getBoundingClientRect();
+          return [0.2, 0.5, 0.8].every(x => [0.2, 0.5, 0.8].every(y =>
+            node.contains(document.elementFromPoint(box.left + x * box.width, box.top + y * box.height))));
+        });
+        expect(exposed).toBe(true);
       }
     }
   });

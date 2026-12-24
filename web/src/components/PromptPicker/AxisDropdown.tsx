@@ -14,6 +14,7 @@ import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
 import { runWhenReachable } from '../../lib/focus';
 import { I } from '../icons/I';
 import anchors from '../../styles/anchors.module.css';
+import surface from '../../styles/surface.module.css';
 import styles from './index.module.css';
 
 interface AxisDropdownProps {
@@ -83,10 +84,6 @@ export default function AxisDropdown({
   // The sheet/popover branches below replace the panel node on a layout
   // switch; the key moves the trap and the toast host onto the current one.
   useFocusTrap(panelRef, { active: open, returnFocusTo: anchorRef, containerKey: isSheet });
-  // A nested custom trap above the picker: feedback raised while it is open
-  // must render inside it, and closing it hands the toast back to the picker
-  // panel below.
-  const bindToastHost = useModalToastHost({ active: open, toastHostRef: panelRef, containerKey: isSheet });
   // Sheet mode owns a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.
   // Pointing at another axis trigger hands over at once, as before exits
@@ -125,13 +122,17 @@ export default function AxisDropdown({
     onNativeClose: requestClose,
   });
 
+  // Move active notices only after showPopover. A hidden popover
+  // cancels their CSS animations and replays the entrance when it opens.
+  const bindToastHost = useModalToastHost({ active: open, toastHostRef: panelRef, containerKey: isSheet });
+
   if (!open) return null;
 
   const panel = (
     <div
       ref={bindToastHost}
       data-axis-menu="true"
-      className={`${styles.menuPanel} ${word ? word.panelClass : isSheet ? styles.menuSheet : `${styles.menuPopover} ${anchors.panel}`}`}
+      className={`${styles.menuPanel} ${word ? `${surface.fade} ${word.panelClass}` : isSheet ? styles.menuSheet : `${styles.menuPopover} ${anchors.panel}`}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

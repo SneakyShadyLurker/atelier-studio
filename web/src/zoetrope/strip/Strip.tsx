@@ -5,6 +5,7 @@ import { ArchiveDesk } from '../archive/ArchiveDesk';
 import { historyKeys } from '../../api/history';
 import type { Studio } from '../../app/useStudio';
 import { useRoom } from '../room/useRoom';
+import { useArchiveUndoReach } from './useArchiveUndoReach';
 import { useHasDraft } from './EmptyFrame';
 import { EmptyMessage, HistoryError } from './SearchState';
 import { Desk } from '../desk/Desk';
@@ -19,7 +20,7 @@ import { useAttachRefImages } from '../../hooks/useAttachRefImages';
 import { StripDriver } from './driver';
 import { WINDOW_SIZE, windowStart, type StripItem } from './plan';
 import { useStripInput } from './useStripInput';
-import { DRAFT, OLDER, adjacentPosters, openingPicture, pictureName, promptSummary, sameStrip, stripScope, useStripItems, type StripContents } from './useStripItems';
+import { DRAFT, OLDER, adjacentPosters, openingPicture, pictureName, sameStrip, stripScope, useStripItems, type StripContents } from './useStripItems';
 import { stopFollowing, useStripFollow } from './useStripFollow';
 import { createDownloadSignal } from './downloads';
 import { preparePosters } from './posters';
@@ -85,6 +86,7 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
   const [settled, setSettled] = useState(opening);
   const [retry, setRetry] = useState<MediaRetry | null>(null);
   const target = useRef<HTMLButtonElement>(null);
+  useArchiveUndoReach(target, live && !archive);
   const returnFocus = useCallback(() => { target.current?.focus({ preventScroll: true }); }, []);
   // A replay can change both scope and search. Only the live destination
   // can transfer keyboard focus from a picture that has left the strip.
@@ -383,7 +385,8 @@ export function Reader({ studio, scope, feed, replayFocusRef, start, source, int
       {actions}
       {slits}
     </div>
-    <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{promptSummary(picture.batch)}</span>}</div>
+    <div role="status" className="srOnly" aria-atomic="true">{live && !moving && picture &&
+      <span key={picture.tile.id}>{pictureName(picture)}</span>}</div>
     {!archive && live && (start !== null || history.isError) && !feed.pictures.size && !history.hasNextPage && <EmptyMessage studio={studio} />}
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
     {archiveTime !== undefined

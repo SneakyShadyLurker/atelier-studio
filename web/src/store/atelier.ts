@@ -205,6 +205,7 @@ export interface RollSubmission {
 }
 
 export interface ToastAction {
+  archiveUndo?: true;
   label: string;
   onClick: () => void;
 }
@@ -442,7 +443,7 @@ interface ToastSlice {
 
 /** Why an actionable toast's auto-dismiss is held: the pointer is on it, focus
  *  is in it, or the phone drawer covers the stack. */
-export type ToastPauseReason = 'hover' | 'focus' | 'covered';
+export type ToastPauseReason = 'hover' | 'focus' | 'covered' | 'strip';
 
 export interface TilePreview {
   url: string;

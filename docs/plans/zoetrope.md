@@ -225,7 +225,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: styles across `web/src/zoetrope/`; `useComposerViewportInsets.ts`
   - The desk stays above the keyboard with Generate reachable; swipe does not fight browser back; 360, 390, 768 and 1024 px, landscape at 390 px high, 1440 by 620, 1920; safe areas.
   - Covers: R27. Depends on: T4.2. → verify: `phone.spec.ts` in both engines. A real phone check by the operator is asked for at the ship point, because emulation does not cover the iOS keyboard.
-- [ ] **T4.4 Keyboard, screen reader and reduced motion pass**
+- [x] **T4.4 Keyboard, screen reader and reduced motion pass**
   - Files: as found; `web/src/hooks/useKeyboard.ts` (new scope for the strip, arrows ignored in fields, menus and dialogs)
   - Accept: compose, generate, find, open, file, archive and restore work by keyboard alone; focus is never dropped to the page; reduced motion shows every state.
   - Covers: R2, R23. Depends on: T4.3. → verify: `keyboard.spec.ts`, `reduced-motion.spec.ts`
@@ -905,6 +905,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The mock keyboard left the model sheet at 874 px when the visible bottom moved to 638. At a window height of 150 px the first editor disappeared and a first layout fix left Generate 20 px above the edge. Fixed the grid and put Generate beside the prompt for that height. Confirmed selection, access to the last model, dismissal and a real button press with a simulated response.
 - Used whole lines as advised. Before the fix a caption measured 102 px in an 80 px space at 1024 by 768. A long prompt took 72 of 66 px at 360 by 640 and 87 of 80 at 1024 by 768. The corrected readings were 51 of 80, 53 of 66 and 64 of 80. The last M3 review also found an 8 px sentence row below 768 by 560. Now it reserves at least 44 px, with scrolling where needed. Checked both prompt lengths at 667 by 375 and 720 by 395 and verified Generate remains reachable.
 - Scoped types and lint passed. Chromium and WebKit passed 16 focused keyboard, rotation and gesture cases in 40.0 s. Chromium passed seven frame and touch checks from 360 to 1920 px in 25.3 s. These were browser simulations. No physical iOS keyboard was tested. Preserved the two newer composing tests missing from an early draft.
+
+#### T4.4 Keep keyboard focus on pictures and make Undo reachable
+
+- Only lend a background navigation key to a live strip. Keep the keys in fields, menus, dialogs and selections. Announce the settled tile once, including a change between siblings. After a keyboard archive, pause the Undo timer while tabbing toward it. Another action or leaving the reader releases the pause.
+- The word panel used to disappear at full opacity. Applied the shared fade and kept the closing panel inert. Moving an actionable notice through a hidden popover also replayed its entrance. Open the popover before attaching the notice host. The fixture checks focus, pointer handling and exit frames with motion on and reduced. The earlier preview also checked native and fallback notice transfers, four passes in 14.1 s.
+- A live 667 by 375 check caught only 7 px of Generate visible before scrolling. Followed fresh guidance from Claude Code Opus 5.6 on xhigh. A 280 px strip and 360 px desk can sit side by side from 640 px wide when under 510 px tall. Kept the 768 px phone breakpoint for controls. Replaced the scroll step with a first-view assertion, checked nine hit points, both prompt lengths and the 44 px controls. Ten focused Chromium and WebKit checks passed in 21.9 s. In the running fixture, rotated 720 by 395 through portrait to 667 by 375 while typing, then submitted the exact edited text. At 390 px, opened the full archive prompt, cancelled Delete and restored the front picture. Focus returned to the remaining sibling.
+- Scoped types and lint passed. Six keyboard tests and two CSS guards passed. Chromium and WebKit passed the 12 keyboard and motion cases in 1.4 min. Two Firefox anchored menu and nested Undo cases passed in 13.5 s using the pinned browser in a temporary cache. The offline anchor harness logged unavailable text providers. The web build passed in 2.86 s and CSP verification passed. No production deployment.
 
 ## Discovered (not approved)
 

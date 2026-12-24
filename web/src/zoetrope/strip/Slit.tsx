@@ -1,5 +1,5 @@
 import type { DoneTile } from '@atelier/shared';
-import { memo, useCallback, useLayoutEffect, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useState, type CSSProperties } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { sequenceMasterUrl } from '../../api/sequences';
 import { isSequenceTail } from '../../lib/videoSequences';
@@ -10,6 +10,7 @@ import type { DownloadSignal } from './downloads';
 import type { StripDriver } from './driver';
 import type { StripItem } from './plan';
 import { Failure, Rendering } from './SlitState';
+import { timeLeft } from '../archive/timeLeft';
 import { EmptyFrame } from './EmptyFrame';
 import { pictureName, type Picture } from './useStripItems';
 import styles from './Strip.module.css';
@@ -61,10 +62,13 @@ function Poster({ tile, batch, preview, front, downloads, onRetry, develop, onDe
 
 interface Props extends Media {
   moving: boolean;
-  item: StripItem;
-  showDraft: (files: readonly File[]) => void;
+  id: string;
+  boundary: StripItem['boundary'];
+  archiveTime?: number | undefined;
+  showDraft: ((files: readonly File[]) => void) | undefined;
   hasDraft: boolean;
-  picture: Picture | undefined;
+  batch: Picture['batch'] | undefined;
+  index: number;
   driver: StripDriver;
   pagingError: boolean;
   isVideo: boolean;
@@ -72,10 +76,9 @@ interface Props extends Media {
   onAction: Studio['handleTileAction'];
 }
 
-export const Slit = memo(function Slit({ item, showDraft, hasDraft, picture, driver, front, moving, downloads, pagingError, isVideo, returnFocus, onAction, onRetry }: Props) {
-  const id = item.tileId;
+export const Slit = memo(function Slit({ id, boundary, archiveTime, showDraft, hasDraft, batch, index, driver, front, moving, downloads, pagingError, isVideo, returnFocus, onAction, onRetry }: Props) {
   const register = useCallback((node: HTMLDivElement | null) => { driver.register(id, node); }, [driver, id]);
-  const tile = picture?.tile;
+  const tile = batch?.tiles[index];
   // Terminal events can clear the stream before the final bytes arrive.
   const partial = useAtelierStore(state => tile?.status === 'loading' ? state.previews.get(id)?.url : undefined);
   const [preview, setPreview] = useState(partial);
@@ -85,18 +88,21 @@ export const Slit = memo(function Slit({ item, showDraft, hasDraft, picture, dri
     setDevelop(false);
   }, []);
   if (partial && partial !== preview) setPreview(partial);
-  const label = picture
-    ? pictureName(picture)
-    : item.boundary === 'draft' ? hasDraft ? 'Draft' : 'New' : pagingError ? 'Retry older pictures' : 'Loading older pictures';
-  return <div ref={register} data-tile={id} data-feed-tile={tile?.id} data-batch-id={picture?.batch.id}
+  const retention = archiveTime !== undefined && batch
+    ? timeLeft(batch.createdAt, archiveTime).fraction : undefined;
+  const label = batch && tile
+    ? pictureName({ batch, tile, index })
+    : boundary === 'draft' ? hasDraft ? 'Draft' : 'New' : pagingError ? 'Retry older pictures' : 'Loading older pictures';
+  return <div ref={register} data-tile={id} data-feed-tile={tile?.id} data-batch-id={batch?.id}
+    style={retention === undefined ? undefined : { '--retention': retention } as CSSProperties}
     data-state={tile?.status} role={tile && tile.status !== 'done' ? 'group' : 'img'} aria-label={label}
-    className={item.boundary ? [styles.slit, styles.boundary].join(' ') : styles.slit}>
-    {item.boundary === 'draft' ? <EmptyFrame show={showDraft} /> : item.boundary && <span>{label}</span>}
-    {picture && tile?.status === 'loading' && <Rendering batch={picture.batch} tileId={id}
+    className={boundary ? [styles.slit, styles.boundary].join(' ') : styles.slit}>
+    {boundary === 'draft' && showDraft ? <EmptyFrame show={showDraft} /> : boundary && <span>{label}</span>}
+    {batch && tile?.status === 'loading' && <Rendering batch={batch} tileId={id}
       isVideo={isVideo} preview={preview} moving={moving} front={front} returnFocus={returnFocus} />}
-    {picture && tile?.status === 'failed' && <Failure batch={picture.batch} tile={tile} front={front}
+    {batch && tile?.status === 'failed' && <Failure batch={batch} tile={tile} front={front}
       returnFocus={returnFocus} onAction={onAction} />}
-    {tile?.status === 'done' && <Poster batch={picture?.batch} downloads={downloads} tile={tile} preview={preview} front={front}
+    {tile?.status === 'done' && <Poster batch={batch} downloads={downloads} tile={tile} preview={preview} front={front}
       develop={develop} onDeveloped={onDeveloped} onRetry={onRetry} />}
   </div>;
 });

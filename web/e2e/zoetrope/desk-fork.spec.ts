@@ -367,6 +367,32 @@ test('editing a story clip opens the pictured motion script', async ({ page }) =
   await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Turn to the water');
 });
 
+test('a failed replacement stays on the draft when the previous clip is selected', async ({ page }) => {
+  await openDesk(page, '&fork=clip&video=1&textModels=1');
+  await button(page, 'Edit prompt').click();
+  await button(page, 'Source still, selected').click();
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (url.endsWith('/uploads') && args[1]?.method === 'POST') return new Response(null, { status: 413 });
+      return original(...args);
+    }, original);
+  });
+  const dialog = page.getByRole('dialog', { name: 'Source still' });
+  await dialog.getByLabel('Source still upload').setInputFiles({ name: 'replacement.png', mimeType: 'image/png', buffer: Buffer.from('fixture') });
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const failed = button(page, 'Source still, selected, Source still upload failed');
+  await expect(failed).toBeVisible();
+  await step(page, 'ArrowLeft', 'studio-tile-4-1');
+  await expect(button(page, 'Source still, selected')).toBeVisible();
+  await expect(button(page, 'Animate')).toBeEnabled();
+  await step(page, 'ArrowRight', 'studio-tile-4-2');
+  await expect(button(page, 'Source still, selected')).toBeVisible();
+  await step(page, 'ArrowRight', ':draft');
+  await expect(failed).toBeVisible();
+});
+
 async function replaceStill(page: Page) {
   await openDesk(page, '&video=1&writeDelay=40');
   await page.locator('[data-strip-target]').press('Enter');

@@ -72,6 +72,14 @@
   pointer-events: none;
 }
 
+.page[data-archive] .slit :is(img, video) {
+  opacity: calc(0.5 + 0.42 * var(--retention));
+}
+
+:global(:root[data-theme='light']) .page[data-archive] .slit :is(img, video) {
+  opacity: calc(0.45 + 0.47 * var(--retention));
+}
+
 .slit:not([data-open]) {
   filter: grayscale(1);
 }

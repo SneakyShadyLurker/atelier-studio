@@ -11,6 +11,7 @@ import { TopBar } from './TopBar';
 import { saveLineupChoice } from '../store/urlState';
 import { stripScope } from './strip/useStripItems';
 import Strip from './strip/Strip';
+import ArchiveView from './ArchiveView';
 import { LineupDesk } from './desk/LineupDesk';
 
 export default function Shell({ studio }: { studio: Studio }) {
@@ -50,7 +51,9 @@ export default function Shell({ studio }: { studio: Studio }) {
         }}
       >{feed ? 'Skip to composer' : 'Skip to content'}</a>
       <TopBar studio={studio} openCollections={openCollections} />
-      <StudioViews studio={studio} desk={<LineupDesk studio={studio} />} onChoosePicture={lineup ? choosePicture : undefined} strip={strip && <Strip studio={studio} />} collectionsPage={
+      <StudioViews studio={studio} desk={<LineupDesk studio={studio} />} onChoosePicture={lineup ? choosePicture : undefined} strip={view.kind === 'archive'
+        ? <ArchiveView key={stripScope(view, '')} studio={studio} />
+        : strip && <Strip studio={studio} />} collectionsPage={
         <Collections studio={studio} create={create} onStarted={() => { setCreate(false); }} />
       } />
     </>

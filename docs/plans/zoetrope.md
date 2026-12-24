@@ -209,11 +209,11 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: new `web/src/zoetrope/strip/EmptyFrame.tsx`; `useEditFromTile`, `useAnimateFromTile`, `useExtendFromTile` (focus target only); `Shell.tsx` (the old Composer leaves the new look)
   - The frame takes the draft's ratio, shows its first reference, reads New or Draft, and accepts dropped images. Edit, Animate and Extend land there with the right field focused.
   - Covers: R11, R17, R19. Depends on: T3.6. → verify: `handoff.spec.ts`, `composer-typing` cases repeated for the desk in both engines
-- [ ] **Ship point M3.** From here the new look is meant for daily use. Ask the operator for a few days of real use before M5.
+- [x] **Ship point M3.** From here the new look is meant for daily use. Ask the operator for a few days of real use before M5.
 
 ## M4 Archive, search, phone
 
-- [ ] **T4.1 Archive as a strip**
+- [x] **T4.1 Archive as a strip**
   - Files: new `web/src/zoetrope/ArchiveView.tsx`; `strip/useStripItems.ts` (archive source); reuse `useArchiveQuery`, `useRestore`, `usePermanentDelete`, `usePurgeArchive`
   - Days left come from `archivedAt` and the server's 30-day limit, which moves to `shared` as one constant used by both. Restoring or deleting moves on to the next picture. Fading never drops below what is needed to recognise the picture.
   - Covers: R28. Depends on: M3. → verify: `test/archive.test.tsx` unedited, api unit tests, `archive-strip.spec.ts`
@@ -877,6 +877,21 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Moving from the strip to Line up lost the pending still indicator and exposed Animate with the previous still. Both desks now subscribe to the same upload. An older response cannot finish a newer ticket. Verified that the shortcut sends nothing during replacement and that the only request contains the new upload.
 - The initial load error also needs the full row at 844 by 390. Retry is hittable at its upper edge, centre and lower edge at both 360 and 844 px.
 - Scoped types passed. Fixed the lint finding on the stored prompt fallback and passed affected-file lint. Twelve focused unit cases passed with 37 assertions in 1.51 s. All seven affected browser cases passed in Chromium (36.0 s) and WebKit (26.9 s).
+
+#### M3 ship decision
+
+- Approved the opt-in desk for daily use and merged PR #91 at 5149d58. The merged tree matches the reviewed head 3adb4f0. Classic remains the default. The operator delegated this decision and requested immediate progress. No multi-day operator trial or production session is claimed.
+- Claude Code Opus 5.6 on xhigh approved the cumulative change in round 14. The review confirmed the motion script, pending still and landscape Retry fixes. Across the rounds, fixed all 27 material findings and 31 minor observations. Two display observations carry into T4.1 and T4.3. The last targeted runs passed 12 unit tests and seven scenarios in each new browser lane. The earlier broad run remained stopped per the updated scope.
+
+### M4 Archive, search, phone
+
+#### T4.1 Read and restore pictures in the archive strip
+
+- The archive uses the strip reader without a draft. Archive events stay in time order and siblings stay in tile order. A shared 30-day server constant and each tile’s archive time drive the label and fade. A restore or deletion returns focus to the strip. A failed operation leaves its target available.
+- Followed Claude Code Opus 5.6 on xhigh on deletion scope. Empty archive always describes all scopes. It shows a count only with a current server total consistent with the visible scope. Verified two pinned pictures against eight total. Restore now distinguishes a cached empty feed from a completed read.
+- A streaming batch had caused two unrelated slit renders in the preview. Stable batch and slot props brought the count to zero. Kept the original stability assertions and added strip and Line up probes. Replaced an invalid DOM type check in the test fixture with a property check after lint flagged it. Both added tests passed again.
+- Reproduced the final desk review’s failed replacement notice on a healthy historical clip. The notice now stays on the draft. The test visits both siblings and returns to the failed draft. The first probe had assumed the editor physically moved to the draft slot. Corrected its route to start on the pictured tile.
+- Scoped API and web types and changed-file lint passed. 32 web tests passed with 856 assertions, including the unedited archive tests. The API boot purge passed with two assertions. Chromium and WebKit passed all ten archive scenarios in 29.3 s including the 60-picture window, plus four upload cases in 20.5 s.
 
 ## Discovered (not approved)
 

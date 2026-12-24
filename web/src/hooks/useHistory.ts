@@ -74,6 +74,9 @@ export function useHistory(view: AppView = { kind: 'unsorted' }, q = '') {
     // results visible (isPlaceholderData), so it never shows the plate.
     isLoading,
     isPlaceholderData: query.isPlaceholderData,
+    // Returning after a Restore can expose a cached empty page before
+    // the first fresh read. Only track its refresh while the feed is empty.
+    refreshingEmpty: !batches.length && query.isRefetching,
     // `isFetching` is deliberately not exposed: TanStack tracks the result
     // fields a component reads, and nothing reads it, so exposing it would
     // re-render the app root on every history fetch start and end.

@@ -1,3 +1,4 @@
+import { archiveFixture } from './archiveFixture';
 import { collectionFixture } from './collectionFixture';
 import type { AdminProvider, AiFillBatchRequest, AiFillRequest, Batch, Collection, CollectionsResponse, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextDefaultPutRequest, TextModelTaskPutRequest, TextModelsResponse, TextReasoningEffort, TextRoutingResponse } from '@atelier/shared';
 import { TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
@@ -344,10 +345,15 @@ export function installOfflineResponses(
   const collectionApi = motionParams.get('editCollections') === '1'
     ? collectionFixture(scopes, feed, Number(motionParams.get('moreCollections') ?? 0), writeDelay)
     : undefined;
+  const archiveApi = motionParams.get('archiveDemo') === '1'
+    ? archiveFixture(feed, scopes, archived, motionParams.get('archiveWriteError') === '1')
+    : undefined;
   let uploaded = 0;
   const offlineFetch = Object.assign((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const archivedResponse = archiveApi?.(url, method);
+    if (archivedResponse) return Promise.resolve(archivedResponse);
     if (method === 'GET' && /^\/api\/uploads\/(?:studio-ref-\d+|desk-upload-\d+|source-studio-[^/]+)\/thumb$/.test(url.pathname)) {
       if (url.pathname === '/api/uploads/' + String(motionParams.get('missingRef')) + '/thumb') {
         return Promise.resolve(json({ error: 'Reference not found' }, 404));

@@ -11,6 +11,7 @@ import type {
 import { ideogramSettings, BRAINSTORM_DEFAULT_COUNT, MAX_HISTORY_Q_LEN, MAX_TILE_COUNT } from '@atelier/shared';
 import { create, type StateCreator } from 'zustand';
 import { refImageThumbUrl } from '../api/uploads';
+import { editRoll, type SentenceRoll } from '../lib/wordLocks';
 import { pinAt, withoutPin } from '../lib/promptPins';
 import type { ComposerPrefs } from '../lib/composerPrefs';
 import { MAX_ROLL_QUEUE_ENTRIES, persistRollQueue, unsettledInFlightCount } from '../lib/rollQueuePersist';
@@ -81,6 +82,10 @@ export function collectionFallbackView(view: AppView): AppView {
 }
 
 export interface ComposerDraft {
+  /** Raw prompt text stays editable. The roll only addresses words in it. */
+  roll?: SentenceRoll | undefined;
+  /** A historical model stays selected until an explicit replacement, even across a reader remount. */
+  forkModelId?: string | undefined;
   /** Layout coordinates belong only to the exact prompt, model and canvas previewed. */
   ideogram?: { prompt: string; ratio: Ratio; modelId: string; references: string[]; options: IdeogramOptions };
   moss?: { prompt: string; ratio: Ratio; modelId: string; options: MossOptions };
@@ -558,6 +563,7 @@ const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (
   setDraft: (patch) => {
     set((state) => {
       const next = { ...state.draft, ...patch };
+      if (next.modelId !== next.forkModelId) delete next.forkModelId;
       if (!('ideogram' in patch) && next.ideogram) {
         if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.ideogram;
         else if (next.prompt !== state.draft.prompt) {
@@ -573,6 +579,10 @@ const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (
       // Invalidation: a patch that changes the prompt WITHOUT also supplying a
       // new provenance is a manual edit — drop stale provenance. The picker
       // sets prompt + provenance in one call, so that path is preserved.
+      if ('prompt' in patch && !('roll' in patch) && next.roll) {
+        if ('provenance' in patch) delete next.roll;
+        else next.roll = editRoll(state.draft.prompt, next.prompt, next.roll);
+      }
       if ('prompt' in patch && !('provenance' in patch)) {
         delete next.provenance;
       }

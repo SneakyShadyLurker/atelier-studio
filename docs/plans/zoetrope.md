@@ -163,11 +163,11 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: `web/src/components/Canvas/*` (a `lineup` presentation: prompt left, pictures centre, facts right); `store/atelier.ts`, `urlState.ts` (`layout=lines`)
   - Same virtualizer, anchoring, retention, seen marks and removals as today. Choosing a picture sets the strip anchor and leaves Line up; choosing a batch's actions does not.
   - Covers: R25. Depends on: T2.3. → verify: `Canvas` tests unedited, `lineup.spec.ts`, Classic `chromium` feed specs
-- [ ] **Ship point M2.**
+- [x] **Ship point M2.**
 
 ## M3 Desk
 
-- [ ] **T3.1 The roll behind the sentence**
+- [x] **T3.1 The roll behind the sentence**
   - Files: new `web/src/lib/sentence.ts` and tests; `web/src/store/atelier.ts` (`draft.roll?: { templateId: string | null; seed: number; locks: readonly WordLock[] }`); `web/src/lib/promptResolver.ts` (export the raw-token helpers); `web/src/lib/composerPrompt.ts` (storage v2, v1 still read)
   - `sentenceParts(body, library, roll)` splits a resolved prompt into plain text, words (occurrence key, list, option) and AI-fill instructions, on top of `resolveText`. It returns parts only when they join back to the resolver's own text; otherwise one plain part.
   - `matchBatchRoll(batch, library)` rebuilds a batch's words from its stored template, seed and pins, matches the text around AI fills in order, and returns null on any difference.
@@ -695,6 +695,31 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 - Typecheck and lint passed, 3,552 web tests passed with 56,830 assertions in 319 files in 127.59 s. Build passed in 3.11 s and CSP verified. Both Zoetrope lanes passed all 183 cases each, Chromium in 13.3 min and WebKit in 6.9 min, with no retries. Only strip input and Cancel changed. Retained the unchanged shared project coverage above and checked the titles and locations again. All ten projects passed 1,905 applicable cases with the seven engine-specific exclusions covered in the opposite browser.
 - At 4× Chromium measured 16.67 ms p95 on both drags, 33.335 ms maximum in the proof and 16.67 ms live, no long tasks. WebKit measured 27 and 24 ms p95, 31 and 29 ms maximum. It does not expose a long-task observer. All four crossed 61 pictures, with 60 mounted and loaded, 540 MiB decoded bound.
+
+#### M2 ship decision
+
+- Approved after seven independent review rounds. All 16 findings were corrected. The last review confirmed the fixes and found no blockers. Carry three minor observations into the desk input work at T3.4. They concern switching from mouse to keys, a neighbour disappearing during a press and selecting text in a floating note.
+- Merge the optional strip, viewer and Line up. The final gate passed 3,552 web tests and 1,905 applicable browser cases. Both new projects passed 183 each. The merged tree matches the reviewed tree. No production deployment.
+
+### M3 desk
+
+#### Early checks of the new desk
+
+- Made a separate copy of the offline studio and overlaid the proposed desk and later screens during M2 verification. These results guide implementation. The integrated M3 gate runs on its own files.
+- Ten rapid presses on the three-word example gave ten requests matching the values captured at pointer down. After clearing a search the next press had to keep the draft, which led to moving its source out of the reader keyed by scope. On a 360 px screen the left edge of Copy started 28 px outside the screen. With six compact buttons the first now starts at 16 px. At 1440 px the actions stay with their picture while a separate draft is edited.
+- The first wider Chromium pass found nine failures among 46 cases. Restored the full prompt action, stopped a queue row capturing Remove, moved Edit clear of the word targets, waited for the viewer to release focus and restored the menu anchor. Keep the menu open after rechecking a host so a second choice works there. The next 30 settings and focus cases passed across both engines.
+- Preparing replacements for the previous tests exposed missing writer warm-up on focus, a source thumbnail visible only inside a dialog and a lost reference count on the queue. Restored all three. Two initial mismatches also came from the exact punctuation of a probe error and the new status element. All 90 desk tests passed with 283 assertions. Corrected four lint issues in those tests and rechecked the two affected files, 60 passed and 200 assertions.
+- Two 360 px tests in each browser checked the video source cue, reduced motion and keyboard access. A separate case checked returning to the folded desk after clearing the queue. All passed, including retention of a selected range in the middle of a draft. The later destination work changes the previous picture for a pinned item in a collection. Hold it to the correct neighbour in each scope and keep the Unsorted case too.
+- In the subsequent pair of engine runs, the library destination and replay scenarios passed 42 of 42. A separate set passed 53 of 54 desk cases. WebKit failed to return focus after a missing-writer note. Focus the actual Enhance or Tell story trigger before opening its note. Keep the keyboard shortcut path separate.
+- Keep the strip request owner for both Extend entry points. The active desk handles focus on mount directly, so the temporary dock bridge leaves when the desk takes over. Check for any transient draft, textarea or legacy dock opening while a scope request is held.
+- Rechecked the desk after the shared clip and focus fixes. All 18 selected browser cases across the two engines passed. They cover switching scope, a focused Cancel during a followed arrival, both ways to Extend during strip movement, writer setup on Enhance, and the later library preview. The revised resize observer showed the refusal once and reported no browser errors when changing between 390 × 844, 1440 × 900, 360 × 640 and 844 × 390.
+
+#### T3.1 Resolving a sentence
+
+- Use the raw variable tokens to place locks, then derive the occurrence keys again after drawing the branches. Keep a lock through an edit only when all minimal placements of the edit agree on the unchanged token. Keep braces copied from actual historical text inert, even beside new live tokens. Keep the text, seed, locks and compact variation hints in the current tab.
+- The match for a past batch pins the stored values and checks the exact template, text and boundaries of each generated passage. When a list is gone, a fill is ambiguous or a replacement changes the wording, show plain text.
+- On a repeat, prefer a coherent variation over a second identical line. Keep nine small signatures in the draft and examine at most 64 candidate values in weighted order. Verify the change with the resolver. Zero-weight choices stay manual. Store the winning words in the batch so replay is independent of the recent list.
+- Integrated checks passed. All 99 tests in five files passed with 12,708 assertions, including the 1,000-seed repeated-word test, weighted choices, stored drafts and verified batch text. Typecheck and changed-file lint passed.
 
 ## Discovered (not approved)
 

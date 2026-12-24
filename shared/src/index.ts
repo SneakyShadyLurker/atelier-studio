@@ -659,9 +659,6 @@ export interface HistoryPage<T> {
 
 // ─── Archive (public) ──────────────────────────────────────────────────
 
-/** Archive cleanup and the time remaining on each picture share this limit. */
-export const ARCHIVE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-
 export type ArchivedTile = ArchivedTileWire;
 
 export type ArchivePage = ArchivePageWire;
@@ -669,8 +666,6 @@ export type ArchivePage = ArchivePageWire;
 // ─── Generate request (client → server) ─────────────────────────────────
 
 export interface GenerateRequest {
-  /** Omit to start in Unsorted. A stale destination also falls back to Unsorted. */
-  collectionId?: string;
   ideogram?: IdeogramOptions;
   moss?: MossOptions;
   /** Empty only while the server must fill the prompt before rendering. */
@@ -712,8 +707,6 @@ export interface GenerateRequest {
 }
 
 export interface GenerateResponse {
-  /** Stored destination at acceptance or replay. Null means Unsorted. */
-  collectionId: string | null;
   batchId: string;
   tiles: readonly BatchTileDescriptor[];
   /**

@@ -73,8 +73,6 @@ function optionalField<T>(value: unknown, valid: (candidate: unknown) => candida
 function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefined {
   if (!isRecord(value)) return undefined;
   const { modelId, ratio, count } = value;
-  const collectionId = optionalField(value.collectionId, isNonEmptyString);
-  if (collectionId === INVALID) return undefined;
   if (!isNonEmptyString(modelId) || !isRatio(ratio) || !isTileCount(count)) return undefined;
   const ideogram = value.ideogram === undefined ? undefined : IdeogramOptionsSchema.safeParse(value.ideogram);
   if (ideogram && !ideogram.success) return undefined;
@@ -99,7 +97,6 @@ function parseSubmissionRequest(value: unknown): RollSubmissionRequest | undefin
     modelId,
     ratio,
     count,
-    ...(collectionId !== undefined ? { collectionId } : {}),
     ...(ideogram ? { ideogram: ideogram.data } : {}),
     ...(moss ? { moss: moss.data } : {}),
     ...(aiFill ? { aiFill } : {}),
@@ -178,24 +175,19 @@ function parseQueuedRoll(value: unknown): QueuedRoll | null {
     || !SOURCES.has(value.source as QueuedRoll['source'])
   ) return null;
 
-  const { resolved, imageSeed } = value;
-  if (imageSeed !== undefined && (!isSeed(imageSeed) || imageSeed > 0xffff_ffff)) return null;
-  if (resolved !== undefined && resolved !== true && !isAiFill(resolved)) return null;
   const provenance = value.provenance === undefined ? undefined : parseProvenance(value.provenance);
-  const submission = value.submission === undefined ? undefined : parseSubmission(value.submission);
-  if (value.heldForRetry === true && !submission) return null;
+  // An earlier release held a refused prompt for its own retry. Without settings
+  // it waits for the next Generate, and no other press sends it along.
+  const held = value.heldForRetry === true;
+  const submission = value.submission === undefined || held ? undefined : parseSubmission(value.submission);
   if (!value.text && !submission?.request.retryAiFillBatchId) return null;
-  if (!submission && isRecord(value.submission) && (value.submission.queueAiFill === true
+  if (!submission && !held && isRecord(value.submission) && (value.submission.queueAiFill === true
     || (isRecord(value.submission.request) && ('aiFill' in value.submission.request || 'retryAiFillBatchId' in value.submission.request || 'ideogram' in value.submission.request || 'moss' in value.submission.request)))) return null;
   return {
     id: value.id,
     text: value.text,
     seed: value.seed,
-    ...(imageSeed !== undefined ? { imageSeed } : {}),
     source: value.source as QueuedRoll['source'],
-    ...(value.awaitingPress === true ? { awaitingPress: true as const } : {}),
-    ...(value.heldForRetry === true ? { heldForRetry: true as const } : {}),
-    ...(resolved !== undefined ? { resolved } : {}),
     ...(provenance ? { provenance } : {}),
     ...(submission ? { submission } : {}),
   };

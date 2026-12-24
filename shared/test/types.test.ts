@@ -210,7 +210,6 @@ describe('shared wire types', () => {
       count: 1,
     };
     expectType<GenerateRequest>(minimal);
-    expectType<GenerateRequest>({ ...minimal, collectionId: 'night' });
     const seeded: GenerateRequest = { ...minimal, seed: 42, refImageIds: [crypto.randomUUID()] };
     expectType<GenerateRequest>(seeded);
   });
@@ -244,7 +243,6 @@ describe('shared wire types', () => {
     };
     const response: GenerateResponse = {
       batchId: batch.id,
-      collectionId: batch.collectionId,
       tiles: [{ tileId: 't1', tileIndex: 0, seed: 1 }],
       status: 'queued',
       pool,
@@ -253,7 +251,6 @@ describe('shared wire types', () => {
     const queueEvent: QueueEvent = { batchId: batch.id, status: 'running' };
     expectType<Batch>(batch);
     expectType<GenerateResponse>(response);
-    expectType<string | null>(response.collectionId);
     expectType<QueueEvent>(queueEvent);
   });
 

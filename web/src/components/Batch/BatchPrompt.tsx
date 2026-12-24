@@ -1,4 +1,4 @@
-import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { memo, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
@@ -54,9 +54,6 @@ function observePromptResize(element: Element, callback: (truncated: boolean) =>
 
 interface BatchPromptProps {
   prompt: string;
-  /** A caption can be both short enough to fit and different from the source. */
-  storedPrompt?: string;
-  children?: ReactNode;
   className?: string;
   /**
    * The full-prompt card is open (the batch More menu's "Show full prompt").
@@ -89,7 +86,7 @@ interface BatchPromptProps {
 // focus-successor chain when that is gone. Every close plays the overlay
 // fade: the card composes surface.fade and stays mounted, closed for
 // assistive tech, through useExitTransition's beat.
-function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, open = false, onClose, onTruncatedChange, returnFocusRef }: BatchPromptProps) {
+function BatchPromptImpl({ prompt, className, open = false, onClose, onTruncatedChange, returnFocusRef }: BatchPromptProps) {
   const tipId = useId();
   // Per instance, so repeated headers cannot cross-bind.
   const anchor = { '--prompt-anchor': `--prompt-${tipId.replace(/[^\w-]/g, '')}` } as CSSProperties;
@@ -111,8 +108,7 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
   }, [cancelClose, requestClose, shown, visible]);
 
   const lastReportedRef = useRef<boolean | null>(null);
-  const reportTruncated = useEffectEvent((clipped: boolean) => {
-    const next = clipped || storedPrompt !== prompt;
+  const reportTruncated = useEffectEvent((next: boolean) => {
     if (lastReportedRef.current !== next) {
       lastReportedRef.current = next;
       setTruncated(next);
@@ -126,62 +122,9 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
   useLayoutEffect(() => {
     const text = textRef.current;
     if (!text) return;
-    if (!text.children.length) {
-      reportTruncated(isPromptTruncated(text));
-      return observePromptResize(text, reportTruncated);
-    }
-    // Display type can paint below the last line box. Compare the lead
-    // and continuation with their unclamped heights at this exact width.
-    // The caption is already different from the source. It always needs
-    // the full-prompt action, irrespective of how much space it occupies.
-    if (storedPrompt !== prompt) {
-      reportTruncated(true);
-      return;
-    }
-    let active = true;
-    let frame = 0;
-    const slot = text.closest('[data-sentence]');
-    const measure = () => {
-      frame = 0;
-      if (!active || !text.isConnected) return;
-      const copy = text.cloneNode(true) as HTMLElement;
-      copy.style.cssText = 'position:absolute;visibility:hidden;width:100%;height:auto';
-      const blocks = (node: HTMLElement) => (node.querySelector('[data-words]') ?? node).children;
-      for (const child of blocks(copy)) {
-        if (child instanceof HTMLElement) {
-          child.style.webkitLineClamp = 'unset';
-          child.style.height = 'auto';
-        }
-      }
-      text.after(copy);
-      const lost = [...blocks(copy)].some((block, index) => {
-        const original = blocks(text)[index];
-        return original && block.clientHeight > original.clientHeight;
-      });
-      copy.remove();
-      // A fixed desk can clip a whole block even when neither child
-      // reaches its own line limit.
-      reportTruncated(lost || (!!slot && text.clientHeight > slot.clientHeight));
-    };
-    // A picture change, its first resize observation and font readiness
-    // can all arrive together. Measure the settled text once, after React
-    // has finished inserting the picture actions and the desk.
-    const schedule = () => {
-      if (active && !frame) frame = requestAnimationFrame(measure);
-    };
-    const stop = observePromptResize(text, schedule);
-    const stopSlot = slot && observePromptResize(slot, schedule);
-    if (typeof ResizeObserver === 'undefined') schedule();
-    // Reading fonts.ready here can force the very layout we are batching.
-    document.fonts.addEventListener('loadingdone', schedule);
-    return () => {
-      active = false;
-      document.fonts.removeEventListener('loadingdone', schedule);
-      if (frame) cancelAnimationFrame(frame);
-      stop();
-      stopSlot?.();
-    };
-  }, [prompt, storedPrompt]);
+    reportTruncated(isPromptTruncated(text));
+    return observePromptResize(text, reportTruncated);
+  }, [prompt]);
 
   const requestCardClose = useEffectEvent(() => { onClose?.(); });
 
@@ -260,7 +203,7 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
       className={className ? `${styles.prompt} ${className}` : styles.prompt}
       style={shown ? anchor : undefined}
     >
-      <span ref={textRef} className={styles.promptText}>{children ?? prompt}</span>
+      <span ref={textRef} className={styles.promptText}>{prompt}</span>
       {shown && createPortal(
         <div
           ref={cardRef}
@@ -276,7 +219,7 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
           inert={!visible || undefined}
           tabIndex={-1}
         >
-          {storedPrompt}
+          {prompt}
         </div>,
         document.body,
       )}

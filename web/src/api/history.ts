@@ -80,9 +80,9 @@ export const __resetStuckToastDedupeForTest = (): void => {
 export const historyKeys = {
   all: () => ['history'] as const,
   scoped: (view: AppView, q: string) => [...historyKeys.all(), { view, q }] as const,
-  // Persist only the default Unsorted feed with an empty search. A stream
-  // starts in the accepted destination and follows the batch if it moves.
-  // Use all() to invalidate every scoped variant.
+  // The single specific scope SSE writes target and the persister whitelists:
+  // default Unsorted feed, empty search. NOT broad — use all() to invalidate
+  // every scoped variant.
   list: () => historyKeys.scoped({ kind: 'unsorted' }, ''),
 };
 
@@ -375,24 +375,12 @@ export function patchBatch(batchId: string, patch: PatchBatchInput): Promise<Bat
   }).then(normalizeBatch);
 }
 
-export type ClearScope = Extract<AppView, { kind: 'unsorted' | 'pinned' | 'collection' }>;
-
-// An empty filter on DELETE /history means every scope. Keep this boundary
-// independent of the permissive GET encoder, including its 'null' sentinel.
-function archiveParams(view: unknown): URLSearchParams {
-  if (view && typeof view === 'object' && 'kind' in view) {
-    if (view.kind === 'unsorted') return new URLSearchParams({ collectionId: 'null' });
-    if (view.kind === 'pinned') return new URLSearchParams({ pinned: 'true' });
-    if (view.kind === 'collection' && 'id' in view && typeof view.id === 'string'
-      && view.id !== 'null' && view.id.length > 0 && view.id.trim() === view.id) {
-      return new URLSearchParams({ collectionId: view.id });
-    }
-  }
-  throw new TypeError('Archive all requires a picture scope.');
-}
-
-export function clearHistory(view: ClearScope): Promise<void> {
-  return deleteKeepingUploads('/history', archiveParams(view));
+export function clearHistory(view: AppView): Promise<void> {
+  const params = new URLSearchParams();
+  applyHistoryScopeParams(params, view);
+  // DELETE /history with no filter archives every scope.
+  if (params.size === 0) throw new TypeError('Archive all requires a picture scope.');
+  return deleteKeepingUploads('/history', params);
 }
 
 export function deleteBatch(batchId: string): Promise<void> {

@@ -1,5 +1,4 @@
-import { SentenceLook } from './look';
-import { useContext, useId, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { ChipValue } from '../../lib/textModelPick';
 import styles from './index.module.css';
 
@@ -45,8 +44,6 @@ export function FeatureGroup({ label, children }: FeatureGroupProps) {
 
 interface FeatureRowProps {
   readonly label: string;
-  readonly writer?: boolean;
-  readonly personal?: boolean;
   readonly description?: ReactNode;
   /** A line under the description (offline pick, own pick). */
   readonly note?: ReactNode;
@@ -62,20 +59,7 @@ interface FeatureRowProps {
  * Label, description and note on the left; two fixed slots on the right
  * (model chip, effort) so chips align down the column of every row.
  */
-export function FeatureRow({ label, description, note, model, effort, below, writer, personal }: FeatureRowProps) {
-  if (useContext(SentenceLook)) return (
-    <div className={styles.setting} data-text-feature={label}>
-      <div className={styles.sentence}>
-        <span>{writer ? 'Prompt writer for ' : personal ? 'My choice for ' : label === 'Default model' ? '' : 'For '}{label}</span>
-        {' '}{writer || personal || label === 'Default model' ? 'is' : 'use'}{' '}
-        <div className={styles.word}>{model}</div>
-        {effort && <div className={styles.reasoning}> with <div className={styles.word}>{effort}</div></div>}
-      </div>
-      {description !== undefined && <p className={styles.featureDescription}>{description}</p>}
-      {note}
-      {below}
-    </div>
-  );
+export function FeatureRow({ label, description, note, model, effort, below }: FeatureRowProps) {
   return (
     <div className={styles.featureRow}>
       <div className={styles.featureMain}>
@@ -93,15 +77,8 @@ export function FeatureRow({ label, description, note, model, effort, below, wri
 }
 
 /** A chip value: quiet when inherited or unset; the ↳ is decorative. */
-export function ChipText({ value, source = 'shared setup' }: {
-  readonly value: ChipValue;
-  readonly source?: 'shared setup' | 'Default model';
-}) {
-  const sentence = useContext(SentenceLook);
+export function ChipText({ value }: { readonly value: ChipValue }) {
   if (!value.quiet) return value.text;
-  if (sentence) return <span className={styles.inherited}>
-    {value.inherited ? 'Inherited from ' + source + ', ' : ''}{value.text}
-  </span>;
   return (
     <span className={styles.unsetValue}>
       {value.inherited && <span aria-hidden="true">↳ </span>}

@@ -14,7 +14,6 @@ interface HelpPanelProps {
   open: boolean;
   /** Applied to the dialog element so the ⓘ button's aria-controls resolves. */
   panelId: string;
-  zoetrope?: boolean;
   /** The trigger that toggles this panel; excluded from outside-pointerdown dismiss
    * so a click on it can close (rather than close-then-reopen). */
   triggerRef?: RefObject<HTMLElement | null>;
@@ -24,7 +23,7 @@ interface HelpPanelProps {
   onClose: () => void;
 }
 
-export default function HelpPanel({ open, panelId, triggerRef, exitRef, onClose, zoetrope = false }: HelpPanelProps) {
+export default function HelpPanel({ open, panelId, triggerRef, exitRef, onClose }: HelpPanelProps) {
   const isPhone = useIsPhone();
   const portalRootRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -98,17 +97,11 @@ export default function HelpPanel({ open, panelId, triggerRef, exitRef, onClose,
             modern, future), then tag your Variable-list options with them. Two options tagged on the same dimension
             that share no tag can never be rolled — or picked — together. Untagged = always compatible.
           </p>
-          {zoetrope ? <p>
-            <strong>Roll again</strong> changes the words in the sentence. Lock a word to keep it. A blocked choice
-            explains why it cannot be used. Choose <strong>Use prompt</strong> to keep the sentence and its locks
-            on the desk. You can edit it there before you generate.
-          </p> : (
-            <p>
-              <strong>Composer → Templates picker</strong>: roll each axis within the constraints; click a value to pin
-              it; incompatible options disable with the reason. The resolved text fills the prompt box — edit freely
-              before Generate.
-            </p>
-          )}
+          <p>
+            <strong>Composer → Templates picker</strong>: roll each axis within the constraints; click a value to pin
+            it; incompatible options disable with the reason. The resolved text fills the prompt box — edit freely
+            before Generate.
+          </p>
         </div>
       </div>
     </div>,

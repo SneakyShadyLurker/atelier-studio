@@ -8,8 +8,8 @@ import { refImageIdsForBatch } from '../orchestrator/refImages';
 // Rebuilds the POST /api/generate acceptance for a batch that already exists
 // under the request's idempotency key. Read-only: a replay never acquires,
 // enqueues, dispatches or prepares anything. Tiles are listed whatever their
-// archive state, since the original 201 listed every tile; a replay reports
-// the current collection, including any moves since acceptance.
+// archive state, since the original 201 listed every tile; the client takes
+// only the batch id and follows the events stream from there.
 export function buildReplayResponse(db: Database, batch: BatchRow): GenerateResponse {
   const tiles = db
     .query<TileRow, [string, string]>(
@@ -20,7 +20,6 @@ export function buildReplayResponse(db: Database, batch: BatchRow): GenerateResp
   const refImageIds = refImageIdsForBatch(db, batch.id);
   return {
     batchId: batch.id,
-    collectionId: batch.collection_id,
     tiles: tiles.map((tile) => ({ tileId: tile.id, tileIndex: tile.tile_index, seed: tile.seed })),
     status: batch.status,
     pool: batch.pool,

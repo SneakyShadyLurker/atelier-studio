@@ -14,9 +14,6 @@ import { transform } from 'oxc-transform-react';
  */
 const HOT_FILES = [
   'src/App.tsx',
-  'src/app/useStudio.ts',
-  'src/app/ClassicShell.tsx',
-  'src/app/AppDialogs.tsx',
   'src/components/Composer/index.tsx',
   'src/components/Batch/index.tsx',
   'src/components/Batch/BatchPrompt.tsx',

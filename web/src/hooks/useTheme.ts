@@ -1,5 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
-import type { Ui } from '../lib/uiChoice';
+import { useEffect, useState } from 'react';
 import { createMediaQueryStore } from '../lib/mediaQueryStore';
 import { localStorageOrUndefined, storageGet, storageRemove, storageSet } from '../lib/safeStorage';
 
@@ -31,18 +30,20 @@ export interface ThemeApi {
   readonly toggle: () => void;
 }
 
-export function useTheme(ui: Ui = 'classic'): ThemeApi {
+export function useTheme(): ThemeApi {
   const [mode, setModeState] = useState<ThemeMode>(readMode);
   const systemDark = systemDarkStore.useMatches();
 
-  // The concrete building has one light. Classic keeps its own preference.
-  const theme = ui === 'zoetrope' ? 'dark' : resolve(mode, systemDark);
+  const theme = resolve(mode, systemDark);
 
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    if (root.dataset.ui !== ui) root.dataset.ui = ui;
-    if (root.dataset.theme !== theme) root.dataset.theme = theme;
-  }, [ui, theme]);
+  // Mirror the resolved theme onto the documentElement so both CSS tokens and
+  // any third-party widgets that read color-scheme stay in lockstep with React
+  // state. The inline bootstrap in index.html sets the same attribute pre-
+  // render to avoid FOUC; this effect just keeps it accurate post-toggle and
+  // when the system pref flips while the tab is open.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
 
   const setMode = (next: ThemeMode): void => {
     setModeState(next);

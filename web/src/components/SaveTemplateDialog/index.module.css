@@ -19,8 +19,3 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/* Reserve the longer label while the button says Saving. */
-.save {
-  min-inline-size: 10em;
-}

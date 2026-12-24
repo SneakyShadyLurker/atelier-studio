@@ -26,8 +26,8 @@ export type HistoryData = InfiniteData<HistoryPageWithLoading> & {
 
 // Mutation helpers — operate on a single page of ONE scoped history query.
 // The `key` argument is the query key the caller is acting on:
-//   - useGenerate inserts into the accepted collection or Unsorted, with
-//     an empty search, then mirrors events into scopes that hold this row
+//   - useGenerate passes historyKeys.list() (generation forces the Unsorted/
+//     empty-q scope before streaming, so that is where the rows live)
 //   - the delete/cancel hooks pass the active scope key the user is viewing,
 //     so the optimistic mutation lands in the cache the user actually sees
 // Cross-scope convergence is the caller's broad historyKeys.all() invalidate
@@ -422,7 +422,7 @@ function setPage(
 //     from the feed, or removed by Clear all) must not synthesize an empty,
 //     end-of-history page that later reads as fresh.
 //   - Freshness and invalidation belong to server reads. `setQueryData` marks
-//     the query fresh and clears `isInvalidated`; a stream updating a collection
+//     the query fresh and clears `isInvalidated`; a stream writing Unsorted
 //     every few seconds would otherwise keep an inactive scope "fresh" for the
 //     whole burst and swallow the invalidation a settled write left on it, so
 //     the user returns to stale rows. Keep the last server read's clock and

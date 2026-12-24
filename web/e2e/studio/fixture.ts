@@ -1,5 +1,3 @@
-import { archiveFixture } from './archiveFixture';
-import { collectionFixture } from './collectionFixture';
 import type { AdminProvider, AiFillBatchRequest, AiFillRequest, Batch, Collection, CollectionsResponse, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextDefaultPutRequest, TextModelTaskPutRequest, TextModelsResponse, TextReasoningEffort, TextRoutingResponse } from '@atelier/shared';
 import { TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 
@@ -40,11 +38,6 @@ const prompts = [
   'A solitary traveler beneath an oversized moon, cinematic blue hour',
   'Modernist courtyard garden after the rain, textured stone and olive trees',
 ];
-
-export const studioCaption = JSON.stringify({
-  high_level_description: prompts[2], compositional_deconstruction: { background: 'Sky', elements: [] },
-}, null, 2);
-export const studioLongPrompt = (prompts.join('. ') + '. ').repeat(25).slice(0, 6000);
 
 export const batches: readonly Batch[] = prompts.map((prompt, index) => ({
   id: `studio-batch-${index + 1}`,
@@ -171,23 +164,10 @@ function json(value: unknown, status = 200): Response {
 
 // This replaces fetch before App mounts. It never delegates to the network:
 // preview actions cannot reach a provider, mutate data or request live assets.
-export function installOfflineResponses(
-  motionParams = new URLSearchParams(window.location.search),
-  history?: readonly Batch[],
-): Map<string, Batch> {
-  const fresh = motionParams.get('firstRun') === '1';
-  const scopes = fresh ? {
-    items: [],
-    summary: { ...library.summary, totalCount: 0, pinnedCount: 0, unsortedCount: 0 },
-  } : motionParams.get('longCollection') === '1' ? {
-    ...library,
-    items: collections.map(item => item.id === 'campaign' ? { ...item, name: 'W'.repeat(64) } : item),
-  } : library;
+export function installOfflineResponses(motionParams = new URLSearchParams(window.location.search)): void {
   const modelsDelay = Number(motionParams.get('modelsDelay') ?? 0);
   const delayedMedia = motionParams.get('motionMedia') === '1';
-  const emptyHistory = fresh || motionParams.get('emptyHistory') === '1';
-  let historyDown = motionParams.get('historyDown') === '1';
-  if (historyDown) window.addEventListener('studio:history-available', () => { historyDown = false; }, { once: true });
+  const emptyHistory = motionParams.get('emptyHistory') === '1';
   const historyError = motionParams.get('historyError') === '1';
   // `paged=1` honours `limit` and an offset `cursor`, so older history loads
   // page by page and the last page flips the feed's status row to its end state.
@@ -226,19 +206,7 @@ export function installOfflineResponses(
   const emptyLibrary = motionParams.get('emptyLibrary') === '1';
   // `video=1` adds an image-to-video model (the Composer's mode swap).
   const withVideo = motionParams.get('video') === '1';
-  const available = motionParams.has('retired') ? models.filter(model => model.id !== motionParams.get('retired')) : models;
-  const deskSettings = motionParams.has('settingsLine');
-  const inventory: Model[] = motionParams.has('review')
-    ? available.map(model => ({ ...model, ideogramLayout: true })) : [...available];
-  if (withVideo) inventory.push(deskSettings ? { ...videoModel, supportedDurations: [124, 243], defaultDuration: 124 } : videoModel);
-  if (deskSettings && models[0]) {
-    inventory.push(
-      { ...models[0], id: 'preview-boxes', name: 'With boxes', mossLayout: true },
-      { ...models[0], id: 'preview-layout', name: 'With layout', ideogramLayout: true },
-      { ...models[0], id: 'preview-key', name: 'With key', requiresKey: { provider: 'google' } },
-      { ...models[0], id: 'preview-offline', name: 'Check connection', availability: { ok: false, checkedAt: now } },
-    );
-  }
+  const inventory: readonly Model[] = withVideo ? [...models, videoModel] : models;
   // `modelsFail=N` fails the first N model inventory requests (the query
   // retries twice, so 3 reaches the Composer's banner) and answers every
   // later one (its Retry).
@@ -251,7 +219,7 @@ export function installOfflineResponses(
   // `batches=N` prepends N older Unsorted batches so the rail and the canvas
   // overflow (scroll-edge fade and entrance-replay specs).
   const extra = Number(motionParams.get('batches') ?? 0);
-  const sourceFeed: readonly Batch[] = extra > 0
+  const feedItems: readonly Batch[] = extra > 0
     ? [...Array.from({ length: extra }, (_, index): Batch => ({
       id: `studio-extra-${String(index + 1)}`,
       prompt: `Archive study ${String(index + 1)}, overcast harbour light`,
@@ -273,59 +241,13 @@ export function installOfflineResponses(
       })),
     })), ...batches]
     : batches;
-  // Four square pictures change size with the feed when the sidebar goes away.
-  const filing: readonly Batch[] = motionParams.has('pinnedUnsorted')
-    ? sourceFeed.map(batch => batch.pinned ? { ...batch, collectionId: null } : batch)
-    : sourceFeed;
-  const feedItems: readonly Batch[] = motionParams.get('fourUp') === '1'
-    ? filing.map(batch => ({
-      ...batch, ratio: '1:1',
-      tiles: [...batch.tiles, ...batch.tiles.map(tile => ({ ...tile, id: tile.id + '-extra' }))],
-    }))
-    : filing;
   const feedWithRefs: readonly Batch[] = withRefs
     ? feedItems.map((batch) => (batch.id !== 'studio-batch-4' ? batch : {
       ...batch,
       tiles: batch.tiles.map((tile, index) => (index === 0 ? { ...tile, refImageIds: Array.from({ length: refCount }, (_, ref) => `studio-ref-${String(ref + 1)}`) } : tile)),
     }))
     : feedItems;
-  const desk = motionParams.get('desk');
-  const fork = motionParams.get('fork');
-  const paper = motionParams.get('paper') === '1';
-  // Alternate adjacent batches in the actual Unsorted scope. Three studio
-  // rows between the numbered studies and the latest picture are collected.
-  const slots = Number(motionParams.get('rollWords') ?? 0);
-  const selectedTemplate = motionParams.get('reopen');
-  const studioLibrary = slots ? {
-    ...promptLibrary,
-    templates: promptLibrary.templates.map(template => template.id === 'editorial' ? {
-      ...template, body: Array.from({ length: slots }, () => '{{var::lighting}}').join(' and '),
-    } : template),
-  } : { ...promptLibrary, templates: [...promptLibrary.templates] };
-  const feed: readonly Batch[] = selectedTemplate ? feedWithRefs.map(batch => batch.id === 'studio-batch-4' ? {
-    ...batch, provenance: { templateId: selectedTemplate, templateName: 'Editorial portrait', rollSeed: 2921, pins: { 'lighting#0': 'lighting-1' } },
-  } : batch) : history ?? (fork ? feedWithRefs.map((batch): Batch => {
-    if (batch.id !== 'studio-batch-4') return batch;
-    if (fork === 'clip') return {
-      ...batch, modelId: videoModel.id, modelLabel: videoModel.name, ratio: '16:9',
-      i2vSourceUploadId: 'source-studio-pier', motionPrompt: 'Turn to the water',
-    };
-    if (fork === 'offline') return {
-      ...batch, modelId: 'preview-offline', modelLabel: 'Check connection', ratio: '4:5',
-    };
-    return {
-      ...batch, ratio: '4:5', prompt: 'An editorial portrait in soft window light, with a quiet cinematic mood',
-      ...(fork === 'composition' ? {
-        modelId: 'preview-boxes', modelLabel: 'With boxes', moss: { mode: 'diptych' as const },
-      } : {}),
-      provenance: { templateName: 'Editorial portrait', templateId: 'editorial', rollSeed: 11, pins: { lighting: 'lighting-0' } },
-    };
-  }) : paper ? feedWithRefs.map((batch, index) => {
-    const tone = batch.id !== 'studio-batch-4' && (extra - index) % 2 === 1 ? '#000000' : '#ffffff';
-    const thumbUrl = still(tone, tone, tone, 0);
-    return { ...batch, tiles: batch.tiles.map(tile => ({ ...tile, thumbUrl })) };
-  }) : desk ? feedWithRefs.map(batch => batch.id === 'studio-batch-4'
-    ? { ...batch, prompt: desk === 'caption' ? studioCaption : studioLongPrompt } : batch) : feedWithRefs);
+  const feed = feedWithRefs;
   // `writable=1` keeps tile and batch archive, and Undo's restore, in memory,
   // so the feed's removal and return motion can run against the real App.
   // Each write answers after `writeDelay` ms (default 400), like a network
@@ -356,99 +278,13 @@ export function installOfflineResponses(
   // backend immediately, then resolve the slots after the requested delay.
   const aiFillDelay = Number(motionParams.get('aiFillDelay') ?? 0);
   const generatedRows = new Map<string, Batch>();
-  const studioWindow = window as Window & { __studioGenerated?: number; __studioRequests?: GenerateRequest[]; __studioTextWrites?: { path: string; body: unknown }[] };
+  const studioWindow = window as Window & { __studioGenerated?: number; __studioTextWrites?: { path: string; body: unknown }[] };
   studioWindow.__studioGenerated = 0;
-  studioWindow.__studioRequests = [];
   const textWrites: { path: string; body: unknown }[] = [];
   studioWindow.__studioTextWrites = textWrites;
-  const collectionApi = motionParams.get('editCollections') === '1'
-    ? collectionFixture(scopes, feed, Number(motionParams.get('moreCollections') ?? 0), writeDelay)
-    : undefined;
-  const archiveApi = motionParams.get('archiveDemo') === '1'
-    ? archiveFixture(feed, scopes, archived, motionParams.get('archiveWriteError') === '1', motionParams.has('splitDates'))
-    : undefined;
-  let readingBlocked = motionParams.get('readBlocked');
-  if (readingBlocked) window.addEventListener('studio:allow-read', () => { readingBlocked = null; }, { once: true });
-  let uploaded = 0;
   const offlineFetch = Object.assign((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
-    if (method === 'GET' && ((readingBlocked === 'search' && url.pathname === '/api/history' && url.searchParams.has('q'))
-      || (readingBlocked === 'archive' && url.pathname === '/api/archive'))) {
-      return Promise.resolve(Response.json({ error: 'Could not load pictures' }, { status: 409 }));
-    }
-    if (motionParams.has('rollWords') && url.pathname === '/api/prompts/templates/draft' && method === 'POST') {
-      const { existingBody } = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { existingBody: string };
-      const start = existingBody.indexOf('glass');
-      if (start < 0) return Promise.resolve(json({ error: 'Expected the current draft' }, 400));
-      const answer = {
-        kind: 'changes', baseLength: existingBody.length, warnings: [], unplaced: [],
-        summary: 'Substitute one material.',
-        changes: [{ id: 0, start, end: start + 5, replace: 'silk', why: 'Use a softer material.' }],
-      };
-      return Promise.resolve(new Response('event: done\ndata: ' + JSON.stringify(answer) + '\n\n', {
-        headers: { 'Content-Type': 'text/event-stream' },
-      }));
-    }
-    if (motionParams.has('rollWords') && url.pathname === '/api/prompts/templates' && method === 'POST') {
-      const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { name: string; body: string };
-      const created = { ...body, id: 'template-' + String(studioLibrary.templates.length),
-        createdAt: now, updatedAt: now, sortOrder: studioLibrary.templates.length };
-      studioLibrary.templates.push(created);
-      return Promise.resolve(json(created));
-    }
-    if (motionParams.has('rollWords') && url.pathname.startsWith('/api/prompts/templates/') && method === 'DELETE') {
-      const id = url.pathname.split('/').pop();
-      if (!studioLibrary.templates.some(template => template.id === id)) return Promise.resolve(json({}, 404));
-      studioLibrary.templates = studioLibrary.templates.filter(template => template.id !== id);
-      return Promise.resolve(new Response(null, { status: 204 }));
-    }
-    if (motionParams.has('rollWords') && url.pathname.startsWith('/api/prompts/templates/') && method === 'PATCH') {
-      const id = url.pathname.split('/').at(-1);
-      const old = studioLibrary.templates.find(item => item.id === id);
-      if (!old) return Promise.resolve(json({ error: 'Missing template' }, 404));
-      const saved = { ...old, ...JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { name: string; body: string } };
-      const commit = () => {
-        studioLibrary.templates = studioLibrary.templates.map(item => item.id === id ? saved : item);
-        return json(saved);
-      };
-      if (motionParams.has('holdTemplateSave')) {
-        document.documentElement.setAttribute('data-save-held', '');
-        return new Promise(resolve => {
-          window.addEventListener('studio:allow-save', () => {
-            document.documentElement.removeAttribute('data-save-held');
-            resolve(commit());
-          }, { once: true });
-        });
-      }
-      return Promise.resolve(commit());
-    }
-    const archivedResponse = archiveApi?.(url, method);
-    if (archivedResponse) return Promise.resolve(archivedResponse);
-    if (method === 'GET' && /^\/api\/uploads\/(?:studio-ref-\d+|desk-upload-\d+|source-studio-[^/]+)\/thumb$/.test(url.pathname)) {
-      if (url.pathname === '/api/uploads/' + String(motionParams.get('missingRef')) + '/thumb') {
-        return Promise.resolve(json({ error: 'Reference not found' }, 404));
-      }
-      return Promise.resolve(new Response(decodeURIComponent(stills[0].split(',')[1] ?? ''), {
-        headers: { 'Content-Type': 'image/svg+xml' },
-      }));
-    }
-    if (motionParams.get('handoffs') === '1') {
-      if (method === 'POST' && url.pathname === '/api/uploads') {
-        const upload = { id: 'desk-upload-' + String(++uploaded), mime: 'image/png', ext: 'png',
-          sizeBytes: 1200, width: 1024, height: 1024, createdAt: now };
-        return new Promise(resolve => { window.setTimeout(() => { resolve(json(upload)); }, writeDelay); });
-      }
-      if (method === 'DELETE' && url.pathname.startsWith('/api/uploads/desk-upload-')) {
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-    }
-    if (deskSettings && method === 'POST' && url.pathname === '/api/models/preview-offline/probe') {
-      return Promise.resolve(json(inventory.map(model => model.id === 'preview-offline'
-        ? { ...model, availability: { ok: true, checkedAt: Date.now() + 1 } } : model)));
-    }
-    const collectionResponse = collectionApi?.(url, method, init);
-    if (collectionResponse) return collectionResponse;
     if (aiFillDelay > 0 && method === 'POST' && (url.pathname === '/api/prompts/ai-fill' || url.pathname === '/api/prompts/ai-fill/batch')) {
       const request = JSON.parse(typeof init?.body === 'string' ? init.body : '') as AiFillRequest | AiFillBatchRequest;
       const fill = (item: Pick<AiFillRequest, 'staticSegments' | 'instructions'>) => ({
@@ -481,19 +317,14 @@ export function installOfflineResponses(
       studioWindow.__studioGenerated = (studioWindow.__studioGenerated ?? 0) + 1;
       const batchId = `studio-generated-${String(studioWindow.__studioGenerated)}`;
       const request = JSON.parse(typeof init?.body === 'string' ? init.body : '') as GenerateRequest;
-      studioWindow.__studioRequests?.push(request);
-      const olderServer = motionParams.get('legacyDestination') === '1';
-      const deleted = studioWindow.__studioGenerated > Number(motionParams.get('destinationGoneAfter') ?? Infinity);
-      const collectionId = !olderServer && !deleted && scopes.items.some(item => item.id === request.collectionId)
-        ? request.collectionId ?? null : null;
       generatedRows.set(batchId, {
         id: batchId, prompt: request.prompt, ratio: request.ratio, modelId: request.modelId,
         modelLabel: models.find((model) => model.id === request.modelId)?.name ?? request.modelId,
-        createdAt: Date.now(), collectionId, pinned: false, status: 'queued',
+        createdAt: Date.now(), collectionId: null, pinned: false, status: 'queued',
         tiles: [{ id: `${batchId}-tile`, status: 'loading', seed: request.seed ?? 1 }],
       });
       return new Promise((resolve) => {
-        window.setTimeout(() => { resolve(json(olderServer ? { batchId } : { batchId, collectionId }, 201)); }, generateDelay);
+        window.setTimeout(() => { resolve(json({ batchId }, 201)); }, generateDelay);
       });
     }
     const generatedEvents = generates ? /^\/api\/batches\/(studio-generated-\d+)\/events$/.exec(url.pathname) : null;
@@ -515,22 +346,18 @@ export function installOfflineResponses(
           window.setTimeout(() => {
             const completedAt = Date.now();
             const url = stills[0];
-            const failed = batchId === 'studio-generated-1' && motionParams.get('failFirstGeneration') === '1';
-            const result = failed
-              ? { status: 'failed', error: 'timed out', completedAt } as const
-              : { status: 'done', url, ext: 'png', mime: 'image/png', completedAt } as const;
             generatedRows.set(batchId, {
               ...running, status: 'done',
-              tiles: [{ id: tileId, seed, ...result }],
+              tiles: [{ id: tileId, status: 'done', url, ext: 'png', mime: 'image/png', seed, completedAt }],
             });
-            controller.enqueue(encoder.encode(`event: tile\ndata: ${JSON.stringify({ tileId, tileIndex: 0, ...result })}\n\n`));
+            controller.enqueue(encoder.encode(`event: tile\ndata: ${JSON.stringify({ tileId, tileIndex: 0, status: 'done', url, ext: 'png', mime: 'image/png', completedAt })}\n\n`));
             controller.enqueue(encoder.encode(`event: done\ndata: ${JSON.stringify({ batchId })}\n\n`));
             controller.close();
           }, generateFinish);
         },
       }), { headers: { 'Content-Type': 'text/event-stream' } }));
     }
-    if ((generates || motionParams.get('modalMotion') === '1') && method === 'POST' && url.pathname === '/api/history/refresh') {
+    if (generates && method === 'POST' && url.pathname === '/api/history/refresh') {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { batchIds?: string[] } : {};
       const wanted = body.batchIds ?? [];
       const items = wanted.flatMap((id) => { const row = generatedRows.get(id); return row ? [row] : []; });
@@ -538,22 +365,6 @@ export function installOfflineResponses(
     }
     if (method === 'POST' && url.pathname === '/api/prompts/library-diagnosis') return Promise.resolve(json(libraryDiagnosis));
     if (method === 'POST' && url.pathname === '/api/prompts/library-coverage') return Promise.resolve(json(libraryCoverage));
-    if (motionParams.get('handoffs') === '1') {
-      if (method === 'GET' && url.pathname === '/api/ephemera') {
-        return Promise.resolve(json({ origin: location.origin, timeoutMs: 30000 }));
-      }
-      if (method === 'GET' && url.pathname.startsWith('/api/img/studio-tile-')) {
-        const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIW2P4////fwAJ+wP+qf7hNQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
-        return Promise.resolve(new Response(bytes, { headers: { 'Content-Type': 'image/png' } }));
-      }
-      const frame = /^\/api\/tiles\/([^/]+)\/handoff-frame$/.exec(url.pathname);
-      if (method === 'POST' && frame?.[1]) return Promise.resolve(json({ uploadId: 'source-studio-' + frame[1] }));
-      const source = /^\/api\/tiles\/([^/]+)\/source-upload$/.exec(url.pathname);
-      if (method === 'POST' && source?.[1]) {
-        const upload = { id: 'source-' + source[1], mime: 'image/png', ext: 'png', sizeBytes: 1200, width: 1024, height: 1024, createdAt: now };
-        return new Promise(resolve => { window.setTimeout(() => { resolve(json(upload)); }, writeDelay); });
-      }
-    }
     if (writable) {
       const tileRoute = /^\/api\/history\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       const batchRoute = /^\/api\/history\/([^/]+)$/.exec(url.pathname);
@@ -574,7 +385,7 @@ export function installOfflineResponses(
         });
       }
       if (method === 'DELETE' && batchRoute?.[1]) {
-        for (const tile of (generatedRows.get(batchRoute[1]) ?? feed.find((batch) => batch.id === batchRoute[1]))?.tiles ?? []) archived.add(tile.id);
+        for (const tile of feed.find((batch) => batch.id === batchRoute[1])?.tiles ?? []) archived.add(tile.id);
         return written();
       }
       if (method === 'POST' && restoreRoute?.[1]) {
@@ -644,40 +455,17 @@ export function installOfflineResponses(
     if (noTextModels && url.pathname === '/api/text-models') return Promise.resolve(json({
       models: [], tasks: [], defaults: { byTask: {} }, writers: {}, lockedWriters: [],
     } satisfies TextModelsResponse));
-    if (url.pathname === '/api/models' && motionParams.has('holdModels')) {
-      const probe = window as Window & { __studioModelReads?: number };
-      probe.__studioModelReads = (probe.__studioModelReads ?? 0) + 1;
-      return new Promise<Response>(resolve => {
-        window.addEventListener('studio:models', event => {
-          const result: unknown = (event as CustomEvent<unknown>).detail;
-          resolve(result === 'error' ? json({ error: 'Model list could not be read' }, 400)
-            : json(result === 'empty' ? [] : inventory));
-        }, { once: true });
-      });
-    }
     if (url.pathname === '/api/models' && modelsFailures > 0) {
       modelsFailures -= 1;
-      const failure = json({ error: 'Models unavailable' }, 503);
-      failure.headers.set('X-Request-Id', modelsFailures > 0 ? 'fedcba987654' : 'abcdef123456');
-      return Promise.resolve(failure);
+      return Promise.resolve(json({ error: 'Models unavailable' }, 503));
     }
     if (url.pathname === '/api/models') return modelsDelay > 0
       ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(inventory)); }, modelsDelay); })
       : Promise.resolve(json(inventory));
-    if (url.pathname === '/api/collections') {
-      if ('__studioUnopenedWork' in window && new Headers(init?.headers).get('X-Atelier-Work') === '1') {
-        return Promise.resolve(json({ ...scopes, activeWork: [
-          { id: 'campaign-active', modelId: 'local-test-alpha', status: 'running', pending: ['campaign-1'] },
-          { id: 'campaign-queued', modelId: 'local-test-alpha', status: 'queued', pending: ['campaign-2'] },
-        ] }));
-      }
-      return Promise.resolve(json(scopes));
-    }
-    if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : studioLibrary));
+    if (url.pathname === '/api/collections') return Promise.resolve(json(library));
+    if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : promptLibrary));
     if (url.pathname === '/api/history') {
-      if (historyError || historyDown) {
-        return Promise.resolve(json({ error: 'History unavailable' }, 503));
-      }
+      if (historyError) return Promise.resolve(json({ error: 'History unavailable' }, 503));
       if (emptyHistory) return Promise.resolve(json({ items: [], nextCursor: null }));
       const scope = url.searchParams.get('collectionId');
       const pinned = url.searchParams.get('pinned');
@@ -691,14 +479,6 @@ export function installOfflineResponses(
         && (!query || batch.prompt.toLowerCase().includes(query)));
       const historyItems = delayedMedia ? items.map((batch) => ({ ...batch, tiles: batch.tiles.map((tile) => ({ ...tile, url: `/e2e/motion-image.svg?id=${tile.id}` })) })) : items;
       const newestFirst = [...historyItems].reverse();
-      if (motionParams.get('holdHistory') === '1') {
-        return new Promise(resolve => {
-          window.addEventListener('studio-release-history', () => {
-            motionParams.delete('holdHistory');
-            resolve(json({ items: newestFirst, nextCursor: null }));
-          }, { once: true });
-        });
-      }
       if (!paged) return Promise.resolve(json({ items: newestFirst, nextCursor: null }));
       const offset = Number(url.searchParams.get('cursor') ?? 0);
       const end = offset + Number(url.searchParams.get('limit') ?? 30);
@@ -713,5 +493,4 @@ export function installOfflineResponses(
     preconnect: () => Promise.resolve(),
   });
   window.fetch = offlineFetch;
-  return generatedRows;
 }

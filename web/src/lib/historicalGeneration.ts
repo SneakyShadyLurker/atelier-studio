@@ -10,7 +10,7 @@ export type HistoricalReplay =
   | { readonly kind: 'reroll' }
   | { readonly kind: 'retry'; readonly tile: Tile; readonly seed: number };
 
-export function buildHistoricalRequest(batch: Batch, replay: HistoricalReplay, keepCollection = false): GenerateRequest {
+export function buildHistoricalRequest(batch: Batch, replay: HistoricalReplay): GenerateRequest {
   const batchRefImageIds = batch.tiles.find((t) => t.refImageIds && t.refImageIds.length > 0)?.refImageIds;
   const refImageIds = replay.kind === 'retry' && replay.tile.refImageIds && replay.tile.refImageIds.length > 0
     ? replay.tile.refImageIds
@@ -27,7 +27,6 @@ export function buildHistoricalRequest(batch: Batch, replay: HistoricalReplay, k
       ...(batch.moss.plan ? { plan: batch.moss.plan } : {}),
     } } : {}),
     prompt: batch.prompt,
-    ...(keepCollection && batch.collectionId ? { collectionId: batch.collectionId } : {}),
     ...(batch.prompt === '' ? { retryAiFillBatchId: batch.id } : {}),
     modelId: batch.modelId,
     ratio: batch.ratio,

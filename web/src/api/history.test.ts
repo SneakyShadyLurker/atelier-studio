@@ -13,7 +13,7 @@ import {
   pendingStoryPollDecision,
 } from './history';
 import { ApiError } from './client';
-import { holdUploadsForUndo, initialAtelierState, useAtelierStore } from '../store/atelier';
+import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS, holdUploadsForUndo, initialAtelierState, useAtelierStore } from '../store/atelier';
 import { permanentDelete, purgeArchive } from './archive';
 
 // Minimal tile fixtures — only fields required by TileBase / the discriminant
@@ -507,15 +507,11 @@ describe('thread deletes send large hold sets as a JSON body', () => {
     useAtelierStore.setState({ draft: initialAtelierState.draft });
   });
 
-  test('archive all rejects managed views and invalid collection ids before any request', () => {
+  test('archive all rejects a view without a feed before any request', () => {
     const send = mock(() => new Response(null, { status: 204 }));
     globalThis.fetch = send as unknown as typeof fetch;
-    // Simulate malformed values crossing a dynamic caller boundary.
-    const call = clearHistory as (input: unknown) => Promise<void>;
-    for (const bad of [null, undefined, {}, { kind: 'archive', scope: { kind: 'all' } },
-      { kind: 'collections' }, { kind: 'text-models' }, { kind: 'prompts' },
-      ...[undefined, null, '', 'null', ' ', ' null ', ' x', 1].map(id => ({ kind: 'collection', id }))]) {
-      expect(() => call(bad)).toThrow(TypeError);
+    for (const view of [APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS]) {
+      expect(() => clearHistory(view)).toThrow(TypeError);
     }
     expect(send).not.toHaveBeenCalled();
   });

@@ -51,7 +51,7 @@ export function trimHistoryPages(queryClient: QueryClient, key: QueryKey, keepPa
   return 'trimmed';
 }
 
-export function isHistoryScope(query: Query): boolean {
+function isHistoryScope(query: Query): boolean {
   return query.queryKey[0] === historyKeys.all()[0] && query.queryKey.length === 2;
 }
 

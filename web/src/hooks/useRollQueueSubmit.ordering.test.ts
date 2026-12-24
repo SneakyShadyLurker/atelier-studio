@@ -697,14 +697,7 @@ describe('useRollQueueSubmit — POSTs follow press order', () => {
         await waitUntil(() => posts.length === 2);
       });
       expect(prompts()).toEqual(['first queued', 'historical only']);
-      // The refused row keeps the exact POST it was sent with, seed included,
-      // for a manual retry. The row paused after Stop is untouched.
-      const sentSeed = posts[0]?.request.seed;
-      if (sentSeed === undefined) throw new Error('the refused POST carried no seed');
-      expect(paused.map((roll) => roll.id)).toEqual(['old-first', 'paused-bound']);
-      expect(store().draft.rollQueue).toEqual(paused.map((roll) => (roll.id === 'old-first' && roll.submission
-        ? { ...roll, submission: { ...roll.submission, lockedSeed: sentSeed, prepared: true as const } }
-        : roll)));
+      expect(store().draft.rollQueue).toEqual(paused);
       expect(resolveAiFillMock).not.toHaveBeenCalled();
       expect(resolveAiFillBatchMock).not.toHaveBeenCalled();
       expect(network).not.toHaveBeenCalled();

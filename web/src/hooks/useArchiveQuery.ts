@@ -23,8 +23,6 @@ export function useArchiveQuery(scope: ArchiveScope = { kind: 'all' }, enabled =
     items,
     total,
     isLoading: query.isLoading,
-    isPending: query.isPending,
-    isPaused: query.isPaused,
     isError: query.isError,
     error: query.error,
     hasNextPage: query.hasNextPage,

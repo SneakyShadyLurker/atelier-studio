@@ -103,3 +103,51 @@ test('a click delivered to the root inside Generate queues one generation', asyn
   await page.waitForTimeout(500);
   expect(await generated(page)).toBe(1);
 });
+
+test('a held sidebar press waits for activation to yield the empty Composer and keeps a draft open', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/e2e/studio/index.html?batches=6');
+  const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
+  const expand = page.getByRole('button', { name: 'Expand sidebar' });
+  const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
+  await expect(prompt).toBeVisible();
+  await collapse.hover();
+  await page.mouse.down();
+  // Hold through the dock's transition. A yield on pointerdown would
+  // finish moving the feed before the sidebar even starts moving.
+  await page.waitForTimeout(240);
+  await expect(prompt).toBeVisible();
+  await expect(collapse).toBeVisible();
+  await page.mouse.up();
+  await expect(expand).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Expand composer', exact: true })).toBeVisible();
+  await expand.click();
+  await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
+  await prompt.fill('A copper observatory at dusk');
+  await collapse.click({ delay: 140 });
+  await expect(expand).toBeVisible();
+  await expect(prompt).toBeVisible();
+  await expect(prompt).toHaveValue('A copper observatory at dusk');
+});
+
+test('a held Expand press stays over its tile as the Composer yields', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/e2e/motion-image.svg?*', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="960"><rect width="960" height="960"/></svg>',
+  }));
+  await page.goto('/e2e/studio/index.html?motionMedia=1');
+  const expand = page.getByRole('button', { name: 'Expand tile 1', exact: true }).first();
+  await expect(page.getByRole('button', { name: 'Minimize composer', exact: true })).toBeVisible();
+  await expand.hover();
+  const reserve = () => page.evaluate(() => Number.parseFloat(document.documentElement.style.getPropertyValue('--composer-top')));
+  const expanded = await reserve();
+  await page.mouse.down();
+  await expect(page.getByRole('button', { name: 'Expand composer', exact: true })).toBeVisible();
+  // Hold until the dock's height transition has finished. The release
+  // must reach the original control with no corrective mouse movement.
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Close lightbox' })).toBeVisible();
+  await expect.poll(reserve).toBeLessThan(expanded);
+});

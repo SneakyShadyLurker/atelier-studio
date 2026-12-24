@@ -7,7 +7,7 @@ import type { AppView } from '../store/atelier';
 import { useCollections } from './useCollections';
 import { useHistoryRefresh } from './useHistoryRefresh';
 
-export function useHistory(view: AppView = { kind: 'unsorted' }, q = '', keepDraftAvailable = false) {
+export function useHistory(view: AppView = { kind: 'unsorted' }, q = '') {
   // The feed query only backs feed views. For non-feed views (Prompt Library,
   // Archive) `applyHistoryScopeParams` emits no collectionId filter, so the
   // request would resolve to EVERY collection's batches. Left enabled, that
@@ -29,12 +29,6 @@ export function useHistory(view: AppView = { kind: 'unsorted' }, q = '', keepDra
   // never load (a stale collection id, a non-feed view) does not.
   const isRestoring = useIsRestoring();
   const awaitingScope = isCollectionView && collectionsQuery.isPending;
-  const isPaused = query.isPaused || (awaitingScope && collectionsQuery.isPaused);
-  // A paused request can hold the previous collection indefinitely. Retry
-  // after failure can bring it back briefly and make the focused draft inert.
-  // Keep the placeholder only for the ordinary first read of a new scope.
-  const hidePlaceholder = keepDraftAvailable && query.isPlaceholderData && (isPaused || query.isFetched);
-  const data = hidePlaceholder ? undefined : query.data;
   const isLoading = query.isLoading || (query.isPending && (isRestoring || awaitingScope));
   const refresh = useHistoryRefresh(view, q, query.data, enabled && !query.isPlaceholderData);
 
@@ -54,8 +48,8 @@ export function useHistory(view: AppView = { kind: 'unsorted' }, q = '', keepDra
   // every SSE tile event during a generation. `flatMap` already returns a fresh
   // array, so reversing it in place is safe.
   const batches = useMemo<readonly Batch[]>(
-    () => (data?.pages.flatMap((page) => page.items) ?? []).reverse(),
-    [data],
+    () => (query.data?.pages.flatMap((page) => page.items) ?? []).reverse(),
+    [query.data],
   );
 
   const { refetch: refetchHistory } = query;
@@ -73,17 +67,13 @@ export function useHistory(view: AppView = { kind: 'unsorted' }, q = '', keepDra
     batches,
     isError: query.isError || refresh.isError,
     error: query.error ?? refresh.error,
-    hasNextPage: !hidePlaceholder && query.hasNextPage,
+    hasNextPage: query.hasNextPage,
     // isLoading is true only while no data or error exists yet: a cold
     // load, a persisted-cache restore, or a collection scope awaiting its
     // list. With keepPreviousData a scope/search switch keeps the prior
     // results visible (isPlaceholderData), so it never shows the plate.
-    isLoading: isLoading || hidePlaceholder,
-    isPaused,
-    isPlaceholderData: query.isPlaceholderData && !hidePlaceholder,
-    // Returning after a Restore can expose a cached empty page before
-    // the first fresh read. Only track its refresh while the feed is empty.
-    refreshingEmpty: !batches.length && query.isRefetching,
+    isLoading,
+    isPlaceholderData: query.isPlaceholderData,
     // `isFetching` is deliberately not exposed: TanStack tracks the result
     // fields a component reads, and nothing reads it, so exposing it would
     // re-render the app root on every history fetch start and end.

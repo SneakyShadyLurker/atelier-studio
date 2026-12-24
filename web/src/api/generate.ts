@@ -62,8 +62,6 @@ export async function* batchEventsStream(batchId: string, signal?: AbortSignal):
 }
 
 export interface GenerateAcceptance {
-  /** Absent on older servers and direct event streams. Treat as Unsorted. */
-  readonly collectionId?: string | null;
   // True when the server answered an idempotent replay (200 with
   // `replayed: true`): the batch already existed under the request's key, so
   // the request's prompt, model or ratio may not describe it.
@@ -125,11 +123,7 @@ export async function* generateStream(
     }
     watchdog.rearm();
     watchdog.cleanup();
-    options.onAccepted?.(submitted.batchId, {
-      replayed: submitted.replayed === true,
-      ...(submitted.collectionId === null || (typeof submitted.collectionId === 'string' && submitted.collectionId)
-        ? { collectionId: submitted.collectionId } : {}),
-    });
+    options.onAccepted?.(submitted.batchId, { replayed: submitted.replayed === true });
     yield* batchEventsStream(submitted.batchId, signal);
   } finally {
     watchdog.cleanup();

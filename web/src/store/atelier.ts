@@ -1,5 +1,4 @@
 import type {
-  Batch,
   IdeogramOptions,
   MossOptions,
   EnhancePromptRequest,
@@ -12,12 +11,9 @@ import type {
 import { ideogramSettings, BRAINSTORM_DEFAULT_COUNT, MAX_HISTORY_Q_LEN, MAX_TILE_COUNT } from '@atelier/shared';
 import { create, type StateCreator } from 'zustand';
 import { refImageThumbUrl } from '../api/uploads';
-import type { FrozenRoll } from '../lib/commitRoll';
-import { editRoll, type SentenceRoll } from '../lib/wordLocks';
 import { pinAt, withoutPin } from '../lib/promptPins';
 import type { ComposerPrefs } from '../lib/composerPrefs';
 import { MAX_ROLL_QUEUE_ENTRIES, persistRollQueue, unsettledInFlightCount } from '../lib/rollQueuePersist';
-import { isFeedView } from '../lib/viewChrome';
 import { overlayExitDurationMs } from '../lib/overlayDuration';
 
 export type Count = 1 | 2 | 3 | 4;
@@ -44,11 +40,9 @@ export type AppView =
   | { kind: 'pinned' }
   | { kind: 'unsorted' }
   | { kind: 'collection'; id: string }
-  | { kind: 'collections' }
   | { kind: 'prompts' }
   | { kind: 'text-models' };
 
-export const APP_VIEW_COLLECTIONS: AppView = { kind: 'collections' };
 export const APP_VIEW_ARCHIVE: AppView = { kind: 'archive', scope: { kind: 'all' } };
 export const APP_VIEW_PINNED: AppView = { kind: 'pinned' };
 export const APP_VIEW_UNSORTED: AppView = { kind: 'unsorted' };
@@ -83,20 +77,7 @@ export function collectionFallbackView(view: AppView): AppView {
   return view.kind === 'archive' ? APP_VIEW_ARCHIVE : APP_VIEW_UNSORTED;
 }
 
-export interface ImageSeed {
-  readonly value: number;
-  readonly locked: boolean;
-}
-
 export interface ComposerDraft {
-  /** The image seed is independent of the word choices in roll. */
-  imageSeed?: ImageSeed | undefined;
-  /** Raw prompt text stays editable. The roll only addresses words in it. */
-  roll?: SentenceRoll | undefined;
-  /** A historical model stays selected until an explicit replacement, even across a reader remount. */
-  forkModelId?: string | undefined;
-  /** The pictured clip's finished script. Editing and undoing returns to this exact text. */
-  forkMotionScript?: string | undefined;
   /** Layout coordinates belong only to the exact prompt, model and canvas previewed. */
   ideogram?: { prompt: string; ratio: Ratio; modelId: string; references: string[]; options: IdeogramOptions };
   moss?: { prompt: string; ratio: Ratio; modelId: string; options: MossOptions };
@@ -156,15 +137,6 @@ export interface ComposerDraft {
 }
 
 export interface QueuedRoll {
-  /** A desk sweep waits for the next explicit Generate or Resume, even mid-drain. */
-  readonly awaitingPress?: true;
-  /** A refused desk press can be sent only by its own Try again button. */
-  readonly heldForRetry?: true;
-
-  /** A library sweep keeps its locked image seed until the press binds the other settings. */
-  readonly imageSeed?: number;
-  /** Absent on legacy items. A frozen sentence is never parsed again. */
-  readonly resolved?: FrozenRoll;
   readonly id: string;
   readonly text: string;
   readonly seed: number;
@@ -216,14 +188,11 @@ export interface RollSubmission {
 }
 
 export interface ToastAction {
-  archiveUndo?: true;
   label: string;
   onClick: () => void;
 }
 
 export interface RefImageDraft {
-  /** A batch owns this upload. Removing its chip only detaches the copy. */
-  fromBatch?: true;
   clientId: string;
   serverId?: string;
   status: 'uploading' | 'ready' | 'error';
@@ -325,14 +294,6 @@ interface AutoScrollSlice {
   followAnchorId: string | null;
   followBatch: (batchId: string) => void;
   clearFollowAnchor: () => void;
-  /** Latest local acceptance still waiting for the strip to find its row. */
-  submittedBatchId: string | null;
-  followingSubmissions: boolean;
-  followSubmissions: (follow: boolean) => void;
-  noteSubmission: (batchId: string) => void;
-  consumeSubmission: (batchId: string) => void;
-  stripAnchors: ReadonlyMap<string, string>;
-  rememberStrip: (scope: string, tileId: string) => void;
 }
 
 interface UiSlice {
@@ -389,29 +350,11 @@ interface ByokSlice {
 
 interface SaveTemplateSlice {
   saveTemplatePrompt: string | null;
-  saveTemplateOrigin: Batch | undefined;
-  openSaveTemplate: (prompt: string, origin?: Batch) => void;
+  openSaveTemplate: (prompt: string) => void;
   closeSaveTemplate: () => void;
 }
 
-export interface LibraryVisit {
-  /** Only a desk following an image brings its settings into the library. */
-  readonly front?: Batch;
-  readonly imageSeed?: ImageSeed | null;
-  readonly view: AppView;
-  readonly q: string;
-  readonly lineup: boolean;
-  readonly target?: {
-    readonly templateId: string | null;
-    readonly rollSeed: number;
-    readonly pins: Readonly<Record<string, string>>;
-    readonly prompt: string;
-  };
-}
-
 interface PromptLibraryUiSlice {
-  libraryVisit: LibraryVisit | null;
-  arriveWithRoll: boolean;
   promptManagerTab: PromptManagerTab;
   setPromptManagerTab: (tab: PromptManagerTab) => void;
   /** null until a tab is chosen this session; the view then picks its default. */
@@ -434,14 +377,12 @@ interface PromptLibraryUiSlice {
 }
 
 interface ViewSlice {
-  /** The vertical history within a Zoetrope feed scope. */
-  lineup: boolean;
   view: AppView;
   q: string;
   setView: (view: AppView) => void;
   /** URL-driven navigation: sets view and q together, resetting view-scoped
    *  state (as setView does) only when the view actually changes. */
-  navigate: (view: AppView, q: string, lineup?: boolean) => void;
+  navigate: (view: AppView, q: string) => void;
   setQ: (q: string) => void;
 }
 
@@ -472,7 +413,7 @@ interface ToastSlice {
 
 /** Why an actionable toast's auto-dismiss is held: the pointer is on it, focus
  *  is in it, or the phone drawer covers the stack. */
-export type ToastPauseReason = 'hover' | 'focus' | 'covered' | 'strip';
+export type ToastPauseReason = 'hover' | 'focus' | 'covered';
 
 export interface TilePreview {
   url: string;
@@ -597,45 +538,33 @@ function optimisticRef(file: File): RefImageDraft {
   };
 }
 
-// A library handoff edits the source picture's copy before publishing it.
-// Invalidate composition and provenance exactly as for an edit on the desk.
-export function patchComposerDraft(current: ComposerDraft, patch: Partial<ComposerDraft>): ComposerDraft {
-  const next = { ...current, ...patch };
-  if (next.modelId !== next.forkModelId) {
-    delete next.forkModelId;
-    delete next.forkMotionScript;
-  }
-  if (!('ideogram' in patch) && next.ideogram) {
-    if (next.modelId !== current.modelId || next.ratio !== current.ratio) delete next.ideogram;
-    else if (next.prompt !== current.prompt) {
-      next.ideogram = { ...next.ideogram, prompt: next.prompt, options: ideogramSettings(next.ideogram.options) };
-    }
-  }
-  if (!('moss' in patch) && next.moss) {
-    if (next.modelId !== current.modelId || next.ratio !== current.ratio) delete next.moss;
-    else if (next.prompt !== current.prompt) {
-      next.moss = { ...next.moss, prompt: next.prompt, options: { mode: next.moss.options.mode } };
-    }
-  }
-  // Invalidation: a patch that changes the prompt WITHOUT also supplying a
-  // new provenance is a manual edit — drop stale provenance. The picker
-  // sets prompt + provenance in one call, so that path is preserved.
-  if ('prompt' in patch && !('roll' in patch) && next.roll) {
-    if ('provenance' in patch) delete next.roll;
-    else next.roll = editRoll(current.prompt, next.prompt, next.roll);
-  }
-  if ('prompt' in patch && !('provenance' in patch)) {
-    delete next.provenance;
-  }
-  return next;
-}
-
 // Every ref-image transition that replaces or removes a previewUrl must revoke
 // the discarded blob URL here; otherwise failed uploads and navigation leak.
 const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (set, get) => ({
   draft: initialDraft,
   setDraft: (patch) => {
-    set(state => ({ draft: patchComposerDraft(state.draft, patch) }));
+    set((state) => {
+      const next = { ...state.draft, ...patch };
+      if (!('ideogram' in patch) && next.ideogram) {
+        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.ideogram;
+        else if (next.prompt !== state.draft.prompt) {
+          next.ideogram = { ...next.ideogram, prompt: next.prompt, options: ideogramSettings(next.ideogram.options) };
+        }
+      }
+      if (!('moss' in patch) && next.moss) {
+        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.moss;
+        else if (next.prompt !== state.draft.prompt) {
+          next.moss = { ...next.moss, prompt: next.prompt, options: { mode: next.moss.options.mode } };
+        }
+      }
+      // Invalidation: a patch that changes the prompt WITHOUT also supplying a
+      // new provenance is a manual edit — drop stale provenance. The picker
+      // sets prompt + provenance in one call, so that path is preserved.
+      if ('prompt' in patch && !('provenance' in patch)) {
+        delete next.provenance;
+      }
+      return { draft: next };
+    });
   },
   addRefImage: (file) => {
     const ref = optimisticRef(file);
@@ -818,34 +747,6 @@ const createAutoScrollSlice: StateCreator<AtelierState, [], [], AutoScrollSlice>
   followAnchorId: null,
   followBatch: (batchId) => { set({ followAnchorId: batchId }); },
   clearFollowAnchor: () => { set({ followAnchorId: null }); },
-  submittedBatchId: null,
-  followingSubmissions: false,
-  followSubmissions: follow => {
-    set(state => state.followingSubmissions === follow ? state : {
-      followingSubmissions: follow, submittedBatchId: null,
-    });
-  },
-  noteSubmission: batchId => {
-    set(state => state.followingSubmissions ? { submittedBatchId: batchId } : state);
-  },
-  consumeSubmission: batchId => {
-    set(state => state.submittedBatchId === batchId ? { submittedBatchId: null } : state);
-  },
-  stripAnchors: new Map(),
-  rememberStrip: (scope, tileId) => {
-    set(state => {
-      if (state.stripAnchors.get(scope) === tileId) return state;
-      const anchors = new Map(state.stripAnchors);
-      anchors.delete(scope);
-      anchors.set(scope, tileId);
-      // Searches are part of the scope. Bound the number kept in this tab.
-      if (anchors.size > 64) {
-        const oldest = anchors.keys().next();
-        if (!oldest.done) anchors.delete(oldest.value);
-      }
-      return { stripAnchors: anchors };
-    });
-  },
 });
 
 const createUiSlice: StateCreator<AtelierState, [], [], UiSlice> = (set) => ({
@@ -901,14 +802,11 @@ const createByokSlice: StateCreator<AtelierState, [], [], ByokSlice> = (set) => 
 
 const createSaveTemplateSlice: StateCreator<AtelierState, [], [], SaveTemplateSlice> = (set) => ({
   saveTemplatePrompt: null,
-  saveTemplateOrigin: undefined,
-  openSaveTemplate: (prompt, origin) => { set({ saveTemplatePrompt: prompt, saveTemplateOrigin: origin }); },
-  closeSaveTemplate: () => { set({ saveTemplatePrompt: null, saveTemplateOrigin: undefined }); },
+  openSaveTemplate: (prompt) => { set({ saveTemplatePrompt: prompt }); },
+  closeSaveTemplate: () => { set({ saveTemplatePrompt: null }); },
 });
 
 const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibraryUiSlice> = (set) => ({
-  libraryVisit: null,
-  arriveWithRoll: false,
   promptManagerTab: 'templates',
   setPromptManagerTab: (tab) => { set({ promptManagerTab: tab }); },
   textModelsTab: null,
@@ -984,15 +882,6 @@ const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibra
 function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierState> {
   return {
     lightbox: null,
-    // Both the top bar and history traversal go through this reset.
-    // Leaving the library ends a visit even without its Back button.
-    libraryVisit: view.kind !== 'prompts' ? null : state.libraryVisit ?? {
-      view: isFeedView(state.view) ? state.view : APP_VIEW_UNSORTED,
-      q: isFeedView(state.view) ? state.q : '',
-      lineup: state.lineup,
-      imageSeed: state.draft.imageSeed ?? null,
-    },
-    lineup: state.lineup && isFeedView(view),
     composerExpanded: false,
     composerMinimized: false,
     activeBatchId: view.kind === 'archive' ? null : state.activeBatchId,
@@ -1002,17 +891,14 @@ function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierSta
 
 const createViewSlice: StateCreator<AtelierState, [], [], ViewSlice> = (set) => ({
   view: APP_VIEW_UNSORTED,
-  lineup: false,
   q: '',
   setView: (view) => {
     set((state) => ({ view, ...viewChangeReset(state, view) }));
   },
-  navigate: (view, q, lineup) => {
-    set(state => {
-      const lines = (lineup ?? state.lineup) && isFeedView(view);
-      if (appViewEquals(state.view, view) && lines === state.lineup) return { q };
-      return { view, q, ...viewChangeReset(state, view), lineup: lines };
-    });
+  navigate: (view, q) => {
+    set((state) => (appViewEquals(state.view, view)
+      ? { q }
+      : { view, q, ...viewChangeReset(state, view) }));
   },
   // Clamp at the store boundary so the URL coordinator's truncated
   // serialization and the query cache's bound value never disagree. Cap is

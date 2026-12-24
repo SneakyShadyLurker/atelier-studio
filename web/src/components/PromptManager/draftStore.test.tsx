@@ -20,50 +20,6 @@ import {
   type WeightRestore,
 } from './draftStore';
 
-test('Resume follows a renamed unsaved template', () => {
-  const store = new PromptDraftStore();
-  store.setSelection({ ...store.getSelection(), newTemplateName: 'Glass' });
-  store.setTemplate('new', { name: 'Silk', body: 'A new scarf' });
-  store.setSelection({ ...store.getSelection(), templateId: 'other', newTemplateName: null });
-  expect(store.getParkedName()).toBe('Silk');
-  store.resumeNew();
-  expect(store.getSelection().newTemplateName).toBe('Silk');
-});
-
-test('a late create cannot donate its parked name to a later template', () => {
-  for (const move of [true, false]) {
-    const store = new PromptDraftStore();
-    const draft = { name: 'Glass', body: 'Old' };
-    store.setSelection({ ...store.getSelection(), newTemplateName: draft.name });
-    store.setTemplate('new', draft);
-    store.setSelection({ ...store.getSelection(), templateId: 'other', newTemplateName: null });
-    expect(store.getParkedName()).toBe('Glass');
-    if (move) store.moveTemplate('new', 'created');
-    else store.clearTemplateIfUnchanged('new', draft);
-    store.setTemplate('new', { name: 'Sky', body: 'Blue' });
-    expect(store.getParkedName()).toBeNull();
-  }
-});
-
-test('a late create clears Resume without losing edits transferred to the saved template', () => {
-  for (const edited of [true, false]) {
-    const store = new PromptDraftStore();
-    const submitted = { name: 'Glass', body: 'A green bottle' };
-    store.setSelection({ ...store.getSelection(), newTemplateName: submitted.name });
-    store.setTemplate('new', submitted);
-    if (edited) store.setTemplate('new', { ...submitted, body: 'A blue bottle' });
-    store.setSelection({ ...store.getSelection(), templateId: 'old', newTemplateName: null });
-    expect(store.getParkedName()).toBe('Glass');
-    store.clearTemplateIfUnchanged('new', submitted);
-    store.moveTemplate('new', 'created');
-    expect(store.adoptCreatedTemplate('created')).toBe(false);
-    expect(store.getParkedName()).toBeNull();
-    store.resumeNew();
-    expect(store.getSelection().templateId).toBe('old');
-    expect(store.getTemplate('created')?.body).toBe(edited ? 'A blue bottle' : undefined);
-  }
-});
-
 const submittedTags: readonly TagDraft[] = [
   { key: 'draft:new', label: 'Medieval', parentId: null },
   { id: 't1', key: 't1', label: 'Ancient', parentId: null },

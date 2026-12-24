@@ -13,50 +13,16 @@ export const MOTION_PROMPT_SELECTOR = 'textarea[aria-label="Motion prompt"]';
 // switch), supersedes every handoff still in flight, so a slow earlier one
 // cannot land over the newer state.
 let generation = 0;
-type SourceUpload = 'idle' | 'pending' | 'failed';
-let upload: SourceUpload = 'idle';
-const listeners = new Set<() => void>();
-
-export function subscribeSourceUpload(listener: () => void) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-
-export function sourceUploadState() {
-  return upload;
-}
-
-function setUpload(next: SourceUpload) {
-  if (next === upload) return;
-  upload = next;
-  for (const listener of listeners) listener();
-}
-
-export function sourceUploadPending() {
-  return upload === 'pending';
-}
-
-/** Keep the upload guard across a step to another picture or desk. */
-export function beginSourceUpload() {
-  const ticket = ++generation;
-  const current = () => ticket === generation;
-  setUpload('pending');
-  return {
-    isCurrent: current,
-    finish: (failed: boolean) => { if (current()) setUpload(failed ? 'failed' : 'idle'); },
-  };
-}
 
 /** Start a handoff; the returned check is false once a newer intent exists. */
 export function beginSourceHandoff(): () => boolean {
-  supersedeSourceHandoffs();
+  generation += 1;
   const ticket = generation;
   return () => ticket === generation;
 }
 
 export function supersedeSourceHandoffs(): void {
   generation += 1;
-  setUpload('idle');
 }
 
 /**

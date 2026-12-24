@@ -4,7 +4,7 @@ import { requestSseResult } from '../../api/sse';
 import { useAbortableMutation } from '../../hooks/useAbortableMutation';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { describeError } from '../../lib/errorCopy';
-import { useAtelierStore, type ComposerDraft } from '../../store/atelier';
+import { useAtelierStore } from '../../store/atelier';
 import buttons from '../../styles/buttons.module.css';
 import dialog from '../../styles/dialog.module.css';
 import { DialogShell } from '../DialogShell';
@@ -26,22 +26,18 @@ interface Props {
   ratio: Ratio;
   disabled: boolean;
   chip: string | undefined;
-  desk?: {
-    open: () => boolean;
-    draft: ComposerDraft;
-  };
 }
 
 export function Composition(props: Props) {
   const [open, setOpen] = useState(false);
-  const stored = useAtelierStore((s) => (props.desk?.draft ?? s.draft).moss);
+  const stored = useAtelierStore((s) => s.draft.moss);
   const options = stored?.modelId === props.modelId && stored.ratio === props.ratio && stored.prompt === props.prompt
     ? stored.options : undefined;
   const label = options?.plan ? 'Boxes' : modes[options?.mode ?? 'auto'][0];
   return (
     <>
       <button type="button" className={props.chip} aria-haspopup="dialog" aria-expanded={open}
-        disabled={props.disabled} onClick={() => { if (!props.desk || props.desk.open()) setOpen(true); }}>{props.desk ? '' : 'MOSS / '}{label}</button>
+        disabled={props.disabled} onClick={() => { setOpen(true); }}>MOSS / {label}</button>
       {open && <CompositionDialog {...props} options={options} onClose={() => { setOpen(false); }} />}
     </>
   );

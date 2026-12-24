@@ -1,9 +1,3 @@
-/** A confirmed archive command can disable its opener even on a failed write.
- * Stay in the same reader and let its own focus handoff handle an empty list. */
-export function archiveFocusAfterConfirm(opener: HTMLElement) {
-  return opener.closest('[data-archive]')?.querySelector<HTMLElement>('[data-strip-target]') ?? null;
-}
-
 export function runWhenReachable(fn: () => void, target?: HTMLElement | null): void {
   const task = () => {
     if (target && (!target.isConnected || hasInertAncestor(target))) return;

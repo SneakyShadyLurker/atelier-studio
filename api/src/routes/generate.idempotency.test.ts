@@ -111,43 +111,6 @@ function insertKeyedBatch(
   ).run(`${opts.id}-t0`, opts.id, opts.user, opts.status === 'done' ? 'done' : 'loading');
 }
 
-function addCollection(db: Database, id: string, owner: string): void {
-  db.query('INSERT OR IGNORE INTO users (id, created_at) VALUES (?, 1)').run(owner);
-  db.query('INSERT INTO collections (id, user_id, name, created_at) VALUES (?, ?, ?, 1)').run(id, owner, id);
-}
-
-describe('POST /api/generate destination', () => {
-  for (const kind of ['omitted', 'unknown', 'deleted', 'foreign', 'owned'] as const) {
-    test(`a ${kind} collection resolves once at acceptance`, async () => {
-      const { app, db } = runtime();
-      if (kind === 'owned' || kind === 'deleted') addCollection(db, 'night', 'carol');
-      if (kind === 'foreign') addCollection(db, 'night', 'sam');
-      if (kind === 'deleted') {
-        setGenerateSubmitRaceHookForTests(({ db: hookDb }) => {
-          hookDb.query('DELETE FROM collections WHERE id = ?').run('night');
-        });
-      }
-      const key = { idempotencyKey: 'destination' };
-      const response = await app.fetch(generateRequest(kind === 'omitted' ? key : { ...key, collectionId: 'night' }));
-      expect(response.status).toBe(201);
-      const accepted = await response.json() as GenerateResponse;
-      const expected = kind === 'owned' ? 'night' : null;
-      expect(accepted.collectionId).toBe(expected);
-      expect(db.query('SELECT collection_id FROM batches WHERE id = ?').get(accepted.batchId))
-        .toEqual({ collection_id: expected });
-      addCollection(db, 'other', 'carol');
-      const retry = await app.fetch(generateRequest({ ...key, collectionId: 'other' }));
-      expect(retry.status).toBe(200);
-      expect(await retry.json()).toEqual({ ...accepted, replayed: true });
-      db.query('UPDATE batches SET collection_id = ? WHERE id = ?').run('other', accepted.batchId);
-      const moved = await app.fetch(generateRequest(key));
-      expect(moved.status).toBe(200);
-      expect(await moved.json()).toEqual({ ...accepted, replayed: true, collectionId: 'other' });
-      expect(spies.enqueue).toHaveBeenCalledTimes(1);
-    });
-  }
-});
-
 describe('POST /api/generate idempotency key', () => {
   test('the same key re-POSTed returns the existing batch with 200 and creates nothing', async () => {
     const { app, db } = runtime();
@@ -250,7 +213,6 @@ describe('POST /api/generate idempotency key', () => {
       tiles: [{ tileId: 'finished-t0', tileIndex: 0, seed: 7 }],
       status: 'done',
       pool: 'shared',
-      collectionId: null,
       replayed: true,
     });
     expectNoSideEffects();

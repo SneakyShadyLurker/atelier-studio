@@ -5,7 +5,6 @@ import tabs from '../../styles/tabs.module.css';
 export interface TabItem<T extends string> {
   readonly id: T;
   readonly label: string;
-  readonly count?: number;
 }
 
 interface TabStripProps<T extends string> {
@@ -74,7 +73,6 @@ export function TabStrip<T extends string>({
           onClick={() => { onSelect(item.id); }}
         >
           {item.label}
-          {item.count !== undefined && <span className={tabs.count} aria-hidden="true">{item.count}</span>}
         </button>
       ))}
     </div>

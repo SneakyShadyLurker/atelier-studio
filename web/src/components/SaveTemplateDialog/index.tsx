@@ -7,17 +7,15 @@ import { runWhenReachable } from '../../lib/focus';
 import { isImeComposing } from '../../lib/ime';
 import { useAtelierStore } from '../../store/atelier';
 import { DialogShell } from '../DialogShell';
-import { nextSeed } from '../../lib/seed';
-import { openLibrary } from '../../zoetrope/library/navigation';
 import { deriveTemplateName } from './deriveTemplateName';
 import btn from '../../styles/buttons.module.css';
 import styles from '../../styles/dialog.module.css';
 import local from './index.module.css';
 
-export default function SaveTemplateDialog({ keepSubmitFocus = false }: { keepSubmitFocus?: boolean }) {
+export default function SaveTemplateDialog() {
   const prompt = useAtelierStore((state) => state.saveTemplatePrompt);
   if (prompt === null) return null;
-  return <SaveTemplateDialogInner prompt={prompt} keepSubmitFocus={keepSubmitFocus} />;
+  return <SaveTemplateDialogInner prompt={prompt} />;
 }
 
 function messageForError(error: unknown): string {
@@ -29,8 +27,7 @@ function messageForError(error: unknown): string {
   return 'Couldn’t reach the server. Try again.';
 }
 
-function SaveTemplateDialogInner({ prompt, keepSubmitFocus }: { prompt: string; keepSubmitFocus: boolean }) {
-  const origin = useAtelierStore(state => state.saveTemplateOrigin);
+function SaveTemplateDialogInner({ prompt }: { prompt: string }) {
   const close = useAtelierStore((state) => state.closeSaveTemplate);
   // Dismissals play the shared exit; the post-save close stays instant
   // (action-driven dismissal — the toast is the feedback).
@@ -63,9 +60,8 @@ function SaveTemplateDialogInner({ prompt, keepSubmitFocus }: { prompt: string; 
     create.mutate(
       { name: name.trim(), body: prompt },
       {
-        onSuccess: created => {
+        onSuccess: () => {
           close();
-          if (keepSubmitFocus) openLibrary({ templateId: created.id, rollSeed: nextSeed(), pins: {}, prompt }, origin);
           addToast('Saved to templates');
         },
         onError: (error) => { setInlineError(messageForError(error)); },
@@ -126,14 +122,7 @@ function SaveTemplateDialogInner({ prompt, keepSubmitFocus }: { prompt: string; 
             >
               Cancel
             </button>
-            <button
-              type="button"
-              className={keepSubmitFocus ? `${btn.primary} ${local.save}` : btn.primary}
-              onClick={save}
-              disabled={!canSave && !(busy && keepSubmitFocus)}
-              aria-disabled={busy && keepSubmitFocus || undefined}
-              aria-busy={busy && keepSubmitFocus || undefined}
-            >
+            <button type="button" className={btn.primary} onClick={save} disabled={!canSave}>
               {busy ? 'Saving…' : 'Save template'}
             </button>
           </div>

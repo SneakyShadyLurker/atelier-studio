@@ -82,14 +82,3 @@
     transform: translateX(18px);
   }
 }
-
-:global(:root[data-ui='zoetrope']) .switch:disabled {
-  opacity: 1;
-  border-style: dashed;
-  background: var(--soft);
-  border-color: var(--line-control);
-}
-
-:global(:root[data-ui='zoetrope']) .switch:disabled .switchThumb {
-  background: var(--ink-3);
-}

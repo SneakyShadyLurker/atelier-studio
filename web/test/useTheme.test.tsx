@@ -34,10 +34,6 @@ afterEach(() => {
   cleanup();
   window.matchMedia = originalMatchMedia;
   Object.defineProperty(window, 'localStorage', { configurable: true, value: originalLocalStorage });
-  originalLocalStorage.clear();
-  delete document.documentElement.dataset.ui;
-  delete document.documentElement.dataset.theme;
-  delete document.documentElement.dataset.room;
   mock.restore();
 });
 
@@ -53,20 +49,4 @@ describe('useTheme', () => {
 
     expect(queryMock).toHaveBeenCalledTimes(1);
   });
-});
-
-test('the concrete building is always dark and leaves the Classic preference alone', () => {
-  installMatchMedia(false);
-  originalLocalStorage.setItem('atelier.theme', 'light');
-  // A profile from the earlier rooms must not bring one back.
-  originalLocalStorage.setItem('atelier.room', 'white');
-  const root = document.documentElement;
-  const { rerender } = renderHook((ui: 'classic' | 'zoetrope') => useTheme(ui), { initialProps: 'classic' });
-  expect(root.dataset.theme).toBe('light');
-  rerender('zoetrope');
-  expect(root.dataset.theme).toBe('dark');
-  expect(root.dataset.room).toBeUndefined();
-  expect(originalLocalStorage.getItem('atelier.theme')).toBe('light');
-  rerender('classic');
-  expect(root.dataset.theme).toBe('light');
 });

@@ -265,3 +265,10 @@ describe('rollQueuePersist', () => {
     expect(loadRollQueue()).toEqual([roll]);
   });
 });
+
+test('a queued sweep keeps its locked image seed on reload', () => {
+  setRollQueueScope('studio');
+  const roll: QueuedRoll = { id: 'one', text: 'Glass', seed: 4, source: 'sweep', imageSeed: 0 };
+  persistRollQueue([roll, { ...roll, id: 'invalid', imageSeed: -1 }]);
+  expect(loadRollQueue()).toEqual([roll]);
+});

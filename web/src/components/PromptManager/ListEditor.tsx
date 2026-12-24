@@ -27,6 +27,7 @@ import MoreMenu from './MoreMenu';
 import ListReview from './ListReview/index';
 import { applyReview, isFresh, remapReviewKeys, type ListReview as Review } from './listReview';
 import { acceptedIds } from './reviewDecisions';
+import { weightStyle } from './optionWeight';
 import { plural, useUndoToast } from './reviewParts';
 import {
   LIST_OPTION_DEFAULT_WEIGHT,
@@ -551,6 +552,7 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
                 <input
                   className={styles.optionInput}
                   data-option-input=""
+                  style={weightStyle(draft.weight)}
                   aria-label={`Option ${index + 1}${draft.value ? `: ${draft.value}` : ''}`}
                   value={draft.value}
                   disabled={busy}

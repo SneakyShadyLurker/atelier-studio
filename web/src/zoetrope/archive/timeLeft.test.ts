@@ -9,6 +9,8 @@ test('archive age follows the server policy through the final hour and cleanup d
   const before = (ms: number) => timeLeft(start, end - ms);
   expect(ARCHIVE_TTL_MS).toBe(30 * 24 * hour);
   expect(timeLeft(start, start - 1)).toEqual({ fraction: 1, label: '30 days left' });
+  expect(timeLeft(start, start + 1).label).toBe('29 days left');
+  expect(before(48 * hour + 60_000).label).toBe('2 days left');
   expect(before(48 * hour).label).toBe('2 days left');
   expect(before(48 * hour - 1).label).toBe('47 hours left');
   expect(before(hour).label).toBe('1 hour left');

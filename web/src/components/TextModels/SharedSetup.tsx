@@ -248,6 +248,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
           return (
             <FeatureRow
               key={image.id}
+              writer
               label={image.label}
               model={(
                 <ChipSelect<string>

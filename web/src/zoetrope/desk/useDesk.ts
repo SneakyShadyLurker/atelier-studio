@@ -1,4 +1,4 @@
-import type { Batch, PromptTemplate } from '@atelier/shared';
+import type { Batch } from '@atelier/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import type { Studio } from '../../app/useStudio';
@@ -14,7 +14,7 @@ import { batchSentence, forkBatch, missingInputs } from './forkBatch';
 const store = useAtelierStore.getState;
 const none = new Set<string>();
 
-function useReferences(batch: Batch | undefined) {
+export function useReferences(batch: Batch | undefined) {
   const refs = batch?.tiles.find(tile => tile.refImageIds?.length)?.refImageIds;
   const source = batch?.i2vSourceUploadId;
   const key = JSON.stringify([...(refs ?? []), ...(source ? [source] : [])]);
@@ -102,7 +102,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   const modelId = fork || draft.modelId === draft.forkModelId ? draft.modelId : studio.effectiveModelId;
   const model = modelById.get(modelId);
   const warning = missing && missingInputs(missing.source && !!model?.supportsI2V && !draft.i2vSourceUploadId, missing.references);
-  const ratio = fork ? front?.ratio ?? studio.effectiveRatio : studio.effectiveRatio;
+  const ratio = draft.modelId === draft.forkModelId ? draft.ratio ?? studio.effectiveRatio : studio.effectiveRatio;
   const duration = fork ? front?.durationFrames : studio.effectiveDuration;
   const settingError = modelsQuery.isSuccess && !model ? 'Choose an available model.'
     : model && !model.supportedRatios.includes(ratio) ? 'Choose a supported ratio.' : null;
@@ -169,11 +169,6 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
     studio.resumeQueue({ model, ratio, duration });
     return true;
   }
-  function useTemplate(template: PromptTemplate, rollSeed: number, pins: Readonly<Record<string, string>>) {
-    if (!activate('use-prompt')) return;
-    store().setDraft({ prompt: template.body, roll: rollFromPins(template.body, template.id, rollSeed, pins) });
-    setEditing(false);
-  }
   function changeRoll(roll: SentenceRoll) {
     if (activate('roll')) store().setDraft({ roll });
   }
@@ -193,7 +188,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   }
   return {
     draft, shown, library, model, modelId, ratio, duration, front, changing,
-    editing: !!editing && !front, initialEditor: editing === 'initial', setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit, resume,
+    editing: !!editing && !front, initialEditor: editing === 'initial', setEditing, edit, activate, setting, roll, changeRoll, submit, resume,
     problem: settingError ?? (fork ? fork.warning : warning), refs, clearDraft, resumeBlocked,
   };
 }

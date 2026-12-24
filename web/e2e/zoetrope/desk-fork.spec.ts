@@ -338,8 +338,11 @@ test('Reopen on a picture uses its visible image desk while a video draft is par
   await expect(button(page, 'Templates')).toBeVisible();
   await button(page, 'More actions').click();
   await page.getByRole('menuitem', { name: /Reopen in picker/ }).click();
-  await expect(page.getByRole('button', { name: 'Close templates' })).toBeVisible();
-  await page.getByRole('button', { name: 'Close templates' }).click();
+  const roll = page.getByRole('region', { name: 'Rolled sentence' });
+  await expect(roll).toBeVisible();
+  await expect(roll).toContainText('11');
+  await page.goBack();
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-2');
   await button(page, 'Expand composer').click();
   await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Quiet waves');
 });

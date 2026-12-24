@@ -52,14 +52,14 @@ export function useCollectionRows(view: AppView, searching = false) {
       const context = inlineContext;
       setInlineContext(null);
       if (!name || context?.kind !== kind) {
-        focusRow(restoreFocusIndex.current);
+        focusRow(restoreFocusIndex.current, true);
         return;
       }
       if (kind === 'creating') {
         createCollection.mutateAsync({ name })
           .then(() => {
             addToast('Collection created');
-            focusRow(restoreFocusIndex.current);
+            focusRow(restoreFocusIndex.current, true);
           })
           .catch((mutationError: unknown) => {
             addToast(describeError(mutationError, "Couldn't save the collection."), 'error');
@@ -68,13 +68,13 @@ export function useCollectionRows(view: AppView, searching = false) {
       }
       if (context.kind === 'renaming') {
         if (name === context.name) {
-          focusRow(restoreFocusIndex.current);
+          focusRow(restoreFocusIndex.current, true);
           return;
         }
         renameCollection.mutateAsync({ id: context.id, name })
           .then(() => {
             addToast('Collection renamed');
-            focusRow(restoreFocusIndex.current);
+            focusRow(restoreFocusIndex.current, true);
           })
           .catch((mutationError: unknown) => {
             addToast(describeError(mutationError, "Couldn't save the collection."), 'error');
@@ -83,7 +83,7 @@ export function useCollectionRows(view: AppView, searching = false) {
     },
     onCancel: () => {
       setInlineContext(null);
-      focusRow(restoreFocusIndex.current);
+      focusRow(restoreFocusIndex.current, true);
     },
   });
 
@@ -153,9 +153,17 @@ export function useCollectionRows(view: AppView, searching = false) {
     return () => { window.clearTimeout(handle); };
   }, [countSignature]);
 
-  function focusRow(index: number) {
+  function focusRow(index: number, afterEdit = false) {
     // On Escape the input still occupies the title's slot. Resolve its
     // replacement after React has attached the button.
+    if (afterEdit && view.kind === 'collections') {
+      // WebKit can still report body in the blur microtask. Let native
+      // traversal finish before supplying a fallback for a removed field.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) rowRefs.current[index]?.focus();
+      });
+      return;
+    }
     runWhenReachable(() => { rowRefs.current[index]?.focus(); });
   }
 

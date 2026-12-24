@@ -67,8 +67,25 @@
   -webkit-line-clamp: 3;
 }
 
-.row[data-kind='new'] > :is(.title, .input) {
+.row[data-kind='new'] > .title {
   grid-column: 1 / -1;
+}
+
+.row[data-kind='new'] > .input {
+  grid-column: 1 / -2;
+}
+
+.cancel {
+  composes: more;
+  color: var(--ink-2);
+}
+
+.row[data-kind='collection'] :is(.more, .cancel) {
+  min-width: max(44px, 6ch);
+}
+
+.cancel:is(:focus-visible, :hover, :active) {
+  color: var(--ink);
 }
 
 .input {

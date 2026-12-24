@@ -6,6 +6,7 @@ import RatioChip from '../../components/Composer/RatioChip';
 import { Composition } from '../../components/Moss/Composition';
 import { IdeogramComposition } from '../../components/Moss/IdeogramComposition';
 import type { ComposerController } from '../../hooks/useComposerController';
+import { useAtelierStore } from '../../store/atelier';
 import type { Desk } from './useDesk';
 import styles from './Compose.module.css';
 
@@ -49,6 +50,17 @@ export function SettingsLine({ studio, desk, controls }: Props) {
       valueDisplay={<span data-state={controls.localHostStatus}>{model?.name ?? 'Choose a model'}</span>}
       valueTitle={controls.localHostStatus && model ? model.name + ', ' + controls.localHostStatus : model?.name ?? 'Unavailable model'}
       onChange={handleModelChange} />
+    {model && !model.outputsVideo && <button type="button" className={styles.choice} aria-label="Lock seed"
+      aria-pressed={draft.imageSeed?.locked ?? false}
+      data-tip={draft.imageSeed?.locked ? 'Release the image seed' : 'Use the same image seed for every submission'}
+      onClick={() => { setting(() => {
+        const state = useAtelierStore.getState();
+        const previous = state.draft.imageSeed;
+        const value = previous?.locked ? previous.value : desk.front?.tiles[0]?.seed ?? shown.roll.seed;
+        state.setDraft({ imageSeed: { value, locked: !previous?.locked } });
+      }); }}>
+      Lock seed{draft.imageSeed?.locked && ' ' + String(draft.imageSeed.value)}
+    </button>}
     {model?.availability?.ok === false && <button className={styles.choice} type="button"
       onClick={() => { handleModelChange(model.id); }}>Check again</button>}
     {model?.ideogramLayout && <IdeogramComposition {...composition} key={JSON.stringify([modelId, ratio, prompt, references])}

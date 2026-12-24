@@ -229,26 +229,26 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: as found; `web/src/hooks/useKeyboard.ts` (new scope for the strip, arrows ignored in fields, menus and dialogs)
   - Accept: compose, generate, find, open, file, archive and restore work by keyboard alone; focus is never dropped to the page; reduced motion shows every state.
   - Covers: R2, R23. Depends on: T4.3. → verify: `keyboard.spec.ts`, `reduced-motion.spec.ts`
-- [ ] **Ship point M4.**
+- [x] **Ship point M4.**
 
 ## M5 Prompt Library and Text models
 
-- [ ] **T5.1 Library frame**
+- [x] **T5.1 Library frame**
   - Files: `web/src/components/PromptManager/index.tsx` and styles, `ManagedViewHeader`, `TabStrip`
   - Tabs as large type, resource list with New, Draft, reorder, delete, warning badges, counts. The draft store and its unsaved-work protection stay.
   - Covers: R30. Depends on: M4. → verify: `PromptManager/*.test.tsx` unedited
-- [ ] **T5.2 Templates as rolled sentences**
+- [x] **T5.2 Templates as rolled sentences**
   - Files: new `web/src/zoetrope/library/TemplateRoll.tsx`; logic moved from `PromptPicker/index.tsx` into `web/src/hooks/useTemplateRoll.ts`, used by both; `BrainstormPhase`, `AdvancedSection`, `subjectDividers.ts`; `SaveTemplateDialog/index.tsx`, `PromptManager/draftStore.tsx`, `store/atelier.ts`, `app/useStudio.ts` (navigation into the library)
   - Roll again, Lock seed, Simulate, Stash and roll, Sweep, Copy, Use prompt, character count, subject groups. Up to four words as columns, more as rows. Use prompt hands template id, seed and locked words to the desk. From this task Reopen in picker and Save to templates arrive here in the new look, and the desk stops hosting the picker popover. The picker's roll and the library's selected template are separate state today: saving passes the created id on, and reopening passes template id, seed and words, to the library's selection and roll. Unsaved edits in the library are kept, and a clash asks first.
   - Covers: R31, R32, R33. Depends on: T5.1. → verify: `PromptPicker` tests unedited, `library-roll.spec.ts` with 3 and 40 words
-- [ ] **T5.3 Editing and reviews**
+- [x] **T5.3 Editing and reviews**
   - Files: `TemplateEditor`, `ListEditor`, `TemplateReview`, `ListReview`, `reviewParts` styles; `ListEditor` weight presentation
   - Weight 0 to 100 maps to type weight 100 to 900 on a curve, with the number beside it. Added text is heavier, removed text is struck.
   - Covers: R30, R31, R34. Depends on: T5.2. → verify: editor and review tests unedited, `webkit-rework` lane, new screenshots
-- [ ] **T5.4 Dimensions, checks and settings**
+- [x] **T5.4 Dimensions, checks and settings**
   - Files: `DimensionEditor`, `DimensionProposal`, `CoverageCard`, `DiagnosisCard`, `HelpPanel`, `SettingsPanel`, `ModelStepsSection`, `ModelResolutionSection`
   - Covers: R30, R35. Depends on: T5.3. → verify: their tests unedited, `library-dimensions.spec.ts`
-- [ ] **T5.5 Text models as sentences**
+- [x] **T5.5 Text models as sentences**
   - Files: `web/src/components/TextModels/*`
   - Shared setup, Your picks, Providers and the four dialogs. Inherited values are lighter and named as inherited. Effort keeps its real names.
   - Covers: R30, R36. Depends on: T5.1. → verify: `TextModels` tests unedited, Classic `text-models.spec.ts`, `text-models-look.spec.ts`
@@ -925,6 +925,56 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Checked search at 390 by 844, 360 by 640 and 844 by 390 with 508, 240 and 182 px visible and a late 16 px pan. In a separate live check at 360 px wide, the top bar occupied y 16 to 76 and the picture occupied 76 to 256. The no-match message fit above the keyboard and closing search returned to the same field with its text. Keyboard geometry was simulated, with no physical device claim.
 - Forget the temporary search position after the result records its own. Moving the archive with the wheel now returns focus to the reader before its commands become inert. All seven new regressions first failed, then passed in both Chromium and WebKit. Five existing keyboard and sheet cases passed in each. Five focused unit and guard tests passed with 19 assertions, scoped types passed across 297 files and changed-file lint passed. The web build took 4.99 s and all CSP checks passed.
 - Continue independent confirmation after the second round under the operator's requirement to correct failures and obtain approval before merging.
+
+#### M4 ship decision
+
+- Approved Archive, search, mobile and keyboard support in the optional look and merged PR #92 at 6127a8a. The merged tree matches the reviewed head 5facf50. No deployment.
+- Claude Code Opus 5.6 on xhigh approved the complete change after three rounds. All four material findings and four earlier minor observations were fixed. There were no disputes or declined findings. Carry three more small corrections to T5.1 for countdown rounding, a short-screen error message and archive safe areas.
+- This decision uses the operator's delegated authority and focused checks. Phone sizes, viewport movement, touch and keyboard behavior were exercised in browsers. No physical phone or production verification is claimed.
+
+#### T5.1 Show library counts and unsaved work
+
+- Tabs show the number of templates, lists and dimensions. Each row reads its own unsaved flag from the existing draft store, including reviews kept while visiting another tab. The same store still handles losing a connection during a save and leaving an editor.
+- Matching older behavior exposed a missing touch Cancel in Collections. Following Claude Code Opus 5.6 on xhigh, kept one visible Cancel beside each active name at all widths. Tab stays in the edit until it leaves the field and button. A trace caught WebKit reporting body during blur, so the repair waits for native traversal before supplying fallback focus. Both browsers passed create, rename, cancel and traversal, eight checks in 35.2 s in the preview. At 360 px the actual Cancel controls returned to More and New collection with no write.
+- Closed the three M4 observations. The counter reports whole days left, with the exact 30-day instant, just over 48 hours and the final hour tested. A failed search at 844 by 390 first clipped Retry when 182 px remained. Release space for the notice and keep scrolling available. The archive desk uses the side safe areas and leaves the bottom inset to its parent.
+- Eight focused tests passed with 784 assertions including draft protection, the settings tab, touch rules and retention. Scoped types passed across 343 files and changed-file lint passed. Ten targeted browser checks passed in 27.8 s across Chromium and WebKit. Physical cutouts were not tested.
+
+#### T5.2 Roll, edit and reuse templates in the library
+
+- Followed Claude Code Opus 5.6 at xhigh on layout, conflicts, search, preview, writer use and image lock. The new library shares the picker logic. Show up to four word columns, then rows. Use a split view from 1280 px. Keep the last active pane, unsaved text and focus on resize. Filter saved titles and bodies, leaving edits intact. Save opens the created template. Reopen carries its seed and words. Ask before replacing a draft and offer Undo.
+- A draft comparison caught Roll again leaving writer instructions unresolved. Both unlocked preview actions now draw and write. Explain the cost before pressing. A locked simulation reuses its result. Early checks passed 21 tests with 133 assertions, plus writer and missing-writer cases in both engines. Inspected the running editor at 1440 and 360 px. Fixed a touching Copy button and the lost edit pane on resize.
+- Separate word choices from the image seed. Two Generate requests reproduced different image seeds with Lock seed on. Bind the lock at handoff and freeze it for queued work. A separate failing reload test caught a plain sentence dropping the lock without rolled words. All five persistence tests passed with 16 assertions after the fix.
+- Scoped types and lint passed. 17 template, picker and persistence tests passed with 97 assertions in 1.84 s. Browser checks included 3 and 40 words at 360 and 1920 px, search, resizing and a held save with newer typing. Chromium passed 10 of 10 and WebKit 9 of 10. The WebKit landscape test typed while the transition still covered the field. Click the field before typing and retain both hit checks. The corrected case and four handoff, locked generation and sweep cases passed in both engines, 10 of 10 in 36.7 s.
+
+#### T5.3 Show option weights and review edits in place
+
+- Show each weight beside the option. A quarter-power curve gives 101 distinct type weights from 100 to 900. A value of 1 displays at 353. No numerical input or roll probability changes. Keep the existing review keyboard commands, emphasize added words and strike removed ones.
+- Scoped checks passed, including 12 unit tests and 40 assertions in 575 ms. Inspected review screenshots at 390 and 1440 px, with four passes in Chromium and WebKit in 14.8 s. The wide view exposed dim disabled text on Save and use. Matched the disabled Generate colors. The first regression locator looked inside the desk. Corrected it to the active library and both desktop color and Apply/Undo checks passed in 8.9 s.
+- Three focused WebKit rework cases passed. Logs revealed the harness had no offline replies for background diagnosis or coverage. Supplied typed fixture responses and verified all three again without proxy errors.
+
+#### T5.4 Distinguish tag states and preserve library settings
+
+- Required tags are underlined, excluded tags struck through and neutral tags unmarked. Keep the labels, keyboard cycle, weight input, hierarchy and focus ring. The help panel explains the same workflow as the desk. Focus the actual help opener before opening, so WebKit returns to it on Escape.
+- Scoped type checks and lint passed. Seven targeted dimension, help, settings and coverage tests passed with 37 assertions in 1.37 s. Chromium and WebKit passed all six checks at 360, 768 and 1440 px in 17.9 s. They exercised all three tag states, the displayed weight, the dimension and parent controls, help dismissal, focus and Settings without page overflow.
+
+#### T5.5 Present text model and effort choices in sentences
+
+- Keep the same controls and request values in Shared setup and Your picks. Mark inherited picks in lighter type with their source. Keep model-specific effort names, writer mode and fixed, locked and offline states. Scope the presentation to the new view and its dialogs.
+- Scoped types and lint passed. Five targeted tests passed with 44 assertions in 1.17 s. Chromium and WebKit passed 12 checks in 28.8 s, including the effort write at 360, 768 and 1440 px, personal access and all four provider dialogs at 390 and 1440 px. Two shared Chromium checks passed in 8.1 s for arrow navigation and the default effort write.
+- M5 build took 2.83 s. CSP verification passed for one inline script, one server policy, eleven meta directives and four security headers. Validation used the small targeted runs recorded for each task.
+
+#### M5 review, first round
+
+- Claude Code Opus 5.6 at xhigh returned REJECT. Confirmed and fixed four findings and one minor observation. The browser reproduced an image template hidden behind the parked motion prompt and a stale seed lock on re-entry. Three red unit tests reproduced relocking an old seed, losing an edited layout on Undo and offering Resume after a late create.
+- Followed the handoff advice for image selection. Templates, Save and Reopen capture the picture when the desk follows it. A global visit uses the current image draft or an available image model. Block Use prompt when no image model is available. Preserve the existing explicit Save and use action and timed Undo. Confirm a video replacement by name. Undo recovers the prior desk, including source, settings and layout, without rolling the queue back or erasing later edits. Leaving the library ends the visit.
+- The Undo test initially looked for Expand after restoring motion. The active draft already showed Edit prompt. Checked the restored source, opened the actual editor and verified its text. Scoped types, lint, 8 library tests with 45 assertions and 3 compiler and fork tests with 13 assertions passed. Eight WebKit cases passed in 26.6 s. Seven final Chromium cases passed in 40.1 s, in addition to the two scope and seed checks. Reopen sent the displayed text, original ratio, both reference ids and image model. The build took 5.39 s and CSP verification passed.
+
+### M5, second review and corrections
+
+- The second review rejected three paths. The old selection blocked the visible template's actions after deletion. Brainstorm could erase the only copy of a parked clip. A temporary fallback could become a permanent model change. All three reproduced. The lost still and motion warrant a further review for data loss.
+- The editor and both submission guards now resolve the same visible template. Brainstorm uses an image model for its own request. Use prompt leaves a draft's image preferences alone. A picture keeps its exact model, count, ratio and checked references through an outage. The library explains the outage and the desk waits for a successful recheck.
+- Fixed five smaller issues too. An image lock follows the new roll and stays out of clips. Phone creation opens the list after the last deletion. A failed reference check offers Check again. A late save retires the old draft name.
+- Three new focused unit cases failed before the fixes and passed after them with seven assertions. Five Chromium regressions reproduced. All six cases including Animate passed in 32.9 s. WebKit passed five and returned to the front picture in the sixth. Chromium returned to Draft, so an assumption about the return position also failed there. The final test steps left to an image and explicitly resumes the parked draft. Both engines verified the still and exact text in 11.9 s. Both also passed the separate global handoff case. Scoped types (321 files), lint, build (3.35 s) and CSP passed.
 
 ## Discovered (not approved)
 

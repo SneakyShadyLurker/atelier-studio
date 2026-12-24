@@ -260,8 +260,11 @@
    below it so selection, history and the unsent draft survive. */
 :global(:root[data-search-keyboard]) .page:not([data-archive]) {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(88px, 1fr) auto;
-  overflow: clip;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+:global(:root[data-search-keyboard]) .page:has(> .notice) .strip {
+  min-height: 0;
 }
 
 :global(:root[data-search-keyboard]) .page:not([data-archive]) > [data-desk] {

@@ -6,7 +6,7 @@
  * inerting without booting the API. Dev-server only — Vite builds `index.html`
  * alone (see build.rollupOptions.input), so nothing here reaches dist.
  */
-import type { Batch, DraftTemplateRequest, DraftTemplateResponse, DraftVariableListRequest, DraftVariableListResponse, GptModerationNotice, Model, TemplateChange, TextModelsResponse } from '@atelier/shared';
+import type { Batch, DraftTemplateRequest, DraftTemplateResponse, DraftVariableListRequest, DraftVariableListResponse, GptModerationNotice, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, TemplateChange, TextModelsResponse } from '@atelier/shared';
 import { RATIO_VALUES, TEXT_USER_TASKS } from '@atelier/shared';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { StrictMode, useEffect, useRef, useState } from 'react';
@@ -858,6 +858,18 @@ function installReworkServer(): void {
     // Not a text-provider admin: the gate reads a 404 as "no".
     if (url.pathname === '/api/text-providers') return json({ error: 'Not found' }, 404);
     if (url.pathname === '/api/prompts' && method === 'GET') return json(REWORK_LIBRARY);
+    if (url.pathname === '/api/prompts/library-diagnosis' && method === 'POST') {
+      return json({
+        templates: REWORK_LIBRARY.templates.map(({ name }) => ({ templateName: name, satisfiable: true })),
+        librarySnapshotHash: 'rework-library', templatesDigest: 'rework-templates',
+      } satisfies LibraryDiagnosisResponse);
+    }
+    if (url.pathname === '/api/prompts/library-coverage' && method === 'POST') {
+      return json({
+        untaggedByList: [], lowCoverageLists: [], orphanTags: [], missingDimensions: [],
+        librarySnapshotHash: 'rework-library', templatesDigest: 'rework-templates',
+      } satisfies LibraryCoverageResponse);
+    }
     if (url.pathname === '/api/prompts/templates/draft' && method === 'POST') {
       const request = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as DraftTemplateRequest;
       const frame = `event: done\ndata: ${JSON.stringify(reworkAnswer(request.existingBody, none))}\n\n`;

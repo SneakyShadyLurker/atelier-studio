@@ -1344,3 +1344,282 @@
     margin-left: 0;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .manager {
+  padding-inline: var(--page-margin);
+  padding-block-end: max(16px, env(safe-area-inset-bottom));
+}
+
+:global(:root[data-ui='zoetrope']) .body:not(.bodySettings) {
+  gap: clamp(14px, 2.5vw, 48px);
+}
+
+:global(:root[data-ui='zoetrope']) .manager :is(.resourcePane, .editor) {
+  padding-inline: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceList {
+  gap: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceItem {
+  border-block-end: 1px solid var(--line);
+}
+
+:global(:root[data-ui='zoetrope']) .resourceMain {
+  font-size: var(--text-base);
+}
+
+:global(:root[data-ui='zoetrope']) .resourceBtnActive {
+  color: var(--ink);
+  background: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceBtnActive .resourceMain > span:first-child {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+:global(:root[data-ui='zoetrope']) .resourceCount,
+.unsaved {
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+}
+
+.unsaved {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+@media (width >= 768px) {
+  :global(:root[data-ui='zoetrope']) .body:not(.bodySettings) {
+    grid-template-columns: clamp(230px, 24%, 300px) minmax(0, 1fr);
+  }
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .manager .resourceScroll {
+    max-height: min(30dvh, 220px);
+    overflow: auto;
+  }
+}
+
+:global(:root[data-ui='zoetrope']) .body[data-template-page] .paneNew {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+@media (width < 768px) {
+  :global(:root[data-ui='zoetrope']) .manager .body[data-template-page]:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .body[data-template-page]:not([data-template-page='list']) > .resourcePane {
+    display: none;
+  }
+
+  :global(:root[data-ui='zoetrope']) .manager .body[data-template-page] .resourceScroll {
+    max-height: none;
+  }
+}
+
+:global(:root[data-ui='zoetrope']) .manager .optionInput[data-option-input] {
+  --text-display: 1.5rem;
+  font-family: var(--serif);
+  font-size: var(--text-display);
+  font-weight: var(--option-weight, 400);
+  color: var(--ink);
+  height: 46px;
+  padding-inline: 4px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .optionRow {
+  border-bottom: 1px solid var(--line);
+}
+
+:global(:root[data-ui='zoetrope']) .manager .weightInput {
+  background: transparent;
+  color: var(--ink);
+  border: none;
+  border-radius: 0;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .templateEditor .monoArea {
+  font: inherit;
+  font-size: var(--text-base);
+  line-height: 1.5;
+  color: var(--ink);
+  background: transparent;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .editorHead {
+  border-bottom: 1px solid var(--line);
+}
+
+:global(:root[data-ui='zoetrope']) .manager .weightInput:focus-visible,
+:global(:root[data-ui='zoetrope']) .manager .optionInput[data-option-input]:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagPanel {
+  padding: 8px 0 16px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagGroup {
+  padding: 6px 0;
+  min-width: 0;
+  border: none;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagGroup legend {
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips {
+  display: flex;
+  gap: 0 16px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity] {
+  border: none;
+  border-radius: 0;
+  padding-inline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity='require'] {
+  font-weight: 750;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity='exclude'] {
+  text-decoration: line-through;
+  color: var(--ink);
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagRow {
+  border-bottom: 1px solid var(--line);
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagRow :is(.optionInput, .parentSelect) {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagRow .optionInput {
+  font-family: var(--serif);
+  font-size: var(--text-lg);
+  padding-inline: 4px;
+}
+
+:global(:root[data-ui='zoetrope']) .helpPanelLayer {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .helpHead h2 {
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 450;
+}
+
+:global(:root[data-ui='zoetrope']) .helpBody {
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  :global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity],
+  :global(:root[data-ui='zoetrope']) .manager .tagRow :is(button, input, select) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.templateSearch {
+  composes: inlineInput;
+  flex: none;
+  margin-block-end: 8px;
+  font-size: 16px;
+}
+
+.searchStatus {
+  overflow-wrap: anywhere;
+}
+
+/* Keep both panes mounted when a keyboard covers the lower part of the
+   window. The header scrolls out of the way, but remains reachable. */
+:global(:root) .manager[data-keyboard] {
+  position: fixed;
+  inset: auto 0 calc(100% - var(--visible-bottom));
+  height: var(--visible-height);
+  overflow-y: auto;
+  padding-block: 0;
+  background: var(--bg);
+  z-index: var(--z-composer);
+}
+
+.manager[data-keyboard] > header {
+  flex: none;
+}
+
+.manager[data-keyboard] > .body {
+  flex: 0 0 100%;
+}
+
+.manager[data-keyboard='short'] .resourcePane {
+  padding-block: 0;
+  overflow-y: auto;
+}
+
+.manager[data-keyboard='short'] .resourceScroll {
+  flex: none;
+  overflow: visible;
+  max-height: none;
+}
+
+.manager[data-keyboard='short'] .templateSearch {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}

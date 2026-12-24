@@ -181,3 +181,21 @@
     margin-inline-start: 0;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .header:has([role='tablist']) {
+  flex-shrink: 0;
+  gap: 4px 24px;
+  border-bottom: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .header:has([role='tablist']) .title {
+  font-family: var(--sans);
+  font-weight: 500;
+  font-size: var(--text-base);
+  letter-spacing: normal;
+}
+
+:global(:root[data-ui='zoetrope']) .header:has([role='tablist']) .actions {
+  min-width: 0;
+  max-width: 100%;
+}

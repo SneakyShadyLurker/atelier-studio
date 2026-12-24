@@ -248,7 +248,8 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
         // carries them, so the saved in-flight copy and a restored roll keep
         // the same model, references and count.
         const roll = r.submission === undefined && ctx.defaultSubmission !== undefined
-          ? { ...r, submission: ctx.defaultSubmission }
+          ? { ...r, submission: r.imageSeed === undefined ? ctx.defaultSubmission
+            : { ...ctx.defaultSubmission, lockedSeed: r.imageSeed } }
           : r;
         return {
           item: {

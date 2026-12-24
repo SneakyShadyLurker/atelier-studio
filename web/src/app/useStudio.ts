@@ -13,6 +13,7 @@ import { composerPrefsFromDraft, saveComposerPrefs } from '../lib/composerPrefs'
 import { resolveEffectiveModel } from '../lib/effectiveModel';
 import { buildHistoricalRequest, isRetiredHistoricalModel, RETIRED_MODEL_TOAST, type HistoricalReplay } from '../lib/historicalGeneration';
 import { findI2VModel } from '../lib/i2v';
+import { openLibrary, returnFromLibrary } from '../zoetrope/library/navigation';
 import { modelSelectionPatch, promptPickerAvailable, VIDEO_DRAFT_RESET } from '../lib/modelSelection';
 import { nextSeed } from '../lib/seed';
 import { isFeedView, shouldShowComposer } from '../lib/viewChrome';
@@ -577,7 +578,10 @@ export function useStudio() {
     setView(nextView);
     if (isPhone) setSidebarOpen(false);
   }, [setView, isPhone, setSidebarOpen]);
-  const onManagedViewBack = useCallback(() => { selectView(APP_VIEW_UNSORTED); }, [selectView]);
+  const onManagedViewBack = useCallback(() => {
+    if (ui === 'zoetrope' && useAtelierStore.getState().view.kind === 'prompts' && returnFromLibrary()) return;
+    selectView(APP_VIEW_UNSORTED);
+  }, [ui, selectView]);
   const onArchiveRestore = useCallback((tileId: string) => restoreMutateAsync(tileId), [restoreMutateAsync]);
   const onArchivePermanentDelete = useCallback((tileId: string) => permanentDeleteMutateAsync(tileId), [permanentDeleteMutateAsync]);
   const onArchivePurgeAll = useCallback(() => { setConfirmOpen(true); }, []);
@@ -612,7 +616,7 @@ export function useStudio() {
     submitPrepared(buildHistoricalRequest(batch, replay));
   }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared]);
 
-  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch, canOpenPicker = pickerAvailable) => {
+  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch, canOpenPicker = pickerAvailable, fromFront = false) => {
     if (action === 'cancelStory') {
       const story = batch.story;
       if (!story) return;
@@ -635,7 +639,7 @@ export function useStudio() {
       return;
     }
     if (action === 'saveTemplate') {
-      openSaveTemplate(batch.prompt);
+      openSaveTemplate(batch.prompt, fromFront ? batch : undefined);
       return;
     }
     if (action === 'reopen') {
@@ -646,6 +650,10 @@ export function useStudio() {
         // The video draft is kept: the user chooses when to leave it.
         if (!canOpenPicker) {
           addToast(promptsEnabled ? 'Switch to an image model to reopen templates' : 'Templates aren’t available right now', 'soft', 1800);
+          return;
+        }
+        if (ui === 'zoetrope') {
+          openLibrary({ ...batch.provenance, prompt: batch.prompt }, fromFront ? batch : undefined);
           return;
         }
         reopenBatchInPicker(batch.provenance);
@@ -665,7 +673,7 @@ export function useStudio() {
       return;
     }
     deleteBatchMutate({ batchId: batch.id });
-  }, [openMasterLightbox, downloadMasterMutate, openSaveTemplate, copyPrompt, replayHistorical, deleteBatchMutate, reopenBatchInPicker, setComposerExpanded, addToast, cancelStoryMutate, promptsEnabled, pickerAvailable]);
+  }, [ui, openMasterLightbox, downloadMasterMutate, openSaveTemplate, copyPrompt, replayHistorical, deleteBatchMutate, reopenBatchInPicker, setComposerExpanded, addToast, cancelStoryMutate, promptsEnabled, pickerAvailable]);
 
   const handleTileAction = useCallback((action: 'download' | 'delete' | 'retry' | 'dismiss', batch: Batch, tile: Tile) => {
     if (action === 'retry') {

@@ -255,3 +255,41 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+:global(:root[data-ui='zoetrope']) .panel {
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:global(:root[data-ui='zoetrope']) .panel :is(.header, .footer) {
+  background: var(--bg);
+}
+
+:global(:root[data-ui='zoetrope']) .bundleRow {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:global(:root[data-ui='zoetrope']) .bundleCopy {
+  font-family: var(--serif);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+:global(:root[data-ui='zoetrope']) .conflictCallout {
+  border: none;
+  border-left: 3px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  padding-left: 12px;
+}
+
+:global(:root[data-ui='zoetrope']) .conflictTitle {
+  color: var(--ink);
+  font-weight: 700;
+}

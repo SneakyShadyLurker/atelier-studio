@@ -246,3 +246,36 @@
     min-height: 44px;
   }
 }
+
+:global(:root[data-ui='zoetrope']) .dialog {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:global(:root[data-ui='zoetrope']) .modelList,
+:global(:root[data-ui='zoetrope']) .modelItem {
+  background: transparent;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .modelItem {
+  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+}
+
+:global(:root[data-ui='zoetrope']) .selectLabel {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+:global(:root[data-ui='zoetrope']) .reasoningGroup {
+  padding-inline: 0;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+
+:global(:root[data-ui='zoetrope']) .chip[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  font-weight: 650;
+}

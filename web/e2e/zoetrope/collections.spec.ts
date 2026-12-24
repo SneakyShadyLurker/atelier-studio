@@ -103,6 +103,51 @@ test('Back restores the search, New collection focuses a blank name, and edits a
   await expect.poll(() => order(page)).toEqual([campaign, mood]);
 });
 
+test.describe('editing a collection name by touch', () => {
+  test.use({ hasTouch: true });
+
+  test('Cancel abandons create and rename without a blur committing either name', async ({ page }) => {
+    await start(page, 360);
+    for (const creating of [true, false]) {
+      const opener = button(page, creating ? 'New collection' : campaign);
+      if (creating) await opener.tap();
+      else {
+        await more(page, campaign).tap();
+        await item(page, 'Rename').tap();
+      }
+      await expect(field(page)).toBeFocused();
+      await field(page).fill('Changed name');
+      const cancel = button(page, creating ? 'Cancel new collection' : 'Cancel rename');
+      await expect(cancel).toBeInViewport({ ratio: 1 });
+      const rect = await cancel.boundingBox();
+      expect(rect?.height).toBeGreaterThanOrEqual(44);
+      expect(rect?.width).toBeGreaterThanOrEqual(44);
+      await cancel.tap();
+      await expect(field(page)).toHaveCount(0);
+      await expect(creating ? opener : more(page, campaign)).toBeFocused();
+      await expect.poll(() => order(page)).toEqual([campaign, mood]);
+      expect((await requests(page)).filter(line => /^(POST|PATCH) /.test(line))).toEqual([]);
+    }
+  });
+});
+
+test('blurring an empty collection name abandons creation and rename', async ({ page }) => {
+  await start(page);
+  for (const creating of [true, false]) {
+    const opener = button(page, creating ? 'New collection' : campaign);
+    if (creating) await opener.click();
+    else {
+      await more(page, campaign).click();
+      await item(page, 'Rename').click();
+    }
+    await field(page).fill('   ');
+    await field(page).blur();
+    await expect(field(page)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect((await requests(page)).filter(line => /^(POST|PATCH) /.test(line))).toEqual([]);
+  }
+});
+
 test('keyboard and drag use the same order and send the new sequence', async ({ page }) => {
   await start(page);
   await button(page, campaign).press('Alt+ArrowDown');
@@ -182,3 +227,24 @@ for (const width of [1440, 390]) {
     await expect.poll(() => writes(page)).toEqual(['DELETE /api/history?collectionId=moodboards']);
   });
 }
+
+test('Tab stays inside the name edit until Cancel loses focus', async ({ page, browserName }) => {
+  // Native keyboard navigation to buttons in macOS WebKit uses Option+Tab.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await start(page);
+  await more(page, campaign).click();
+  await item(page, 'Rename').click();
+  await field(page).fill('Blue sky');
+  const cancel = button(page, 'Cancel rename');
+  await field(page).press(tab);
+  await expect(cancel).toBeFocused();
+  await cancel.press('Shift+' + tab);
+  await expect(field(page)).toBeFocused();
+  expect((await requests(page)).filter(line => line.startsWith('PATCH '))).toEqual([]);
+  await field(page).press(tab);
+  await cancel.press(tab);
+  await expect(button(page, 'Blue sky')).toBeVisible();
+  await expect(button(page, 'Blue sky')).not.toBeFocused();
+  await expect(desk(page).getByRole('button', { name: /^Open Blue sky,/ })).toBeFocused();
+  expect((await requests(page)).filter(line => line.startsWith('PATCH '))).toHaveLength(1);
+});

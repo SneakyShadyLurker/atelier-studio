@@ -19,6 +19,8 @@ async function start(page: Page, extra = '') {
 }
 
 test('archive follows event time, keeps sibling order and preserves the exact caption', async ({ page }) => {
+  // Observe the exact instant of archiving, before the first full day ticks down.
+  await page.clock.setFixedTime(new Date('2026-01-15T12:00:00Z'));
   await start(page, '&desk=caption');
   const desk = page.locator('[data-archive-desk]');
   await expect(desk).toContainText('30 days left');

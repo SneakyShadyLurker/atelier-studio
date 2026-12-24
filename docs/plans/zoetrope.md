@@ -320,7 +320,7 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 | Loading: queue place, steps, refine pass, time left, elapsed, preview, cancel | Slit | T2.2 | Checked queue position, elapsed time, step and refine estimates, preview through decode and cancellation. (`strip-states`) |
 | Failed: reason, Retry, Dismiss. Media: Retry | Slit | T2.2 | Retried a failure, dismissed another and reloaded a failed image without submitting. (`strip-states`) |
 | Clips: poster, autoplay rules, pause behind viewer | Front picture | T2.2 | Checked poster contrast and front-only playback under the viewer and in a hidden tab. (`strip-states`, `room`) |
-| Viewer: step, swipe, zoom, pan, size, references, master playback, delete variants | Viewer | T2.5 | Stepped, zoomed, panned and fit, opened references and played the master. Checked swipe in Chromium and keyboard navigation in both engines. (`viewer`, `viewer-input`, `viewer-archive`, `sequence-actions`) |
+| Viewer: step, swipe, zoom, pan, size, references, master playback, delete variants | Viewer | T2.5 | Stepped, zoomed, panned and fit, opened references and played the master. Checked swipe in Chromium and keyboard navigation in both engines. Archived with Undo. In the archive viewer, confirmed permanent deletion of the selected id and keyboard focus on its surviving sibling. (`viewer`, `viewer-input`, `viewer-archive`, `sequence-actions`, `archive-strip`) |
 | Archived toast with Undo, focus after removal | Everywhere | T2.3 | Removed middle and final batches, followed focus and undid to the exact picture. (`batch-row`, `archive-strip`) |
 | Prompt field: tokens, limits, shortcuts, saved draft, IME | Sentence editor | T3.4 | Restored tokens and selection, held submit during composition and accepted exactly 6,000 characters. (`desk`, `composing`, `details-parity`) |
 | Templates picker, words, subjects, pins, coherence reasons | Desk words, Prompt Library | T3.3, T5.2 | Separated scene and subject locks on one list, filtered choices and checked a blocked choice’s reason. (`words`, `library-roll`) |
@@ -1025,6 +1025,13 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 
 - The first review identified one missed caller. The two phone reload checks open the session page, bypassing the studio entry. Chromium reproduced the failure. It showed the new strip while the test waited for a vertical feed row. Set the preference in this file alone. The real session page remains unseeded. Every assertion stayed in place.
 - Scoped type checking and lint passed. Both cases passed in Chromium and WebKit, four checks in 28.5 seconds, covering offscreen rows and images, two submissions, scrolling, exact draft recovery and clearing without another submission.
+
+#### T7.1 Line up on phones and viewer deletion
+
+- The second review approved the default change. It also identified a missing check in the viewer parity row. In Chromium and WebKit, Cancel held focus, no request went out before confirmation, and confirmation deleted only the selected id. The viewer closed and keyboard focus returned to the surviving picture.
+- In Line up, the prompt intercepted 40 of 44 vertical tap points on Minimize. Restoring the row recovered 43 points. A one-pixel gap restored the last one. On short landscape phones, Minimize now sits beside the field and the tools share a row with status. Generate and the newest picture stay in view. The open menu can extend above the desk. Before this change only 6.8% of its Enhance button was visible at the failing size.
+- Chromium and WebKit passed the full 44-point check, collapse and reopen, menu hit, long variable preview and draft retention at 390 × 844, 360 × 640, 667 × 375 and 568 × 320 (eight cases in 33.3 seconds). Six search, keyboard and layout cases passed in 28.4 seconds. Two breakpoint tests, scoped type checks and lint passed. The web build took 10.49 seconds and CSP verification passed.
+- Keep the switch after this merge. The production interval at M7a is still outstanding. The operator owns deployment.
 
 ## Discovered (not approved)
 

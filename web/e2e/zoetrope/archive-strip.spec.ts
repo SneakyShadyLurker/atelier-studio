@@ -141,6 +141,32 @@ for (const [command, confirm] of [['Delete', 'Delete'], ['Empty archive', 'Delet
   });
 }
 
+test('permanent deletion in the viewer waits for confirmation and returns to a surviving picture', async ({ page }) => {
+  await start(page);
+  const deleted = await page.evaluateHandle(() => {
+    const calls: string[] = [];
+    const original = window.fetch.bind(window);
+    window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
+      if (args[1]?.method === 'DELETE') {
+        const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+        calls.push(new URL(url, location.href).pathname);
+      }
+      return original(...args);
+    }, original);
+    return calls;
+  });
+  await target(page).press('Enter');
+  await action(page, 'Delete expanded image permanently').press('Enter');
+  const confirm = page.getByRole('dialog', { name: 'Delete permanently?', exact: true });
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  expect(await deleted.jsonValue()).toEqual([]);
+  await confirm.getByRole('button', { name: 'Delete', exact: true }).press('Enter');
+  await expect.poll(() => deleted.jsonValue()).toEqual(['/api/archive/' + last]);
+  await expect(modal(page)).toHaveCount(0);
+  await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');
+  await expect(target(page)).toBeFocused();
+});
+
 test('viewer Next follows the strip across separate archive dates', async ({ page }) => {
   await page.goto('/e2e/studio/index.html?view=archive&archiveDemo=1&splitDates');
   await expect(strip(page)).toHaveAttribute('data-rest', 'studio-tile-4-1');

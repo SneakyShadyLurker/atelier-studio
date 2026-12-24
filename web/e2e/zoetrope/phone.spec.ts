@@ -325,3 +325,25 @@ for (const [width, height] of [[390, 844], [360, 640], [667, 375], [568, 320]] a
     await expect(page.getByRole('dialog', { name: 'Full prompt' })).toHaveText(long);
   });
 }
+
+test('Line up keeps the resolved draft visible on a wider landscape phone', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto('/e2e/studio/index.html?layout=lines&batches=4');
+  const minimize = button(page, 'Minimize composer');
+  await prompt(page).fill('A lighthouse');
+  await expectFullTouchRow(minimize);
+  const raw = 'A lighthouse in {{var::lighting}} beside the sea';
+  await prompt(page).fill(raw);
+  const resolved = desk(page).locator('[data-resolved]');
+  await expect(resolved).toBeInViewport({ ratio: 1 });
+  await expect(resolved).toContainText('A lighthouse in');
+  const size = await resolved.evaluate(node => ({ available: node.clientHeight, needed: node.scrollHeight }));
+  expect(size.needed).toBeGreaterThan(0);
+  expect(size.available).toBeGreaterThanOrEqual(size.needed);
+  await expectFullTouchRow(minimize);
+  await expect(button(page, 'Generate')).toBeInViewport({ ratio: 1 });
+  await minimize.tap();
+  await button(page, 'Expand composer').tap();
+  await expect(prompt(page)).toHaveValue(raw);
+});

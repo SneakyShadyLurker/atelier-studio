@@ -379,6 +379,15 @@
   }
 }
 
+@media (width >= 768px) and (height < 560px) {
+  /* The short desk normally leaves 56px for editing. A resolved line
+     needs room below the 44px field, even when the keyboard is closed. */
+  .bed .desk:not([data-collapsed], [data-keyboard]):has([data-resolved]) {
+    grid-template-rows: var(--desk-control) minmax(min-content, 1fr) repeat(3, var(--desk-control));
+    height: auto;
+  }
+}
+
 @media (560px <= width < 768px) and (height < 510px) {
   /* Keep the same field mounted. Minimize and Generate sit at opposite
      corners, leaving the bottom of the newest picture above the desk. */

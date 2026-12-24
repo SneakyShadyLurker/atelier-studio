@@ -15,6 +15,7 @@ export function composerRoll(item: FireItem): QueuedRoll {
     text: item.text,
     seed: nextSeed(),
     source: 'composer',
+    ...(item.resolved ? { resolved: item.resolved } : {}),
     ...(item.provenance ? { provenance: item.provenance } : {}),
     ...(item.submission ? { submission: item.submission } : {}),
   };

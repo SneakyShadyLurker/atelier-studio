@@ -3,6 +3,7 @@ import {
   MAX_PROMPT_CHARS,
   type GenerateRequest,
   type Model,
+  type PromptLibraryResponse,
   type Ratio,
   type VideoDurationFrames,
 } from '@atelier/shared';
@@ -20,6 +21,8 @@ import {
   useAtelierStore,
 } from '../store/atelier';
 import { isAbortError } from '../lib/abort';
+import { quoteBraces } from '../lib/literalText';
+import { commitRoll, type ShownSentence } from '../lib/commitRoll';
 import { resolveComposerPrompt, type ComposerLibrary } from '../lib/resolveComposerPrompt';
 import {
   AI_FILL_BATCH_MAX,
@@ -31,7 +34,7 @@ import { nextSeed } from '../lib/seed';
 import { UNCERTAIN_SUBMISSION_NOTICE } from '../lib/errorCopy';
 import { beginInFlight, inFlightRollIds, insertWaitingRoll, settleInFlight } from '../lib/rollQueuePersist';
 import { composerRoll, makeSubmissionRequest } from '../lib/rollQueueSubmit/request';
-import { enhanceFieldsOf, prepareItem } from '../lib/rollQueueSubmit/prepare';
+import { enhanceFieldsOf, hasFill, prepareItem } from '../lib/rollQueueSubmit/prepare';
 import { runCoalescedFlush } from '../lib/rollQueueSubmit/coalesced';
 import {
   admitPrepared,
@@ -74,15 +77,25 @@ interface UseRollQueueSubmitArgs {
   setComposerExpanded: (expanded: boolean) => void;
   // Prompt-library data for resolving {{var::}} in hand-typed prompts; undefined
   // when the library is gated (macros still resolve, var lists stay verbatim).
-  library: ComposerLibrary | undefined;
+  library: (ComposerLibrary & Partial<Pick<PromptLibraryResponse, 'templates'>>) | undefined;
   // True while an ENTITLED user's library is still loading (data not yet
   // fetched, not gated). Resolving {{var::}} in this window would draw from
   // empty lists and leak the raw token to the model, so we block instead.
   libraryPending: boolean;
 }
 
+// A press on a past batch creates the draft and submits it in the same
+// event. React has not had a turn to refresh the old draft's settings.
+export interface SentenceTarget {
+  readonly model: Model;
+  readonly ratio: Ratio;
+  readonly duration: VideoDurationFrames | undefined;
+}
+
 interface UseRollQueueSubmitResult {
+  submitSentence: (shown: ShownSentence, enhance?: boolean, target?: SentenceTarget) => void;
   submitDraft: () => void;
+  resumeQueue: () => void;
   /**
    * An Enhance press: the composer prompt resolved with a fresh roll, filled,
    * rewritten through /enhance-prompt, then submitted. The draft is untouched.
@@ -100,6 +113,8 @@ interface UseRollQueueSubmitResult {
 }
 
 interface SubmitDraftOptions {
+  readonly shown?: ShownSentence;
+  readonly target?: SentenceTarget | undefined;
   readonly preparedRequest?: GenerateRequest;
   /**
    * Works only the queue: an internal restart of work already submitted, or
@@ -126,9 +141,9 @@ interface SubmitDraftOptions {
 
 export function useRollQueueSubmit({
   draft,
-  effectiveModel,
-  effectiveRatio,
-  effectiveDuration,
+  effectiveModel: defaultModel,
+  effectiveRatio: defaultRatio,
+  effectiveDuration: defaultDuration,
   generate,
   fireGenerate,
   addToast,
@@ -136,7 +151,6 @@ export function useRollQueueSubmit({
   library,
   libraryPending,
 }: UseRollQueueSubmitArgs): UseRollQueueSubmitResult {
-  const effectiveModelId = effectiveModel?.id ?? '';
   const draftPropRef = useRef(draft);
   useLayoutEffect(() => { draftPropRef.current = draft; }, [draft]);
   // Controller for the in-progress drain, so the Stop button can abort it from
@@ -237,12 +251,16 @@ export function useRollQueueSubmit({
   const submitDraftAsync = useCallback(async (options: SubmitDraftOptions = {}) => {
     // One idempotency key per press, minted before any await. A coalesced item
     // already carries the key its own press minted.
+    const effectiveModel = options.target?.model ?? defaultModel;
+    const effectiveModelId = effectiveModel?.id ?? '';
+    const effectiveRatio = options.target?.ratio ?? defaultRatio;
+    const effectiveDuration = options.target ? options.target.duration : defaultDuration;
     const pressKey = crypto.randomUUID();
     const queueOnly = options.queueOnly === true;
     const preparedRequest = options.preparedRequest;
     const { coalescedItems } = options;
     const store = useAtelierStore.getState;
-    const currentDraft = draftPropRef.current ?? store().draft;
+    const currentDraft = options.shown ? store().draft : draftPropRef.current ?? store().draft;
     // Clear or a template switch retires this press, including while Resume
     // waits to adopt a standalone replay's unanswered POST.
     const pressEpoch = store().queueEpoch;
@@ -283,14 +301,23 @@ export function useRollQueueSubmit({
       if (state.view.kind !== 'unsorted') state.setView(APP_VIEW_UNSORTED);
       if (state.q !== '' && state.q === qAtPress) state.setQ('');
     });
+    const picker = store().promptPickerDraft;
+    const lockedSeed = picker.lockSeed ? picker.seed : null;
+    const shown = options.shown;
+    const committed = shown ? commitRoll(shown, currentDraft, library?.templates, lockedSeed) : null;
+    if (shown && (!committed || effectiveModel?.supportsI2V)) {
+      addToast('The prompt changed. Try again.', 'soft');
+      return;
+    }
+    // A layout is reusable only for the sentence it was previewed against.
     const { prompt: draftPrompt, provenance: _draftProvenance, seed: capturedSeed, idempotencyKey: _capturedKey, ...pressRequest } = preparedRequest ?? toGenerateRequest(
-      currentDraft,
+      committed ? { ...currentDraft, prompt: committed.text } : currentDraft,
       effectiveModelId,
       effectiveRatio,
       effectiveModel,
       effectiveDuration,
     );
-    const activePrompt = queueOnly ? '' : draftPrompt.trim();
+    const activePrompt = queueOnly ? '' : (shown?.body ?? draftPrompt).trim();
     const motionFields: MotionFields = {
       ...(currentDraft.i2vSourcePrompt ? { sourcePrompt: currentDraft.i2vSourcePrompt } : {}),
       ...(effectiveDuration !== undefined ? { durationFrames: effectiveDuration } : {}),
@@ -302,7 +329,6 @@ export function useRollQueueSubmit({
       } : {}),
     };
     const effectiveCap = effectiveModel?.maxCountPerBatch;
-    const picker = store().promptPickerDraft;
     const wantsMotion = preparedRequest === undefined && effectiveModel?.promptFormat === 'h3-motion';
     // Enhance is an image action: a replay is never rewritten again, and a
     // motion model formats its own prompt instead.
@@ -325,7 +351,7 @@ export function useRollQueueSubmit({
         ...pressRequest,
         count: preparedRequest === undefined && effectiveCap !== undefined && pressRequest.count > effectiveCap ? effectiveCap : pressRequest.count,
       },
-      lockedSeed: preparedRequest === undefined ? (picker.lockSeed ? picker.seed : null) : capturedSeed ?? null,
+      lockedSeed: preparedRequest === undefined ? (committed ? committed.lockedSeed : lockedSeed) : capturedSeed ?? null,
       wantsMotion,
       motionFields: preparedRequest === undefined ? motionFields : {},
       ...(preparedRequest === undefined ? {} : { prepared: true as const }),
@@ -379,6 +405,7 @@ export function useRollQueueSubmit({
       key: r.id,
       text: r.text,
       provenance: r.provenance,
+      ...(r.resolved ? { resolved: r.resolved } : {}),
     }));
 
     // The actionable ai-fill failure message for the HEAD item (see
@@ -503,29 +530,37 @@ export function useRollQueueSubmit({
     if (preparedRequest !== undefined) {
       activeItem = { key: pressKey, text: preparedRequest.prompt, provenance: preparedRequest.provenance, submission };
     } else if (activePrompt.length > 0) {
-      if (libraryPending && (activePrompt.includes('{{var::') || hasAiFillTokens(activePrompt))) {
+      const liveTokens = libraryPending && shown ? quoteBraces(shown.body, shown.roll.literal)?.body ?? activePrompt : activePrompt;
+      if (libraryPending && (liveTokens.includes('{{var::') || hasAiFillTokens(liveTokens))) {
         addToast('Prompt Library still loading — try again in a moment.', 'soft');
       } else {
-        const resolved = resolveComposerPrompt(activePrompt, library, nextSeed());
+        const resolved = shown?.sentence ?? resolveComposerPrompt(activePrompt, library, nextSeed());
         if (resolved.warnings.length > 0) {
           addToast(resolved.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
         }
         const resolvedText = resolved.text.trim();
         // Static skeleton only (aiFillMeasuredLength); the FINAL filled text is
         // re-checked post-fill and server-side.
-        const measuredLength = aiFillMeasuredLength(resolvedText);
+        const measuredLength = committed?.length ?? aiFillMeasuredLength(resolvedText);
         if (measuredLength > MAX_PROMPT_CHARS) {
           addToast(`Prompt is too long after expanding tokens — ${measuredLength} / ${MAX_PROMPT_CHARS} chars.`, 'error');
         } else if (resolvedText.length > 0) {
-          const bound = activeIdeogram && resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? {
+          const layoutMatches = committed ? committed.resolved === true
+            : resolvedText === activePrompt && !hasAiFillTokens(activePrompt);
+          const bound = activeIdeogram && layoutMatches ? {
             ...submission, request: { ...submission.request, ideogram: activeIdeogram },
           } : activeMoss && !wantsEnhance ? {
             ...submission, request: {
               ...submission.request,
-              moss: resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? activeMoss : { mode: activeMoss.mode },
+              moss: layoutMatches ? activeMoss : { mode: activeMoss.mode },
             },
           } : submission;
-          activeItem = { key: pressKey, text: resolvedText, provenance: currentDraft.provenance, submission: bound };
+          activeItem = {
+            key: pressKey, text: resolvedText, submission: bound,
+            provenance: committed ? committed.provenance : currentDraft.provenance,
+            ...(committed ? { resolved: committed.resolved } : {}),
+          };
+          if (committed) store().setDraft({ roll: committed.next });
         } else {
           // Non-empty raw prompt that resolved to nothing (comment / noop only).
           addToast('Prompt resolved to empty — nothing to generate.', 'soft');
@@ -563,7 +598,7 @@ export function useRollQueueSubmit({
     // while waiting for an earlier POST or this submission's receipt.
     const savePendingFill = (item: FireItem, after: ReadonlySet<string>) => {
       const request = item.submission?.request;
-      const localFill = item.submission?.queueAiFill && hasAiFillTokens(stripCardNotesToken(item.text));
+      const localFill = item.submission?.queueAiFill && hasFill(item);
       if ((!request?.aiFill && !request?.retryAiFillBatchId && !localFill) || !live()) return false;
       waitingAfter = after;
       beginInFlight([composerRoll(item)], after);
@@ -588,7 +623,7 @@ export function useRollQueueSubmit({
       && queuedRolls.length === 0
       && activeItem !== null
       && library !== undefined
-      && hasAiFillTokens(stripCardNotesToken(activeItem.text))
+      && hasFill(activeItem)
     ) {
       const now = Date.now();
       if (coalescedItemsRef.current.length === 0) coalesceFirstAtRef.current = now;
@@ -966,10 +1001,9 @@ export function useRollQueueSubmit({
       }
     }
   }, [
-    effectiveModelId,
-    effectiveModel,
-    effectiveDuration,
-    effectiveRatio,
+    defaultModel,
+    defaultDuration,
+    defaultRatio,
     fireGenerate,
     generate,
     setComposerExpanded,
@@ -1001,6 +1035,10 @@ export function useRollQueueSubmit({
   // A Generate press starts a single-owner drain that works the whole queue. A
   // press while it is running adds the active composer item to that owner's live
   // queue instead of spawning an overlapping pass.
+  const submitSentence = useCallback((shown: ShownSentence, enhance = false, target?: SentenceTarget) => {
+    void submitDraftAsync(target?.model.supportsI2V ? { target } : { shown, enhance, target });
+  }, [submitDraftAsync]);
+  const resumeQueue = useCallback(() => { void submitDraftAsyncRef.current({ queueOnly: true }); }, []);
   const submitDraft = useCallback(() => { void submitDraftAsync(); }, [submitDraftAsync]);
   const submitEnhanced = useCallback(() => { void submitDraftAsync({ enhance: true }); }, [submitDraftAsync]);
   // Feed actions must stay stable while the composer draft changes. Read the
@@ -1022,5 +1060,5 @@ export function useRollQueueSubmit({
     useAtelierStore.getState().setDraining(false);
   }, [retirePresses, abortCoalescedFlushes, discardCoalesced]);
 
-  return { submitDraft, submitEnhanced, submitPrepared, stopDraining, retryingPrepared };
+  return { submitDraft, submitSentence, resumeQueue, submitEnhanced, submitPrepared, stopDraining, retryingPrepared };
 }

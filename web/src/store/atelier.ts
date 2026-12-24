@@ -11,6 +11,7 @@ import type {
 import { ideogramSettings, BRAINSTORM_DEFAULT_COUNT, MAX_HISTORY_Q_LEN, MAX_TILE_COUNT } from '@atelier/shared';
 import { create, type StateCreator } from 'zustand';
 import { refImageThumbUrl } from '../api/uploads';
+import type { FrozenRoll } from '../lib/commitRoll';
 import { editRoll, type SentenceRoll } from '../lib/wordLocks';
 import { pinAt, withoutPin } from '../lib/promptPins';
 import type { ComposerPrefs } from '../lib/composerPrefs';
@@ -145,6 +146,8 @@ export interface ComposerDraft {
 }
 
 export interface QueuedRoll {
+  /** Absent on legacy items. A frozen sentence is never parsed again. */
+  readonly resolved?: FrozenRoll;
   readonly id: string;
   readonly text: string;
   readonly seed: number;
@@ -201,6 +204,8 @@ export interface ToastAction {
 }
 
 export interface RefImageDraft {
+  /** A batch owns this upload. Removing its chip only detaches the copy. */
+  fromBatch?: true;
   clientId: string;
   serverId?: string;
   status: 'uploading' | 'ready' | 'error';

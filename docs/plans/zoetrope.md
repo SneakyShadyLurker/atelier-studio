@@ -175,7 +175,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - A lock names a place in the raw text (list, subject, and which raw token it is), not the resolver's positional key, which shifts when a `{{random}}` branch appears or an earlier word is edited. Before each resolve, locks are turned into that roll's pins with the resolver's own raw-token mapping. A lock in a branch that is not drawn sleeps and returns with it. After an edit, locks follow unchanged tokens; one that cannot be placed with certainty is dropped, and its word shows as unlocked.
   - Accept (properties, checked over generated templates with comments, `{{random}}`, dice, nested tokens, repeated lists and subjects): joined parts equal the resolver's text; same roll gives same parts; a library change after the fact yields plain text, never wrong words; in `{{random::{{var::hair}}::none}} then {{var::hair}}` a lock on the second word stays on it over 1,000 seeds, and after deleting the first.
   - Covers: R14, R15, R16. Depends on: M2. → verify: unit (files)
-- [ ] **T3.2 Generate what is shown**
+- [x] **T3.2 Generate what is shown**
   - Files: `web/src/hooks/useRollQueueSubmit.ts`; `web/src/lib/rollQueueSubmit/*`; `web/src/lib/resolveAiFillItem.ts`; `web/src/lib/rollQueuePersist.ts`; `web/src/store/atelier.ts` (`QueuedRoll.resolved?`); new `web/src/lib/commitRoll.ts` and tests
   - At the press, before any await, `commitRoll` freezes the shown text, its fixed passages and its AI-fill instructions, adds `provenance` when the raw text still equals the template's body, passes the locked image seed, and moves the draft to the next seed with only locked words kept. The hook takes this as an already resolved item: it skips `resolveComposerPrompt`, and `buildAiFillRequest` uses the frozen passages in place of resolving them again. Length checks, AI fill, Enhance and motion preparation stay. The mark travels with the item through requeue, Stop and reload; saved rolls without it behave as today.
   - MOSS and Ideogram layouts compare the prompt they were made for with the prompt being sent, so they are keyed by the frozen text.
@@ -720,6 +720,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The match for a past batch pins the stored values and checks the exact template, text and boundaries of each generated passage. When a list is gone, a fill is ambiguous or a replacement changes the wording, show plain text.
 - On a repeat, prefer a coherent variation over a second identical line. Keep nine small signatures in the draft and examine at most 64 candidate values in weighted order. Verify the change with the resolver. Zero-weight choices stay manual. Store the winning words in the batch so replay is independent of the recent list.
 - Integrated checks passed. All 99 tests in five files passed with 12,708 assertions, including the 1,000-seed repeated-word test, weighted choices, stored drafts and verified batch text. Typecheck and changed-file lint passed.
+
+#### T3.2 Freeze the press
+
+- Bind the displayed parts, locked image seed and settings before starting asynchronous work. Put the fixed passages on the queue item so a list value that happens to look like a token stays literal through filling, Enhance, Stop and reload. A changed draft refuses a stale press.
+- Generating from an old batch takes its settings before the new draft has rendered. Give each accepted press its own identity and a fresh word roll. Keep the existing submission path when there is no displayed sentence.
+- All 300 tests in 18 files passed with 1,275 assertions. All nine existing submission suites ran unchanged. The new suite checked ten rapid presses, literal token syntax, Enhance, frozen fills, Stop, Resume, reload, capacity, both layout families, the loading guard and the previous picture’s settings. Typecheck and changed-file lint passed.
 
 ## Discovered (not approved)
 

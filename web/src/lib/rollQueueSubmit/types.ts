@@ -11,6 +11,7 @@ export interface FireItem {
   // same roll dedupes server-side. Never minted per request or per pass.
   readonly key: string;
   text: string;
+  readonly resolved?: Exclude<QueuedRoll['resolved'], undefined>;
   provenance: GenerateRequest['provenance'];
   /**
    * The settings of the press that made this item, carried like the key.

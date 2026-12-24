@@ -22,6 +22,7 @@ function currentCopy(record: RollRecord): QueuedRoll | null {
   return source ? {
     ...source,
     text: record.item.text,
+    ...(record.item.resolved ? { resolved: record.item.resolved } : {}),
     ...(record.item.submission ? { submission: record.item.submission } : {}),
   } : null;
 }

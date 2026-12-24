@@ -1,12 +1,11 @@
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
-import { hasAiFillTokens, stripCardNotesToken } from '@atelier/shared/ai-fill';
 import { delay, IDLE_BACKPRESSURE_BUDGET_MS, jitterRetryDelayMs, nextBackpressureDelayMs } from '../../api/queueFullRetry';
 import { holdSubmissionUploads, useAtelierStore } from '../../store/atelier';
 import { isAbortError } from '../abort';
 import { UNCERTAIN_SUBMISSION_NOTICE } from '../errorCopy';
 import { markDrainOwned } from '../drainOwnership';
 import { mapWithConcurrency } from '../mapWithConcurrency';
-import { buildPreparationUnits, filledItem, prepareBatch, prepareItem } from './prepare';
+import { buildPreparationUnits, filledItem, hasFill, prepareBatch, prepareItem } from './prepare';
 import {
   carryFill,
   invalidateRecords,
@@ -244,7 +243,11 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
           ? { ...r, submission: ctx.defaultSubmission }
           : r;
         return {
-          item: { key: roll.id, text: roll.text, provenance: roll.provenance, ...(roll.submission ? { submission: roll.submission } : {}) },
+          item: {
+            key: roll.id, text: roll.text, provenance: roll.provenance,
+            ...(roll.resolved ? { resolved: roll.resolved } : {}),
+            ...(roll.submission ? { submission: roll.submission } : {}),
+          },
           sourceRoll: roll,
         };
       });
@@ -256,7 +259,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
         // Take a local fill as a real roll in its press position. Its
         // in-flight copy then follows the same carry/restore/settle lifecycle
         // as its neighbours, including while it waits for an earlier POST.
-        const sourceRoll = pendingHead.submission?.queueAiFill && hasAiFillTokens(stripCardNotesToken(pendingHead.text))
+        const sourceRoll = pendingHead.submission?.queueAiFill && hasFill(pendingHead)
           ? composerRoll(pendingHead) : null;
         passItems.splice(headAt, 0, { item: pendingHead, sourceRoll });
         if (sourceRoll) pendingHead = null;
@@ -375,13 +378,18 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
             // Update that copy in place, preserving its original queue order.
             if (record.phase === 'restored' && store().queueEpoch === pumpEpoch) {
               store().setDraft({ rollQueue: store().draft.rollQueue.map((roll) => roll.id === item.key
-                ? { ...roll, text: item.text, ...(record.item.submission ? { submission: record.item.submission } : {}) }
+                ? {
+                  ...roll, text: item.text,
+                  ...(item.resolved ? { resolved: item.resolved } : {}),
+                  ...(record.item.submission ? { submission: record.item.submission } : {}),
+                }
                 : roll) });
             }
             if (record.source === null) {
               if (store().queueEpoch === pumpEpoch) {
                 const roll = {
                   id: item.key, text: item.text, seed: request.seed ?? 1, source: 'composer',
+                  ...(item.resolved ? { resolved: item.resolved } : {}),
                   ...(item.provenance ? { provenance: item.provenance } : {}),
                   ...(record.item.submission ? { submission: record.item.submission } : {}),
                 } as const;

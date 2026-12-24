@@ -1,0 +1,196 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { AiFillBatchItem, GenerateRequest, Model, PromptLibraryResponse } from '@atelier/shared';
+import { ApiError } from '../api/client';
+import { loadRollQueue, setRollQueueScope } from '../lib/rollQueuePersist';
+import { resolveSentence } from '../lib/sentence';
+import { rollFromPins } from '../lib/wordLocks';
+import { initialAtelierState, useAtelierStore } from '../store/atelier';
+import { useRollQueueSubmit } from './useRollQueueSubmit';
+
+const model = { id: 'sun', name: 'Sun', pool: 'shared', backend: 'cloud' } as unknown as Model;
+const stamp = { sortOrder: 0, createdAt: 0, updatedAt: 0 };
+const normal = 'Over the hills, {{var::weather}}';
+const nested = '{{var::weather}}';
+const state = useAtelierStore.getState;
+const realFetch = globalThis.fetch;
+const fills: AiFillBatchItem[][] = [];
+const rewrites: string[] = [];
+const filled = (item: AiFillBatchItem) => ({ prompt: item.staticSegments.join('sunset'), fills: ['sunset'] });
+const sse = (event: string, value: unknown) => 'event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n';
+
+beforeEach(() => {
+  useAtelierStore.setState(initialAtelierState, true);
+  setRollQueueScope(crypto.randomUUID());
+  fills.length = 0;
+  rewrites.length = 0;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const body = typeof init?.body === 'string' ? init.body : '{}';
+    const response = (text: string) => Promise.resolve(new Response(text, { headers: { 'Content-Type': 'text/event-stream' } }));
+    if (url.includes('/enhance-prompt')) {
+      const { prompt } = JSON.parse(body) as { prompt: string };
+      rewrites.push(prompt);
+      return response(sse('delta', { text: 'Paint ' + prompt }) + sse('done', {}));
+    }
+    if (url.includes('/prompts/ai-fill/batch')) {
+      const { items } = JSON.parse(body) as { items: AiFillBatchItem[] };
+      fills.push(items);
+      return response(sse('result', { items: items.map(item => ({ ok: true, ...filled(item) })) }));
+    }
+    if (!url.includes('/prompts/ai-fill')) return Promise.reject(new Error('Unexpected request'));
+    const item = JSON.parse(body) as AiFillBatchItem;
+    fills.push([item]);
+    return response(sse('result', filled(item)));
+  }) as typeof fetch;
+});
+afterEach(() => { globalThis.fetch = realFetch; });
+
+function mount(body = normal, opts: {
+  literal?: boolean;
+  pending?: boolean;
+  model?: Model;
+  post?: (req: GenerateRequest) => Promise<void>;
+} = {}) {
+  const library: PromptLibraryResponse = {
+    templates: [{ ...stamp, id: 'tid', name: 'weather', body }], dimensions: [],
+    variableLists: [{
+      ...stamp, id: 'list', name: 'weather',
+      options: Array.from({ length: opts.literal ? 1 : 24 }, (_, i) => ({
+        id: 'o-' + String(i), listId: 'list', tagIds: [], weight: 1, sortOrder: i,
+        value: opts.literal ? nested : 'sky ' + String(i),
+      })),
+    }],
+  };
+  state().setDraft({ prompt: body, roll: rollFromPins(body, 'tid', 10, {}) });
+  const requests: GenerateRequest[] = [];
+  const toasts: string[] = [];
+  const hook = renderHook(() => useRollQueueSubmit({
+    effectiveModel: opts.model ?? model, effectiveRatio: '1:1', effectiveDuration: undefined,
+    generate: req => { requests.push(req); return opts.post?.(req) ?? Promise.resolve(); },
+    fireGenerate: () => { throw new Error('Unexpected BYOK'); },
+    setComposerExpanded: () => undefined,
+    addToast: text => { toasts.push(text); return ''; },
+    library: opts.pending ? undefined : library, libraryPending: !!opts.pending,
+  }));
+  function shown() {
+    const { roll } = state().draft;
+    if (!roll) throw new Error('Missing roll');
+    return { roll, body, sentence: resolveSentence(body, library, roll) };
+  }
+  function press(enhance = false) {
+    const atPress = shown();
+    hook.result.current.submitSentence(atPress, enhance);
+    return atPress.sentence.text;
+  }
+  return { ...hook, shown, press, requests, toasts };
+}
+
+test('ten synchronous presses use the ten displayed sentences and the same locked image seed', async () => {
+  const h = mount();
+  state().setPickerSeed(87);
+  state().setPickerLockSeed(true);
+  const seen: string[] = [];
+  act(() => { for (let i = 0; i < 10; i++) seen.push(h.press()); });
+  expect(new Set(seen).size).toBe(10);
+  await waitFor(() => { expect(h.requests).toHaveLength(10); });
+  expect(h.requests.map(r => r.prompt)).toEqual(seen);
+  expect(h.requests.every(r => r.seed === 87 && r.provenance?.templateId === 'tid')).toBe(true);
+  expect(new Set(h.requests.map(r => r.idempotencyKey)).size).toBe(10);
+  expect(state().draft.prompt).toBe(normal);
+});
+
+test('literal grammar in values survives ordinary and enhanced presses', async () => {
+  const h = mount(normal, { literal: true });
+  act(() => { h.press(); h.press(true); });
+  await waitFor(() => { expect(h.requests).toHaveLength(2); });
+  expect(h.requests.map(r => r.prompt)).toEqual([normal, 'Paint ' + normal]);
+  expect(rewrites).toEqual([normal]);
+  expect(fills).toEqual([]);
+});
+
+test('coalescing fills only explicit instructions and never reads the changed draft', async () => {
+  const h = mount(normal + ' at {{ai-fill: time}}', { literal: true });
+  act(() => { h.press(); h.press(); state().setDraft({ prompt: 'unrelated' }); });
+  await waitFor(() => { expect(h.requests).toHaveLength(2); });
+  expect(fills).toHaveLength(1);
+  expect(fills[0]).toHaveLength(2);
+  for (const item of fills[0] ?? []) {
+    expect(item.instructions).toEqual(['time']);
+    expect(item.staticSegments).toEqual([normal + ' at ', '']);
+  }
+  expect(h.requests.map(r => r.prompt)).toEqual([normal + ' at sunset', normal + ' at sunset']);
+});
+
+test('a loading library blocks the press without changing the displayed roll', () => {
+  const h = mount(normal, { pending: true });
+  const before = h.shown();
+  act(() => { h.press(); });
+  expect(h.requests).toHaveLength(0);
+  expect(state().draft.roll).toBe(before.roll);
+  expect(h.toasts.join(' ')).toContain('still loading');
+});
+
+test('capacity requeue, Stop, restore and Resume retain the frozen fill and key', async () => {
+  const h = mount(normal + ' at {{ai-fill: time}}', {
+    literal: true, model: { ...model, pool: 'local' },
+    post: () => Promise.reject(new ApiError(429, 'queue full', { code: 'QUEUE_FULL', retry_after_seconds: 30 })),
+  });
+  act(() => { h.press(); });
+  await waitFor(() => { expect(state().draft.rollQueue).toHaveLength(1); });
+  act(() => { h.result.current.stopDraining(); });
+  h.unmount();
+  const saved = loadRollQueue();
+  expect(saved).toHaveLength(1);
+  expect(saved[0]?.resolved).toEqual({ instructions: ['time'], staticSegments: [normal + ' at ', ''] });
+  useAtelierStore.setState(initialAtelierState, true);
+  const resumed = mount('', { model: { ...model, pool: 'local' } });
+  state().setDraft({ rollQueue: saved });
+  act(() => { resumed.result.current.submitDraft(); });
+  await waitFor(() => { expect(resumed.requests).toHaveLength(1); });
+  expect(resumed.requests[0]).toEqual(h.requests[0]);
+  expect(resumed.requests[0]?.aiFill?.staticSegments).toEqual([normal + ' at ', '']);
+  expect(resumed.requests[0]?.idempotencyKey).toBe(saved[0]?.id);
+  expect(fills).toEqual([]);
+});
+
+for (const family of ['moss', 'ideogram'] as const) {
+  test(family + ' uses a layout exactly once when its frozen words roll on', async () => {
+    const target = { ...model, mossLayout: family === 'moss', ideogramLayout: family === 'ideogram' };
+    const h = mount(normal, { model: target });
+    const first = h.shown().sentence.text;
+    const common = { prompt: first, modelId: target.id, ratio: '1:1' as const };
+    const caption = JSON.stringify({ high_level_description: first });
+    state().setDraft(family === 'moss' ? {
+      moss: { ...common, options: { mode: 'layout', plan: {
+        version: 1, canvas: 'single', summary: first, subjects: [],
+        items: [{ label: 'object', caption: 'cloud', bbox: [25, 30, 475, 970] }],
+      } } },
+    } : {
+      ideogram: { ...common, references: [], options: { mode: 'auto', caption } },
+    });
+    act(() => { h.press(); h.press(); });
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    expect(h.requests[0]?.prompt).toBe(first);
+    expect(h.requests[1]?.prompt).not.toBe(first);
+    if (family === 'moss') {
+      expect(h.requests[0]?.moss?.plan?.summary).toBe(first);
+      expect(h.requests[1]?.moss?.plan).toBeUndefined();
+    } else {
+      expect(h.requests[0]?.ideogram?.caption).toBe(caption);
+      expect(h.requests[1]?.ideogram?.caption).toBeUndefined();
+    }
+  });
+}
+
+test('a past batch targets its own model, count and ratio before the previous draft can rerender', async () => {
+  const h = mount();
+  const shown = h.shown();
+  const target = { model: { ...model, id: 'alternate' }, ratio: '4:5' as const, duration: undefined };
+  act(() => {
+    state().setDraft({ modelId: target.model.id, count: 3, ratio: '4:5' });
+    h.result.current.submitSentence(shown, false, target);
+  });
+  await waitFor(() => { expect(h.requests).toHaveLength(1); });
+  expect(h.requests[0]).toMatchObject({ modelId: target.model.id, prompt: shown.sentence.text, ratio: '4:5', count: 3 });
+});

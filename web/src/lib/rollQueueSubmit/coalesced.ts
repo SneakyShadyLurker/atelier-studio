@@ -9,6 +9,7 @@ import type { AiFillRequestBuild } from '../resolveAiFillItem';
 import { admitPrepared, turnOrAbort, type AdmissionContext } from './orderedSubmission';
 import {
   buildAiFillWithWarnings,
+  withFilledText,
   executeAiFillBatch,
   failedBatchItem,
   finishItem,
@@ -143,7 +144,7 @@ export async function runCoalescedFlush(
       for (const buffered of items) {
         const build = ctx.library !== undefined
           ? buildAiFillWithWarnings(
-            buffered.item.text,
+            buffered.item,
             ctx.library,
             itemModelId(flushCtx, buffered.item),
             ctx.addToast,
@@ -202,7 +203,7 @@ export async function runCoalescedFlush(
               complete(entry.buffered, failure);
             }
           } else {
-            const finished = await finishItem(itemCtx, { ...entry.buffered.item, text: outcome.prompt }, null);
+            const finished = await finishItem(itemCtx, withFilledText(entry.buffered.item, outcome.prompt), null);
             // Quota from the rewrite stops the flush, as quota from a fill does.
             if (finished !== null && 'preserve' in finished) fast.quotaStopped = true;
             complete(entry.buffered, finished);

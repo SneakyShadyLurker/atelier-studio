@@ -12,7 +12,6 @@ import { TabStrip } from '../TabStrip';
 import ProvidersTab from './ProvidersTab';
 import SharedSetup from './SharedSetup';
 import YourPicks, { NoTextModelState } from './YourPicks';
-import { SentenceLook } from './look';
 import styles from './index.module.css';
 
 const TABS: readonly { readonly id: TextModelsTab; readonly label: string }[] = [
@@ -27,7 +26,6 @@ function defaultTab(providers: readonly AdminProvider[]): TextModelsTab {
 }
 
 interface TextModelsProps {
-  readonly zoetrope?: boolean;
   readonly onBack: () => void;
 }
 
@@ -35,7 +33,7 @@ interface TextModelsProps {
  * Text models for every signed-in person: a text admin sees Shared setup,
  * Your picks and Providers as tabs; everyone else sees Your picks alone.
  */
-export default function TextModels({ onBack, zoetrope = false }: TextModelsProps) {
+export default function TextModels({ onBack }: TextModelsProps) {
   const headingId = useId();
   const tabIdBase = useId();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -130,7 +128,7 @@ export default function TextModels({ onBack, zoetrope = false }: TextModelsProps
           ) : null}
         </ManagedViewHeader>
       </div>
-      <SentenceLook value={zoetrope}>{content}</SentenceLook>
+      {content}
     </section>
   );
 }

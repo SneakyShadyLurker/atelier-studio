@@ -1,6 +1,6 @@
 import type { VariableList } from '@atelier/shared';
 import type { AxisEvaluation } from '../../lib/promptResolver';
-import type { ReactNode, Ref, RefObject } from 'react';
+import type { Ref, RefObject } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useExitTransition } from '../../hooks/useExitTransition';
@@ -14,21 +14,13 @@ import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
 import { runWhenReachable } from '../../lib/focus';
 import { I } from '../icons/I';
 import anchors from '../../styles/anchors.module.css';
-import surface from '../../styles/surface.module.css';
 import styles from './index.module.css';
 
 interface AxisDropdownProps {
   open: boolean;
   onClose: () => void;
   label: string;
-  anchorRef: RefObject<HTMLElement | null>;
-  word?: {
-    readonly inline?: boolean;
-    readonly locked: boolean;
-    readonly initialFilter: string;
-    readonly actions: ReactNode;
-    readonly panelClass: string;
-  };
+  anchorRef: RefObject<HTMLButtonElement | null>;
   evaluations: readonly AxisEvaluation[];
   currentPin: string | undefined;
   lists: readonly VariableList[];
@@ -48,20 +40,18 @@ export default function AxisDropdown({
   label,
   anchorRef,
   evaluations,
-  word,
   currentPin,
   lists,
   menuRootRef,
   onPickRandom,
   onPickOption,
 }: AxisDropdownProps) {
-  const useSheet = useIsPromptPickerSheet();
-  const isSheet = useSheet && !word;
+  const isSheet = useIsPromptPickerSheet();
   const titleId = useId();
   const filterId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const filterRef = useRef<HTMLInputElement | null>(null);
-  const [query, setQuery] = useState(word?.initialFilter ?? '');
+  const [query, setQuery] = useState('');
   const outsideRefs = [panelRef, anchorRef];
   // Dismissals (Escape, outside pointer, the close button, the sheet scrim,
   // a platform close) play the shared exit before the parent unmounts the
@@ -75,7 +65,7 @@ export default function AxisDropdown({
     ? evaluations.filter((evaluation) => evaluation.option.value.toLowerCase().includes(needle))
     : evaluations;
   const focusableEvaluations = filtered.filter((evaluation) => evaluation.admissible);
-  const randomActive = word ? word.locked : currentPin === undefined;
+  const randomActive = currentPin === undefined;
   const activeOptionIndex = focusableEvaluations.findIndex((evaluation) => evaluation.option.id === currentPin);
   const { setRowRef: setMenuRowRef, onKeyDown: onMenuKeyDown, focusAt: focusMenuAt } = useRovingTabIndex<HTMLButtonElement>(
     1 + focusableEvaluations.length,
@@ -84,12 +74,13 @@ export default function AxisDropdown({
 
   // The sheet/popover branches below replace the panel node on a layout
   // switch; the key moves the trap and the toast host onto the current one.
-  const inline = word?.inline === true;
-  useFocusTrap(panelRef, { active: open, returnFocusTo: anchorRef, containerKey: isSheet, preserveOutsideFocus: inline });
+  useFocusTrap(panelRef, { active: open, returnFocusTo: anchorRef, containerKey: isSheet });
+  // A nested custom trap above the picker: feedback raised while it is open
+  // must render inside it, and closing it hands the toast back to the picker
+  // panel below.
+  const bindToastHost = useModalToastHost({ active: open, toastHostRef: panelRef, containerKey: isSheet });
   // Sheet mode owns a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.
-  // Inline choices leave the Library visible. A scroll can start outside
-  // the dialog and must leave the filter intact until a tap completes.
   // Pointing at another axis trigger hands over at once, as before exits
   // existed: an exiting menu that outlives the next one's mount would steal
   // its focus on unmount and clear the picker's shared axis-menu ref.
@@ -97,7 +88,7 @@ export default function AxisDropdown({
     const target = event.target;
     if (target instanceof Element && target.closest('[data-axis-trigger]')) onClose();
     else requestClose();
-  }, { enabled: open && !isSheet, event: inline ? 'click' : 'pointerdown' });
+  }, { enabled: open && !isSheet });
   useNestedDialogEscape(open, requestClose);
 
   // Filtering is the keyboard-first path to a value, so a pointer device gets
@@ -126,21 +117,17 @@ export default function AxisDropdown({
     onNativeClose: requestClose,
   });
 
-  // Move active notices only after showPopover. A hidden popover
-  // cancels their CSS animations and replays the entrance when it opens.
-  const bindToastHost = useModalToastHost({ active: open, toastHostRef: panelRef, containerKey: isSheet });
-
   if (!open) return null;
 
   const panel = (
     <div
       ref={bindToastHost}
       data-axis-menu="true"
-      className={`${styles.menuPanel} ${word ? `${surface.fade} ${word.panelClass}` : isSheet ? styles.menuSheet : `${styles.menuPopover} ${anchors.panel}`}`}
+      className={`${styles.menuPanel} ${isSheet ? styles.menuSheet : `${styles.menuPopover} ${anchors.panel}`}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      data-anchor-place={isSheet || word ? undefined : 'below-start'}
+      data-anchor-place={isSheet ? undefined : 'below-start'}
       {...popoverProps}
       {...closingProps}
       onKeyDown={(event) => {
@@ -171,7 +158,6 @@ export default function AxisDropdown({
         value={query}
         onChange={(event) => { setQuery(event.target.value); }}
       />
-      {word?.actions}
       <ul className={styles.menuList} role="list">
         <li>
           <button
@@ -181,8 +167,8 @@ export default function AxisDropdown({
             aria-pressed={randomActive}
             onClick={onPickRandom}
           >
-            {word ? <I.lock /> : <I.dice />}
-            <span className={styles.menuName}>{word ? word.locked ? 'Unlock' : 'Lock' : 'Random'}</span>
+            <I.dice />
+            <span className={styles.menuName}>Random</span>
             {randomActive ? <span className={styles.menuCheck}><I.check /></span> : null}
           </button>
         </li>

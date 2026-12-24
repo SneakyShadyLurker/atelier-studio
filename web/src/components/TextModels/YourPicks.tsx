@@ -20,8 +20,6 @@ import {
 } from '../../lib/textModelPick';
 import ChipSelect from '../Composer/ChipSelect';
 import { ErrorState, LoadingState, StateView } from '../StateView';
-import { useContext } from 'react';
-import { SentenceLook } from './look';
 import { ChipText, FeatureGroup, FeaturePanel, FeatureRow } from './FeatureRow';
 import styles from './index.module.css';
 
@@ -87,7 +85,6 @@ function WritersNote({ data, imageModels }: WritersNoteProps) {
 
 /** The signed-in person's own model and effort per feature. */
 export default function YourPicks({ admin, onGoToProviders }: NoTextModelStateProps) {
-  const sentence = useContext(SentenceLook);
   const settings = useTextModels();
   const setPick = useSetTaskPick();
   const saving = usePendingTaskPicks();
@@ -185,7 +182,7 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
     const effortDisplay = effortChipLabel(effort);
     const rowSaving = saving.has(task);
     const title = picked?.displayName ?? inheritedName;
-    const effortSlot = sentence && activePick === undefined ? null : activePick?.reasoningLevels.length === 0 ? (
+    const effortSlot = activePick?.reasoningLevels.length === 0 ? (
       <p className={styles.effortFixed}>{EFFORT_FIXED_LABEL}</p>
     ) : (
       <span
@@ -207,7 +204,6 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
     return (
       <FeatureRow
         key={task}
-        personal
         label={label}
         description={TEXT_TASK_DESCRIPTIONS[task]}
         note={offlinePick && picked !== undefined ? (
@@ -239,8 +235,7 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
         <WritersNote data={data} imageModels={snapshot.imageModels} />
         <FeaturePanel
           label="Your picks"
-          note={sentence ? 'Your choices apply only to you. Other features inherit the shared setup.'
-            : 'Pick a model for a feature to use it instead of the shared one. A feature you leave alone follows the shared setup, shown with ↳.'}
+          note="Pick a model for a feature to use it instead of the shared one. A feature you leave alone follows the shared setup, shown with ↳."
         >
           {groups.map((group) => (
             <FeatureGroup key={group.id} label={group.label}>

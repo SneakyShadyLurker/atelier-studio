@@ -463,7 +463,7 @@ describe('App submitDraft fan-out', () => {
     const resolvers: (() => void)[] = [];
     // As the real generate does: the server accepts the batch, then streams it.
     generateMock.mockImplementation((_request, options) => {
-      queueMicrotask(() => { options?.onAccepted?.('accepted-batch', null); });
+      queueMicrotask(() => { options?.onAccepted?.('accepted-batch'); });
       return new Promise<undefined>((resolve) => {
         resolvers.push(() => { resolve(undefined); });
       });
@@ -511,7 +511,7 @@ describe('App submitDraft fan-out', () => {
     const resolvers: (() => void)[] = [];
     // As the real generate does: the server accepts the batch, then streams it.
     generateMock.mockImplementation((_request, options) => {
-      queueMicrotask(() => { options?.onAccepted?.('accepted-batch', null); });
+      queueMicrotask(() => { options?.onAccepted?.('accepted-batch'); });
       return new Promise<undefined>((resolve) => {
         resolvers.push(() => { resolve(undefined); });
       });

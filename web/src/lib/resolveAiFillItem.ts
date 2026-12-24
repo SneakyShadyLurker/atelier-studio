@@ -1,4 +1,3 @@
-import type { FrozenRoll } from './commitRoll';
 import type { AiFillRequest } from '@atelier/shared';
 import {
   hasAiFillTokens,
@@ -40,13 +39,7 @@ export function buildAiFillRequest(
   // Only the Prompt Library "Simulate" preview sets this; it routes the fill to
   // the simulate text model server-side. The Generate path leaves it false.
   simulate = false,
-  resolved?: FrozenRoll,
 ): AiFillRequestBuild | null {
-  if (resolved === true) return null;
-  if (resolved) return {
-    request: { ...resolved, modelId, ...(simulate ? { simulate: true } : {}) },
-    warnings: [],
-  };
   const stripped = stripCardNotesToken(text);
   if (!hasAiFillTokens(stripped)) return null;
   try {

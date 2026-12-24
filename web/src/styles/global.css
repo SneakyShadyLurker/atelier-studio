@@ -1,7 +1,5 @@
 @import './tokens.css';
 @import './motion.css';
-@import './zoetrope/tokens.css';
-@import './zoetrope/building.css';
 
 * {
   box-sizing: border-box;
@@ -506,13 +504,4 @@ div[data-toast-host='contained'] {
   .railActiveBar::before {
     width: 4px;
   }
-}
-
-:root[data-ui='zoetrope'] :is(button, a, [role='button'], [role='switch']):focus-visible {
-  outline-offset: var(--ring-offset, 3px);
-}
-
-:root[data-ui='zoetrope'] [data-tip-label] {
-  font-size: var(--text-sm);
-  padding: 6px 10px;
 }

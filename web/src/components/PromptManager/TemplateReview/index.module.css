@@ -485,34 +485,3 @@
     transition: none;
   }
 }
-
-:global(:root[data-ui='zoetrope']) .sheet {
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-}
-
-:global(:root[data-ui='zoetrope']) .ins,
-:global(:root[data-ui='zoetrope']) .del {
-  background: transparent;
-  border-radius: 0;
-  box-shadow: none;
-  color: var(--ink);
-}
-
-:global(:root[data-ui='zoetrope']) .ins {
-  font-weight: 750;
-  text-decoration: underline;
-  text-underline-offset: 0.16em;
-}
-
-:global(:root[data-ui='zoetrope']) .del,
-:global(:root[data-ui='zoetrope']) .change[data-decision='rejected'] .ins {
-  color: var(--ink-2);
-  text-decoration: line-through;
-}
-
-:global(:root[data-ui='zoetrope']) .change[data-decision='rejected'] .del {
-  color: var(--ink);
-  text-decoration: none;
-}

@@ -1,11 +1,6 @@
 # Native anchor positioning and popovers
 
-The picker, sidebar and floating Composer below belong to Classic.
-The default [Zoetrope](./plans/zoetrope.md) view uses the top bar, desk and
-Prompt Library. Shared controls and the Line up feed still use the anchor
-rules below.
-
-Every element-anchored overlay in this inventory is placed by the browser's CSS anchor positioning. Eligible surfaces use native top-layer popovers; the picker, chip choices and the BatchPrompt card preserve the page's stacking order. Overlay placement never measures an anchor, computes a popup coordinate, or listens to scroll and resize to re-place a popup. This page records relationships, layers, CSS geometry, fallbacks, remaining layout measurements and browser evidence.
+Every element-anchored overlay in the web client is placed by the browser's CSS anchor positioning. Eligible surfaces use native top-layer popovers; the picker, chip choices and the BatchPrompt card preserve the page's stacking order. Overlay placement never measures an anchor, computes a popup coordinate, or listens to scroll and resize to re-place a popup. This page records relationships, layers, CSS geometry, fallbacks, remaining layout measurements and browser evidence.
 
 Verification: the real-browser lane (`bun run --cwd web test:browser`) runs the native-anchor matrix in Chromium and WebKit with native geometry exercised in both. Its first case records browser versions, user agents and feature reports as annotations and `[native-anchors]` console lines. Phone checks use browser emulation; they do not prove physical-device software-keyboard behavior, and the visual-viewport and keyboard-inset regressions stay in the unit lane. Vite's `es2022` target transforms syntax and supplies no CSS anchor polyfill, so native CSS support is established by the browser lane, separately from the build target.
 

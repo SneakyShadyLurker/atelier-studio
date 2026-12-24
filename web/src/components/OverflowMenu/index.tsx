@@ -19,8 +19,6 @@ export interface OverflowMenuItem<TAction extends string> {
   readonly danger?: boolean;
   /** The row opens a follow-up surface (e.g. Move). */
   readonly chevron?: boolean;
-  readonly checked?: boolean;
-  readonly count?: number;
 }
 
 export interface OverflowMenuGroup<TAction extends string> {
@@ -37,8 +35,6 @@ interface OverflowMenuProps<TAction extends string> {
   readonly open: boolean;
   /** Non-empty groups, in display order. */
   readonly groups: readonly OverflowMenuGroup<TAction>[];
-  readonly navigation?: boolean;
-  readonly footer?: ReactNode;
   /** Runs after the menu has closed (via `onClose`) and focus is back on the trigger. */
   readonly onSelect: (action: TAction) => void;
   readonly onClose: () => void;
@@ -50,7 +46,7 @@ interface OverflowMenuProps<TAction extends string> {
  * Owners supply the items; the grammar lives here once.
  */
 export default function OverflowMenu<TAction extends string>({
-  label, anchorRef, open, groups, onSelect, onClose, navigation, footer,
+  label, anchorRef, open, groups, onSelect, onClose,
 }: OverflowMenuProps<TAction>) {
   const isPhone = useIsPhone();
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -62,13 +58,7 @@ export default function OverflowMenu<TAction extends string>({
 
   // Toasts render inside the trapped panel; the phone/desktop branches below
   // replace that node, so both follow the key.
-  // The new frame's main is a skip-link target. WebKit focuses it on a
-  // pointer press, so its deferred restoration could blur a newly opened
-  // name field. Restore it before the trap hands focus back to the trigger.
-  const bindToastHost = useModalChrome({
-    open, onCancel: requestClose, portalRef: portalRootRef, toastHostRef: panelRef,
-    containerKey: isPhone, deferRestore: !navigation,
-  });
+  const bindToastHost = useModalChrome({ open, onCancel: requestClose, portalRef: portalRootRef, toastHostRef: panelRef, containerKey: isPhone });
   useFocusTrap(panelRef, { active: open, returnFocusTo: anchorRef, containerKey: isPhone });
   // Phone renders a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.
@@ -93,7 +83,7 @@ export default function OverflowMenu<TAction extends string>({
   // Roving Arrow/Home/End navigation so the role="menu" honors the ARIA menu
   // keyboard contract (Tab still cycles via the focus trap; Esc closes).
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    focusRovingItem(event, panelRef.current, ':is([role="menuitem"], [role="menuitemradio"])');
+    focusRovingItem(event, panelRef.current, '[role="menuitem"]');
   };
 
   if (!open) return null;
@@ -103,7 +93,6 @@ export default function OverflowMenu<TAction extends string>({
       ref={bindToastHost}
       className={`${styles.panel} ${isPhone ? styles.sheet : `${styles.popover} ${anchors.panel}`}`}
       data-closing={closing ? 'true' : undefined}
-      data-navigation={navigation}
       data-mobile={isPhone ? 'true' : 'false'}
       data-anchor-place={isPhone ? undefined : 'below-end'}
       {...popoverProps}
@@ -126,8 +115,7 @@ export default function OverflowMenu<TAction extends string>({
                 <button
                   key={item.action}
                   type="button"
-                  role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-                  aria-checked={item.checked}
+                  role="menuitem"
                   tabIndex={0}
                   className={styles.row}
                   data-danger={item.danger ? 'true' : undefined}
@@ -136,14 +124,6 @@ export default function OverflowMenu<TAction extends string>({
                     // A dismissed menu keeps focus on its row through the exit
                     // fade; Escape then Enter must not fire the action.
                     if (closing || item.disabled) return;
-                    // Choosing a scope, room or view doesn't open a dialog.
-                    // Keep the updates together so a rapid second selection
-                    // doesn't force React to cancel a preparing view transition.
-                    if (navigation && item.checked !== undefined) {
-                      onClose();
-                      onSelect(item.action);
-                      return;
-                    }
                     // Close first and synchronously: the teardown lifts the
                     // background inert and puts focus back on the trigger, so a
                     // dialog the action opens records the trigger as its opener
@@ -155,7 +135,6 @@ export default function OverflowMenu<TAction extends string>({
                 >
                   <span className={styles.icon} aria-hidden="true">{item.icon}</span>
                   <span className={styles.name}>{item.label}</span>
-                  {item.count !== undefined && <span className={styles.count}>{item.count}</span>}
                   {item.chevron ? <span className={styles.chevron} aria-hidden="true">›</span> : null}
                 </button>
               ))}
@@ -165,7 +144,6 @@ export default function OverflowMenu<TAction extends string>({
         );
       })}
       </div>
-      {footer}
     </div>
   );
 

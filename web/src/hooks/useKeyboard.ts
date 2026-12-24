@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { useAtelierStore } from '../store/atelier';
 import { getAdjacentTile } from './lightboxNav';
 
-export type KeyboardScope = 'lightbox-open' | 'confirm-open' | 'chipselect-open' | 'composer' | 'strip';
+export type KeyboardScope = 'lightbox-open' | 'confirm-open' | 'chipselect-open' | 'composer';
 
 type KeyboardScopedHandler = (event: KeyboardEvent) => void;
 type LightboxBatchResolver = (batchId: string) => Batch | undefined;

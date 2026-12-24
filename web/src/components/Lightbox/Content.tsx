@@ -10,8 +10,6 @@ import { useExtendFromTile } from '../../hooks/useExtendFromTile';
 import { useEditFromTile } from '../../hooks/useEditFromTile';
 import { useImageZoom } from '../../hooks/useImageZoom';
 import { useKeyboardScoped } from '../../hooks/useKeyboard';
-import { tileHandoffs } from '../../hooks/useBatchActions';
-import { TellStoryAction, TileActionButton } from '../tile/ImageTile/TileActions';
 import { getAdjacentTile } from '../../hooks/lightboxNav';
 import { useAtelierStore } from '../../store/atelier';
 import { runWhenReachable } from '../../lib/focus';
@@ -51,10 +49,9 @@ function ReferenceThumb({ uploadId }: { uploadId: string }) {
 /** Arrow-key nudge while zoomed — about a thumb-swipe of travel per press. */
 const KEY_PAN_STEP_PX = 96;
 
-export default function Content({ batch, modelById, deleteVariant, onDownload, onDelete, onTellStory, onCreateCard, master, descriptor, frameHost, requestClose, setActiveRefImageId, cancelRef, onReady }: LightboxContentProps) {
+export default function Content({ batch, modelById, deleteVariant, onDownload, onDelete, master, descriptor, frameHost, requestClose, setActiveRefImageId, cancelRef, onReady }: LightboxContentProps) {
   const { tile, activeIndex, tileCount, activeRefImageId, fullSrc, posterSrc, showingMaster, showingReference, showingVideo, fittedRatio, imageContext } = descriptor;
   const setLightboxTile = useAtelierStore((state) => state.setLightboxTile);
-  const creatingCard = useAtelierStore(state => Boolean(onCreateCard && tile && state.cardPendingTileIds.has(tile.id)));
   const [loadedImage, setLoadedImage] = useState<{ src: string; loaded: boolean; width: number; height: number } | null>(null);
   const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
   const [imageRetry, setImageRetry] = useState(0);
@@ -230,7 +227,6 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
   // never `disabled`: a focused control that becomes disabled drops keyboard
   // focus to <body>.
   const mediaNoun = isVideoMime(tile.mime) ? 'video' : 'image';
-  const handoffs = !showingMaster && !showingReference ? tileHandoffs(batch, tile, i2vModel !== undefined) : null;
   const canAnimate = i2vModel !== undefined && !isVideoMime(tile.mime);
   const canExtend = !showingMaster && canExtendVideoTile(batch, tile, i2vModel !== undefined);
 
@@ -410,16 +406,6 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
           <button className={`${buttons.iconAction} ${styles.animateAction}`} type="button" aria-label="Extend this video" data-tip={extendingTileId === tile.id ? 'Preparing…' : 'Extend'} aria-busy={extendingTileId === tile.id || undefined} aria-disabled={extendingTileId !== null || undefined} onClick={extendFromTile}>
             {extendingTileId === tile.id ? <span className={styles.animateSpinner} aria-hidden="true" /> : <I.extend />}
           </button>
-        )}
-        {handoffs?.story && onTellStory && (
-          <TellStoryAction label={`Tell story from this ${mediaNoun}`} disabled={false}
-            className={`${buttons.iconAction} ${styles.animateAction}`} host={frameHost?.closest('dialog') ?? null}
-            onTellStory={() => onTellStory(tile)} />
-        )}
-        {handoffs?.card && onCreateCard && (
-          <TileActionButton label="Create character card from this image" tip="Character card"
-            className={`${buttons.iconAction} ${styles.animateAction}`} disabled={false}
-            busy={creatingCard} busyTip="Writing card…" icon={<I.card />} onAction={() => onCreateCard(tile)} />
         )}
         {!showingMaster && !showingReference && canEdit && (
           <button className={styles.btn} type="button" aria-label="Edit from this image" aria-busy={editing || undefined} aria-disabled={editing || undefined} onClick={editFromTile}>

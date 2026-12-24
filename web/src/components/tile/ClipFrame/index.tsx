@@ -7,8 +7,6 @@ import { useAtelierStore } from '../../../store/atelier';
 import styles from './index.module.css';
 
 interface ClipFrameProps {
-  /** The strip mounts the preview only for its resting front picture. */
-  front?: boolean;
   src: string;
   poster?: string | undefined;
   /** The video failed to load or decode (its `error` event). */
@@ -45,7 +43,7 @@ export default function ClipFrame({ mediaKey, ...props }: ClipFrameProps) {
   return <ClipMedia key={mediaKey ?? 0} {...props} />;
 }
 
-function ClipMedia({ src, poster, onMediaError, front = false }: Omit<ClipFrameProps, 'mediaKey'>) {
+function ClipMedia({ src, poster, onMediaError }: Omit<ClipFrameProps, 'mediaKey'>) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const reducedMotion = useReducedMotion();
   // The mounted viewer, not the selection: a selection whose batch left the
@@ -90,18 +88,6 @@ function ClipMedia({ src, poster, onMediaError, front = false }: Omit<ClipFrameP
       video.pause();
       video.currentTime = 0;
     }
-    if (front) {
-      wantsPlayRef.current = false;
-      if (reducedMotion) return;
-      const timer = window.setTimeout(() => {
-        wantsPlayRef.current = true;
-        syncFromEffect(false);
-      }, 250);
-      return () => {
-        window.clearTimeout(timer);
-        wantsPlayRef.current = false;
-      };
-    }
     if (reducedMotion || !isTouchViewport()) return;
     if (typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
@@ -116,7 +102,7 @@ function ClipMedia({ src, poster, onMediaError, front = false }: Omit<ClipFrameP
     );
     observer.observe(video);
     return () => { observer.disconnect(); };
-  }, [front, reducedMotion]);
+  }, [reducedMotion]);
 
   const startHoverPlayback = () => {
     if (reducedMotion || isTouchViewport()) return;
@@ -140,8 +126,8 @@ function ClipMedia({ src, poster, onMediaError, front = false }: Omit<ClipFrameP
         loop
         playsInline
         preload="none"
-        onPointerEnter={front ? undefined : startHoverPlayback}
-        onPointerLeave={front ? undefined : stopHoverPlayback}
+        onPointerEnter={startHoverPlayback}
+        onPointerLeave={stopHoverPlayback}
         onPlaying={() => { setPlaying(true); }}
         onPause={() => { setPlaying(false); }}
         onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration); }}

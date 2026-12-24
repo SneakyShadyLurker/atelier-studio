@@ -1,25 +1,29 @@
 import type { Batch, Collection, DoneTile, Model, Tile } from '@atelier/shared';
 import { isVideoMime } from '@atelier/shared';
-import { memo, useEffect, useState, ViewTransition } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, ViewTransition } from 'react';
 import { refImageThumbUrl } from '../../api/uploads';
 import { sequenceMasterUrl } from '../../api/sequences';
-import { captionText } from '../../lib/captionText';
+import { findI2VModel } from '../../lib/i2v';
 import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
 import { sameRows, useMotionSnapshot } from '../../lib/feedMotion';
 import { runWhenReachable } from '../../lib/focus';
 import { announceBatchSettled } from '../../lib/queueLiveAnnouncer';
 import { getRatioDefinition } from '../../lib/ratios';
+import { useTogglePin } from '../../hooks/useTogglePin';
+import { useIsPhone } from '../../hooks/useIsPhone';
 import { useAtelierStore, type AppView } from '../../store/atelier';
 import { I } from '../icons/I';
 import { Meta } from '../Meta';
-import { tileHandoffs, useBatchActions } from '../../hooks/useBatchActions';
-import { BatchPanels } from './BatchPanels';
+import { Review } from '../Moss/Review';
+import BatchOverflowMenu, { hasBatchOverflowItems, type BatchOverflowAction } from '../BatchOverflowMenu';
 import BatchPrompt from './BatchPrompt';
+import MovePopover from '../MovePopover';
 import FailedTile from '../tile/FailedTile';
 import ImageTile from '../tile/ImageTile';
 import TilePlaceholder from '../tile/TilePlaceholder';
 import { RelativeTime } from './RelativeTime';
 import { canExtendVideoTile, isSequenceTail, sequenceChipLabel, storyChipLabel } from '../../lib/videoSequences';
+import { useExtendFromTile } from '../../hooks/useExtendFromTile';
 import buttons from '../../styles/buttons.module.css';
 import { batchSuccessor, focusSuccessor } from '../../lib/focusSuccessor';
 import { createPortal } from 'react-dom';
@@ -54,7 +58,6 @@ interface BatchViewProps {
   readOnlyActions?: boolean;
   onTileAction: (action: TileAction, batch: Batch, tile: Tile) => void;
   onOpenTile: (batch: Batch, tile: DoneTile) => void;
-  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
   // Adds a generated image to the composer as a reference for its source model.
   onEditTile?: TileHandoff | undefined;
   // Hands a still tile off to the composer as an I2V source. Optional: undefined
@@ -94,7 +97,6 @@ interface TileRowProps {
   onExtendTile: TileHandoff;
   onTileAction: (action: TileAction, batch: Batch, tile: Tile) => void;
   onOpenTile: (batch: Batch, tile: DoneTile) => void;
-  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
   onEditTile?: TileHandoff | undefined;
   onAnimateTile?: TileHandoff | undefined;
   onTellStoryTile?: TileHandoff | undefined;
@@ -125,7 +127,6 @@ function TileRowImpl({
   onExtendTile,
   onTileAction,
   onOpenTile,
-  onChoosePicture,
   onEditTile,
   onAnimateTile,
   onTellStoryTile,
@@ -181,7 +182,6 @@ function TileRowImpl({
       />
     );
   }
-  const handoffs = tileHandoffs(batch, tile, i2vAvailable);
   return (
     // The pure gate is shared with Lightbox/menu so standalone/tail semantics
     // cannot drift between the three action surfaces.
@@ -194,19 +194,21 @@ function TileRowImpl({
       seen={seen}
       entered={entered}
       disabled={readOnlyActions}
-      promptPreview={onChoosePicture ? captionText(batch.prompt) ?? batch.prompt : batch.prompt}
+      promptPreview={batch.prompt}
       preview={lastPreview}
       onPreviewDone={() => { setLastPreview(undefined); }}
       videoSrc={inlineVideoSrc}
       canEdit={batchSupportsReferenceImages && onEditTile !== undefined && !isVideoMime(tile.mime)}
       canAnimate={i2vAvailable && onAnimateTile !== undefined && !isVideoMime(tile.mime)}
-      canTellStory={onTellStoryTile !== undefined && handoffs.story}
+      canTellStory={onTellStoryTile !== undefined && (
+        (!isVideoMime(tile.mime) && i2vAvailable)
+        || canExtendVideoTile(batch, tile, i2vAvailable)
+      )}
       canExtend={canExtendVideoTile(batch, tile, i2vAvailable)}
       extending={extendingTileId === tile.id}
-      canCreateCard={onCreateCardTile !== undefined && handoffs.card}
+      canCreateCard={onCreateCardTile !== undefined && !isVideoMime(tile.mime)}
       creatingCard={resolvedCreatingCard}
       onOpen={() => { onOpenTile(batch, tile); }}
-      onChoose={onChoosePicture ? () => { onChoosePicture(batch, tile); } : undefined}
       onDownload={() => { onTileAction('download', batch, tile); }}
       onDelete={() => { onTileAction('delete', batch, tile); }}
       onEdit={onEditTile ? () => onEditTile(batch, tile) : undefined}
@@ -232,24 +234,66 @@ function batchKeptShape(shown: Batch, live: Batch): boolean {
   return shown.pinned === live.pinned && sameRows(shown.tiles, live.tiles);
 }
 
-function BatchView({ batch: liveBatch, modelById, activeView, currentCollection, isAboveFold = false, isFirstBatch = false, seen = false, onBatchAction, promptsEnabled, readOnlyActions = false, onTileAction, onOpenTile, onChoosePicture, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, q }: BatchViewProps) {
+function BatchView({ batch: liveBatch, modelById, activeView, currentCollection, isAboveFold = false, isFirstBatch = false, seen = false, onBatchAction, promptsEnabled, readOnlyActions = false, onTileAction, onOpenTile, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, q }: BatchViewProps) {
   // One render snapshot for the whole batch: header, tiles and every handler
   // read it, so they never disagree. A tile leaving or coming back, or the
   // pin changing, commits in a Transition, which is what lets the boundaries
   // below animate; a tile changing in place (progress, a finished image, the
   // batch's status) commits at once, with no view transition (lib/feedMotion).
   const batch = useMotionSnapshot(liveBatch, batchKeptShape);
-  const actions = useBatchActions({ batch, activeView, q, modelById, promptsEnabled, onBatchAction });
-  const {
-    moveOpen, moveBtnRef, openMove, moreOpen, setMoreOpen, moreBtnRef, moreFocusRef, bindMoreButton,
-    promptOpen, setPromptOpen, setPromptTruncated, togglePin, pinFocusHandoffRef, isPhone, hasMoreItems,
-    batchModel, i2vAvailable, extendingTileId, handleExtendTile,
-  } = actions;
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // The header prompt is cut off (BatchPrompt measures it), so the More menu
+  // offers its full text; the card itself opens only from that item.
+  const [promptTruncated, setPromptTruncated] = useState(false);
+  const [promptOpen, setPromptOpen] = useState(false);
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moveBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moreFocusRef = useRef<HTMLElement | null>(null);
+  const pinFocusHandoffRef = useRef(false);
+  const bindMoreButton = useCallback((element: HTMLButtonElement | null) => {
+    moreBtnRef.current = element;
+    if (!element) return;
+    return () => {
+      moreBtnRef.current = null;
+      const owner = moreFocusRef.current;
+      const active = document.activeElement;
+      if (!owner || (active !== owner && active !== document.body && active !== null)) return;
+      // Selection closes the menu before its optimistic patch removes More.
+      // Ref cleanup sees that later removal as well as availability changes.
+      const target = moveBtnRef.current;
+      runWhenReachable(() => {
+        const current = document.activeElement;
+        if (owner.isConnected || (current !== document.body && current?.isConnected)) return;
+        if (target && !target.disabled) target.focus({ preventScroll: true });
+      }, target);
+    };
+  }, []);
+  // MovePopover anchors (and returns focus) to whichever trigger opened it —
+  // the collection token in the meta row or the persistent Move icon.
+  const moveAnchorRef = useRef<HTMLButtonElement | null>(null);
+  const isPhone = useIsPhone();
+  const togglePin = useTogglePin({ activeView, q });
+  const { pendingTileId: extendingTileId, extendFromTile } = useExtendFromTile();
   const ratio = getRatioDefinition(batch.ratio);
   const aspectRatio = `${ratio.w} / ${ratio.h}`;
+  const batchModel = modelById.get(batch.modelId);
   const modelName = batchModel?.name ?? batch.modelLabel;
-  const promptLabel = (onChoosePicture && captionText(batch.prompt)) ?? batchPromptLabel(batch);
+  const promptLabel = batchPromptLabel(batch);
   const headingPrompt = promptLabel.length > 80 ? `${promptLabel.slice(0, 77)}…` : promptLabel;
+  // Any registered image→video model makes the Animate action eligible (it is
+  // hidden on tiles that are already video). Derived from the same model map
+  // the header reads, so it costs nothing extra and stays memo-stable.
+  const i2vModel = findI2VModel(modelById.values());
+  const i2vAvailable = i2vModel !== undefined;
+  const ideogramReview = batch.ideogram !== undefined || batchModel?.ideogramLayout === true;
+  const mossReview = (ideogramReview || batch.moss !== undefined || batchModel?.mossLayout !== undefined || batchModel?.requiresReferenceImages === true)
+    && batch.status === 'done' && batch.tiles.some((tile) => tile.status === 'done');
+  const hasMoreItems = hasBatchOverflowItems({ batch, mossReview, promptsEnabled, i2vAvailable, promptTruncated, isPhone });
+  // Losing the last canonical item dismisses the existing menu through its
+  // ordinary exit lifecycle, and cannot leave a latent open state behind.
+  if (moreOpen && !hasMoreItems) setMoreOpen(false);
   const batchIsVideo = batchModel?.outputsVideo === true;
   const sequenceLabel = sequenceChipLabel(batch);
   const storyLabel = storyChipLabel(batch);
@@ -257,6 +301,11 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
   const inlineVideoSrc = masterReadyOnTail && batch.sequence
     ? sequenceMasterUrl(batch.sequence.id)
     : undefined;
+  const handleExtendTile = (sourceBatch: Batch, tile: DoneTile) => (
+    i2vModel
+      ? extendFromTile(sourceBatch, tile, i2vModel, { focusMotion: true })
+      : Promise.resolve(false)
+  );
   // One aggregated batch-level status for screen readers — the tile layers are
   // decorative (aria-hidden), so without this a non-sighted user gets no signal
   // that generation started, progressed, or finished. aria-live only announces
@@ -296,8 +345,49 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
     if (settledHere) announceBatchSettled(batch.id, done, failed);
   }, [settledHere, batch.id, done, failed]);
   const moveLabel = `${currentCollection?.name ?? 'collection'}, move to collection`;
+  const openMove = (anchor: HTMLButtonElement | null) => {
+    moveAnchorRef.current = anchor ?? moveBtnRef.current;
+    // Touch activation can leave focus on the page. Give both canonical
+    // overlay owners the actual invoker before they capture restore focus.
+    moveAnchorRef.current?.focus();
+    setMoreOpen(false);
+    setMoveOpen(true);
+  };
+  const onOverflowSelect = (action: BatchOverflowAction) => {
+    if (action === 'move') { openMove(moveBtnRef.current); return; }
+    if (action === 'reviewMoss') {
+      setMoreOpen(false);
+      setReviewOpen(true);
+      return;
+    }
+    if (action === 'showPrompt') {
+      setMoreOpen(false);
+      setPromptOpen(true);
+      return;
+    }
+    if (action === 'pin') {
+      // The canonical chrome's deferred restore was queued when the menu
+      // closed. A focus move made before it runs must keep its destination.
+      pinFocusHandoffRef.current = true;
+      runWhenReachable(() => { pinFocusHandoffRef.current = false; });
+      togglePin.mutate({ batchId: batch.id, pinned: true });
+      setMoreOpen(false);
+      return;
+    }
+    if (action === 'extendSequence') {
+      const tailVideo = batch.tiles.find((tile): tile is DoneTile =>
+        canExtendVideoTile(batch, tile, i2vModel !== undefined));
+      setMoreOpen(false);
+      if (tailVideo) void handleExtendTile(batch, tailVideo);
+      return;
+    }
+    onBatchAction(action, batch);
+    setMoreOpen(false);
+  };
 
-  const heading = (
+  return (
+    <section className={styles.batch} data-batch-id={batch.id} data-first={isFirstBatch ? 'true' : undefined} data-seen={seen ? 'true' : undefined} data-entering={seen ? undefined : 'true'}>
+      <h2 className="srOnly">{headingPrompt}, {modelName}</h2>
       <header className={styles.header} onFocusCapture={(event) => {
         const target = event.target;
         // Portalled menu focus bubbles through its owning header in React.
@@ -311,7 +401,6 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
       }}>
         <BatchPrompt
           prompt={promptLabel}
-          {...(onChoosePicture && batch.prompt ? { storedPrompt: batch.prompt } : {})}
           open={promptOpen}
           onClose={() => { setPromptOpen(false); }}
           onTruncatedChange={setPromptTruncated}
@@ -450,15 +539,42 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
           </button>}
         </div>
         </div>
-        <BatchPanels actions={actions} readOnlyActions={readOnlyActions} />
+        {moreOpen && (
+          <BatchOverflowMenu
+            batch={batch}
+            anchorRef={moreBtnRef}
+            open={hasMoreItems}
+            promptsEnabled={promptsEnabled}
+            readOnlyActions={readOnlyActions}
+            i2vAvailable={i2vAvailable}
+            promptTruncated={promptTruncated}
+            mossReview={mossReview}
+            ideogramReview={ideogramReview}
+            onSelect={onOverflowSelect}
+            onClose={() => { setMoreOpen(false); }}
+          />
+        )}
+        {reviewOpen && mossReview && !readOnlyActions && (
+          <Review key={JSON.stringify(batch.tiles.map((tile) => tile.id))} batch={batch} trigger={moreBtnRef}
+            ideogram={ideogramReview}
+            requiresReference={batchModel?.requiresReferenceImages === true || !!batch.ideogram?.referenceMode}
+            onClose={() => { setReviewOpen(false); }} onReroll={(selected) => { onBatchAction('reroll', selected); }} />
+        )}
+        {moveOpen && !readOnlyActions && (
+          <MovePopover
+            batch={batch}
+            anchorRef={moveAnchorRef}
+            returnFocusFallbackRef={moveBtnRef}
+            open
+            view={activeView}
+            q={q}
+            onClose={() => { setMoveOpen(false); }}
+          />
+        )}
       </header>
-  );
-  const pictures = (
       <div
         className={styles.grid}
-        data-testid={onChoosePicture ? 'lineup-pictures' : 'batch-grid'}
-        data-wide={batch.ratio === '16:9' || undefined}
-        data-video={batchIsVideo || undefined}
+        data-testid="batch-grid"
         data-tile-count={batch.tiles.length}
         style={{
           '--tile-ratio-num': ratio.w / ratio.h,
@@ -496,7 +612,6 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
             onExtendTile={handleExtendTile}
             onTileAction={onTileAction}
             onOpenTile={onOpenTile}
-            onChoosePicture={onChoosePicture}
             onEditTile={onEditTile}
             onAnimateTile={onAnimateTile}
             onTellStoryTile={onTellStoryTile}
@@ -506,16 +621,6 @@ function BatchView({ batch: liveBatch, modelById, activeView, currentCollection,
           </ViewTransition>
         ))}
       </div>
-  );
-  return (
-    <section className={styles.batch} data-batch-id={batch.id} data-first={isFirstBatch ? 'true' : undefined} data-seen={seen ? 'true' : undefined} data-entering={seen ? undefined : 'true'}>
-      <h2 className="srOnly">{headingPrompt}, {modelName}</h2>
-      {onChoosePicture ? (
-        <div className={styles.lineup} data-testid="batch-grid" data-lineup="">
-          {heading}
-          <div className={styles.gallery}>{pictures}</div>
-        </div>
-      ) : <>{heading}{pictures}</>}
       {/* The row's progress announcement lives outside the row's view-transition
           boundary: a text change inside it would activate the row's update on
           every tile completion and hold the whole row non-hit-testable. */}

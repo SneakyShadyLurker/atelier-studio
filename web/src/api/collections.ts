@@ -17,7 +17,7 @@ export const collectionListOpts = (enabled = true) =>
   });
 
 export function fetchCollections(): Promise<CollectionsResponse> {
-  return requestJsonValidated('/collections', { headers: { 'X-Atelier-Work': '1' } }, isCollectionsResponse);
+  return requestJsonValidated('/collections', {}, isCollectionsResponse);
 }
 
 export function createCollection(name: string): Promise<Collection> {

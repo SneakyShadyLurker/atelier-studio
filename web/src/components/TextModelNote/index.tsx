@@ -14,8 +14,6 @@ import styles from './index.module.css';
 
 export interface TextModelNoteProps {
   readonly open: boolean;
-  /** A native modal makes every portal outside itself inert. */
-  readonly portalHost?: HTMLDialogElement | null | undefined;
   /** The AI action's verb, e.g. "Enhance": the note reads "<Action> needs a text model." */
   readonly action: string;
   /** The pressed control (or the More button that survives its menu). */
@@ -46,7 +44,7 @@ export const TEXT_MODEL_NOTE_ATTR = 'data-text-model-note';
  * ask their admin, which is also the reading while the admin probe is still
  * unsettled (it upgrades in place when the probe answers 'yes').
  */
-export default function TextModelNote({ open, action, anchorRef, onClose, escape, navigateToTextModels, portalHost }: TextModelNoteProps) {
+export default function TextModelNote({ open, action, anchorRef, onClose, escape, navigateToTextModels }: TextModelNoteProps) {
   const isPhone = useIsPhone();
   const { admin } = useTextModelGate();
   const titleId = useId();
@@ -62,9 +60,6 @@ export default function TextModelNote({ open, action, anchorRef, onClose, escape
   const bindModalChrome = useModalChrome({
     open: open && topLevel,
     onCancel: requestClose,
-    // Give the focus trap's explicit anchor the last word. On a WebKit
-    // pointer click the old active element can be the surrounding tab panel.
-    deferRestore: false,
     portalRef: portalRootRef,
     toastHostRef: panelRef,
     containerKey: isPhone,
@@ -101,7 +96,6 @@ export default function TextModelNote({ open, action, anchorRef, onClose, escape
       className={`${styles.panel} ${isPhone ? styles.sheet : `${styles.popover} ${anchors.panel}`}`}
       data-closing={closing ? 'true' : undefined}
       role="dialog"
-      onKeyDown={portalHost ? event => { event.stopPropagation(); } : undefined}
       aria-modal="true"
       aria-labelledby={titleId}
       tabIndex={-1}
@@ -136,6 +130,6 @@ export default function TextModelNote({ open, action, anchorRef, onClose, escape
         </>
       ) : panel}
     </div>,
-    portalHost ?? document.body,
+    document.body,
   );
 }

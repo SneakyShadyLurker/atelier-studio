@@ -32,7 +32,7 @@ export interface VarOccurrence {
 
 const MAX_PASSES = 8;
 
-export function mulberry32(seed: number): () => number {
+function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state += 0x6d2b79f5;
@@ -681,7 +681,7 @@ function replaceVariables(
   return out;
 }
 
-export interface RawVarToken {
+interface RawVarToken {
   readonly start: number;
   readonly end: number;
   readonly listName: string;
@@ -699,7 +699,7 @@ const PLACEHOLDER_DELIM = String.fromCharCode(0);
 // keeping each token's span so it can be rewritten in place. Malformed tokens
 // (empty list name) are skipped exactly like collectVarOccurrences skips them,
 // so the two agree on what counts as an occurrence.
-export function collectRawVarTokens(body: string): RawVarToken[] {
+function collectRawVarTokens(body: string): RawVarToken[] {
   const tokens: RawVarToken[] = [];
   let i = 0;
   while (i < body.length) {
@@ -723,7 +723,7 @@ export function collectRawVarTokens(body: string): RawVarToken[] {
 // at the same seed (macro picks never depend on pins), then read the surviving
 // placeholders in order. A token whose placeholder did not survive lives in an
 // un-picked branch and stays keyless.
-export function keysByRawToken(body: string, tokens: readonly RawVarToken[], opts: ResolveOpts): Map<number, string> {
+function keysByRawToken(body: string, tokens: readonly RawVarToken[], opts: ResolveOpts): Map<number, string> {
   let placeheld = '';
   let cursor = 0;
   tokens.forEach((token, index) => {

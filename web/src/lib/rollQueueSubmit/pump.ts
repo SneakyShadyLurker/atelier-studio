@@ -1,11 +1,12 @@
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
+import { hasAiFillTokens, stripCardNotesToken } from '@atelier/shared/ai-fill';
 import { delay, IDLE_BACKPRESSURE_BUDGET_MS, jitterRetryDelayMs, nextBackpressureDelayMs } from '../../api/queueFullRetry';
 import { holdSubmissionUploads, useAtelierStore } from '../../store/atelier';
 import { isAbortError } from '../abort';
 import { UNCERTAIN_SUBMISSION_NOTICE } from '../errorCopy';
 import { markDrainOwned } from '../drainOwnership';
 import { mapWithConcurrency } from '../mapWithConcurrency';
-import { buildPreparationUnits, filledItem, hasFill, prepareBatch, prepareItem } from './prepare';
+import { buildPreparationUnits, filledItem, prepareBatch, prepareItem } from './prepare';
 import {
   carryFill,
   invalidateRecords,
@@ -221,8 +222,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
     let lastProgressAt = Date.now();
     let idleBackoffMs = 0;
     // Cross-pass tallies, on an object for the same CFA reason as headError.
-    const totals = { fired: 0, overLength: 0 };
-    const failed = new Set<string>();
+    const totals = { fired: 0, failed: 0, overLength: 0 };
 
     for (;;) {
       if (aborted()) break;
@@ -232,14 +232,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
       // re-fire nor block completion, and minus any key already settled, so
       // accepted work is never submitted twice. Rolls stashed mid-drain are
       // picked up.
-      for (const key of ctx.again) {
-        const record = records.get(key);
-        if (record) record.failedThisDrain = false;
-        failed.delete(key);
-      }
-      ctx.again.clear();
-      const beforePass = store().draft.rollQueue;
-      const liveRolls = beforePass.filter((r) => (
+      const liveRolls = store().draft.rollQueue.filter((r) => (
         ctx.canTake(r) && records.get(r.id)?.failedThisDrain !== true && !settledKeys.has(r.id)
       ));
       const queuedItems: PassItem[] = liveRolls.map((r) => {
@@ -248,15 +241,10 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
         // carries them, so the saved in-flight copy and a restored roll keep
         // the same model, references and count.
         const roll = r.submission === undefined && ctx.defaultSubmission !== undefined
-          ? { ...r, submission: r.imageSeed === undefined ? ctx.defaultSubmission
-            : { ...ctx.defaultSubmission, lockedSeed: r.imageSeed } }
+          ? { ...r, submission: ctx.defaultSubmission }
           : r;
         return {
-          item: {
-            key: roll.id, text: roll.text, provenance: roll.provenance,
-            ...(roll.resolved ? { resolved: roll.resolved } : {}),
-            ...(roll.submission ? { submission: roll.submission } : {}),
-          },
+          item: { key: roll.id, text: roll.text, provenance: roll.provenance, ...(roll.submission ? { submission: roll.submission } : {}) },
           sourceRoll: roll,
         };
       });
@@ -265,10 +253,10 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
       const headAt = queuedItems.findLastIndex(({ item }) => queuedBeforeHead.has(item.key)) + 1;
       const passItems: PassItem[] = [...queuedItems];
       if (pendingHead) {
-        // The desk already advanced to the next sentence. Save this press
-        // in its original position, just like a local fill. Stop, reload
-        // and capacity waits must preserve both its text and its key.
-        const sourceRoll = pendingHead.resolved !== undefined || (pendingHead.submission?.queueAiFill && hasFill(pendingHead))
+        // Take a local fill as a real roll in its press position. Its
+        // in-flight copy then follows the same carry/restore/settle lifecycle
+        // as its neighbours, including while it waits for an earlier POST.
+        const sourceRoll = pendingHead.submission?.queueAiFill && hasAiFillTokens(stripCardNotesToken(pendingHead.text))
           ? composerRoll(pendingHead) : null;
         passItems.splice(headAt, 0, { item: pendingHead, sourceRoll });
         if (sourceRoll) pendingHead = null;
@@ -328,7 +316,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
           addToast(headError.message ?? "Couldn't prepare the prompt — nothing to generate from the composer.", 'error');
         } else {
           markRefused(record, { kind: 'failed' });
-          failed.add(record.key);
+          totals.failed += 1;
         }
         m.progressThisPass += 1;
       };
@@ -381,28 +369,19 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
             answer({ kind: 'aborted' });
             return;
           }
-          // A manual retry sends this exact POST, including its image seed.
-          // Capacity backoff still takes the ordinary automatic retry path.
-          if (failure.kind === 'uncertain' || failure.kind === 'failed') {
+          if (failure.kind === 'uncertain') {
             record.item = uncertainSubmissionItem(item, request);
             // Stop may already have restored this row while its POST waited.
             // Update that copy in place, preserving its original queue order.
             if (record.phase === 'restored' && store().queueEpoch === pumpEpoch) {
               store().setDraft({ rollQueue: store().draft.rollQueue.map((roll) => roll.id === item.key
-                ? {
-                  ...roll, text: item.text,
-                  ...(item.resolved ? { resolved: item.resolved } : {}),
-                  ...(record.item.submission ? { submission: record.item.submission } : {}),
-                }
+                ? { ...roll, text: item.text, ...(record.item.submission ? { submission: record.item.submission } : {}) }
                 : roll) });
             }
-          }
-          if (failure.kind === 'uncertain') {
             if (record.source === null) {
               if (store().queueEpoch === pumpEpoch) {
                 const roll = {
                   id: item.key, text: item.text, seed: request.seed ?? 1, source: 'composer',
-                  ...(item.resolved ? { resolved: item.resolved } : {}),
                   ...(item.provenance ? { provenance: item.provenance } : {}),
                   ...(record.item.submission ? { submission: record.item.submission } : {}),
                 } as const;
@@ -557,7 +536,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
             m.sawBackpressure = true;
             m.backoffMs = Math.max(m.backoffMs, answer.retryAfterMs);
           } else {
-            if (record.source !== null) failed.add(record.key);
+            if (record.source !== null) totals.failed += 1;
             m.progressThisPass += 1;
           }
         }
@@ -577,22 +556,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
       // unanswered roll goes back too, in its place, and is decided once its
       // POST answers.
       const restore = restoreRecords(passRecords);
-      if (restore.length > 0) {
-        // A later refusal must not jump in front of earlier failures.
-        // Insert beside surviving neighbours in the live queue, preserving
-        // removals, new stashes and the reader's ordering of untouched rows.
-        const remaining = [...store().draft.rollQueue];
-        let at = 0;
-        for (const roll of restore) {
-          const index = beforePass.findIndex(row => row.id === roll.id);
-          if (index > 0) {
-            const earlier = new Set(beforePass.slice(0, index).map(row => row.id));
-            at = Math.max(at, remaining.findLastIndex(row => earlier.has(row.id)) + 1);
-          }
-          remaining.splice(at++, 0, roll);
-        }
-        store().restoreRollQueue(remaining);
-      }
+      if (restore.length > 0) store().restoreRollQueue(restore);
       // Restored rolls are held by the queue again.
       releasePassUploads();
       releasePassUploads = () => undefined;
@@ -614,7 +578,8 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
         // The stopped drain keeps the queue until the unanswered POST answers
         // (bounded by the stream's stall watchdog; offline fails at once), the
         // next drain waits for it, and a roll the server took leaves the queue
-        // again. Only an unfrozen composer head can stay in its field.
+        // again. The composer prompt's POST is waited for too, but stays in
+        // the composer.
         await Promise.all(unanswered.map((s) => s.whenAnswered));
         store().retireQueuedRolls(unanswered.flatMap((s) => {
           const kind = s.answer?.kind;
@@ -634,7 +599,7 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
           'Still at capacity — your queue is saved. Press Generate to resume.',
           'soft',
           30_000,
-          { label: 'Resume', onClick: () => { ctx.submitQueueOnly(); } },
+          { label: 'Resume', onClick: ctx.submitQueueOnly },
         );
         break;
       }
@@ -659,19 +624,14 @@ export async function runDrainPump(ctx: DrainPumpContext): Promise<void> {
     if (totals.overLength > 0) {
       addToast(`Dropped ${totals.overLength} prompt${totals.overLength === 1 ? '' : 's'} over ${MAX_PROMPT_CHARS} chars.`, 'error');
     }
-    if (failed.size > 0) {
-      // Rows may have been cleared or removed while another stream ran.
-      const queued = new Set(store().draft.rollQueue.map(roll => roll.id));
-      for (const id of failed) if (!queued.has(id)) failed.delete(id);
-    }
-    if (failed.size > 0) {
+    if (totals.failed > 0) {
       addToast(
         // Counts preparation failures and refused submissions alike, so the
         // copy names neither: the roll did not start and is still queued.
-        `Couldn't start ${failed.size} prompt${failed.size === 1 ? '' : 's'} — left in the queue to retry.`,
+        `Couldn't start ${totals.failed} prompt${totals.failed === 1 ? '' : 's'} — left in the queue to retry.`,
         'error',
         10_000,
-        { label: 'Retry', onClick: () => { ctx.submitQueueOnly(failed); } },
+        { label: 'Retry', onClick: ctx.submitQueueOnly },
       );
     }
     if (totals.fired > 0) {

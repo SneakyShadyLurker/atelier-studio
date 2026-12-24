@@ -115,24 +115,14 @@ export function filledItem(outcome: FillOutcome): FireItem | undefined {
 
 export const UNRESOLVED_TOKENS_WARNING = 'Some prompt tokens could not be resolved';
 
-export function hasFill(item: FireItem): boolean {
-  return item.resolved === undefined ? hasAiFillTokens(stripCardNotesToken(item.text)) : item.resolved !== true;
-}
-
-// The completed writer response may itself contain token syntax. Retiring
-// the blanks also prevents billing for them again after Stop or a reload.
-export function withFilledText(item: FireItem, text: string): FireItem {
-  return item.resolved ? { ...item, text, resolved: true } : { ...item, text };
-}
-
+/** Builds an ai-fill request for `text`, surfacing the first resolution warning as a soft toast. */
 export function buildAiFillWithWarnings(
-  item: FireItem,
-  library: PrepareContext['library'],
+  text: string,
+  library: NonNullable<PrepareContext['library']>,
   modelId: string,
   addToast: PrepareContext['addToast'],
 ): AiFillRequestBuild | null {
-  if (!item.resolved && library === undefined) return null;
-  const build = buildAiFillRequest(item.text, library, item.resolved ? 0 : nextSeed(), modelId, false, item.resolved);
+  const build = buildAiFillRequest(text, library, nextSeed(), modelId);
   if (build && build.warnings.length > 0) {
     addToast(build.warnings[0] ?? UNRESOLVED_TOKENS_WARNING, 'soft');
   }
@@ -188,11 +178,11 @@ export async function fillItem(
   sourceRoll: QueuedRoll | null = null,
 ): Promise<SingleFillOutcome> {
   const ctx = itemContext(pressCtx, item);
-  const stripped = item.resolved ? item.text : stripCardNotesToken(item.text);
+  const stripped = stripCardNotesToken(item.text);
   const strippedItem: FireItem = stripped === item.text ? item : { ...item, text: stripped };
-  if (!hasFill(item)) return strippedItem;
-  if (!item.resolved && ctx.library === undefined) return item.submission?.queueAiFill ? null : strippedItem;
-  const build = buildAiFillWithWarnings(item, ctx.library, ctx.effectiveModelId, ctx.addToast);
+  if (!hasAiFillTokens(stripped)) return strippedItem;
+  if (ctx.library === undefined) return item.submission?.queueAiFill ? null : strippedItem;
+  const build = buildAiFillWithWarnings(item.text, ctx.library, ctx.effectiveModelId, ctx.addToast);
   if (!build) return strippedItem;
   if (item.submission?.queueAiFill) {
     // Resolve local variables exactly once. The durable batch owns the slow
@@ -216,7 +206,7 @@ export async function fillItem(
       announced = modelId;
       useAtelierStore.getState().beginAiFill(modelId, label);
     });
-    return withFilledText(item, filled.prompt);
+    return { ...item, text: filled.prompt };
   } catch (err) {
     // Stop pressed mid-fill: propagate the abort so the drain treats it as
     // cancelled (leave the roll consumed → restored), NOT a genuine failure.
@@ -412,7 +402,7 @@ export async function prepareBatch(ctx: PrepareContext, entries: readonly BatchR
         const failure = failedBatchItem(ctx, outcome, entry.passItem.sourceRoll);
         return failure === undefined ? deferOrPrepareSingle(ctx, entry.passItem) : Promise.resolve(failure);
       }
-      const filled = withFilledText(entry.passItem.item, outcome.prompt);
+      const filled = { ...entry.passItem.item, text: outcome.prompt };
       ctx.onFilled?.(filled);
       return finishItem(ctx, filled, entry.passItem.sourceRoll);
     }));
@@ -453,13 +443,14 @@ export function buildPreparationUnits(
   const singles: PassItem[] = [];
   for (const passItem of passItems) {
     if (
-      passItem.item.submission?.prepared !== true
+      ctx.library !== undefined
+      && passItem.item.submission?.prepared !== true
       && passItem.item.submission?.queueAiFill !== true
-      && hasFill(passItem.item)
+      && hasAiFillTokens(stripCardNotesToken(passItem.item.text))
       && (passItem.sourceRoll === null || !singleFillOnly(passItem.sourceRoll.id))
     ) {
       const build = buildAiFillWithWarnings(
-        passItem.item,
+        passItem.item.text,
         ctx.library,
         itemModelId(ctx, passItem.item),
         ctx.addToast,

@@ -56,24 +56,3 @@
     outline-offset: 0;
   }
 }
-
-:global(:root[data-ui='zoetrope']) :is(.control, .bare, .frame :is(input, textarea, select)):disabled {
-  color: var(--ink-3);
-  -webkit-text-fill-color: currentColor;
-  opacity: 1;
-}
-
-:global(:root[data-ui='zoetrope']) :is(.control:disabled, .frame:has(:disabled:is(input, textarea, select))) {
-  background: var(--soft);
-  border-color: var(--line-control);
-}
-
-/* A field is a channel cast into the slab; its lower lip catches the light. */
-:global(:root[data-ui='zoetrope']) :is(.control, .frame):where(:not(:focus-visible, :focus-within, [aria-invalid='true'], :has([aria-invalid='true']))) {
-  border-color: transparent transparent var(--line-control);
-}
-
-:global(:root[data-ui='zoetrope']) :is(.control, .frame) {
-  background: linear-gradient(color-mix(in srgb, var(--room-black) 55%, transparent), transparent 10px), var(--bg-sunk);
-  border-radius: 0;
-}

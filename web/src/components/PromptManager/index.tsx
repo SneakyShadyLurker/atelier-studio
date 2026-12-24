@@ -1,9 +1,6 @@
-import { useDeskViewport } from '../../zoetrope/desk/useDeskViewport';
-import type { Studio } from '../../app/useStudio';
-import { TemplateWorkspace, useTemplateArrival } from '../../zoetrope/library/TemplateWorkspace';
 import type { LibraryDiagnosisResponse, PromptTemplate, TagDimension, VariableList } from '@atelier/shared';
 import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, ViewTransition, type RefObject } from 'react';
+import { useDeferredValue, useEffect, useId, useRef, useState, useSyncExternalStore, ViewTransition, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useCreateDimension,
@@ -23,7 +20,6 @@ import { useTextModelGate } from '../../hooks/useTextModelGate';
 import { goToTextModels } from '../../lib/textModelsNav';
 import { usePromptLibrary } from '../../hooks/usePromptLibrary';
 import { describeError } from '../../lib/errorCopy';
-import { isImeComposing } from '../../lib/ime';
 import { LoadingState, ErrorState, StateView } from '../StateView';
 import { useInlineEdit } from '../../hooks/useInlineEdit';
 import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
@@ -47,7 +43,7 @@ import TextModelNote from '../TextModelNote';
 import ListEditor from './ListEditor';
 import SettingsPanel from './SettingsPanel';
 import TemplateEditor from './TemplateEditor';
-import { PromptDraftStore, usePromptDraftStore, visibleTemplate, type PromptSelection } from './draftStore';
+import { PromptDraftStore, usePromptDraftStore, type PromptSelection } from './draftStore';
 import styles from './index.module.css';
 import btn from '../../styles/buttons.module.css';
 
@@ -98,31 +94,14 @@ const TABS: readonly { readonly id: PromptManagerTab; readonly label: string }[]
 
 interface PromptManagerProps {
   onBack: () => void;
-  zoetrope?: boolean;
-  studio?: Studio;
-}
-
-function Unsaved({ store, kind, id }: { store: PromptDraftStore; kind: 'template' | 'list' | 'dimension'; id: string }) {
-  // A row is interested in the first dirty edit and the final save or
-  // discard. Its badge has no dependency on the editor's live text.
-  const dirty = useSyncExternalStore(store.subscribe, () => {
-    switch (kind) {
-      case 'template': return !!(store.getTemplate(id) ?? store.getTemplateReview(id));
-      case 'list': return !!(store.getList(id) ?? store.getListReview(id));
-      case 'dimension': return !!store.getDimension(id);
-    }
-  });
-  return dirty ? <span className={styles.unsaved}>Unsaved</span> : null;
 }
 
 
 
-export default function PromptManager({ onBack, zoetrope = false, studio }: PromptManagerProps) {
+export default function PromptManager({ onBack }: PromptManagerProps) {
   const inputId = useId();
   const helpPanelId = useId();
   const managerTitleId = useId();
-  const viewport = useRef<HTMLElement>(null);
-  useDeskViewport(viewport, zoetrope, 'library');
   const [helpOpen, setHelpOpen] = useState(false);
   const helpExitRef = useRef<(() => void) | null>(null);
   const helpBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -215,40 +194,22 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
 
   const library = promptLibrary.data;
   const templates = library?.templates ?? [];
-  const searchRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState('');
-  const deferredQuery = useDeferredValue(query);
-  const filtering = !!(query || deferredQuery);
-  // Search saved templates only. Keep the editor, roll and reorder order
-  // attached to the full library even if the selected row is out of view.
-  const matches = useMemo(() => {
-    const source = library?.templates ?? [];
-    const needle = deferredQuery.trim().toLowerCase();
-    return needle ? source.filter(template =>
-      template.name.toLowerCase().includes(needle) || template.body.toLowerCase().includes(needle),
-    ) : source;
-  }, [library?.templates, deferredQuery]);
-  const clearSearch = () => {
-    setQuery('');
-    searchRef.current?.focus();
-  };
   const lists = library?.variableLists ?? [];
   const dimensions = library?.dimensions ?? [];
+  const templateById = new Map(templates.map((template) => [template.id, template]));
   const listById = new Map(lists.map((list) => [list.id, list]));
   const dimensionById = new Map(dimensions.map((dimension) => [dimension.id, dimension]));
 
   const selectedTemplate = newTemplateName !== null
     ? null
-    : visibleTemplate(templates, selectedTemplateId);
+    : (selectedTemplateId ? templateById.get(selectedTemplateId) : undefined) ?? templates[0] ?? null;
   const selectedList = (selectedListId ? listById.get(selectedListId) : undefined) ?? lists[0] ?? null;
   const selectedDimension = (selectedDimensionId ? dimensionById.get(selectedDimensionId) : undefined) ?? dimensions[0] ?? null;
 
-  const arrival = useTemplateArrival(studio, selectionStore, library, selectedTemplate);
-  const parked = useSyncExternalStore(selectionStore.subscribe, selectionStore.getParkedName);
-  const activeTemplateIndex = Math.max(0, selectedTemplate ? matches.indexOf(selectedTemplate) : -1);
+  const activeTemplateIndex = Math.max(0, selectedTemplate ? templates.indexOf(selectedTemplate) : -1);
   const activeListIndex = Math.max(0, selectedList ? lists.indexOf(selectedList) : -1);
   const activeDimensionIndex = Math.max(0, selectedDimension ? dimensions.indexOf(selectedDimension) : -1);
-  const templateRoving = useRovingTabIndex<HTMLButtonElement>(matches.length, activeTemplateIndex);
+  const templateRoving = useRovingTabIndex<HTMLButtonElement>(templates.length, activeTemplateIndex);
   const listRoving = useRovingTabIndex<HTMLButtonElement>(lists.length, activeListIndex);
   const dimensionRoving = useRovingTabIndex<HTMLButtonElement>(dimensions.length, activeDimensionIndex);
 
@@ -258,9 +219,7 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
     setInlineContext(null);
     if (!name || name.length > PROMPT_LIBRARY_NAME_MAX_CHARS || context?.kind !== kind) return;
     if (context.tab === 'templates') {
-      setQuery('');
       setNewTemplateName(name);
-      if (studio) arrival.choose('edit');
       setSelectedTemplateId(null);
       return;
     }
@@ -326,10 +285,9 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
 
   const templateReorder = useVerticalDragReorder({
     ids: templateIds,
-    disabled: filtering,
     onReorder: (orderedIds) => {
       setSelectedTemplateId(selectedTemplate?.id ?? null);
-      if (!filtering) reorderTemplates.mutate({ orderedIds });
+      reorderTemplates.mutate({ orderedIds });
     },
     getRowElement: (id) => templateLiRefs.current.get(id) ?? null,
     thresholdPx: 4,
@@ -356,17 +314,11 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
     setDeleteTarget(null);
     if (!target) return;
     if (target.kind === 'template') {
-      const index = matches.indexOf(target.item);
       deleteTemplate.mutateAsync(target.item.id)
         .then(() => {
           draftStore?.deleteTemplate(target.item.id);
           draftStore?.deleteTemplateReview(target.item.id);
           addToast('Template deleted');
-          if (studio && index >= 0) requestAnimationFrame(() => {
-            if (document.activeElement !== document.body) return;
-            const rows = templateRoving.rowRefs.current;
-            (rows[index] ?? rows[index - 1] ?? searchRef.current)?.focus();
-          });
         })
         .catch((error: unknown) => { addToast(describeError(error, "Couldn't delete the template."), 'error'); });
       return;
@@ -428,29 +380,12 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
       }}
     >
       <I.sparkle aria-hidden="true" />
-      {zoetrope ? 'Draft new list' : 'Draft New List'}
+      Draft New List
     </button>
   );
 
-  const templateEditor = newTemplateName !== null || selectedTemplate ? (
-    <TemplateEditor
-      key={newTemplateName !== null ? 'new' : selectedTemplate?.id}
-      template={selectedTemplate}
-      initialName={newTemplateName ?? ''}
-      variableLists={lists}
-      onDelete={newTemplateName === null && selectedTemplate ? () => { setDeleteTarget({ kind: 'template', item: selectedTemplate }); } : undefined}
-      onCreated={(created) => {
-        // Async completion must not jump away from a resource the
-        // user selected while the create request was in flight.
-        // The current manager observes this even if the one that
-        // started the request has since unmounted.
-        selectionStore.adoptCreatedTemplate(created.id);
-      }}
-    />
-  ) : null;
-
   return (
-    <section ref={viewport} className={styles.manager} aria-labelledby={managerTitleId}>
+    <section className={styles.manager} aria-labelledby={managerTitleId}>
       <ManagedViewHeader
         heading="Prompt Library"
         headingId={managerTitleId}
@@ -466,10 +401,7 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
             aria-controls={helpOpen ? helpPanelId : undefined}
             data-tip="How it works"
             data-tip-place="below"
-            onClick={event => {
-              // WebKit can leave the previous tab focused on a pointer
-              // click. Let the modal capture the actual opener for Escape.
-              if (zoetrope && !helpOpen) event.currentTarget.focus({ preventScroll: true });
+            onClick={() => {
               // Closing plays the panel's exit, like every other dismissal.
               if (helpOpen && helpExitRef.current) helpExitRef.current();
               else setHelpOpen((v) => !v);
@@ -480,11 +412,7 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
         )}
       >
         <TabStrip
-          items={!zoetrope || !library ? TABS : TABS.map(item => {
-            if (item.id === 'settings') return item;
-            const count = item.id === 'templates' ? templates.length : item.id === 'lists' ? lists.length : dimensions.length;
-            return { ...item, count };
-          })}
+          items={TABS}
           activeId={tab}
           ariaLabel="Prompt Library sections"
           tabId={(id) => `tab-${id}`}
@@ -500,53 +428,23 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
       ) : !promptLibrary.enabled || !library ? null : (
         <>
 
-        <div className={styles.body} role="tabpanel" id="tabpanel-templates"
-          data-template-page={studio ? arrival.page : undefined} aria-labelledby="tab-templates" tabIndex={0} hidden={tab !== 'templates'}>
+        <div className={styles.body} role="tabpanel" id="tabpanel-templates" aria-labelledby="tab-templates" tabIndex={0} hidden={tab !== 'templates'}>
         {tab === 'templates' && (
           <>
             {!templatesEmpty && (
             <aside className={styles.resourcePane} aria-label="Templates" onKeyDown={templateRoving.onKeyDown}>
               <div className={styles.paneNew}>
-                {studio && parked && <button type="button" className={btn.secondary} onClick={() => {
-                  selectionStore.resumeNew();
-                  arrival.choose('edit');
-                }}>Resume {parked}</button>}
-                {studio && <button type="button" className={btn.secondary}
-                  onClick={() => { arrival.choose('brainstorm'); }}>Brainstorm</button>}
                 {inlineContext?.kind === 'creating' && inlineContext.tab === 'templates'
                   ? renderInlineInput('Template name')
                   : templates.length > 0 && (
-                    <button type="button" className={btn.secondary} onClick={() => {
-                      if (studio && parked) {
-                        selectionStore.resumeNew();
-                        arrival.choose('edit');
-                      } else startCreate('templates');
-                    }}>
+                    <button type="button" className={btn.secondary} onClick={() => { startCreate('templates'); }}>
                       <I.plus aria-hidden="true" />New
                     </button>
                     )}
               </div>
-              {studio && <input type="search" aria-label="Search templates" placeholder="Search templates"
-                ref={searchRef} className={styles.templateSearch} value={query} autoComplete="off"
-                enterKeyHint="search" spellCheck={false} onChange={event => { setQuery(event.target.value); }}
-                onKeyDown={event => {
-                  if (isImeComposing(event)) return;
-                  if (event.key === 'Escape' && query) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    clearSearch();
-                  } else if (event.key === 'ArrowDown' && matches.length && query === deferredQuery) {
-                    event.preventDefault();
-                    templateRoving.focusAt(0);
-                  }
-                }} />}
               <div className={styles.resourceScroll}>
-              {studio && <div role="status" className={styles.searchStatus}>
-                {deferredQuery && (matches.length ? <span className="srOnly">{matches.length} {matches.length === 1 ? 'match' : 'matches'}</span>
-                  : <>No templates match “{deferredQuery}”. <button type="button" className={btn.secondary} onClick={clearSearch}>Clear search</button></>)}
-              </div>}
               <ul className={styles.resourceList} role="list" data-drag-active={templateReorder.isDragging ? 'true' : 'false'}>
-                {matches.map((template, index) => {
+                {templates.map((template, index) => {
                   const active = newTemplateName === null && selectedTemplate?.id === template.id;
                   const pointerHandlers = templateReorder.pointerHandlers(template.id);
                   const keyboardHandlers = templateReorder.keyboardHandlers(template.id);
@@ -571,21 +469,13 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
                             }
                             setNewTemplateName(null);
                             setSelectedTemplateId(template.id);
-                            if (studio) arrival.choose('roll');
                           }}
                           {...pointerHandlers}
-                          onKeyDown={event => {
-                            if (filtering && event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              setLiveAnnouncement('Clear search to reorder.');
-                            } else keyboardHandlers?.onKeyDown(event);
-                          }}
+                          {...(keyboardHandlers ?? {})}
                         >
-                          <span className={styles.grip} aria-hidden="true">{!filtering && <I.grip />}</span>
+                          <span className={styles.grip}><I.grip /></span>
                           <span className={styles.resourceMain}>
                             <span>{template.name}</span>
-                            {zoetrope && <Unsaved store={selectionStore} kind="template" id={template.id} />}
                           </span>
                         </button>
                         {(() => {
@@ -632,12 +522,22 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
               </div>
             </aside>
             )}
-            {studio ? (
-              <TemplateWorkspace studio={studio} library={library} template={selectedTemplate} store={selectionStore}
-                arrival={arrival} onCreate={() => { arrival.choose('list'); startCreate('templates'); }}>
-                {templateEditor}
-              </TemplateWorkspace>
-            ) : templateEditor ?? (templatesEmpty ? (
+            {newTemplateName !== null || selectedTemplate ? (
+              <TemplateEditor
+                key={newTemplateName !== null ? 'new' : selectedTemplate?.id}
+                template={selectedTemplate}
+                initialName={newTemplateName ?? ''}
+                variableLists={lists}
+                onDelete={newTemplateName === null && selectedTemplate ? () => { setDeleteTarget({ kind: 'template', item: selectedTemplate }); } : undefined}
+                onCreated={(created) => {
+                  // Async completion must not jump away from a resource the
+                  // user selected while the create request was in flight.
+                  // The current manager observes this even if the one that
+                  // started the request has since unmounted.
+                  selectionStore.adoptCreatedTemplate(created.id);
+                }}
+              />
+            ) : templatesEmpty ? (
               <div className={styles.emptySpan} data-empty-span="">
                 <StateView
                   art="empty-templates"
@@ -652,7 +552,7 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
                   action={{ label: 'New template', onClick: () => { startCreate('templates'); } }}
                 />
               </div>
-            ) : null)}
+            ) : null}
           </>
         )}
         </div>
@@ -710,7 +610,6 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
                         <span className={styles.grip}><I.grip /></span>
                         <span className={styles.resourceMain}>
                           <span>{list.name}</span>
-                          {zoetrope && <Unsaved store={selectionStore} kind="list" id={list.id} />}
                           <span className={styles.resourceCount} aria-hidden="true">{list.options.length}</span>
                         </span>
                       </button>
@@ -817,7 +716,6 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
                       >
                         <span className={styles.resourceMain}>
                           <span>{dimension.name}</span>
-                          {zoetrope && <Unsaved store={selectionStore} kind="dimension" id={dimension.id} />}
                           <span className={styles.resourceCount} aria-hidden="true">{dimension.tags.length}</span>
                         </span>
                       </button>
@@ -952,7 +850,6 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
         open={helpOpen}
         panelId={helpPanelId}
         triggerRef={helpBtnRef}
-        zoetrope={zoetrope}
         exitRef={helpExitRef}
         onClose={() => { setHelpOpen(false); }}
       />

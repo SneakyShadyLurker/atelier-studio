@@ -65,38 +65,6 @@ function batchIds(body: { items: Batch[] }): string[] {
 }
 
 describe('collections routes', () => {
-  test('work snapshot includes only the owner’s live unfinished tiles across all collections', async () => {
-    const { app, db } = testRuntime();
-    const scope = await createCollection(app, 'Prints');
-    const add = (id: string, userId: string, collectionId: string | null, status: 'running' | 'queued') => {
-      seedBatch(db, { batchId: id, userId, collectionId, prompt: 'Private prompt', pinned: true });
-      db.query('UPDATE batches SET status = ? WHERE id = ?').run(status, id);
-      for (let n = 0; n < 4; n++) db.query(
-        `INSERT INTO tiles (id, batch_id, user_id, tile_index, seed, status, archived_at)
-         VALUES (?, ?, ?, ?, 1, ?, ?)`,
-      ).run(id + String(n), id, userId, n, n === 2 ? 'failed' : 'loading', n === 3 ? 5 : null);
-    };
-    add('a', 'alice', scope.id, 'queued');
-    add('b', 'alice', null, 'running');
-    add('other', 'bob', null, 'queued');
-    add('archived', 'alice', null, 'running');
-    db.query("UPDATE batches SET archived_at = 1 WHERE id = 'archived'").run();
-    const read = async () => {
-      const request = authedReq('/api/collections');
-      request.headers.set('X-Atelier-Work', '1');
-      const response = await app.fetch(request);
-      expect(response.status).toBe(200);
-      return (await response.json() as CollectionsResponse).activeWork;
-    };
-    expect(await read()).toEqual([
-      { id: 'a', modelId: 'mock-fast', status: 'queued', pending: ['a0', 'a1'] },
-      { id: 'b', modelId: 'mock-fast', status: 'running', pending: ['b0', 'b1'] },
-    ]);
-    expect(await (await app.fetch(authedReq('/api/collections'))).json()).not.toHaveProperty('activeWork');
-    db.query("UPDATE batches SET status = 'done' WHERE user_id = 'alice'").run();
-    expect(await read()).toEqual([]);
-  });
-
   test('mounted route returns an empty collection list after Authelia', async () => {
     const { app } = testRuntime();
     const res = await app.fetch(authedReq('/api/collections'));

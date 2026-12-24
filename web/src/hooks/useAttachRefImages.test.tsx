@@ -254,9 +254,7 @@ describe('useAttachRefImages', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:failed-replacement');
   });
 
-  for (const historical of [false, true]) test(historical
-    ? 'replacement keeps uploads owned by a past picture'
-    : 'trims excess refs to the source-model capacity and deletes their uploads', async () => {
+  test('trims excess refs to the source-model capacity and deletes their uploads', async () => {
     URL.createObjectURL = mock(() => 'blob:capacity-trim');
     URL.revokeObjectURL = mock(() => undefined);
     crypto.randomUUID = mock(() => 'client-new') as unknown as typeof crypto.randomUUID;
@@ -284,7 +282,6 @@ describe('useAttachRefImages', () => {
         refImages: [1, 2, 3, 4, 5, 6].map((index) => ({
           clientId: `client-${index}`,
           serverId: `upload-${index}`,
-          ...(historical && index === 4 ? { fromBatch: true as const } : {}),
           status: 'ready' as const,
           mime: 'image/png',
           sizeBytes: 1,
@@ -306,8 +303,7 @@ describe('useAttachRefImages', () => {
       'client-new',
     ]);
     await waitFor(() => {
-      if (historical) expect(calls).not.toContain('DELETE /api/uploads/upload-4');
-      else expect(calls).toContain('DELETE /api/uploads/upload-4');
+      expect(calls).toContain('DELETE /api/uploads/upload-4');
       expect(calls).toContain('DELETE /api/uploads/upload-5');
       expect(calls).toContain('DELETE /api/uploads/upload-6');
     });

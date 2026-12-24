@@ -193,30 +193,3 @@ export function feedGeometry(containerWidth: number | null, phone: boolean, chro
     ...chrome,
   };
 }
-
-/** Match the Line up gallery's column changes before a virtual row is
- * measured. A set of four goes straight from two to four columns. */
-export function lineupColumns(available: number, count: number, wide: boolean): number {
-  const minimum = wide ? 268 : 210;
-  const fits = Math.floor((available + GRID_GAP_PX) / (minimum + GRID_GAP_PX));
-  if (fits >= count) return count;
-  return fits >= 2 ? 2 : 1;
-}
-
-export function estimateLineupHeight(batch: Pick<Batch, 'ratio' | 'tiles'> | undefined, geometry: FeedGeometry, first = false) {
-  if (!batch || geometry.containerWidth === null || geometry.phone) {
-    // The phone keeps today's gallery. Its controls follow the pictures.
-    return estimateBatchHeight(batch, geometry, first) + (geometry.phone ? 56 : 0);
-  }
-  const split = geometry.viewportWidth >= 1280;
-  const available = geometry.containerWidth - 2 * BATCH_PADDING_PX - (split ? 270 + 240 + 48 : 240 + 24);
-  const count = Math.max(1, batch.tiles.length);
-  const ratio = getRatioDefinition(batch.ratio);
-  const aspect = ratio.w / ratio.h;
-  const columns = lineupColumns(available, count, batch.ratio === '16:9');
-  const rows = Math.ceil(count / columns);
-  const cap = count === 1 ? Math.min(640, 420 * aspect) : Math.max(210, 320 * aspect);
-  const width = Math.min(cap, (available - (columns - 1) * GRID_GAP_PX) / columns);
-  const pictures = rows * (width / aspect) + (rows - 1) * GRID_GAP_PX;
-  return Math.max(pictures, split ? 100 : 170) + 2 * BATCH_PADDING_PX + (first ? 0 : BATCH_GAP_PX);
-}

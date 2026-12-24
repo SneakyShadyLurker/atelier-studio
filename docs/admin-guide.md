@@ -16,7 +16,7 @@ installation that is usually you as well. Those settings are summarised in
 | Step | Where | Needed for |
 |---|---|---|
 | [Make yourself an admin](#1-make-yourself-an-admin) | Environment file | Seeing the admin panel at all |
-| [Open the admin panel](#2-open-the-admin-panel) | Top bar or **Menu**, then **Text models** | Everything below |
+| [Open the admin panel](#2-open-the-admin-panel) | Sidebar, **Text models** | Everything below |
 | [Connect a provider and add models](#3-connect-a-text-model) | **Providers** tab | Every text feature |
 | [Set a default model](#4-set-a-default-model) | **Shared setup** tab | Every text feature. Adding models alone does not choose one |
 | [Fine-tune](#5-optional-fine-tuning) | **Shared setup** tab and **Edit model** | Optional |
@@ -45,16 +45,18 @@ without it.
 
 ## 2. Open the admin panel
 
-Sign in as one of the admins and choose **Text models** at the top.
-On a smaller screen, open **Menu** first. The screenshots in this guide
-show Classic, where **Text models** is in the sidebar.
+Sign in as one of the admins. A **Text models** row appears near the bottom
+of the left sidebar, between **Prompt Library** and **Archive**. Click it.
 
-<img src="assets/admin-open-panel.webp" alt="Classic view. Atelier's main screen with the Text models row highlighted in the lower-left sidebar, between Prompt Library and Archive" width="900">
+<img src="assets/admin-open-panel.webp" alt="Atelier's main screen with the Text models row highlighted in the lower-left sidebar, between Prompt Library and Archive" width="900">
 
-If the option is missing, check that `TEXT_PROVIDER_ADMINS` contains your
-exact username. Restart the API after changing the list.
+- **Sidebar collapsed?** Click **Expand sidebar** at the top left first.
+- **On a phone**, tap the menu button at the top left (**Open menu**), then
+  **Text models**.
+- **Row missing?** Your username is not in `TEXT_PROVIDER_ADMINS` exactly as
+  written, or the API was not restarted.
 
-Everyone else sees **Text models** once at least one text model
+Everyone else sees the same **Text models** row once at least one text model
 is connected, but only with their own picks. Admins get three tabs in the
 header:
 
@@ -68,8 +70,8 @@ header:
 People who are not admins never see the **Shared setup** or **Providers**
 tab, and the admin pages answer them with "not found".
 
-Each person can save their own Google key for Gemini under **Menu**,
-then **API keys**. They can do this without admin access.
+The cog at the bottom of the sidebar opens **API keys**. That is each
+person's own Google key for Gemini, not an admin setting.
 
 On a fresh installation, Text models opens on the empty **Providers** tab.
 Once a provider exists, it opens on **Shared setup**.
@@ -108,9 +110,12 @@ This is the step people most often miss. Adding models does not choose one
 for anybody. Until you set a default, text features work only for people who
 pick their own model under **Your picks**.
 
-Open **Shared setup** and choose a **Default model** under **Features**.
-Atelier uses it whenever no more specific choice applies. If it supports
-reasoning levels, choose an effort or leave **Default effort** selected.
+Open the **Shared setup** tab and pick the **Default model** at the top of
+the **Features** panel. That one choice switches on every text feature for
+everyone. The default is the fallback: Atelier uses it whenever nothing more
+specific applies, such as a feature assignment or a person's own pick. The
+chip beside it sets the reasoning effort the default runs with; **Default
+effort** leaves it to the model.
 
 <img src="assets/admin-shared-setup.webp" alt="The Shared setup tab: the Features panel with the Default model and its effort, then Enhance, Motion writer and the other features grouped under Composer, Stories and Prompt Library, unassigned rows showing the default model after a ↳" width="900">
 

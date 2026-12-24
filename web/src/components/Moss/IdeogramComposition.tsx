@@ -7,7 +7,7 @@ import { previewIdeogram } from '../../api/ideogram';
 import { useAbortableMutation } from '../../hooks/useAbortableMutation';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { describeError } from '../../lib/errorCopy';
-import { useAtelierStore, type ComposerDraft } from '../../store/atelier';
+import { useAtelierStore } from '../../store/atelier';
 import buttons from '../../styles/buttons.module.css';
 import dialog from '../../styles/dialog.module.css';
 import { DialogShell } from '../DialogShell';
@@ -25,21 +25,17 @@ interface Props {
   references: string[];
   disabled: boolean;
   chip: string | undefined;
-  desk?: {
-    open: () => boolean;
-    draft: ComposerDraft;
-  };
 }
 
 export function IdeogramComposition(props: Props) {
   const [open, setOpen] = useState(false);
-  const stored = useAtelierStore((s) => (props.desk?.draft ?? s.draft).ideogram);
+  const stored = useAtelierStore((s) => s.draft.ideogram);
   const options = stored?.modelId === props.modelId && stored.ratio === props.ratio && stored.prompt === props.prompt
     && JSON.stringify(stored.references) === JSON.stringify(props.references) ? stored.options : undefined;
   const label = options?.referenceMode === 'compose' ? 'Compose' : options?.boxes ? 'Boxes' : names[options?.mode ?? 'auto'];
   return <>
     <button className={props.chip} type="button" aria-haspopup="dialog" aria-expanded={open}
-      disabled={props.disabled} onClick={() => { if (!props.desk || props.desk.open()) setOpen(true); }}>{props.desk ? '' : 'Ideogram / '}{label}</button>
+      disabled={props.disabled} onClick={() => { setOpen(true); }}>Ideogram / {label}</button>
     {open && <Editor {...props} options={options} onClose={() => { setOpen(false); }} />}
   </>;
 }

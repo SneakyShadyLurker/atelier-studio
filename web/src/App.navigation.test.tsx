@@ -80,3 +80,47 @@ test('direct search links hydrate store.q and request the filtered history witho
   expect(historyUrls.some((url) => url.includes('q=orchid'))).toBe(true);
   client.clear();
 });
+
+test('Archive all goes with its own collection when Back changes the view behind the confirmation', async () => {
+  useAtelierStore.setState(initialAtelierState, true);
+  if (window.location.origin === 'null') window.location.href = 'http://localhost/';
+  window.history.replaceState({}, '', 'http://localhost/?c=b');
+  window.matchMedia = mock((media: string) => ({ matches: false, media, onchange: null, addEventListener: mock(), removeEventListener: mock(), addListener: mock(), removeListener: mock(), dispatchEvent: () => true }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const model: Model = { id: 'm', name: 'M', backend: 'cloud', tag: 'cloud', latency: 'fast', pool: 'shared', supportedRatios: ['1:1'], concurrencyCapPerUser: 1, maxCountPerBatch: 1 };
+  const deleted: string[] = [];
+  globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (init?.method === 'DELETE') {
+      deleted.push(url);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
+    if (url.endsWith('/models')) return Promise.resolve(Response.json([model]));
+    if (url.endsWith('/collections')) {
+      const items = ['a', 'b'].map((id) => ({ id, name: `Collection ${id}`, count: 1, archivedCount: 0, createdAt: 1 }));
+      return Promise.resolve(Response.json({ items, summary: { totalCount: 2, pinnedCount: 0, unsortedCount: 0, archivedTotalCount: 0, archivedPinnedCount: 0, archivedUnsortedCount: 0 } }));
+    }
+    if (url.includes('/history')) {
+      const id = new URL(url, 'http://localhost').searchParams.get('collectionId') ?? 'none';
+      const batch = { id: `batch-${id}`, prompt: `Picture ${id}`, modelId: 'm', modelLabel: 'M', ratio: '1:1', count: 1, status: 'done', createdAt: 1, collectionId: id, pinned: false,
+        tiles: [{ id: `tile-${id}`, seed: 1, status: 'done', url: '/x.png', thumbUrl: '/x.png', ext: 'png', mime: 'image/png', completedAt: 2 }] };
+      return Promise.resolve(Response.json({ items: [batch], nextCursor: null }));
+    }
+    return Promise.resolve(Response.json({}));
+  }) as unknown as typeof fetch;
+  render(<QueryClientProvider client={client}><App /></QueryClientProvider>);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Archive all' }));
+  expect(screen.getByText('Every batch in this collection moves to the Archive.')).toBeDefined();
+  await act(async () => { useAtelierStore.getState().navigate({ kind: 'collection', id: 'a' }, ''); await Promise.resolve(); });
+  expect(screen.queryByText('Every batch in this collection moves to the Archive.')).toBeNull();
+  expect(deleted).toEqual([]);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Archive all' }));
+  const confirm = screen.getAllByRole('button', { name: 'Archive all', hidden: true }).at(-1);
+  if (!confirm) throw new Error('Missing confirmation');
+  await act(async () => { fireEvent.click(confirm); await Promise.resolve(); });
+  expect(deleted).toHaveLength(1);
+  expect(deleted[0]).toContain('collectionId=a');
+  client.clear();
+});

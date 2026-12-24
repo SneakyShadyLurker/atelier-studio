@@ -1,4 +1,4 @@
-// Mirror the optimistic removal in every cached scope that holds the batch.
+// Unsorted (historyKeys.list()) is the canonical SSE channel scope — every mutation touching batch tiles must mirror the optimistic patch into Unsorted in addition to the active scope.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { describeError } from '../lib/errorCopy';
 import { deleteTile } from '../api/history';
@@ -15,7 +15,7 @@ import {
   type MirrorChange,
   type ScopeSnapshot,
 } from './scopedHistoryMutation';
-import { useArchiveUndoToast, type FocusRestored } from './useArchiveUndoToast';
+import { useArchiveUndoToast } from './useArchiveUndoToast';
 import { useCancel } from './useCancel';
 import { HISTORY_WRITE_MUTATION_KEY } from './historyWrites';
 import type { QueryKey } from '@tanstack/react-query';
@@ -39,7 +39,7 @@ interface MutationContext {
   readonly archivedTileIds: readonly string[];
 }
 
-export function useDeleteTile(scope: Partial<ActiveScope> = {}, focusRestored?: FocusRestored) {
+export function useDeleteTile(scope: Partial<ActiveScope> = {}) {
   const queryClient = useQueryClient();
   const addToast = useAtelierStore((state) => state.addToast);
   const closeLightbox = useAtelierStore((state) => state.closeLightbox);
@@ -47,7 +47,7 @@ export function useDeleteTile(scope: Partial<ActiveScope> = {}, focusRestored?: 
   const clearTileProgress = useAtelierStore((state) => state.clearTileProgress);
   const activeKey = activeScopeKey(scope);
   const { cancelTile } = useCancel(scope);
-  const toastArchived = useArchiveUndoToast(focusRestored);
+  const toastArchived = useArchiveUndoToast();
   return useMutation({
     mutationKey: HISTORY_WRITE_MUTATION_KEY,
     mutationFn: async ({ batchId, tileId }: DeleteTileInput): Promise<void> => {

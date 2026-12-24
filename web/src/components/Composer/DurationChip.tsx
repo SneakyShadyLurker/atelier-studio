@@ -7,11 +7,10 @@ interface DurationChipProps {
   supportedDurations: readonly VideoDurationFrames[];
   value: VideoDurationFrames;
   disabled?: boolean;
-  textClass?: string | undefined;
   onChange: (frames: VideoDurationFrames) => void;
 }
 
-export default function DurationChip({ supportedDurations, value, textClass, disabled = false, onChange }: DurationChipProps) {
+export default function DurationChip({ supportedDurations, value, disabled = false, onChange }: DurationChipProps) {
   const options = useMemo<readonly ChipSelectOption<VideoDurationFrames>[]>(
     () => durationDefinitions
       .filter((duration) => supportedDurations.includes(duration.id))
@@ -27,7 +26,6 @@ export default function DurationChip({ supportedDurations, value, textClass, dis
 
   return (
     <ChipSelect<VideoDurationFrames>
-      textClass={textClass}
       ariaLabel="Clip length"
       // Degrade, never throw: a server that adds a grid point this bundle has
       // no definition for must not take out the whole composer. Mirrors

@@ -156,6 +156,20 @@ describe('rollQueuePersist', () => {
     expect(loaded.slice(1).every((roll) => roll.submission === undefined && roll.text === 'prompt')).toBe(true);
   });
 
+  test('a refused prompt held for its own retry keeps its text and loses the settings that let any press send it', () => {
+    setRollQueueScope('alice');
+    const submission = { request: { modelId: 'moss', ratio: '1:1', count: 1, moss: { mode: 'auto' } }, lockedSeed: null, wantsMotion: false, motionFields: {} };
+    sessionStorage.setItem(rollQueueStorageKey('alice'), JSON.stringify({
+      rolls: [
+        { id: 'held', text: 'refused prompt', seed: 3, source: 'composer', heldForRetry: true, submission },
+        { id: 'waiting', text: 'waiting prompt', seed: 4, source: 'composer', submission },
+      ],
+    }));
+    const [held, waiting] = loadRollQueue();
+    expect(held).toEqual({ id: 'held', text: 'refused prompt', seed: 3, source: 'composer' });
+    expect(waiting?.submission?.request.modelId).toBe('moss');
+  });
+
   test('keeps legacy bare-name pins for Object.prototype-named lists as own pins', () => {
     setRollQueueScope('alice');
     sessionStorage.setItem(
@@ -264,11 +278,4 @@ describe('rollQueuePersist', () => {
     setRollQueueScope('alice');
     expect(loadRollQueue()).toEqual([roll]);
   });
-});
-
-test('a queued sweep keeps its locked image seed on reload', () => {
-  setRollQueueScope('studio');
-  const roll: QueuedRoll = { id: 'one', text: 'Glass', seed: 4, source: 'sweep', imageSeed: 0 };
-  persistRollQueue([roll, { ...roll, id: 'invalid', imageSeed: -1 }]);
-  expect(loadRollQueue()).toEqual([roll]);
 });

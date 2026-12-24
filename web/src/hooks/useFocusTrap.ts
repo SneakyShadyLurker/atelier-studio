@@ -68,8 +68,6 @@ export function tabbableInside(el: HTMLElement | null): HTMLElement[] {
 interface FocusTrapOptions {
   active: boolean;
   returnFocusTo?: RefObject<HTMLElement | null>;
-  // An outside press can give focus to another live control during exit.
-  preserveOutsideFocus?: boolean;
   // Restore target when the primary returnFocusTo unmounted while the trap
   // was open (e.g. a popover action removed its own trigger) — keeps keyboard
   // focus on a stable control instead of falling to document.body.
@@ -90,9 +88,7 @@ function lostFocus(): boolean {
   return active === null || active === document.body || !active.isConnected;
 }
 
-export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, {
-  active, returnFocusTo, returnFocusFallback, autoFocus = true, containerKey, preserveOutsideFocus = false,
-}: FocusTrapOptions): void {
+export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, { active, returnFocusTo, returnFocusFallback, autoFocus = true, containerKey }: FocusTrapOptions): void {
   const boundRef = useRef<HTMLElement | null>(null);
 
   // Activation: initial focus and the restore target, once per open.
@@ -114,16 +110,13 @@ export function useFocusTrap(containerRef: RefObject<HTMLElement | null>, {
     }
 
     return () => {
-      const focused = document.activeElement;
-      // A click on a plain label can focus the tab panel around the trigger.
-      if (preserveOutsideFocus && !lostFocus() && !container.contains(focused) && !focused?.contains(returnTarget)) return;
       if (returnTarget?.isConnected) {
         returnTarget.focus();
         return;
       }
       if (fallbackTarget?.isConnected) fallbackTarget.focus();
     };
-  }, [active, autoFocus, containerRef, preserveOutsideFocus, returnFocusTo, returnFocusFallback]);
+  }, [active, autoFocus, containerRef, returnFocusTo, returnFocusFallback]);
 
   // Containment: bound to whichever node is current.
   useEffect(() => {

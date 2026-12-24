@@ -122,20 +122,6 @@ const submissionFor = (modelId: string, wantsMotion = false): RollSubmission => 
   motionFields: wantsMotion ? { durationFrames: 243 } : {},
 });
 
-test('a saved fill resumes before the library loads, including local and grouped work', async () => {
-  const resolved = { staticSegments: ['Pier at ', '.'], instructions: ['a time of day'] };
-  const item: FireItem = { key: 'saved', text: 'Pier at {{ai-fill: a time of day}}.', resolved, provenance: undefined };
-  const ctx = context({ library: undefined });
-  expect(await prepareItem(ctx, item)).toMatchObject({ text: 'Pier at SINGLE.', resolved: true });
-  expect(buildPreparationUnits(ctx, [{ item, sourceRoll: null }], () => false)[0]).toMatchObject({
-    kind: 'batch', entries: [{ build: { request: { ...resolved, modelId: 'model-1' } } }],
-  });
-  const submission: RollSubmission = { ...submissionFor('local'), queueAiFill: true };
-  expect(await prepareItem(ctx, { ...item, submission })).toMatchObject({
-    submission: { prepared: true, request: { aiFill: resolved } },
-  });
-});
-
 describe('groupAiFillEntriesByModel', () => {
   test('one group per model in order of first appearance, then split by the caps', () => {
     const models = ['a', 'b', ...Array.from({ length: AI_FILL_BATCH_MAX }, () => 'a')];

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, unlinkSync } from 'node:fs';
 import type { Database } from 'bun:sqlite';
-import { ARCHIVE_TTL_MS, type TileExt } from '@atelier/shared';
+import type { TileExt } from '@atelier/shared';
 import {
   type ArtifactFile,
   type ArtifactRoot,
@@ -76,6 +76,7 @@ function artifactPresent(
   return index.get(userId)?.has(filename) ?? false;
 }
 
+const ARCHIVE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // When the DB is empty but the bind mount has artifacts (DB volume reset
 // while artifacts persisted from a prior install), allow trivial cleanup but
 // refuse mass deletion without explicit operator opt-in.

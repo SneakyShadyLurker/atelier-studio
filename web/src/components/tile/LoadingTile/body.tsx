@@ -23,7 +23,7 @@ interface LoadingTileBodyProps {
 
 const I2V_ESTIMATE_CLOCK = formatClock(I2V_ESTIMATED_RENDER_MS / 1000);
 
-export function elapsedLabel(now: number, startedAt: number, isVideo: boolean): string {
+function elapsedLabel(now: number, startedAt: number, isVideo: boolean): string {
   // Clamped: a client clock slightly behind the server must not show "-2s".
   const elapsedSeconds = Math.max(0, Math.floor((now - startedAt) / 1000));
   // Video renders run minutes, not seconds — a raw "740s" reads as broken.
@@ -97,11 +97,11 @@ function StepProgress({ entry, modelName, startedAt, isVideo }: StepProgressProp
   );
 }
 
-export function hasSteps(entry: TileProgress | undefined): entry is TileProgress & TileProgressSteps {
+function hasSteps(entry: TileProgress | undefined): entry is TileProgress & TileProgressSteps {
   return entry?.step !== undefined && entry.totalSteps !== undefined && entry.pass !== undefined && entry.passCount !== undefined;
 }
 
-export function useLoadingFrame(batchId: string, tileId: string, isVideo: boolean, sourceStillUrl: string | undefined) {
+function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = false, sourceStillUrl }: LoadingTileBodyProps) {
   const previewState = useAtelierStore((state) => state.previews.get(tileId));
   const preview = previewState?.url;
   const previewIndex = previewState?.index;
@@ -133,11 +133,6 @@ export function useLoadingFrame(batchId: string, tileId: string, isVideo: boolea
   const sourceBackdrop = preview === undefined && isVideo ? sourceStill.src : undefined;
   const backdrop = preview ?? sourceBackdrop;
 
-  return { pass, backdrop, sourceBackdrop, progress };
-}
-
-function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = false, sourceStillUrl }: LoadingTileBodyProps) {
-  const { pass, backdrop, sourceBackdrop, progress } = useLoadingFrame(batchId, tileId, isVideo, sourceStillUrl);
   return (
     <>
       {backdrop !== undefined && (

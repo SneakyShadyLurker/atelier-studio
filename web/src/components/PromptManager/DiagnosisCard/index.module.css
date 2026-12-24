@@ -120,34 +120,3 @@
   .card { padding: 12px; }
   .pair { flex-wrap: wrap; }
 }
-
-:global(:root[data-ui='zoetrope']) .card {
-  background: transparent;
-  border: none;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  padding-inline: 0;
-}
-
-:global(:root[data-ui='zoetrope']) .title {
-  font-family: var(--serif);
-  font-size: var(--text-xl);
-  font-weight: 500;
-}
-
-:global(:root[data-ui='zoetrope']) .item {
-  padding-block: 12px;
-  border-top: 1px solid var(--line);
-}
-
-:global(:root[data-ui='zoetrope']) .name {
-  font-weight: 650;
-  font-size: var(--text-md);
-}
-
-:global(:root[data-ui='zoetrope']) .reason {
-  font-size: var(--text-md);
-  color: var(--ink-2);
-  line-height: 1.45;
-}

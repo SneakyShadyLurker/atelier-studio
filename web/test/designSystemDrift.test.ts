@@ -144,8 +144,6 @@ describe('design system drift guards', () => {
       if (path.startsWith('web/src/components/Etching/')) continue;
       const css = read(path).replace(/\/\*[\s\S]*?\*\//g, '');
       for (const match of css.matchAll(declaration)) {
-        // Zoetrope cuts these three glyphs with the same light as its letters.
-        if (path.startsWith('web/src/zoetrope/') && /url\('\.\/(?:down|choose|locked)\.svg'\)/.test(match[1] ?? '')) continue;
         if ((match[1] ?? '').includes('url(')) offenders.push(`${path}: ${match[0].trim()}`);
       }
     }
@@ -399,7 +397,7 @@ describe('design system drift guards', () => {
     const motion = read('web/src/styles/motion.css');
     expect(motion).toMatch(/:root \{\s*view-transition-name: none;\s*\}/);
     expect(motion).toMatch(/::view-transition \{\s*pointer-events: none;\s*\}/);
-    const app = read('web/src/app/ClassicShell.tsx');
+    const app = read('web/src/App.tsx');
     expect(app).toContain('<ViewTransition key={stageKey} default="none"');
     expect(app).toContain('<ViewTransition default="none" enter="composer-enter" exit="composer-exit" update={COMPOSER_FRAME_UPDATE}>');
     // The Composer frame and mode body animate only for the Composer's own
@@ -451,7 +449,7 @@ describe('design system drift guards', () => {
     }
     // The listed owners are the only captures; React alone starts transitions
     // and names boundaries.
-    const owners = ['web/src/app/ClassicShell.tsx', 'web/src/components/Batch/index.tsx', 'web/src/components/Canvas/index.tsx', 'web/src/components/Archive/index.tsx', ...partOwners];
+    const owners = ['web/src/App.tsx', 'web/src/components/Batch/index.tsx', 'web/src/components/Canvas/index.tsx', 'web/src/components/Archive/index.tsx', ...partOwners];
     // The input guard observes `document.startViewTransition` to know when a
     // commit is pending; it starts no transition itself.
     const observers = ['web/src/lib/viewTransitionGuard.ts'];
@@ -534,8 +532,7 @@ describe('design system drift guards', () => {
   test('press transitions live on the resting rule, so a release eases back', () => {
     const offenders = webStylesheets().flatMap((path) => cssBlocks(stripCssComments(read(path)))
       .filter((block) => /:active[^{]*\{/.test(block))
-      // A press may cut its own easing: letting go still uses the resting rule.
-      .filter((block) => /(?:^|[;{\s])transition(?:-[a-z-]+)?\s*:/.test(block.slice(block.lastIndexOf('{')).replace(/transition-duration: 0ms;/g, '')))
+      .filter((block) => /(?:^|[;{\s])transition(?:-[a-z-]+)?\s*:/.test(block.slice(block.lastIndexOf('{'))))
       .map((block) => `${path}: ${block.slice(0, block.lastIndexOf('{')).trim().split('\n').at(-1) ?? ''}`));
     expect(offenders).toEqual([]);
   });

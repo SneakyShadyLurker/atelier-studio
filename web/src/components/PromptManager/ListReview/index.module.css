@@ -78,17 +78,3 @@
     font-size: var(--text-base);
   }
 }
-
-:global(:root[data-ui='zoetrope']) .line .value {
-  --text-display: 1.5rem;
-  font-family: var(--serif);
-  font-size: var(--text-display);
-  font-weight: var(--option-weight);
-  line-height: 1.25;
-}
-
-:global(:root[data-ui='zoetrope']) .line .weight {
-  font-family: var(--sans);
-  font-size: var(--text-sm);
-  color: var(--ink);
-}

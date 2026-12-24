@@ -143,9 +143,13 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   }
   function submit(enhance = false) {
     if (!activate('generate') || !model || settingError || fork?.warning) return;
-    if (!fork) retireUndo();
     if (shown.sentence.parts.some(part => part.kind === 'word' || part.kind === 'fill')) setEditing(false);
     studio.submitSentence(shown, enhance, { model, ratio, duration });
+  }
+  function resume() {
+    if (!model || settingError || fork?.warning || !activate('generate')) return false;
+    studio.resumeQueue({ model, ratio, duration });
+    return true;
   }
   function useTemplate(template: PromptTemplate, rollSeed: number, pins: Readonly<Record<string, string>>) {
     if (!activate('use-prompt')) return;
@@ -167,7 +171,7 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
   }
   return {
     draft, shown, library, model, modelId, ratio, duration, front, changing,
-    editing: editing && !front, setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit,
+    editing: editing && !front, setEditing, edit, activate, setting, roll, changeRoll, useTemplate, submit, resume,
     problem: settingError ?? (fork ? fork.warning : warning), refs,
   };
 }

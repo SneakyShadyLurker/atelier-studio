@@ -42,14 +42,21 @@ export function Sentence({ prompt, edit, ...card }: Props) {
   </div>;
 }
 
-export function DraftSentence({ prompt, edit }: { prompt: string; edit?: SentenceEdit | undefined }) {
+// A step can turn the picture into a draft mid-drag. Keep the same word
+// controls mounted and change only which full-prompt card they drive.
+export function DraftSentence({ prompt, edit, pictureCard }: {
+  prompt: string;
+  edit?: SentenceEdit | undefined;
+  pictureCard?: Omit<Props, 'prompt' | 'edit'> | undefined;
+}) {
   const [cut, setCut] = useState(false);
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return <>
-    <Sentence edit={edit} prompt={prompt || 'Describe a picture'} open={open} onClose={() => { setOpen(false); }}
-      onTruncatedChange={setCut} returnFocusRef={trigger} />
-    {cut && <div className={styles.draftFull}>
+    <Sentence edit={edit} prompt={prompt || 'Describe a picture'} {...(pictureCard ?? {
+      open, onClose: () => { setOpen(false); }, onTruncatedChange: setCut, returnFocusRef: trigger,
+    })} />
+    {!pictureCard && cut && <div className={styles.draftFull}>
       <button ref={trigger} type="button" onClick={() => { setOpen(true); }}>Show full prompt</button>
     </div>}
   </>;

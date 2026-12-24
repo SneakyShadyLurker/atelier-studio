@@ -8,6 +8,15 @@ import styles from './Compose.module.css';
 export function QueueList({ studio, controls, desk }: { studio: Studio; controls: ComposerController; desk: Desk }) {
   const close = () => { controls.setQueueExpanded(false); };
   const { rollQueue, removeQueuedRoll, reorderQueuedRolls, clearRollQueue } = controls;
+  const needsTarget = rollQueue.some(roll => !roll.submission);
+  const blocked = desk.changing || controls.targetDisabled || !!desk.problem
+    || controls.isI2VMode || !!desk.model?.requiresKey;
+  function resume() {
+    if (needsTarget) {
+      if (blocked || !desk.resume()) return;
+    } else studio.resumeQueue();
+    close();
+  }
   return <DialogShell open={controls.queueExpanded} onCancel={close} label="Roll queue" restoreFocus={opener => {
     const host = opener.closest('[data-desk]');
     return () => {
@@ -21,11 +30,13 @@ export function QueueList({ studio, controls, desk }: { studio: Studio; controls
       <div className={styles.tools}>
         <button type="button" onClick={close}>Done</button>
         {controls.canStop ? <button type="button" onClick={studio.stopDraining}>Stop</button>
-          : <button type="button" disabled={!rollQueue.length} onClick={() => { close(); studio.resumeQueue(); }}>Resume</button>}
+          : <button type="button" disabled={!rollQueue.length || (needsTarget && blocked)} onClick={resume}>Resume</button>}
       </div>
       {rollQueue.length ? <RollQueueList rolls={rollQueue} onRemove={removeQueuedRoll}
         onReorder={reorderQueuedRolls} onClear={clearRollQueue} variant="panel" ariaLabel="Composer roll-queue"
-        targetContextLine={<span>{desk.model?.name}, {desk.ratio}, {controls.visibleCount} per prompt, {controls.refImages.length} {controls.refImages.length === 1 ? 'reference' : 'references'}</span>}
+        targetContextLine={!needsTarget ? <span>Using saved settings</span>
+          : blocked ? <span>{desk.problem ?? (controls.isI2VMode || desk.model?.requiresKey ? 'Choose an available image model.' : controls.statusMessage)}</span>
+          : <span>{desk.model?.name}, {desk.ratio}, {controls.visibleCount} per prompt, {controls.refImages.length} {controls.refImages.length === 1 ? 'reference' : 'references'}</span>}
         pinnedHeaderRow={controls.promptHasContent ? <span>Current prompt, {desk.shown.sentence.text}</span> : undefined} />
         : <p>The queue is empty.</p>}
     </div>

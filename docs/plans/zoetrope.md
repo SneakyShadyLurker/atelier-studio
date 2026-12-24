@@ -793,6 +793,14 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - The replacement full run completed typecheck and was stopped during lint at the operator's direction. No Classic project started. The focused run passed 51 tests with 2,283 assertions across the desk, room and two style guards. Changed-file lint found one redundant fallback on the sentence's inert flag. Removed it, linted that file successfully and repeated the six affected keyboard and room cases across both engines. All six passed in 45.7 s.
 - In the earlier browser run, proof and live each crossed 61 pictures with a 540 MiB decoded estimate. Chromium p95 was 16.67 ms for both, with maxima of 33.335 and 16.67 ms and no long tasks. WebKit p95 was 27 ms for both, with maxima of 45 and 67 ms. WebKit had no long task reporting. Those measurements precede the landscape and input fixes.
 
+#### M3 first review and corrections, 2026-12-24
+
+- The first review rejected the desk with two high and four medium findings. Both additional observations were also confirmed. All eight were addressed before confirmation.
+- Resume now uses the pictured settings for queued prompts that need them and refuses an unavailable target. Already submitted work keeps its saved settings. Frozen writer instructions can resume before the library arrives. A video draft exposes any leftover references for removal. A file dropped on its empty frame replaces the source still. Tell story uses the pictured source and ratio.
+- The first word change keeps keyboard focus, the menu and a drag. Selecting or checking the same model preserves the count and ratio. A late host check cannot overwrite a draft opened while it ran. Generating again keeps the saved draft available for Undo.
+- Scoped types passed on the desk, strip, fixture and regression tests with their imports. Lint caught a redundant update and unsafe test wrappers. Both were corrected and the affected files passed. The two unit files passed 32 tests with 79 assertions. The saved fill case passed again after the fixture type correction.
+- Nine focused cases passed in Chromium (35.5 s) and WebKit (22.5 s), including the exact queue and story requests. Chromium passed six cases in 33.0 s covering the final probe and story test wrappers, queue order and Undo, still drop, draft restoration and missing references. No full suites were started.
+
 ## Discovered (not approved)
 
 (none yet)

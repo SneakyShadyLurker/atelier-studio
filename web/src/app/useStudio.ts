@@ -532,27 +532,29 @@ export function useStudio() {
   const onDurationChange = useCallback((durationFrames: VideoDurationFrames) => { setDraft({ durationFrames }); }, [setDraft]);
   const onCountChange = useCallback((count: Count) => { setDraft({ count }); }, [setDraft]);
   const onRetryModels = useCallback(() => { void refetchModels(); }, [refetchModels]);
-  const handleComposerTellStory = useCallback(() => {
-    if (draftSettings.extendsTileId !== undefined) {
+  const handleComposerTellStory = useCallback((ratio: Ratio = effectiveStoryRatio) => {
+    // The desk can fork a past clip immediately before this callback.
+    const { extendsTileId, i2vSourcePrompt, i2vSourceUploadId } = useAtelierStore.getState().draft;
+    if (extendsTileId !== undefined) {
       setStorySource({
         mode: 'extend',
-        ...(draftSettings.i2vSourceUploadId ? { sourceUploadId: draftSettings.i2vSourceUploadId } : {}),
-        extendsTileId: draftSettings.extendsTileId,
-        ratio: effectiveStoryRatio,
+        ...(i2vSourceUploadId ? { sourceUploadId: i2vSourceUploadId } : {}),
+        extendsTileId,
+        ratio,
       });
       return;
     }
-    if (draftSettings.i2vSourceUploadId !== undefined) {
+    if (i2vSourceUploadId !== undefined) {
       setStorySource({
         mode: 'i2v',
-        sourceUploadId: draftSettings.i2vSourceUploadId,
-        ...(draftSettings.i2vSourcePrompt ? { sourcePrompt: draftSettings.i2vSourcePrompt } : {}),
-        ratio: effectiveStoryRatio,
+        sourceUploadId: i2vSourceUploadId,
+        ...(i2vSourcePrompt ? { sourcePrompt: i2vSourcePrompt } : {}),
+        ratio,
       });
       return;
     }
-    setStorySource({ mode: 't2v', ratio: effectiveStoryRatio });
-  }, [draftSettings.extendsTileId, draftSettings.i2vSourcePrompt, draftSettings.i2vSourceUploadId, effectiveStoryRatio]);
+    setStorySource({ mode: 't2v', ratio });
+  }, [effectiveStoryRatio]);
 
   const selectBatch = useCallback((batchId: string) => {
     // Manual selection exits burst-follow: pin the highlight to the chosen

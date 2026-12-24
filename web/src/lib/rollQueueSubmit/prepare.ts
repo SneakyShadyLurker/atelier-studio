@@ -127,10 +127,11 @@ export function withFilledText(item: FireItem, text: string): FireItem {
 
 export function buildAiFillWithWarnings(
   item: FireItem,
-  library: NonNullable<PrepareContext['library']>,
+  library: PrepareContext['library'],
   modelId: string,
   addToast: PrepareContext['addToast'],
 ): AiFillRequestBuild | null {
+  if (!item.resolved && library === undefined) return null;
   const build = buildAiFillRequest(item.text, library, item.resolved ? 0 : nextSeed(), modelId, false, item.resolved);
   if (build && build.warnings.length > 0) {
     addToast(build.warnings[0] ?? UNRESOLVED_TOKENS_WARNING, 'soft');
@@ -190,7 +191,7 @@ export async function fillItem(
   const stripped = item.resolved ? item.text : stripCardNotesToken(item.text);
   const strippedItem: FireItem = stripped === item.text ? item : { ...item, text: stripped };
   if (!hasFill(item)) return strippedItem;
-  if (ctx.library === undefined) return item.submission?.queueAiFill ? null : strippedItem;
+  if (!item.resolved && ctx.library === undefined) return item.submission?.queueAiFill ? null : strippedItem;
   const build = buildAiFillWithWarnings(item, ctx.library, ctx.effectiveModelId, ctx.addToast);
   if (!build) return strippedItem;
   if (item.submission?.queueAiFill) {
@@ -452,8 +453,7 @@ export function buildPreparationUnits(
   const singles: PassItem[] = [];
   for (const passItem of passItems) {
     if (
-      ctx.library !== undefined
-      && passItem.item.submission?.prepared !== true
+      passItem.item.submission?.prepared !== true
       && passItem.item.submission?.queueAiFill !== true
       && hasFill(passItem.item)
       && (passItem.sourceRoll === null || !singleFillOnly(passItem.sourceRoll.id))

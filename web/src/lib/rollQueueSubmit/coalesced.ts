@@ -142,14 +142,12 @@ export async function runCoalescedFlush(
       const batchReady: FastBatchReadyItem[] = [];
       const singles: BufferedFireItem[] = [];
       for (const buffered of items) {
-        const build = ctx.library !== undefined
-          ? buildAiFillWithWarnings(
-            buffered.item,
-            ctx.library,
-            itemModelId(flushCtx, buffered.item),
-            ctx.addToast,
-          )
-          : null;
+        const build = buildAiFillWithWarnings(
+          buffered.item,
+          ctx.library,
+          itemModelId(flushCtx, buffered.item),
+          ctx.addToast,
+        );
         if (build) {
           batchReady.push({ buffered, build });
         } else {

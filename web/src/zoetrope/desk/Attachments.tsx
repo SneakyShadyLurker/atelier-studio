@@ -72,16 +72,19 @@ export function Attachments({ controls, desk }: { controls: ComposerController; 
               } }}>Remove source still</button>
           </div>}
           {status && <span role="status">{status}</span>}
-        </> : <>
-          <p>Maximum {maxRefImages} reference {maxRefImages === 1 ? 'image' : 'images'}</p>
-          {refImages.map((ref, i) => <div key={ref.clientId} className={styles.tools}>
+          {refImages.length > 0 && <p>Remove image references to make a video.</p>}
+        </> : <p>Maximum {maxRefImages} reference {maxRefImages === 1 ? 'image' : 'images'}</p>}
+        {refImages.map((ref, i) => <div key={ref.clientId} className={styles.tools}>
             <Thumbnail url={ref.previewUrl} alt={'Reference image ' + String(i + 1)} />
             {ref.status === 'uploading' && <span role="status">Uploading</span>}
             {ref.status === 'error' && <span role="alert">{ref.error ?? 'Upload failed'}</span>}
             <button type="button" disabled={ref.status === 'uploading'} aria-label={'Remove reference image ' + String(i + 1)}
-              onClick={() => { if (desk.activate('attach')) controls.removeRef(ref); }}>Remove</button>
-          </div>)}
-        </>}
+              onClick={() => {
+                if (!desk.activate('attach')) return;
+                controls.removeRef(ref);
+                change.current?.focus();
+              }}>Remove</button>
+        </div>)}
       </div>
     </DialogShell>
   </>;

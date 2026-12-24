@@ -88,6 +88,7 @@ export interface ComposerProps {
 }
 
 interface DeskInput {
+  readonly frontId: string | undefined;
   readonly draft: ComposerDraft;
   readonly blanks: number;
   readonly unlocked: number;
@@ -116,7 +117,7 @@ export function useComposerController({
   const [probingModelId, setProbingModelId] = useState<string | null>(null);
   const modelIntentRef = useRef(0);
   const activeModelIdRef = useRef(modelId);
-  const previousModelIdRef = useRef(modelId);
+  const activeFrontIdRef = useRef(desk?.frontId);
   const probePromisesRef = useRef(new Map<string, Promise<readonly Model[]>>());
   const promptPickerOpen = useAtelierStore((state) => state.pickerOpen);
   const openPicker = useAtelierStore((state) => state.openPicker);
@@ -176,14 +177,14 @@ export function useComposerController({
     else run();
   };
   useLayoutEffect(() => {
+    if (activeModelIdRef.current === modelId && activeFrontIdRef.current === desk?.frontId) return;
     activeModelIdRef.current = modelId;
-  }, [modelId]);
-  useEffect(() => {
-    if (previousModelIdRef.current === modelId) return;
-    previousModelIdRef.current = modelId;
+    activeFrontIdRef.current = desk?.frontId;
+    // The same model can be displayed on a different picture or on the
+    // draft. A probe started there cannot apply the previous picture here.
     modelIntentRef.current += 1;
     setProbingModelId(null);
-  }, [modelId]);
+  }, [modelId, desk?.frontId]);
   useEffect(() => () => {
     modelIntentRef.current += 1;
     probePromisesRef.current.clear();
@@ -276,9 +277,10 @@ export function useComposerController({
   useEffect(() => {
     if (composerFocused && visionRequired && warmModelId) warmTextModel(warmModelId, 'vision');
   }, [composerFocused, visionRequired, warmModelId]);
-  const generateDisabled = disabled || !hasSubmittableInput || hasUploadingRefs
-    || hasErrorRefs || refsUnsupported || !draftSubmittable || refsOverCap || selectedModelOffline || aiFillExceeded
+  const targetDisabled = disabled || hasUploadingRefs
+    || hasErrorRefs || refsUnsupported || !draftSubmittable || refsOverCap || selectedModelOffline
     || sourceUploading || missingI2VSource || missingMotion;
+  const generateDisabled = targetDisabled || !hasSubmittableInput || aiFillExceeded;
   const canSubmitNow = !generateDisabled;
   const totalToFire = rollQueue.length + (promptHasContent ? 1 : 0);
   const generateBaseLabel = isExtendMode ? 'Extend' : isI2VMode ? 'Animate' : 'Generate';
@@ -643,7 +645,7 @@ export function useComposerController({
     gateTextAction, selectedModel, localHostStatus, isI2VMode, isExtendMode, exitToImageModelId,
     isLocalPool, countLocked, visibleCount, maxRefImages, hasUploadingRefs, hasErrorRefs,
     requiredReference, refsUnsupported, refsOverCap, selectedModelOffline, promptHasContent,
-    composerHasContent, warmComposer, generateDisabled, canSubmitNow, totalToFire,
+    composerHasContent, warmComposer, targetDisabled, generateDisabled, canSubmitNow, totalToFire,
     generateBaseLabel, showRollCount, modelOptions, submit, enhanceAvailable, canEnhanceNow,
     enhanceFrom, enhanceWorking, generateWorking, handleModelChange, handleKeyDown, enqueueFiles,
     uploadSourceStill, clearSourceStill, sourceFailed: sourceFailure?.current() === true, countOptions, handleCountChange, removeRef, canClear,

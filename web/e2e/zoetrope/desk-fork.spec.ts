@@ -1,0 +1,166 @@
+import { expect, test, type Page } from '@playwright/test';
+import { button, desk, editDraft, openDesk, prompt, requests, step, strip } from './deskPage';
+
+const word = (page: Page) => desk(page).getByRole('spinbutton', { name: 'lighting' });
+
+for (const input of ['keyboard', 'menu', 'drag']) {
+  test('two steps on a picture keep the same ' + input + ' interaction', async ({ page }) => {
+    await openDesk(page, '&fork=words');
+    const light = word(page);
+    await expect(light).toHaveText('soft window light');
+    if (input === 'keyboard') {
+      await light.press('ArrowDown');
+      await expect(light).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+    } else if (input === 'menu') {
+      await light.click();
+      const next = page.getByRole('dialog').getByRole('button', { name: 'Next', exact: true });
+      await next.click();
+      await expect(next).toBeVisible();
+      await next.click();
+    } else {
+      await light.hover();
+      const rect = await light.boundingBox();
+      if (!rect) throw new Error('Missing word');
+      const x = rect.x + rect.width / 2;
+      const y = rect.y + rect.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y - 25, { steps: 4 });
+      await expect(light).toHaveText('warm dusk light');
+      await page.mouse.move(x, y - 50, { steps: 4 });
+      await page.mouse.up();
+    }
+    await expect(light).toHaveText('overcast light');
+    await expect(desk(page)).toHaveAttribute('data-source', 'draft');
+  });
+}
+
+test('Resume sends only the queued words with the pictured settings and both references', async ({ page }) => {
+  await openDesk(page, '&fork=words&refs=1');
+  await editDraft(page, 'Held draft');
+  await step(page, 'ArrowLeft', 'studio-tile-4-1');
+  await word(page).click();
+  await page.getByRole('button', { name: 'Queue one of each (3)' }).click();
+  await button(page, 'Queue (3)').click();
+  const queue = page.getByRole('dialog', { name: 'Roll queue' });
+  await expect(queue).toContainText('Test Alpha, 4:5, 1 per prompt, 2 references');
+  await queue.getByRole('button', { name: 'Resume' }).click();
+  await expect.poll(async () => (await requests(page)).length).toBe(3);
+  for (const request of await requests(page)) {
+    expect(request).toMatchObject({
+      modelId: 'local-test-alpha', ratio: '4:5', count: 1, refImageIds: ['studio-ref-1', 'studio-ref-2'],
+    });
+    expect(request.prompt).toContain('An editorial portrait in ');
+  }
+});
+
+test('Resume refuses a retired model on a picture and on its draft', async ({ page }) => {
+  await openDesk(page, '&fork=words&retired=local-test-alpha');
+  await word(page).click();
+  await page.getByRole('button', { name: 'Queue one of each (3)' }).click();
+  for (const source of ['front', 'draft']) {
+    if (source === 'draft') await button(page, 'Edit prompt').click();
+    await button(page, 'Queue (3)').click();
+    const queue = page.getByRole('dialog', { name: 'Roll queue' });
+    await expect(queue.getByRole('button', { name: 'Resume' })).toBeDisabled();
+    await expect(queue).toContainText('Choose an available model.');
+    await queue.getByRole('button', { name: 'Done' }).click();
+  }
+  expect(await requests(page)).toEqual([]);
+});
+
+test('checking the pictured host and selecting it again preserve ratio and count', async ({ page }) => {
+  await openDesk(page, '&settingsLine&fork=offline');
+  await button(page, 'Check again').click();
+  await expect(button(page, 'Check again')).toHaveCount(0);
+  await button(page, 'Model').click();
+  await page.getByRole('option', { name: /Check connection/ }).click();
+  await expect(desk(page)).toHaveAttribute('data-source', 'front');
+  await button(page, 'Generate').click();
+  await expect.poll(async () => (await requests(page))[0]).toMatchObject({
+    modelId: 'preview-offline', count: 2, ratio: '4:5',
+  });
+});
+
+test('a late probe cannot replace edits after leaving the picture for a draft on the same model', async ({ page }) => {
+  await openDesk(page, '&settingsLine');
+  await editDraft(page, 'Earlier');
+  await button(page, 'Model').click();
+  await page.getByRole('option', { name: /Test Alpha/ }).click();
+  await step(page, 'ArrowLeft', 'studio-tile-4-1');
+  const held = await page.evaluateHandle(() => {
+    const original = window.fetch.bind(window);
+    const state = { release: (): void => { throw new Error('No probe to release'); } };
+    window.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
+      const response = await original(...args);
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (url.includes('/probe')) {
+        await new Promise<void>(resolve => { state.release = resolve; });
+      }
+      return response;
+    }, original);
+    return state;
+  });
+  await button(page, 'Model').click();
+  await page.getByRole('option', { name: /Check connection/ }).click();
+  await editDraft(page, 'This must survive');
+  await held.evaluate(state => { state.release(); });
+  await button(page, 'Model').click();
+  await expect(page.getByRole('option', { name: /Check connection/ })).not.toContainText('Check again');
+  await page.keyboard.press('Escape');
+  await expect(prompt(page)).toHaveValue('This must survive');
+  await expect(button(page, 'Model')).toContainText('Test Alpha');
+});
+
+test('Tell story follows the past clip, including its source and ratio', async ({ page }) => {
+  await openDesk(page, '&fork=clip&video=1&textModels=1');
+  await page.evaluate(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = Object.assign((...args: Parameters<typeof fetch>) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (url.endsWith('/api/stories') && typeof args[1]?.body === 'string') {
+        sessionStorage.setItem('planned', args[1].body);
+        return Promise.resolve(new Response(null, { status: 503 }));
+      }
+      return original(...args);
+    }, original);
+  });
+  await expect(desk(page).getByText('Checking references…')).toHaveCount(0);
+  await button(page, 'Tell story').click();
+  const dialog = page.getByRole('dialog', { name: 'Tell Story' });
+  await expect(dialog.getByRole('textbox', { name: 'Source' })).toHaveValue('From this image');
+  await dialog.getByRole('textbox', { name: 'Story outline' }).fill('The harbour wakes.');
+  await dialog.getByRole('button', { name: 'Tell Story' }).click();
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('planned') ?? 'null') as unknown))
+    .toMatchObject({ ratio: '16:9', sourceUploadId: 'source-studio-pier' });
+});
+
+test('a carried reference can be removed without losing motion and a frame drop replaces only the still', async ({ page }) => {
+  await openDesk(page, '&video=1&refs=1&refCount=1');
+  await button(page, 'Edit prompt').click();
+  await expect(button(page, 'References (1)')).toBeVisible();
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  const motion = desk(page).getByRole('textbox', { name: 'Motion prompt' });
+  await motion.fill('Light sweeps the water');
+  await button(page, 'Source still, selected').click();
+  const source = page.getByRole('dialog', { name: 'Source still' });
+  await source.getByRole('button', { name: 'Remove reference image 1' }).click();
+  await source.getByRole('button', { name: 'Done' }).click();
+  await expect(motion).toHaveValue('Light sweeps the water');
+  await expect(button(page, 'Animate')).toBeEnabled();
+  await strip(page).locator('[data-front] [data-empty-frame]').evaluate(node => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['fixture'], 'replace.png', { type: 'image/png' }));
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    node.dispatchEvent(event);
+  });
+  await expect(button(page, 'Source still, selected, Uploading source still')).toBeVisible();
+  await button(page, 'Animate').click();
+  await expect.poll(async () => (await requests(page))[0]).toMatchObject({
+    prompt: 'Light sweeps the water', i2vSourceUploadId: 'desk-upload-1',
+  });
+  expect((await requests(page))[0]?.refImageIds).toBeUndefined();
+});

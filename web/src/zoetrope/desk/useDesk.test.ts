@@ -21,7 +21,9 @@ const state = useAtelierStore.getState;
 
 function mount(front: Batch | undefined, inventory = [original, available]) {
   const submitted: Parameters<Studio['submitSentence']>[] = [];
+  const resumed: Parameters<Studio['resumeQueue']>[] = [];
   const studio = {
+    resumeQueue: (...args: Parameters<Studio['resumeQueue']>) => { resumed.push(args); },
     submitSentence: (...args: Parameters<Studio['submitSentence']>) => { submitted.push(args); },
     modelById: new Map(inventory.map(model => [model.id, model])),
     modelsQuery: { isSuccess: true }, promptLibrary: {},
@@ -32,7 +34,7 @@ function mount(front: Batch | undefined, inventory = [original, available]) {
       initialProps: { picture: front },
     },
   );
-  return { ...hook, submitted };
+  return { ...hook, submitted, resumed };
 }
 
 beforeEach(() => {
@@ -75,6 +77,30 @@ test('an absent model stays absent after Edit, even when the studio can offer a 
   expect(submitted).toEqual([]);
   act(() => { result.current.setting(() => { state().setDraft({ modelId: available.id }); }); });
   expect(result.current.model).toBe(available);
+});
+
+test('Resume takes the pictured settings and never borrows a fallback model from the draft', () => {
+  const missing = mount(past, [available]);
+  act(() => { expect(missing.result.current.resume()).toBe(false); });
+  expect(missing.resumed).toEqual([]);
+  expect(state().draft.prompt).toBe('Earlier draft');
+  missing.unmount();
+  const reader = mount(past);
+  act(() => { expect(reader.result.current.resume()).toBe(true); });
+  expect(reader.resumed).toEqual([[{ model: original, ratio: '4:5', duration: undefined }]]);
+  expect(state().draft).toMatchObject({ prompt: 'The pier', count: 2, ratio: '4:5', modelId: original.id });
+});
+
+test('repeating Generate keeps the saved draft available until Undo', () => {
+  const reader = mount(past);
+  act(() => { reader.result.current.submit(); });
+  reader.rerender({ picture: undefined });
+  act(() => { reader.result.current.submit(); });
+  expect(reader.submitted).toHaveLength(2);
+  const undo = state().toasts.find(toast => toast.text === 'Previous draft saved');
+  expect(undo?.action?.label).toBe('Undo');
+  act(() => { undo?.action?.onClick(); });
+  expect(state().draft.prompt).toBe('Earlier draft');
 });
 
 test('a pending upload blocks a fork before it can replace the existing draft', () => {

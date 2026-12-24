@@ -95,7 +95,7 @@ export interface SentenceTarget {
 interface UseRollQueueSubmitResult {
   submitSentence: (shown: ShownSentence, enhance?: boolean, target?: SentenceTarget) => void;
   submitDraft: () => void;
-  resumeQueue: () => void;
+  resumeQueue: (target?: SentenceTarget) => void;
   /**
    * An Enhance press: the composer prompt resolved with a fresh roll, filled,
    * rewritten through /enhance-prompt, then submitted. The draft is untouched.
@@ -260,7 +260,7 @@ export function useRollQueueSubmit({
     const preparedRequest = options.preparedRequest;
     const { coalescedItems } = options;
     const store = useAtelierStore.getState;
-    const currentDraft = options.shown ? store().draft : draftPropRef.current ?? store().draft;
+    const currentDraft = options.target || options.shown ? store().draft : draftPropRef.current ?? store().draft;
     // Clear or a template switch retires this press, including while Resume
     // waits to adopt a standalone replay's unanswered POST.
     const pressEpoch = store().queueEpoch;
@@ -1038,7 +1038,9 @@ export function useRollQueueSubmit({
   const submitSentence = useCallback((shown: ShownSentence, enhance = false, target?: SentenceTarget) => {
     void submitDraftAsync(target?.model.supportsI2V ? { target } : { shown, enhance, target });
   }, [submitDraftAsync]);
-  const resumeQueue = useCallback(() => { void submitDraftAsyncRef.current({ queueOnly: true }); }, []);
+  const resumeQueue = useCallback((target?: SentenceTarget) => {
+    void submitDraftAsyncRef.current({ queueOnly: true, target });
+  }, []);
   const submitDraft = useCallback(() => { void submitDraftAsync(); }, [submitDraftAsync]);
   const submitEnhanced = useCallback(() => { void submitDraftAsync({ enhance: true }); }, [submitDraftAsync]);
   // Feed actions must stay stable while the composer draft changes. Read the

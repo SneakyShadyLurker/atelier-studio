@@ -9,7 +9,7 @@ import { useBatchControls } from '../../hooks/useBatchActions';
 import { batchPromptLabel, queueLabel } from '../../lib/queueLabel';
 import { sequenceChipLabel, storyChipLabel } from '../../lib/videoSequences';
 import type { Picture } from '../strip/useStripItems';
-import { Sentence, type SentenceEdit } from './Sentence';
+import { DraftSentence, type SentenceEdit } from './Sentence';
 import styles from './Desk.module.css';
 
 interface Props {
@@ -19,10 +19,11 @@ interface Props {
   first: boolean;
   moving: boolean;
   editing: boolean;
-  edit?: SentenceEdit | undefined;
+  edit: SentenceEdit;
+  draftPrompt: string | undefined;
 }
 
-export function BatchRow({ studio, picture, returnFocus, first, edit, moving, editing }: Props) {
+export function BatchRow({ studio, picture, returnFocus, first, edit, moving, editing, draftPrompt }: Props) {
   const { batch } = picture;
   const { view, debouncedQ, promptsEnabled, modelById, handleBatchAction: act, collectionsQuery } = studio;
   const actions = useBatchControls({
@@ -73,13 +74,16 @@ export function BatchRow({ studio, picture, returnFocus, first, edit, moving, ed
           setMoreOpen(!moreOpen);
         }}><I.more /><span>More</span></button>
     </div>
-    {edit && <Sentence edit={edit} prompt={batchPromptLabel(batch)} open={promptOpen} onClose={() => { setPromptOpen(false); }}
-      onTruncatedChange={setPromptTruncated} returnFocusRef={fromFull ? full : moreBtnRef} />}
+    {!editing && <DraftSentence edit={edit} prompt={draftPrompt ?? batchPromptLabel(batch)}
+      pictureCard={draftPrompt === undefined ? {
+        open: promptOpen, onClose: () => { setPromptOpen(false); },
+        onTruncatedChange: setPromptTruncated, returnFocusRef: fromFull ? full : moreBtnRef,
+      } : undefined} />}
     <div className={styles.facts} inert={moving || undefined}>
-      {!edit && batch.prompt && <BatchPrompt prompt={'Picture ' + String(picture.index + 1) + ' of ' + String(batch.tiles.length)}
+      {draftPrompt !== undefined && batch.prompt && <BatchPrompt prompt={'Picture ' + String(picture.index + 1) + ' of ' + String(batch.tiles.length)}
         storedPrompt={batch.prompt} open={promptOpen} onClose={() => { setPromptOpen(false); }}
         onTruncatedChange={setPromptTruncated} returnFocusRef={fromFull ? full : moreBtnRef} />}
-      {(edit !== undefined || editing) && batch.prompt && promptTruncated && <button type="button" ref={full} onClick={() => {
+      {(draftPrompt === undefined || editing) && batch.prompt && promptTruncated && <button type="button" ref={full} onClick={() => {
         setFromFull(true);
         setPromptOpen(true);
       }}>Show full prompt</button>}

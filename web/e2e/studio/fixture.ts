@@ -280,10 +280,24 @@ export function installOfflineResponses(
     }))
     : feedItems;
   const desk = motionParams.get('desk');
+  const fork = motionParams.get('fork');
   const paper = motionParams.get('paper') === '1';
   // Alternate adjacent batches in the actual Unsorted scope. Three studio
   // rows between the numbered studies and the latest picture are collected.
-  const feed = history ?? (paper ? feedWithRefs.map((batch, index) => {
+  const feed = history ?? (fork ? feedWithRefs.map((batch): Batch => {
+    if (batch.id !== 'studio-batch-4') return batch;
+    if (fork === 'clip') return {
+      ...batch, modelId: videoModel.id, modelLabel: videoModel.name, ratio: '16:9',
+      i2vSourceUploadId: 'source-studio-pier', motionPrompt: 'Turn to the water',
+    };
+    if (fork === 'offline') return {
+      ...batch, modelId: 'preview-offline', modelLabel: 'Check connection', ratio: '4:5',
+    };
+    return {
+      ...batch, ratio: '4:5', prompt: 'An editorial portrait in soft window light, with a quiet cinematic mood',
+      provenance: { templateName: 'Editorial portrait', templateId: 'editorial', rollSeed: 11, pins: { lighting: 'lighting-0' } },
+    };
+  }) : paper ? feedWithRefs.map((batch, index) => {
     const tone = batch.id !== 'studio-batch-4' && (extra - index) % 2 === 1 ? '#000000' : '#ffffff';
     const thumbUrl = still(tone, tone, tone, 0);
     return { ...batch, tiles: batch.tiles.map(tile => ({ ...tile, thumbUrl })) };

@@ -12,7 +12,8 @@ import { FeedRetention } from '../../components/Canvas/FeedRetention';
 import { getDoneTiles } from '../../hooks/lightboxNav';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { scopeTitle } from '../../lib/viewChrome';
-import { useAtelierStore } from '../../store/atelier';
+import { MAX_REF_IMAGES_FALLBACK, useAtelierStore } from '../../store/atelier';
+import { useAttachRefImages } from '../../hooks/useAttachRefImages';
 import { StripDriver } from './driver';
 import { WINDOW_SIZE, windowStart, type StripItem } from './plan';
 import { useStripInput } from './useStripInput';
@@ -273,16 +274,28 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
     : history.isFetchNextPageError ? 'Retry older pictures' : 'Loading older pictures';
   // Keep the side pictures intact when a gesture starts and ends. Only
   // the resting picture and any loading indicators change at release.
-  const attachDraft = useCallback(() => { stopFollowing(); intent('attach'); move(DRAFT); }, [intent, move]);
+  const uploadStill = useRef<((files: readonly File[]) => Promise<void>) | null>(null);
+  const attach = useAttachRefImages();
+  const attachDraft = useCallback((files: readonly File[]) => {
+    stopFollowing();
+    intent('attach');
+    move(DRAFT);
+    // The empty frame belongs to the draft even when another picture is in front.
+    const model = studio.effectiveModel;
+    if (model?.supportsI2V) void uploadStill.current?.(files);
+    else void attach(files, {
+      mode: 'append', capacity: model?.maxRefImages ?? MAX_REF_IMAGES_FALLBACK, maxRefBytesPerBatch: model?.maxRefBytesPerBatch,
+    });
+  }, [intent, move, studio.effectiveModel, attach]);
   const renderSlit = useCallback((item: StripItem, front: boolean, paused: boolean) => {
     const rendered = feed.pictures.get(item.tileId);
     return <Slit key={item.tileId} driver={driver} downloads={live ? downloads : true} item={item} picture={rendered}
-      model={studio.effectiveModel} hasDraft={item.boundary === 'draft' && hasDraft} showDraft={attachDraft}
+      hasDraft={item.boundary === 'draft' && hasDraft} showDraft={attachDraft}
       front={front} pagingError={history.isFetchNextPageError}
       moving={rendered?.tile.status === 'loading' && paused} onRetry={setRetry} onAction={studio.handleTileAction} returnFocus={returnFocus}
       isVideo={rendered?.tile.status === 'loading' && studio.modelById.get(rendered.batch.modelId)?.outputsVideo === true} />;
   }, [feed.pictures, driver, downloads, live, history.isFetchNextPageError, studio.handleTileAction, returnFocus, studio.modelById,
-    studio.effectiveModel, hasDraft, attachDraft]);
+    hasDraft, attachDraft]);
   const sides = useMemo(() => mounted.map(item => renderSlit(item, false, true)), [mounted, renderSlit]);
   const slits = !live || moving ? sides : mounted.map((item, index) =>
     item.tileId === settled || feed.pictures.get(item.tileId)?.tile.status === 'loading'
@@ -318,7 +331,7 @@ function Reader({ studio, scope, feed, replayFocusRef, editorReturn, start, sour
     </div>
     <div role="status" className="srOnly">{picture && <span key={picture.batch.id}>{promptSummary(picture.batch)}</span>}</div>
     {picture?.tile.status === 'failed' && <p className={styles.reason}>{failureInfo(picture.tile).message}</p>}
-    <Desk studio={studio} editorReturn={live ? editorReturn : undefined} visitDraft={visitDraft} picture={picture} source={source} intent={intent} moving={moving}
+    <Desk studio={studio} uploadStill={uploadStill} editorReturn={live ? editorReturn : undefined} visitDraft={visitDraft} picture={picture} source={source} intent={intent} moving={moving}
       first={!history.hasNextPage && picture?.batch.id === studio.batches[0]?.id} returnFocus={returnFocus}>
       <div className={styles.actions}>
         {history.isFetchNextPageError

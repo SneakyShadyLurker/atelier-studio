@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Studio } from '../../app/useStudio';
 import { useComposerController } from '../../hooks/useComposerController';
 import { runWhenReachable } from '../../lib/focus';
@@ -27,12 +27,13 @@ interface Props {
   intent: (event: DeskEvent) => void;
   returnFocus: () => void;
   visitDraft?: () => void;
+  uploadStill?: Ref<(files: readonly File[]) => Promise<void>>;
   editorReturn?: EditorReturn | undefined;
   lineup?: { collapsed: boolean; toggle: () => void };
   children: ReactNode;
 }
 
-export function Desk({ studio, editorReturn, picture, first, moving, source, intent, returnFocus, lineup, visitDraft, children }: Props) {
+export function Desk({ studio, editorReturn, picture, first, moving, source, intent, returnFocus, lineup, visitDraft, uploadStill, children }: Props) {
   const draft = source === 'draft' || !picture;
   const front = draft ? undefined : picture.batch;
   const desk = useDesk(studio, front, intent, { lineup: !!lineup, moving });
@@ -56,6 +57,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
     onSubmit: () => { desk.submit(); },
     onSubmitEnhanced: () => { desk.submit(true); },
     onModelChange: id => {
+      if (id === modelId && id === displayed.modelId) return;
       desk.setting(() => {
         if (front) useAtelierStore.getState().setDraft(modelSelectionPatch(id, studio.modelById.get(id)));
         else studio.onModelChange(id);
@@ -66,10 +68,13 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
     onDurationChange: studio.onDurationChange,
     onRatioChange: studio.onRatioChange,
   }, {
+    frontId: front?.id,
     draft: displayed,
     blanks: shown.sentence.parts.filter(part => part.kind === 'fill').length,
     unlocked: shown.sentence.parts.filter(part => part.kind === 'word' && !part.locked).length,
   });
+
+  useImperativeHandle(uploadStill, () => controls.uploadSourceStill, [controls.uploadSourceStill]);
 
   // Edit, Animate, Extend and the skip link share the existing handoff.
   // The desk never opens the old floating composer or its modal scrim.
@@ -164,7 +169,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
       }}>Queue ({controls.rollQueue.length})</button>}
     <div className={styles.arrival} inert={desk.changing || undefined}>{children}</div>
     {picture && <BatchRow key={picture.batch.id} studio={studio} picture={picture}
-      first={first} moving={moving} editing={desk.editing} edit={draft ? undefined : edit} returnFocus={returnFocus} />}
+      first={first} moving={moving} editing={desk.editing} edit={edit} draftPrompt={draft ? sentence : undefined} returnFocus={returnFocus} />}
     {draft && (desk.editing ? <SentenceEditor leave={() => {
           if (lineup) lineup.toggle();
           else setEditing(false);
@@ -172,7 +177,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
             root.current?.querySelector<HTMLElement>('[data-fold], [data-edit-sentence], [aria-label="Expand composer"]')?.focus({ preventScroll: true });
           });
         }} focusOnMount={!lineup} controls={controls} desk={desk} />
-        : <DraftSentence prompt={sentence} edit={edit} />)}
+        : !picture && <DraftSentence prompt={sentence} edit={edit} />)}
     <div className={styles.status} inert={desk.changing || undefined}>
       <div ref={host} />
       <Readouts controls={controls} studio={studio} desk={desk} />

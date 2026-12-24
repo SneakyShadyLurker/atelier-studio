@@ -113,7 +113,7 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
           aria-haspopup="dialog" onClick={event => {
             event.currentTarget.focus({ preventScroll: true });
             gateTextAction('Tell Story', tellStoryButtonRef, () => {
-              if (desk.activate('setting')) studio.handleComposerTellStory();
+              if (desk.activate('setting')) studio.handleComposerTellStory(desk.ratio);
             });
           }}>Tell story</button>}
         {isI2VMode && exitToImageModelId && <button type="button" aria-label="Back to image generation"

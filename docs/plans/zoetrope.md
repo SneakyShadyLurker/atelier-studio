@@ -245,7 +245,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
   - Files: `TemplateEditor`, `ListEditor`, `TemplateReview`, `ListReview`, `reviewParts` styles; `ListEditor` weight presentation
   - Weight 0 to 100 maps to type weight 100 to 900 on a curve, with the number beside it. Added text is heavier, removed text is struck.
   - Covers: R30, R31, R34. Depends on: T5.2. → verify: editor and review tests unedited, `webkit-rework` lane, new screenshots
-- [ ] **T5.4 Dimensions, checks and settings**
+- [x] **T5.4 Dimensions, checks and settings**
   - Files: `DimensionEditor`, `DimensionProposal`, `CoverageCard`, `DiagnosisCard`, `HelpPanel`, `SettingsPanel`, `ModelStepsSection`, `ModelResolutionSection`
   - Covers: R30, R35. Depends on: T5.3. → verify: their tests unedited, `library-dimensions.spec.ts`
 - [ ] **T5.5 Text models as sentences**
@@ -951,6 +951,11 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Show each weight beside the option. A quarter-power curve gives 101 distinct type weights from 100 to 900. A value of 1 displays at 353. No numerical input or roll probability changes. Keep the existing review keyboard commands, emphasize added words and strike removed ones.
 - Scoped checks passed, including 12 unit tests and 40 assertions in 575 ms. Inspected review screenshots at 390 and 1440 px, with four passes in Chromium and WebKit in 14.8 s. The wide view exposed dim disabled text on Save and use. Matched the disabled Generate colors. The first regression locator looked inside the desk. Corrected it to the active library and both desktop color and Apply/Undo checks passed in 8.9 s.
 - Three focused WebKit rework cases passed. Logs revealed the harness had no offline replies for background diagnosis or coverage. Supplied typed fixture responses and verified all three again without proxy errors.
+
+#### T5.4 Distinguish tag states and preserve library settings
+
+- Required tags are underlined, excluded tags struck through and neutral tags unmarked. Keep the labels, keyboard cycle, weight input, hierarchy and focus ring. The help panel explains the same workflow as the desk. Focus the actual help opener before opening, so WebKit returns to it on Escape.
+- Scoped type checks and lint passed. Seven targeted dimension, help, settings and coverage tests passed with 37 assertions in 1.37 s. Chromium and WebKit passed all six checks at 360, 768 and 1440 px in 17.9 s. They exercised all three tag states, the displayed weight, the dimension and parent controls, help dismissal, focus and Settings without page overflow.
 
 ## Discovered (not approved)
 

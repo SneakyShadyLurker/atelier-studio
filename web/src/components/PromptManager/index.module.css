@@ -1478,6 +1478,103 @@
   outline-offset: -2px;
 }
 
+:global(:root[data-ui='zoetrope']) .manager .tagPanel {
+  padding: 8px 0 16px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagGroup {
+  padding: 6px 0;
+  min-width: 0;
+  border: none;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagGroup legend {
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips {
+  display: flex;
+  gap: 0 16px;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity] {
+  border: none;
+  border-radius: 0;
+  padding-inline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-size: var(--text-lg);
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity='require'] {
+  font-weight: 750;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity='exclude'] {
+  text-decoration: line-through;
+  color: var(--ink);
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagRow {
+  border-bottom: 1px solid var(--line);
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagRow :is(.optionInput, .parentSelect) {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+}
+
+:global(:root[data-ui='zoetrope']) .manager .tagRow .optionInput {
+  font-family: var(--serif);
+  font-size: var(--text-lg);
+  padding-inline: 4px;
+}
+
+:global(:root[data-ui='zoetrope']) .helpPanelLayer {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: none;
+  border-radius: 0;
+}
+
+:global(:root[data-ui='zoetrope']) .helpHead h2 {
+  font-family: var(--serif);
+  font-size: var(--text-xl);
+  font-weight: 450;
+}
+
+:global(:root[data-ui='zoetrope']) .helpBody {
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  :global(:root[data-ui='zoetrope']) .manager .chips button[data-polarity],
+  :global(:root[data-ui='zoetrope']) .manager .tagRow :is(button, input, select) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .templateSearch {
   composes: inlineInput;
   flex: none;

@@ -467,7 +467,10 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
             aria-controls={helpOpen ? helpPanelId : undefined}
             data-tip="How it works"
             data-tip-place="below"
-            onClick={() => {
+            onClick={event => {
+              // WebKit can leave the previous tab focused on a pointer
+              // click. Let the modal capture the actual opener for Escape.
+              if (zoetrope && !helpOpen) event.currentTarget.focus({ preventScroll: true });
               // Closing plays the panel's exit, like every other dismissal.
               if (helpOpen && helpExitRef.current) helpExitRef.current();
               else setHelpOpen((v) => !v);
@@ -950,6 +953,7 @@ export default function PromptManager({ onBack, zoetrope = false, studio }: Prom
         open={helpOpen}
         panelId={helpPanelId}
         triggerRef={helpBtnRef}
+        zoetrope={zoetrope}
         exitRef={helpExitRef}
         onClose={() => { setHelpOpen(false); }}
       />

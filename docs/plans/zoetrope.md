@@ -359,7 +359,14 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 
 ## Test ledger (filled in T7.2)
 
-(none yet)
+### Preparation before the production trial
+
+The private inventory at `86cff18` covers 142 files and 1,649 test declarations. It links 1,527 declarations to possible successors and proposes retirement reasons for 66. Of the 80 still open, 24 have partial matches and 56 have no match. A match still needs a behavior check. These are draft decisions. T7.2 depends on the production trial and remains open.
+
+- Keep all six Canvas scroll checks unchanged. The phone path still distinguishes a reader scroll from a programmatic one. Only the old desktop Composer yield events are candidates for removal. All six checks passed. Seven room and theme tests passed with 59 assertions.
+- In the offline Archive fixture, the list returned two pictures but the scope menu reported zero. The fixture now derives the collection summary from the same surviving pictures. Both browsers showed two before Restore and one afterward. A failed thumbnail switched to the original after one cache read.
+- In Chromium and WebKit the four focused Archive cases passed, eight passes in two groups of 8.2 and 22 seconds. The other cases cover keyboard return from the viewer, selection after leaving Archive during a failed restore and video poster reuse. Two retry cases also passed in both engines in 16.1 seconds. Scoped lint and types passed after fixing an unbound fetch callback in the fixture.
+- The proposals are isolated from the application. Keep Classic and the switch through production use. No production trial or independent acceptance of the proposals has taken place.
 
 ## Measurements
 

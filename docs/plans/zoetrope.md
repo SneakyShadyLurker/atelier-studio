@@ -196,7 +196,7 @@ Run from the repository root unless noted. The pinned runtime is Bun 1.4.5.
 - [x] **T3.5 Settings line**
   - Files: new `web/src/zoetrope/desk/SettingsLine.tsx`; `Composer/ChipSelect.tsx`, `RatioChip.tsx`, `DurationChip.tsx` (a text appearance); `Moss/Composition.tsx`, `Moss/IdeogramComposition.tsx` (same)
   - Covers: R18. Depends on: T3.4. → verify: `ChipSelect`, `DurationChip`, `Moss` tests unedited, `settings-line.spec.ts`
-- [ ] **T3.6 Everything else the Composer does**
+- [x] **T3.6 Everything else the Composer does**
   - Files: new `web/src/hooks/useComposerController.ts` (moved out of `Composer/index.tsx`, used by both); new `web/src/zoetrope/desk/Tools.tsx`, `GenerateButton.tsx`, `QueueList.tsx`, `Readouts.tsx`
   - References, source still, motion prompt, back to image, Tell story, Enhance and its text-model note, queue with reorder and Undo, Stop, Resume, preparing and in-flight readouts, model errors, offline re-check, key dialog, limits.
   - The desk hosts the current `PromptPicker` popover unchanged until T5.2 replaces it, so templates, sweeps and Brainstorm never go missing (R38).
@@ -746,6 +746,19 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 
 - Use the same anchored menus and composition dialogs as Classic. Keep key setup actionable and show unavailable choices with their explanations. The desk builds the layout key from the resolved sentence.
 - All 35 unchanged ChipSelect, DurationChip and Moss tests passed with 162 assertions. The first browser run passed eight of ten. Both engines found the return to images missing because the control arrived one task after clip length. Include it with clip length, then keep it in Tools. The same ten cases passed in both engines combined. Typecheck and changed-file lint passed.
+
+#### T3.6 Composing
+
+- The shared controller owns eligibility, readouts, shortcuts and handlers. Keep the existing picker throughout this milestone. The message inventory is included in the commit. The desk gives the full prompt a dedicated control and keeps its picture actions attached to the front picture.
+- Put Edit prompt among the tools so no word covers it. Clicking plain text still edits. Keep the queue's Remove press out of the parent drag gesture.
+
+- Give Generate its visible count as its accessible name. Keep a blocked prompt reachable with its exact status as the description. Count the unlocked words that can change after the press separately from instructions the writer still has to fill.
+- Keep the chosen source frame inside the existing source button at phone width. Show a single scan during motion preparation and a static outline with reduced motion. Name the selected, uploading and failed states there. Repeat the status in the dialog while the desk is inert. Removing a source puts focus on Add source still.
+
+- At 360 × 640 the tools needed 327 px in a 220 px row. With the later destination the settings needed 420 px in 328 px. At 844 × 390 the split desk gave those rows 256 and 364 px. Adopt the compact control advice from Claude Code Opus 5.6 at xhigh. Keep both the draft shortcut and the separate picture edit action directly available, with Attach and Templates. Show Enhance directly when it is the only remaining action. More tools holds the other combinations and returns focus on Escape. Settings keep the actual buttons, including the destination. Shorten the connecting words and give the model less space first.
+- Checked the running preview at 360 × 640. Each of five tools had at least 44 px. Generate kept 104 px. Keyboard navigation reached Clear and Escape returned to More tools. The picture position and full prompt link now use the full row when the draft has no full prompt link of its own.
+- The first combined preview run passed 23 of 30. A hot update left two store instances, one imported with the update timestamp and one without. Both source cues passed in both engines after starting the preview with the complete fixture. A separate WebKit tap issue remained. The browser delivered touch down and up with id 0, then a click as mouse id 1. Accept a compatibility mouse click for a completed touch on the same button. Preserve the original pointer-down action, including the stale-press checks.
+- Both preview reruns passed all ten compact cases per engine, including a visual viewport reduced to 182 px. Integrated checks passed all 216 existing Composer tests across 11 files with 609 assertions, typecheck and changed-file lint. All 16 composing cases passed across Chromium and WebKit, including removal and reorder, Undo, Stop, Resume, template provenance, the writer note, paste, drop and keyboard return.
 
 ## Discovered (not approved)
 

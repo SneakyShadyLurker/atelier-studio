@@ -14,7 +14,7 @@ import { Readouts } from './Readouts';
 import { DraftSentence } from './Sentence';
 import { SentenceEditor } from './SentenceEditor';
 import { SettingsLine } from './SettingsLine';
-import { Attachments } from './Attachments';
+import { Tools } from './Tools';
 import { useDesk } from './useDesk';
 import styles from './Compose.module.css';
 
@@ -178,14 +178,7 @@ export function Desk({ studio, editorReturn, picture, first, moving, source, int
       <Readouts controls={controls} studio={studio} desk={desk} />
     </div>
     <SettingsLine controls={controls} studio={studio} desk={desk} />
-    <div className={styles.tools}>
-      {desk.editing ? <button type="button" onClick={() => { setEditing(false); }}>Done</button>
-        : <button type="button" onClick={() => { intent('edit'); setEditing(true); }}>Expand composer</button>}
-      {!desk.editing && <button type="button" aria-label="Edit prompt" data-edit-sentence="" onClick={desk.edit}>Edit</button>}
-      <Attachments controls={controls} desk={desk} />
-      {controls.isI2VMode && controls.exitToImageModelId && <button type="button" aria-label="Back to image generation"
-        onClick={() => { if (controls.exitToImageModelId) controls.handleModelChange(controls.exitToImageModelId); }}>Images</button>}
-    </div>
+    <Tools controls={controls} studio={studio} desk={desk} resumeDraft={() => { intent('edit'); setEditing(true); }} />
     <GenerateButton controls={controls} disabled={studio.retryingPrepared || !model} />
   </div>;
 }

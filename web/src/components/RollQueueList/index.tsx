@@ -116,6 +116,9 @@ export default function RollQueueList({
               className={styles.remove}
               aria-label={`Remove queued roll: ${rollLabel(roll).slice(0, 32)}`}
               data-tip="Remove from queue"
+              // The surrounding drag handle captures its pointer on press.
+              // A removal needs the release and click on the button itself.
+              onPointerDown={event => { event.stopPropagation(); }}
               onClick={() => { onRemove(roll.id); }}
             >
               <I.close />

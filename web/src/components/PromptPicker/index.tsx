@@ -45,6 +45,7 @@ interface PromptPickerProps {
   open: boolean;
   onClose: () => void;
   targetContextLine?: ReactNode;
+  onUseTemplate?: (template: PromptTemplate, seed: number, pins: Readonly<Record<string, string>>) => void;
   modelOptions: readonly ChipSelectOption<string>[];
   modelId: string;
   onModelChange?: (value: string) => void;
@@ -66,6 +67,7 @@ export default function PromptPicker({
   open,
   onClose,
   targetContextLine,
+  onUseTemplate,
   modelOptions,
   modelId,
   onModelChange = noopModelChange,
@@ -803,6 +805,11 @@ export default function PromptPicker({
                       // without provenance clears any stale value (atelier.ts).
                       const { live, template } = readLive();
                       if (!template) return;
+                      if (onUseTemplate) {
+                        onUseTemplate(template, live.seed, live.pins);
+                        requestClose();
+                        return;
+                      }
                       const prompt = applyPinsToTemplateBody(
                         template.body,
                         data.variableLists,

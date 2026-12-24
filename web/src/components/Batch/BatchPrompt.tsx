@@ -140,6 +140,7 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
     }
     let active = true;
     let frame = 0;
+    const slot = text.closest('[data-sentence]');
     const measure = () => {
       frame = 0;
       if (!active || !text.isConnected) return;
@@ -158,7 +159,9 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
         return original && block.clientHeight > original.clientHeight;
       });
       copy.remove();
-      reportTruncated(lost);
+      // A fixed desk can clip a whole block even when neither child
+      // reaches its own line limit.
+      reportTruncated(lost || (!!slot && text.clientHeight > slot.clientHeight));
     };
     // A picture change, its first resize observation and font readiness
     // can all arrive together. Measure the settled text once, after React
@@ -167,6 +170,7 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
       if (active && !frame) frame = requestAnimationFrame(measure);
     };
     const stop = observePromptResize(text, schedule);
+    const stopSlot = slot && observePromptResize(slot, schedule);
     if (typeof ResizeObserver === 'undefined') schedule();
     // Reading fonts.ready here can force the very layout we are batching.
     document.fonts.addEventListener('loadingdone', schedule);
@@ -175,6 +179,7 @@ function BatchPromptImpl({ prompt, storedPrompt = prompt, children, className, o
       document.fonts.removeEventListener('loadingdone', schedule);
       if (frame) cancelAnimationFrame(frame);
       stop();
+      stopSlot?.();
     };
   }, [prompt, storedPrompt]);
 

@@ -343,3 +343,41 @@ test('Reopen on a picture uses its visible image desk while a video draft is par
   await button(page, 'Expand composer').click();
   await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Quiet waves');
 });
+
+test('forking waits for a source still and Undo keeps the finished upload', async ({ page }) => {
+  await openDesk(page, '&video=1&writeDelay=40');
+  await page.locator('[data-strip-target]').press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+  const motion = desk(page).getByRole('textbox', { name: 'Motion prompt' });
+  await motion.fill('Light sweeps the water');
+  await strip(page).locator('[data-front] [data-empty-frame]').evaluate(node => {
+    const original = window.fetch.bind(window);
+    const pending = new Promise<void>(resolve => { window.addEventListener('finish-still', () => { resolve(); }, { once: true }); });
+    window.fetch = Object.assign(async (...args: Parameters<typeof fetch>) => {
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (url.endsWith('/uploads') && args[1]?.method === 'POST') await pending;
+      return original(...args);
+    }, original);
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(['fixture'], 'replace.png', { type: 'image/png' }));
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+    node.dispatchEvent(event);
+  });
+  await expect(button(page, 'Source still, selected, Uploading source still')).toBeVisible();
+  await step(page, 'ArrowLeft', 'studio-tile-4-2');
+  await button(page, 'Edit prompt').click();
+  await expect(page.getByText('Wait for your source still to finish uploading.').and(page.locator('span:not(.srOnly *)'))).toBeVisible();
+  await expect(desk(page)).toHaveAttribute('data-source', 'front');
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-still')));
+  await step(page, 'ArrowRight', ':draft');
+  await expect(button(page, 'Source still, selected')).toBeVisible();
+  await step(page, 'ArrowLeft', 'studio-tile-4-2');
+  await button(page, 'Edit prompt').click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(desk(page).getByRole('group', { name: 'Prompt' })).toHaveText('Light sweeps the water');
+  await button(page, 'Edit prompt').click();
+  await expect(motion).toHaveValue('Light sweeps the water');
+  await button(page, 'Animate').click();
+  await expect.poll(async () => (await requests(page))[0]?.i2vSourceUploadId).toBe('desk-upload-1');
+});

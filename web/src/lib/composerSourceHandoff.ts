@@ -13,6 +13,21 @@ export const MOTION_PROMPT_SELECTOR = 'textarea[aria-label="Motion prompt"]';
 // switch), supersedes every handoff still in flight, so a slow earlier one
 // cannot land over the newer state.
 let generation = 0;
+let uploadTicket: number | null = null;
+
+export function sourceUploadPending() {
+  return uploadTicket === generation;
+}
+
+/** Keep the upload guard across a step to another picture or desk. */
+export function beginSourceUpload() {
+  const current = beginSourceHandoff();
+  uploadTicket = generation;
+  return {
+    isCurrent: current,
+    finish: () => { if (current()) uploadTicket = null; },
+  };
+}
 
 /** Start a handoff; the returned check is false once a newer intent exists. */
 export function beginSourceHandoff(): () => boolean {

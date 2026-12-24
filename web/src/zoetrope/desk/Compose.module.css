@@ -551,3 +551,7 @@
     justify-content: center;
   }
 }
+
+.desk:not(:has([data-all-words])) .wordsShortcut {
+  display: none;
+}

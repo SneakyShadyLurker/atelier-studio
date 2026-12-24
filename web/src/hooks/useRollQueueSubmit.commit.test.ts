@@ -640,3 +640,30 @@ test('one Retry covers both the refused row and a joined failure, once each', as
     expect(state().draft.rollQueue).toHaveLength(0);
   } finally { refusal.resolve(undefined); }
 });
+
+test('Retry takes over a capacity-held replay without waking stopped work', async () => {
+  const h = mount(normal, { post: () => {
+    if (h.requests.length <= 2) return Promise.reject(new ApiError(400, 'Refused'));
+    if (h.requests.length === 3) return Promise.reject(new ApiError(429, 'Busy', { code: 'QUEUE_FULL', retry_after_seconds: 30 }));
+    return Promise.resolve();
+  } });
+  act(() => { h.press(); });
+  await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+  const held = state().draft.rollQueue[0];
+  if (!held) throw new Error('Missing refusal');
+  const { heldForRetry: _held, ...ready } = held;
+  const stopped = { ...ready, id: 'paused', text: 'Not requested' };
+  state().stashRoll(stopped);
+  act(() => { h.result.current.resumeQueue(undefined, held.id); });
+  await waitFor(() => { expect(h.actions.at(-1)?.label).toBe('Retry'); });
+  const retry = h.actions.at(-1);
+  act(() => { h.result.current.submitPrepared({ prompt: 'Replayed image', modelId: 'sun', count: 1, ratio: '1:1', seed: 33 }); });
+  await waitFor(() => { expect(h.result.current.retryingPrepared).toBe(true); });
+  act(() => { retry?.onClick(); });
+  await waitFor(() => { expect(h.requests).toHaveLength(5); });
+  const [failed, , replay] = h.requests;
+  if (!failed || !replay) throw new Error('Missing original requests');
+  expect(h.requests.slice(3)).toContainEqual(replay);
+  expect(h.requests.slice(3)).toContainEqual(failed);
+  expect(state().draft.rollQueue).toEqual([stopped]);
+});

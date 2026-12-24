@@ -2,7 +2,7 @@ import type { Batch, PromptTemplate } from '@atelier/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../api/client';
 import type { Studio } from '../../app/useStudio';
-import { supersedeSourceHandoffs } from '../../lib/composerSourceHandoff';
+import { sourceUploadPending, supersedeSourceHandoffs } from '../../lib/composerSourceHandoff';
 import { runWhenReachable } from '../../lib/focus';
 import { nextSeed } from '../../lib/seed';
 import { resolveSentence } from '../../lib/sentence';
@@ -126,6 +126,10 @@ export function useDesk(studio: Studio, front: Batch | undefined, intent: (event
     }
     const before = store().draft;
     if (fork) {
+      if (sourceUploadPending()) {
+        store().addToast('Wait for your source still to finish uploading.', 'soft');
+        return false;
+      }
       if (before.refImages.some(ref => ref.status === 'uploading')) {
         store().addToast('Wait for your references to finish uploading.', 'soft');
         return false;

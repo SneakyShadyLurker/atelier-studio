@@ -19,6 +19,7 @@ interface Props {
   filter: string;
   choose: (optionId: string | null) => void;
   close: () => void;
+  back?: (() => void) | undefined;
 }
 
 function availableSlots() {
@@ -26,7 +27,7 @@ function availableSlots() {
   return MAX_ROLL_QUEUE_ENTRIES - rollQueue.length - unsettledInFlightCount(new Set(rollQueue.map(item => item.id)));
 }
 
-export function WordMenu({ anchor, word, shown, library, filter, choose, close }: Props) {
+export function WordMenu({ anchor, word, shown, library, filter, choose, close, back }: Props) {
   const { body, roll, sentence } = shown;
   const { variableLists, dimensions } = library;
   const values = evaluateWord(word, sentence, library);
@@ -76,6 +77,7 @@ export function WordMenu({ anchor, word, shown, library, filter, choose, close }
     word={{ locked: word.locked, initialFilter: filter, panelClass: styles.panel ?? '',
       actions: <>
         <div className={styles.tools}>
+          {back && <button type="button" onClick={back}>Back to words</button>}
           <button type="button" disabled={!adjacent(-1)} onClick={() => { step(-1); }}>Previous</button>
           <button type="button" disabled={!adjacent(1)} onClick={() => { step(1); }}>Next</button>
           <button type="button" disabled={!options.length} onClick={queue}>

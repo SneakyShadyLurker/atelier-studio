@@ -182,6 +182,7 @@ export function useRollQueueSubmit({
   // Explicit Resume may adopt a capacity-held replay, but only after its
   // current POST answers. Interrupt backoff and hand off this one owner.
   const standaloneAdmissionRef = useRef<{
+    key: string;
     controller: AbortController;
     settled: Promise<void>;
   } | null>(null);
@@ -296,6 +297,10 @@ export function useRollQueueSubmit({
     const { paused } = sequencer.snapshot();
     const standalone = queueOnly ? standaloneAdmissionRef.current : null;
     if (standalone) {
+      // A stale Retry must not stop another press. When taking over
+      // backoff, include that live replay but leave older work paused.
+      if (retryIds && !store().draft.rollQueue.some(roll => retryIds.has(roll.id))) return;
+      pausedRows.delete(standalone.key);
       const resumeController = new AbortController();
       pressControllersRef.current.add(resumeController);
       standalone.controller.abort();
@@ -437,7 +442,7 @@ export function useRollQueueSubmit({
     const queuedRolls = byok
       ? (effectiveModel?.supportsI2V === true ? [] : liveQueue.filter((roll) => roll.submission === undefined))
       : liveQueue.filter(canTake);
-    if (retryIds && !queuedRolls.some(roll => retryIds.has(roll.id))) return;
+    if (retryIds && !queuedRolls.some(roll => retryIds.has(roll.id) || standalone?.key === roll.id)) return;
     // Each item is either a queued roll (with its own provenance) or the active
     // draft prompt (with the draft's provenance). Map over the structured rolls,
     // not bare strings, so per-roll provenance survives to the wire. Queued rolls
@@ -895,7 +900,7 @@ export function useRollQueueSubmit({
         let savedRetry = false;
         const handoffController = new AbortController();
         const standaloneSettled = Promise.withResolvers<undefined>();
-        const standaloneOwner = { controller: handoffController, settled: standaloneSettled.promise };
+        const standaloneOwner = { key: replayItem.key, controller: handoffController, settled: standaloneSettled.promise };
         standaloneAdmissionRef.current = standaloneOwner;
         const unsubscribe = useAtelierStore.subscribe((state) => {
           if (state.queueEpoch !== pressEpoch) epochController.abort();

@@ -858,6 +858,13 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - A late acceptance moved the front from the picture being read to the new tile during a word choice. Stop following when that picture's menu opens. Chromium and WebKit kept the picture, text, focus and Escape return in both checks (20.4 s).
 - Scoped types and lint passed after correcting a possibly undefined test value. The final queue checks passed 18 cases with 145 assertions in 5.29 s across four files. The explicit two-refusal case records both original requests in order, exactly once each.
 
+#### M3 review, round 11
+
+- Claude Code Opus 5.6 on xhigh confirmed the earlier corrections and found two display failures. A 1280 × 720 window clipped 14 px from the sentence. Brought the whole-line rules forward from T4.3 and measure the slot as well as each block. Both browsers now show complete lines and the exact full text at 1280 × 720 and 1440 × 790.
+- Long sentences hid some interactive words. Adopted the design consultation's searchable, ordered list and Back to words action. Only visible words take arrow focus. The separate full prompt keeps its exact text. In Chromium and WebKit at 1440 and 360 with touch, selecting word 30 changed the actual request. Filtering, focus on return and both Escape steps passed in both engines (2 checks in 13.8 s). Inspected the running desk, list, narrow More tools shortcut and value controls at 360 × 640 and 1280 × 720.
+- Corrected both observations. A fork waits for the selected source still to finish uploading. The failed press no longer drops the upload from Undo. Undo followed by Animate used the replaced still in both browsers. Those checks and the four word selections passed in the same run. A targeted Retry formerly stranded a replay waiting for capacity (four requests instead of five). It now takes over that exact replay and leaves stopped rows alone.
+- Fixed a duplicate local name, test types, lint errors and ambiguous toast/status selectors in the new checks. Scoped types (266 files), changed-file lint, the three retry checks and four final checks covering the replay, fork, Undo and prompt compiler passed. No broad suites or live generation.
+
 ## Discovered (not approved)
 
 (none yet)

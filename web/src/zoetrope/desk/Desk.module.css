@@ -162,6 +162,10 @@
   cursor: text;
 }
 
+[data-desk] .sentence {
+  container: sentence / size;
+}
+
 .sentence:not([data-long]) .lead {
   -webkit-line-clamp: 2;
 }
@@ -235,6 +239,75 @@
     display: block;
     margin: 0;
     height: 0;
+  }
+}
+
+/* Fit whole lines in the grid track left by the controls. A cropped
+   continuation still has its full text in the prompt card. */
+@container sentence (height < 120px) {
+  .sentence:not([data-long]) .lead {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@container sentence (height < 102px) {
+  .rest {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (width >= 1024px) and (height >= 650px) {
+  @container sentence (height < 78px) {
+    .rest {
+      height: 0;
+      margin: 0;
+    }
+  }
+}
+
+@media (width < 1024px), (height < 650px) {
+  @container sentence (height >= 69px) {
+    .sentence:not([data-long]) .lead {
+      -webkit-line-clamp: 2;
+    }
+  }
+}
+
+@media (width < 768px) {
+  @container sentence (height >= 61px) {
+    .sentence:not([data-long]) .lead {
+      -webkit-line-clamp: 2;
+    }
+  }
+
+  @container sentence (height >= 92px) {
+    .sentence:not([data-long]) .lead {
+      -webkit-line-clamp: 3;
+    }
+  }
+}
+
+/* A word reserves a full touch target even in the smaller reading type. */
+@media (hover: none), (any-pointer: coarse) {
+  @container sentence (height < 148px) {
+    .sentence:not([data-long]) .lead:has([data-word]) {
+      -webkit-line-clamp: 2;
+    }
+
+    .rest:has([data-word]) {
+      -webkit-line-clamp: 1;
+    }
+  }
+
+  @container sentence (height < 100px) {
+    .sentence:not([data-long]) .lead:has([data-word]) {
+      -webkit-line-clamp: 1;
+    }
+
+    [data-words] .rest {
+      margin: 0;
+      height: 0;
+    }
   }
 }
 

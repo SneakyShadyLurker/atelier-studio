@@ -144,3 +144,97 @@
     grid-area: 4 / 1;
   }
 }
+
+.withIndex {
+  display: block;
+  padding-inline-end: 7rem;
+}
+
+.all {
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 6.8rem;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font: 500 var(--text-md) var(--sans);
+}
+
+/* Keep the action out of the sentence's copyable text. */
+.all::before {
+  content: attr(aria-label);
+}
+
+.index[data-axis-menu] {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0;
+  border: none;
+  border-top: 1px solid var(--line);
+  padding: 8px var(--page-margin) max(8px, env(safe-area-inset-bottom));
+  width: 100%;
+  height: min(460px, 100dvh);
+  color: var(--ink);
+  background: var(--bg);
+  font-size: var(--text-md);
+}
+
+.index:popover-open,
+.index[data-axis-menu]:not([popover]) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.index > .tools {
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.index input {
+  min-height: 44px;
+  padding-inline: 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+.index ul {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.index li button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  min-height: 44px;
+  gap: 12px;
+  width: 100%;
+  padding: 4px 8px;
+  background: transparent;
+  color: inherit;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.index li button:focus-visible {
+  outline-offset: -2px;
+}
+
+.index li button > :last-child {
+  text-align: right;
+  color: var(--ink-2);
+}

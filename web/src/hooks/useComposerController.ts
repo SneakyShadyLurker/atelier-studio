@@ -7,7 +7,7 @@ import { textModelsOpts } from '../api/textModels';
 import { warmTextModel } from '../api/warmTextModel';
 import { uploadRefImage } from '../api/uploads';
 import { useHistoryWorkRunning } from './useHistoryWorkRunning';
-import { beginSourceHandoff, supersedeSourceHandoffs } from '../lib/composerSourceHandoff';
+import { beginSourceUpload, supersedeSourceHandoffs } from '../lib/composerSourceHandoff';
 import { isModelAvailable } from '../lib/effectiveModel';
 import { I2V_ESTIMATED_LABEL } from '../lib/i2v';
 import { isImeComposing } from '../lib/ime';
@@ -465,8 +465,9 @@ export function useComposerController({
     setSourceUploading(true);
     // A manual source supersedes any tile handoff still in flight, and a tile
     // handoff started during this upload supersedes it in turn.
-    const isCurrent = beginSourceHandoff();
+    const { isCurrent, finish } = beginSourceUpload();
     const upload = await uploadRefImage(file).catch(() => null);
+    finish();
     setSourceUploading(false);
     if (!isCurrent()) return;
     if (upload === null) {

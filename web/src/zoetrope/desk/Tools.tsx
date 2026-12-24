@@ -107,6 +107,12 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
           <I.sparkle /><span>Enhance</span>
         </button>}
         {choice && !isI2VMode && <>
+          {more && !desk.editing && <button type="button" className={styles.wordsShortcut}
+            onClick={event => {
+              const all = event.currentTarget.closest('[data-desk]')?.querySelector<HTMLButtonElement>('[data-all-words]');
+              close();
+              all?.click();
+            }}>Words</button>}
           {canRoll && <button type="button" onClick={() => { close(); desk.roll(); }}>Roll</button>}
           {pin && <button type="button" onClick={() => {
             close();

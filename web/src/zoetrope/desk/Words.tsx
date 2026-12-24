@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { PromptLibraryResponse } from '@atelier/shared';
 import { stepChoice, evaluateWord, chooseWord } from '../../lib/wordChoice';
@@ -7,6 +7,8 @@ import type { WordPart } from '../../lib/sentence';
 import type { SentenceRoll } from '../../lib/wordLocks';
 import { stopFollowing } from '../strip/useStripFollow';
 import { Word } from './Word';
+import { WordIndex, type WordCursor } from './WordIndex';
+import { useVisibleWords } from './useVisibleWords';
 import { WordMenu } from './WordMenu';
 import styles from './Word.module.css';
 
@@ -30,15 +32,39 @@ export function Words({ pictured, shown, library, leadLength, preview, change, l
   const group = useRef<HTMLSpanElement>(null);
   const anchor = useRef<HTMLElement>(null);
   const words = sentence.parts.filter((part): part is WordPart => part.kind === 'word');
-  const current = words.find(word => word.address.index === roving) ?? words[0];
+  const all = useRef<HTMLButtonElement>(null);
+  const [cursor, setCursor] = useState<WordCursor | null>(null);
+  const hidden = useVisibleWords(group, sentence);
+  const visible = words.filter(word => !hidden.includes(word.address.index));
+  const current = visible.find(word => word.address.index === roving) ?? visible[0];
+  const showIndex = words.length > 0 && (!!cursor || visible.length < words.length);
+  const label = 'All ' + String(words.length) + (words.length === 1 ? ' word' : ' words');
   const menu = words.find(word => word.address.index === open?.index);
   const inspected = words.find(word => word.address.index === hot);
   function node(index: number) {
     return group.current?.querySelector<HTMLElement>('[data-word="' + String(index) + '"]') ?? null;
   }
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && group.current?.contains(focused)
+      && hidden.includes(Number(focused.dataset.word))) all.current?.focus({ preventScroll: true });
+  }, [hidden, open]);
   function focusWord(word: WordPart, offset: number) {
-    const next = words[(words.indexOf(word) + offset + words.length) % words.length];
-    if (next) node(next.address.index)?.focus({ preventScroll: true });
+    const index = visible.indexOf(word) + offset;
+    const next = showIndex ? visible[index] : visible[(index + visible.length) % visible.length];
+    (next ? node(next.address.index) : all.current)?.focus({ preventScroll: true });
+  }
+  function showWords() {
+    if (pictured) stopFollowing();
+    anchor.current = all.current;
+    setCursor({ index: hidden[0] ?? 0, query: '' });
+  }
+  function back() {
+    if (!cursor || !menu) return;
+    const needle = cursor.query.trim().toLowerCase();
+    const matches = (menu.list.name + ' ' + menu.text).toLowerCase().includes(needle);
+    setCursor({ index: menu.address.index, query: matches ? cursor.query : '' });
+    setOpen(null);
   }
   function choose(word: WordPart, id: string | null) {
     const next = chooseWord(roll, sentence, word, id, library);
@@ -86,9 +112,9 @@ export function Words({ pictured, shown, library, leadLength, preview, change, l
       start = end;
     }
   }
-  let cursor = 0;
+  let offsetInText = 0;
   for (const { part, text, before, after } of runs) {
-    const to = cursor < boundary ? lead : rest;
+    const to = offsetInText < boundary ? lead : rest;
     if (part.kind === 'word') {
       const index = part.address.index;
       const hold = () => { setHeld({ index, inLead: to === lead }); };
@@ -112,26 +138,42 @@ export function Words({ pictured, shown, library, leadLength, preview, change, l
         ? <span key={index} className={styles.cluster}>{before}{control}{after}</span>
         : control);
     } else if (part.kind === 'fill') {
-      to.push(<span key={'fill-' + String(cursor)} className={styles.fill}>{part.instruction}</span>);
-    } else if (cursor < boundary && cursor + text.length > boundary) {
-      lead.push(text.slice(0, boundary - cursor));
-      rest.push(text.slice(boundary - cursor));
+      to.push(<span key={'fill-' + String(offsetInText)} className={styles.fill}>{part.instruction}</span>);
+    } else if (offsetInText < boundary && offsetInText + text.length > boundary) {
+      lead.push(text.slice(0, boundary - offsetInText));
+      rest.push(text.slice(boundary - offsetInText));
     } else if (text) to.push(text);
-    cursor += before.length + text.length + after.length;
+    offsetInText += before.length + text.length + after.length;
   }
   const options = inspected ? evaluateWord(inspected, sentence, library) : [];
   const previous = inspected && stepChoice(options, inspected.option.id, -1);
   const next = inspected && stepChoice(options, inspected.option.id, 1);
-  return <span ref={group} data-words="">
+  return <span ref={group} data-words="" className={showIndex ? styles.withIndex : undefined}>
     <span className={leadClass}>{lead}</span>
     {rest.length > 0 && <span className={restClass}>{rest}</span>}
-    {preview && inspected && !menu && createPortal(
+    {showIndex && <button type="button" ref={all} className={styles.all} data-all-words=""
+      aria-haspopup="dialog" aria-expanded={!!cursor} aria-label={label} onClick={showWords}
+      onKeyDown={event => {
+        if (event.key === 'ArrowDown') showWords();
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          const word = event.key === 'ArrowLeft' ? visible.at(-1) : visible[0];
+          if (word) node(word.address.index)?.focus({ preventScroll: true });
+        } else return;
+        event.preventDefault();
+        event.stopPropagation();
+      }} />}
+    {cursor && !menu && showIndex && <WordIndex anchor={all} words={words} label={label} cursor={cursor}
+      filter={query => { setCursor({ ...cursor, query }); }}
+      select={word => { setOpen({ index: word.address.index, filter: '' }); }}
+      close={() => { setCursor(null); }} />}
+    {preview && inspected && !menu && !cursor && createPortal(
       <span className={styles.preview} data-word-preview="" aria-hidden="true">
         <span>{previous?.value}</span>
         <span>{inspected.list.name}</span>
         <span>{next?.value}</span>
       </span>, preview)}
     {menu && open && <WordMenu anchor={anchor} word={menu} shown={shown} filter={open.filter}
-      library={library} close={() => { setOpen(null); }} choose={id => { choose(menu, id); }} />}
+      library={library} back={cursor ? back : undefined}
+      close={() => { if (cursor) back(); else setOpen(null); }} choose={id => { choose(menu, id); }} />}
   </span>;
 }

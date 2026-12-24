@@ -644,6 +644,17 @@ export function installOfflineResponses(
     if (noTextModels && url.pathname === '/api/text-models') return Promise.resolve(json({
       models: [], tasks: [], defaults: { byTask: {} }, writers: {}, lockedWriters: [],
     } satisfies TextModelsResponse));
+    if (url.pathname === '/api/models' && motionParams.has('holdModels')) {
+      const probe = window as Window & { __studioModelReads?: number };
+      probe.__studioModelReads = (probe.__studioModelReads ?? 0) + 1;
+      return new Promise<Response>(resolve => {
+        window.addEventListener('studio:models', event => {
+          const result: unknown = (event as CustomEvent<unknown>).detail;
+          resolve(result === 'error' ? json({ error: 'Models unavailable' }, 400)
+            : json(result === 'empty' ? [] : inventory));
+        }, { once: true });
+      });
+    }
     if (url.pathname === '/api/models' && modelsFailures > 0) {
       modelsFailures -= 1;
       return Promise.resolve(json({ error: 'Models unavailable' }, 503));

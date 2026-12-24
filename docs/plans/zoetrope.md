@@ -1059,6 +1059,13 @@ The last column names the browser specs in `web/e2e/zoetrope`. It combines the m
 - Review identified a drag across the dialog edge that still dismissed the choices and a plain label press that returned focus to the entire Templates panel. Both reproduced in Chromium. A completed click now checks the start and end of the press. A focused ancestor gives focus back to the edited word. Verified the full selected text remained in the open filter and the second trigger regained focus in the live app.
 - All eight focused Library cases passed in 27.1 seconds across Chromium and WebKit. All four motion cases passed in 10.8 seconds. Nine focused unit tests, scoped types, changed-file lint, build (31.36 seconds) and CSP passed on the correction.
 
+#### T7.1 Model loading and recovery on the desk
+
+- Library focus merged at `850b71f`. Three focused Chromium cases then reproduced a danger treatment during the initial model load, a failure without an alert and hidden recovery on a folded phone. The folded Retry control measured 0 × 0 pixels.
+- Followed Claude Code Opus 5.6 on xhigh. One live region stays mounted through a fold. A pending first request shows a neutral loading line. A failed or empty result offers Retry above the folded preview. Retry stays focused but ignores repeated activation while busy. Success restores the editor or Edit only if focus stayed on Retry. Kept the existing error wording.
+- In the running studio with a simulated 503 at 320 × 640 the alert measured 232 × 44 pixels, Retry 44 × 44 and the folded preview 288 × 44. The expanded editor ended at 492 px and the status row began at 494 px. No physical phone or production request was used.
+- Both browsers initially put the strip caret at 14 after the test's Home key. The test now sets and checks a known caret before releasing the response and requires the same position afterward. Fixed two void-expression lint errors in the test. The four focused cases passed in Chromium and WebKit, eight passes in 46.8 seconds. These include three queued prompts across a failed load and Retry, repeated activation, text selection and editing during recovery. Scoped types (260 files), changed-file lint, seven unit tests (22 assertions), web build (42.39 seconds) and CSP passed.
+
 ## Discovered (not approved)
 
 (none yet)

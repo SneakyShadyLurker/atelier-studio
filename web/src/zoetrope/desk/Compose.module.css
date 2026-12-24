@@ -38,7 +38,8 @@
   min-width: 0;
 }
 
-.status:has([data-word-preview]) .readouts {
+.status:has([data-word-preview]) .readouts:not([data-inventory]),
+.status:has([data-inventory]) > :first-child {
   display: none;
 }
 
@@ -71,6 +72,15 @@
 .readouts [data-danger] {
   color: var(--ink);
   font-weight: 600;
+}
+
+.readouts[data-inventory] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.readouts[data-inventory] button[aria-disabled='true'] {
+  color: var(--ink-3);
 }
 
 .readouts span:empty {
@@ -358,6 +368,19 @@
 
 .bed [data-collapsed='true'] > :not(.fold, .foldQueue) {
   display: none;
+}
+
+/* Keep the same live region and retry button through a fold. The preview
+   and Queue keep the whole row below, even when an error needs two lines. */
+.bed [data-collapsed='true']:has([data-inventory]) {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.bed [data-collapsed='true'] > .status:has([data-inventory]) {
+  display: block;
+  order: -1;
+  flex: 0 0 100%;
 }
 
 .bed [data-collapsed='true'] .fold {

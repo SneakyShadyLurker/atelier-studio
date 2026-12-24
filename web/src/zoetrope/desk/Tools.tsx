@@ -78,7 +78,7 @@ export function Tools({ lineup, studio, desk, controls, resumeDraft }: Props) {
         </>}
       <Attachments desk={desk} controls={controls} />
       {promptPickerAvailable(studio.promptsEnabled, model) &&
-        <button type="button" inert={desk.changing || undefined} onClick={() => { openLibrary(); }} aria-label="Templates"><I.library className={styles.shortIcon} /><span className={styles.wordLabel}>Templates</span></button>}
+        <button type="button" inert={desk.changing || undefined} onClick={() => { openLibrary(undefined, desk.front); }} aria-label="Templates"><I.library className={styles.shortIcon} /><span className={styles.wordLabel}>Templates</span></button>}
       <button ref={trigger} type="button" inert={desk.changing || undefined} className={styles.moreTools} aria-expanded={more}
         aria-controls={id} aria-label="More tools" data-queued={rollQueue.length > 0 || canStop || undefined}
         onClick={() => {

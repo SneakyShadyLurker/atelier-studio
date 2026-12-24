@@ -250,6 +250,72 @@ test('the writer note returns to Simulate when the desk has no writer', async ({
   expect(await requests(page)).toEqual([]);
 });
 
+for (const leave of ['Atelier', 'Back']) {
+  test('a fresh Library visit keeps the current seed and scope after ' + leave, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDesk(page, '&rollWords=3');
+    await visit(page);
+    if (leave === 'Back') await page.goBack();
+    else await action(page, 'Atelier').click();
+    await action(page, 'Scope, Unsorted').click();
+    await page.getByRole('menuitemradio', { name: 'Campaign studies 2' }).click();
+    await button(page, 'Lock seed').click();
+    const seed = (await button(page, 'Lock seed').innerText()).replace(/\D/g, '');
+    expect(seed).toMatch(/^\d+$/);
+    await action(page, 'Prompt Library').click();
+    await expect(roll(page).getByRole('button', { name: 'Lock seed' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(roll(page)).toContainText(seed);
+    await action(page, 'Use prompt').click();
+    await action(page, 'Replace').click();
+    await expect(action(page, 'Scope, Campaign studies')).toBeVisible();
+    await expect(button(page, 'Lock seed')).toContainText(seed);
+  });
+}
+
+for (const entry of ['Reopen', 'Templates', 'Prompt Library']) {
+  test('Use prompt targets an image with parked motion through ' + entry, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDesk(page, '&fork=words&video=1&refs=1');
+    await page.locator('[data-strip-target]').press('Enter');
+    await page.getByRole('dialog').getByRole('button', { name: 'Animate this image' }).click();
+    await desk(page).getByRole('textbox', { name: 'Motion prompt' }).fill('Quiet waves');
+    if (entry === 'Prompt Library') await action(page, entry).click();
+    else {
+      await page.locator('[data-strip-target]').press('ArrowLeft');
+      await expect(desk(page)).toHaveAttribute('data-source', 'front');
+      if (entry === 'Reopen') {
+        await button(page, 'More actions').click();
+        await page.getByRole('menuitem', { name: /Reopen in picker/ }).click();
+      } else await visit(page);
+    }
+    await expect(sentence(page)).toBeVisible();
+    const shown = await sentence(page).innerText();
+    await action(page, 'Use prompt').click();
+    await expect(roll(page)).toContainText('Replace your video draft with an image prompt?');
+    await expect(action(page, 'Replace')).toBeVisible();
+    await action(page, 'Replace').click();
+    await expect(desk(page)).toHaveAttribute('data-source', 'draft');
+    await expect(desk(page).locator('[data-sentence]')).toHaveText(shown);
+    expect(await requests(page)).toEqual([]);
+    if (entry === 'Templates') {
+      await page.getByRole('status').filter({ hasText: 'Prompt on the desk' }).getByRole('button', { name: 'Undo' }).click();
+      await expect(button(page, 'Source still, selected')).toBeVisible();
+      await button(page, 'Edit prompt').click();
+      await expect(desk(page).getByRole('textbox', { name: 'Motion prompt' })).toHaveValue('Quiet waves');
+      return;
+    }
+    await button(page, 'Generate').click();
+    await expect.poll(async () => (await requests(page)).length).toBe(1);
+    const [request] = await requests(page);
+    expect(request?.prompt).toBe(shown);
+    expect(request?.i2vSourceUploadId).toBeUndefined();
+    if (entry === 'Reopen') expect(request).toMatchObject({
+      modelId: 'local-test-alpha', ratio: '4:5', refImageIds: ['studio-ref-1', 'studio-ref-2'],
+      provenance: { rollSeed: 11 },
+    });
+  });
+}
+
 test('Use prompt carries the locked image seed across new word choices', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openDesk(page, '&rollWords=3');

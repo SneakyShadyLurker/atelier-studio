@@ -171,9 +171,10 @@ export class PromptDraftStore {
     this.rolls.set(key, value);
     this.notify();
   }
-  getParkedName = (): string | null => this.parkedName;
+  getParkedName = (): string | null =>
+    this.templates.has('new') || this.templateReviews.has('new') ? this.parkedName : null;
   resumeNew(): void {
-    const name = this.parkedName;
+    const name = this.getParkedName();
     if (name === null) return;
     this.parkedName = null;
     this.setSelection({ ...this.selection, templateId: null, newTemplateName: name });

@@ -180,7 +180,7 @@ export function Desk({ studio, picture, first, moving, source, intent, returnFoc
       }}>Queue ({controls.rollQueue.length})</button>}
     <div className={styles.arrival} inert={desk.changing || undefined}>{children}</div>
     {picture && <BatchRow key={picture.batch.id} studio={studio} picture={picture}
-      canOpenPicker={promptPickerAvailable(studio.promptsEnabled, model)}
+      fromFront={!!front} canOpenPicker={promptPickerAvailable(studio.promptsEnabled, model)}
       first={first} moving={moving} editing={desk.editing} card={front ? card : undefined} returnFocus={returnFocus} />}
     {desk.editing ? <SentenceEditor leave={() => {
           if (lineup) lineup.toggle();

@@ -963,6 +963,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Scoped types and lint passed. Five targeted tests passed with 44 assertions in 1.17 s. Chromium and WebKit passed 12 checks in 28.8 s, including the effort write at 360, 768 and 1440 px, personal access and all four provider dialogs at 390 and 1440 px. Two shared Chromium checks passed in 8.1 s for arrow navigation and the default effort write.
 - M5 build took 2.83 s. CSP verification passed for one inline script, one server policy, eleven meta directives and four security headers. Validation used the small targeted runs recorded for each task.
 
+#### M5 review, first round
+
+- Claude Code Opus 5.6 at xhigh returned REJECT. Confirmed and fixed four findings and one minor observation. The browser reproduced an image template hidden behind the parked motion prompt and a stale seed lock on re-entry. Three red unit tests reproduced relocking an old seed, losing an edited layout on Undo and offering Resume after a late create.
+- Followed the handoff advice for image selection. Templates, Save and Reopen capture the picture when the desk follows it. A global visit uses the current image draft or an available image model. Block Use prompt when no image model is available. Preserve the existing explicit Save and use action and timed Undo. Confirm a video replacement by name. Undo recovers the prior desk, including source, settings and layout, without rolling the queue back or erasing later edits. Leaving the library ends the visit.
+- The Undo test initially looked for Expand after restoring motion. The active draft already showed Edit prompt. Checked the restored source, opened the actual editor and verified its text. Scoped types, lint, 8 library tests with 45 assertions and 3 compiler and fork tests with 13 assertions passed. Eight WebKit cases passed in 26.6 s. Seven final Chromium cases passed in 40.1 s, in addition to the two scope and seed checks. Reopen sent the displayed text, original ratio, both reference ids and image model. The build took 5.39 s and CSP verification passed.
+
 ## Discovered (not approved)
 
 (none yet)

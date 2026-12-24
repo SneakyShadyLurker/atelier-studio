@@ -7,6 +7,7 @@ import { runWhenReachable } from '../../lib/focus';
 import { goToTextModels } from '../../lib/textModelsNav';
 import { useAtelierStore, type LibraryVisit } from '../../store/atelier';
 import { returnFromLibrary } from './navigation';
+import { useReferences } from '../desk/useDesk';
 import { TemplateRoll } from './TemplateRoll';
 import styles from './TemplateRoll.module.css';
 
@@ -51,7 +52,10 @@ export function useTemplateArrival(
     if (!handled || state().libraryVisit?.target !== handled || state().view.kind !== 'prompts') return;
     if (history === handled) accept(store, handled);
     const visit = state().libraryVisit;
-    if (visit) useAtelierStore.setState({ libraryVisit: { view: visit.view, q: visit.q, lineup: visit.lineup, imageSeed: visit.imageSeed ?? null } });
+    if (visit) {
+      const { target: _consumed, ...origin } = visit;
+      useAtelierStore.setState({ libraryVisit: origin });
+    }
     runWhenReachable(() => {
       document.querySelector<HTMLElement>('[data-library-choice] button, [data-roll-preview]')?.focus();
     });
@@ -103,6 +107,16 @@ export function TemplateWorkspace({ studio, store, library, template, arrival, c
     if (target.closest('[data-template-roll]')) arrival.rememberPane('roll');
   }
   const { effectiveModelId, models } = studio;
+  const origin = useAtelierStore(s => s.libraryVisit?.front);
+  const lastImage = useAtelierStore(s => s.draft.lastImageModelId);
+  const images = models.filter(m => !m.outputsVideo && !m.supportsI2V && !m.requiresKey && m.availability?.ok !== false);
+  const pictured = images.find(m => m.id === origin?.modelId);
+  const model = pictured ?? images.find(m => m.id === effectiveModelId)
+    ?? images.find(m => m.id === lastImage) ?? images[0];
+  const front = pictured ? origin : undefined;
+  const refs = useReferences(front);
+  const unavailable = !model ? 'No image model available' : refs.pending ? 'Checking references…'
+    : refs.error ? 'Could not check references.' : refs.missing.size ? 'Some references are no longer available.' : null;
   const choices = models.filter(model => !model.outputsVideo).map(model => ({
     label: model.name, value: model.id, group: model.backend === 'local' ? 'Local' : 'Cloud',
     mossLayout: (model.mossLayout === true || model.ideogramLayout === true) && !model.requiresReferenceImages,
@@ -154,7 +168,9 @@ export function TemplateWorkspace({ studio, store, library, template, arrival, c
         navigateToTextModels={goToTextModels} onBack={() => { choose('list'); }} />
     </div> : <>
       {template && <TemplateRoll key={template.id} template={template} library={library} store={store}
-        saved={arrival.saved} onSaved={arrival.setSaved} modelId={effectiveModelId} historical={arrival.historical} />}
+        saved={arrival.saved} onSaved={arrival.setSaved} modelId={model?.id ?? effectiveModelId}
+        target={model ? { model, ...(front ? { front } : {}) } : undefined} unavailable={unavailable}
+        historical={arrival.historical} />}
       {children && <div className={styles.edit} data-template-editor="">{children}</div>}
       {!children && !template && <div>
         <p>No templates yet</p><button type="button" onClick={onCreate}>New template</button>

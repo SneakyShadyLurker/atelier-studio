@@ -1,4 +1,5 @@
 import type {
+  Batch,
   IdeogramOptions,
   MossOptions,
   EnhancePromptRequest,
@@ -388,11 +389,14 @@ interface ByokSlice {
 
 interface SaveTemplateSlice {
   saveTemplatePrompt: string | null;
-  openSaveTemplate: (prompt: string) => void;
+  saveTemplateOrigin: Batch | undefined;
+  openSaveTemplate: (prompt: string, origin?: Batch) => void;
   closeSaveTemplate: () => void;
 }
 
 export interface LibraryVisit {
+  /** Only a desk following an image brings its settings into the library. */
+  readonly front?: Batch;
   readonly imageSeed?: ImageSeed | null;
   readonly view: AppView;
   readonly q: string;
@@ -593,41 +597,45 @@ function optimisticRef(file: File): RefImageDraft {
   };
 }
 
+// A library handoff edits the source picture's copy before publishing it.
+// Invalidate composition and provenance exactly as for an edit on the desk.
+export function patchComposerDraft(current: ComposerDraft, patch: Partial<ComposerDraft>): ComposerDraft {
+  const next = { ...current, ...patch };
+  if (next.modelId !== next.forkModelId) {
+    delete next.forkModelId;
+    delete next.forkMotionScript;
+  }
+  if (!('ideogram' in patch) && next.ideogram) {
+    if (next.modelId !== current.modelId || next.ratio !== current.ratio) delete next.ideogram;
+    else if (next.prompt !== current.prompt) {
+      next.ideogram = { ...next.ideogram, prompt: next.prompt, options: ideogramSettings(next.ideogram.options) };
+    }
+  }
+  if (!('moss' in patch) && next.moss) {
+    if (next.modelId !== current.modelId || next.ratio !== current.ratio) delete next.moss;
+    else if (next.prompt !== current.prompt) {
+      next.moss = { ...next.moss, prompt: next.prompt, options: { mode: next.moss.options.mode } };
+    }
+  }
+  // Invalidation: a patch that changes the prompt WITHOUT also supplying a
+  // new provenance is a manual edit — drop stale provenance. The picker
+  // sets prompt + provenance in one call, so that path is preserved.
+  if ('prompt' in patch && !('roll' in patch) && next.roll) {
+    if ('provenance' in patch) delete next.roll;
+    else next.roll = editRoll(current.prompt, next.prompt, next.roll);
+  }
+  if ('prompt' in patch && !('provenance' in patch)) {
+    delete next.provenance;
+  }
+  return next;
+}
+
 // Every ref-image transition that replaces or removes a previewUrl must revoke
 // the discarded blob URL here; otherwise failed uploads and navigation leak.
 const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (set, get) => ({
   draft: initialDraft,
   setDraft: (patch) => {
-    set((state) => {
-      const next = { ...state.draft, ...patch };
-      if (next.modelId !== next.forkModelId) {
-        delete next.forkModelId;
-        delete next.forkMotionScript;
-      }
-      if (!('ideogram' in patch) && next.ideogram) {
-        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.ideogram;
-        else if (next.prompt !== state.draft.prompt) {
-          next.ideogram = { ...next.ideogram, prompt: next.prompt, options: ideogramSettings(next.ideogram.options) };
-        }
-      }
-      if (!('moss' in patch) && next.moss) {
-        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.moss;
-        else if (next.prompt !== state.draft.prompt) {
-          next.moss = { ...next.moss, prompt: next.prompt, options: { mode: next.moss.options.mode } };
-        }
-      }
-      // Invalidation: a patch that changes the prompt WITHOUT also supplying a
-      // new provenance is a manual edit — drop stale provenance. The picker
-      // sets prompt + provenance in one call, so that path is preserved.
-      if ('prompt' in patch && !('roll' in patch) && next.roll) {
-        if ('provenance' in patch) delete next.roll;
-        else next.roll = editRoll(state.draft.prompt, next.prompt, next.roll);
-      }
-      if ('prompt' in patch && !('provenance' in patch)) {
-        delete next.provenance;
-      }
-      return { draft: next };
-    });
+    set(state => ({ draft: patchComposerDraft(state.draft, patch) }));
   },
   addRefImage: (file) => {
     const ref = optimisticRef(file);
@@ -893,8 +901,9 @@ const createByokSlice: StateCreator<AtelierState, [], [], ByokSlice> = (set) => 
 
 const createSaveTemplateSlice: StateCreator<AtelierState, [], [], SaveTemplateSlice> = (set) => ({
   saveTemplatePrompt: null,
-  openSaveTemplate: (prompt) => { set({ saveTemplatePrompt: prompt }); },
-  closeSaveTemplate: () => { set({ saveTemplatePrompt: null }); },
+  saveTemplateOrigin: undefined,
+  openSaveTemplate: (prompt, origin) => { set({ saveTemplatePrompt: prompt, saveTemplateOrigin: origin }); },
+  closeSaveTemplate: () => { set({ saveTemplatePrompt: null, saveTemplateOrigin: undefined }); },
 });
 
 const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibraryUiSlice> = (set) => ({
@@ -975,6 +984,14 @@ const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibra
 function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierState> {
   return {
     lightbox: null,
+    // Both the top bar and history traversal go through this reset.
+    // Leaving the library ends a visit even without its Back button.
+    libraryVisit: view.kind !== 'prompts' ? null : state.libraryVisit ?? {
+      view: isFeedView(state.view) ? state.view : APP_VIEW_UNSORTED,
+      q: isFeedView(state.view) ? state.q : '',
+      lineup: state.lineup,
+      imageSeed: state.draft.imageSeed ?? null,
+    },
     lineup: state.lineup && isFeedView(view),
     composerExpanded: false,
     composerMinimized: false,

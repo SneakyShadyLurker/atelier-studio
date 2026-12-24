@@ -18,7 +18,7 @@ import { pinAt, pinsFromEntries } from '../../lib/promptPins';
 import { nextSeed } from '../../lib/seed';
 import { goToTextModels } from '../../lib/textModelsNav';
 import { useAtelierStore, type PromptPickerDraft } from '../../store/atelier';
-import { returnFromLibrary, setLibraryImageSeed } from './navigation';
+import { returnFromLibrary, sameDesk, setLibraryImageSeed, type LibraryTarget } from './navigation';
 import { firstRoll, previewRoll, queuedRolls, queuePreview } from './rollSnapshot';
 import { RollWords } from './RollWords';
 import styles from './TemplateRoll.module.css';
@@ -28,6 +28,8 @@ interface Props {
   store: PromptDraftStore;
   template: PromptTemplate;
   modelId: string;
+  target?: LibraryTarget | undefined;
+  unavailable?: string | null;
   historical?: string | undefined;
   saved: boolean;
   onSaved: (saved: boolean) => void;
@@ -35,7 +37,7 @@ interface Props {
 
 const state = useAtelierStore.getState;
 
-export function TemplateRoll({ library, store, template, modelId, historical, saved, onSaved }: Props) {
+export function TemplateRoll({ library, store, template, modelId, target, unavailable, historical, saved, onSaved }: Props) {
   const id = template.id;
   const [initial] = useState(() => firstRoll(id));
   const edits = useSyncExternalStore(store.subscribe, () => store.getTemplate(id));
@@ -44,6 +46,7 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
   // Template pins are local to the template. The image lock belongs to
   // the visit and only transfers to the desk on Use prompt.
   const imageSeed = useAtelierStore(s => s.libraryVisit ? s.libraryVisit.imageSeed : s.draft.imageSeed);
+  const motion = useAtelierStore(s => !!s.draft.motionPrompt || !!s.draft.i2vSourceUploadId);
   const locked = imageSeed === undefined ? draft.lockSeed : imageSeed?.locked === true;
   const seedValue = locked ? imageSeed?.value ?? draft.seed : draft.seed;
   const edited = !saved && !!edits;
@@ -101,6 +104,11 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
   const preview = fill?.key === key ? fill.text : text;
   const queueLength = useAtelierStore(s => s.draft.rollQueue.length);
   const saving = pending || patchTemplate.isPending;
+  const destination = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    destination.current = unavailable ? null : modelId;
+    return () => { destination.current = null; };
+  }, [modelId, unavailable]);
 
   useLayoutEffect(() => {
     if (confirm) question.current?.querySelector('button')?.focus({ preventScroll: true });
@@ -125,7 +133,7 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
     const visit = state().libraryVisit;
     const seed = visit ? visit.imageSeed : state().draft.imageSeed;
     const lockSeed = seed === undefined ? !active.lockSeed : !seed?.locked;
-    setLibraryImageSeed({ value: seed?.value ?? active.seed, locked: lockSeed });
+    setLibraryImageSeed({ value: active.seed, locked: lockSeed });
     patch({ lockSeed });
   }
   function selected() {
@@ -209,10 +217,10 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
   }
 
   async function sendToDesk() {
-    if (!live() || problem || saving) return;
+    if (!live() || problem || saving || unavailable) return;
     const before = state().draft;
     const visit = state().libraryVisit;
-    if (before.prompt && confirm !== 'use') { setConfirm('use'); return; }
+    if ((before.prompt || before.motionPrompt || before.i2vSourceUploadId) && confirm !== 'use') { setConfirm('use'); return; }
     if (edited) {
       const name = edits.name.trim();
       if (review || !name || name.length > PROMPT_LIBRARY_NAME_MAX_CHARS) return;
@@ -225,15 +233,16 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
       const selected = store.getSelection();
       const changed = store.getTemplate(id);
       store.clearTemplateIfUnchanged(id, edits);
-      if (state().libraryVisit !== visit || state().view.kind !== 'prompts' || (changed && changed.body !== body) || selected.newTemplateName !== null ||
+      if (destination.current !== modelId || state().libraryVisit !== visit || state().view.kind !== 'prompts' ||
+          (changed && changed.body !== body) || selected.newTemplateName !== null ||
           (selected.templateId ?? library.templates[0]?.id) !== id || state().promptManagerTab !== 'templates' ||
-          (store.getRoll(id) ?? initial) !== draft || state().draft.prompt !== before.prompt || state().draft.roll !== before.roll) {
+          (store.getRoll(id) ?? initial) !== draft || !sameDesk(state().draft, before)) {
         state().addToast('Saved. Your current prompt was kept.', 'soft');
         setConfirm(null);
         return;
       }
     }
-    returnFromLibrary({ ...shown, roll: { ...shown.roll, templateId: id } }, { locked, value: seedValue });
+    returnFromLibrary({ ...shown, roll: { ...shown.roll, templateId: id } }, { locked, value: seedValue }, target);
   }
 
   async function copy() {
@@ -288,6 +297,7 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
       {missing.length > 0 && <p role="status">No longer available: {missing.join(', ')}</p>}
       {sentence.warnings.map((message, index) => <p role="status" key={String(index)}>{message}</p>)}
       {problem && <p role="alert">{length > MAX_PROMPT_CHARS ? 'Shorten this prompt before using it.' : 'Finish the text to roll.'}</p>}
+      {unavailable && <p role="status">{unavailable}</p>}
       <RollWords axes={axes} sentence={sentence} library={library} draft={{ ...draft, pins }} patch={patch} />
     </div>
     {confirm ? <div ref={question} className={styles.question} role="group" aria-label="Confirm choice"
@@ -295,9 +305,11 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
         if (event.key === 'Escape' && !event.nativeEvent.isComposing && !saving) { event.preventDefault(); event.stopPropagation(); cancel(); }
       }}>
       {confirm === 'use' ? <>
-        <p>{edited ? 'Save this template and replace the prompt on the desk?' : 'Replace the prompt on the desk?'}</p>
+        <p>{motion
+          ? edited ? 'Save this template and replace your video draft with an image prompt?' : 'Replace your video draft with an image prompt?'
+          : edited ? 'Save this template and replace the prompt on the desk?' : 'Replace the prompt on the desk?'}</p>
         <button type="button" disabled={saving} onClick={cancel}>Keep desk prompt</button>
-        <button type="button" disabled={saving} onClick={() => { void sendToDesk(); }}>{edited ? 'Save and replace' : 'Replace'}</button>
+        <button type="button" disabled={saving || !!unavailable} onClick={() => { void sendToDesk(); }}>{edited ? 'Save and replace' : 'Replace'}</button>
       </> : <>
         <p>Queue {sweepCount} prompts?</p>
         <button type="button" onClick={cancel}>Cancel</button>
@@ -318,7 +330,7 @@ export function TemplateRoll({ library, store, template, modelId, historical, sa
         {queueLength > 0 && <span>{queueLength} queued</span>}
       </div>
       <button ref={useButton} type="button" className={styles.use}
-        disabled={saving || problem || (edited && (review || !edits.name.trim() || edits.name.trim().length > PROMPT_LIBRARY_NAME_MAX_CHARS))}
+        disabled={saving || problem || !!unavailable || (edited && (review || !edits.name.trim() || edits.name.trim().length > PROMPT_LIBRARY_NAME_MAX_CHARS))}
         onClick={() => { void sendToDesk(); }}>{edited ? 'Save and use' : 'Use prompt'}</button>
     </div>}
     <TextModelNote open={note !== null} anchorRef={note === 'Roll again' ? rollButton : simulateButton} action={note ?? 'Simulate'} escape="top-level"

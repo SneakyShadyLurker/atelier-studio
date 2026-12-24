@@ -30,6 +30,7 @@ function messageForError(error: unknown): string {
 }
 
 function SaveTemplateDialogInner({ prompt, keepSubmitFocus }: { prompt: string; keepSubmitFocus: boolean }) {
+  const origin = useAtelierStore(state => state.saveTemplateOrigin);
   const close = useAtelierStore((state) => state.closeSaveTemplate);
   // Dismissals play the shared exit; the post-save close stays instant
   // (action-driven dismissal — the toast is the feedback).
@@ -64,7 +65,7 @@ function SaveTemplateDialogInner({ prompt, keepSubmitFocus }: { prompt: string; 
       {
         onSuccess: created => {
           close();
-          if (keepSubmitFocus) openLibrary({ templateId: created.id, rollSeed: nextSeed(), pins: {}, prompt });
+          if (keepSubmitFocus) openLibrary({ templateId: created.id, rollSeed: nextSeed(), pins: {}, prompt }, origin);
           addToast('Saved to templates');
         },
         onError: (error) => { setInlineError(messageForError(error)); },

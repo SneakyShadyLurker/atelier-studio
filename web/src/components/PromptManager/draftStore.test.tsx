@@ -20,6 +20,25 @@ import {
   type WeightRestore,
 } from './draftStore';
 
+test('a late create clears Resume without losing edits transferred to the saved template', () => {
+  for (const edited of [true, false]) {
+    const store = new PromptDraftStore();
+    const submitted = { name: 'Glass', body: 'A green bottle' };
+    store.setSelection({ ...store.getSelection(), newTemplateName: submitted.name });
+    store.setTemplate('new', submitted);
+    if (edited) store.setTemplate('new', { ...submitted, body: 'A blue bottle' });
+    store.setSelection({ ...store.getSelection(), templateId: 'old', newTemplateName: null });
+    expect(store.getParkedName()).toBe('Glass');
+    store.clearTemplateIfUnchanged('new', submitted);
+    store.moveTemplate('new', 'created');
+    expect(store.adoptCreatedTemplate('created')).toBe(false);
+    expect(store.getParkedName()).toBeNull();
+    store.resumeNew();
+    expect(store.getSelection().templateId).toBe('old');
+    expect(store.getTemplate('created')?.body).toBe(edited ? 'A blue bottle' : undefined);
+  }
+});
+
 const submittedTags: readonly TagDraft[] = [
   { key: 'draft:new', label: 'Medieval', parentId: null },
   { id: 't1', key: 't1', label: 'Ancient', parentId: null },

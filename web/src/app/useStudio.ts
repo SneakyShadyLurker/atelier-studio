@@ -616,7 +616,7 @@ export function useStudio() {
     submitPrepared(buildHistoricalRequest(batch, replay));
   }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared]);
 
-  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch, canOpenPicker = pickerAvailable) => {
+  const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch, canOpenPicker = pickerAvailable, fromFront = false) => {
     if (action === 'cancelStory') {
       const story = batch.story;
       if (!story) return;
@@ -639,7 +639,7 @@ export function useStudio() {
       return;
     }
     if (action === 'saveTemplate') {
-      openSaveTemplate(batch.prompt);
+      openSaveTemplate(batch.prompt, fromFront ? batch : undefined);
       return;
     }
     if (action === 'reopen') {
@@ -653,7 +653,7 @@ export function useStudio() {
           return;
         }
         if (ui === 'zoetrope') {
-          openLibrary({ ...batch.provenance, prompt: batch.prompt });
+          openLibrary({ ...batch.provenance, prompt: batch.prompt }, fromFront ? batch : undefined);
           return;
         }
         reopenBatchInPicker(batch.provenance);

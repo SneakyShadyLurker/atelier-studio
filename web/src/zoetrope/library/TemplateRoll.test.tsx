@@ -109,6 +109,59 @@ afterEach(() => {
   useAtelierStore.setState(initial, true);
 });
 
+test('locking after another roll binds the displayed seed to the desk', () => {
+  const { draft } = mount();
+  fireEvent.click(button('Lock seed'));
+  fireEvent.click(button('Lock seed'));
+  fireEvent.click(button('Roll again'));
+  const next = draft()?.seed;
+  if (next === undefined) throw new Error('Expected the next roll');
+  expect(next).not.toBe(138);
+  fireEvent.click(button('Lock seed'));
+  fireEvent.click(button('Use prompt'));
+  expect(useAtelierStore.getState().draft.imageSeed).toEqual({ value: next, locked: true });
+});
+
+test('Undo restores an authored layout after replacing a desk prompt', () => {
+  mount();
+  const { setDraft } = useAtelierStore.getState();
+  const modelId = 'studio-image';
+  const prompt = 'Front and back';
+  act(() => { setDraft({ prompt, modelId, ratio: '4:5', moss: {
+    prompt, modelId, ratio: '4:5',
+    options: { mode: 'diptych', plan: {
+      version: 1, canvas: 'multi_panel', summary: prompt,
+      subjects: [{ id: 'A', description: 'Violinist' }],
+      items: [
+        { label: 'character', subjectId: 'A', caption: 'Front', bbox: [25, 30, 425, 970] },
+        { label: 'character', subjectId: 'A', caption: 'Rear', bbox: [525, 30, 975, 970] },
+      ],
+    } },
+  } }); });
+  const before = useAtelierStore.getState().draft;
+  fireEvent.click(button('Use prompt'));
+  fireEvent.click(button('Replace'));
+  const applied = useAtelierStore.getState();
+  expect(applied.draft.moss?.options.plan).toBeUndefined();
+  act(() => { applied.toasts.at(-1)?.action?.onClick(); });
+  expect(useAtelierStore.getState().draft.moss).toEqual(before.moss);
+});
+
+test('a later desk edit wins over Undo of a library handoff', () => {
+  mount();
+  fireEvent.click(button('Use prompt'));
+  const applied = useAtelierStore.getState();
+  const undo = applied.toasts.at(-1)?.action;
+  expect(undo?.label).toBe('Undo');
+  act(() => {
+    applied.setDraft({ ratio: '16:9' });
+    undo?.onClick();
+  });
+  const current = useAtelierStore.getState().draft;
+  expect(current.prompt).toBe(template.body);
+  expect(current.ratio).toBe('16:9');
+});
+
 test('two quick presses stash two live seeds and two quick lock presses cancel each other', () => {
   const { draft } = mount();
   const stash = button('Stash and roll');

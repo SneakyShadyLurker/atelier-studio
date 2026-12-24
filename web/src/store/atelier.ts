@@ -14,6 +14,7 @@ import { refImageThumbUrl } from '../api/uploads';
 import { pinAt, withoutPin } from '../lib/promptPins';
 import type { ComposerPrefs } from '../lib/composerPrefs';
 import { MAX_ROLL_QUEUE_ENTRIES, persistRollQueue, unsettledInFlightCount } from '../lib/rollQueuePersist';
+import { isFeedView } from '../lib/viewChrome';
 import { overlayExitDurationMs } from '../lib/overlayDuration';
 
 export type Count = 1 | 2 | 3 | 4;
@@ -296,6 +297,14 @@ interface AutoScrollSlice {
   followAnchorId: string | null;
   followBatch: (batchId: string) => void;
   clearFollowAnchor: () => void;
+  /** Latest local acceptance still waiting for the strip to find its row. */
+  submittedBatchId: string | null;
+  followingSubmissions: boolean;
+  followSubmissions: (follow: boolean) => void;
+  noteSubmission: (batchId: string) => void;
+  consumeSubmission: (batchId: string) => void;
+  stripAnchors: ReadonlyMap<string, string>;
+  rememberStrip: (scope: string, tileId: string) => void;
 }
 
 interface UiSlice {
@@ -379,12 +388,14 @@ interface PromptLibraryUiSlice {
 }
 
 interface ViewSlice {
+  /** The vertical history within a Zoetrope feed scope. */
+  lineup: boolean;
   view: AppView;
   q: string;
   setView: (view: AppView) => void;
   /** URL-driven navigation: sets view and q together, resetting view-scoped
    *  state (as setView does) only when the view actually changes. */
-  navigate: (view: AppView, q: string) => void;
+  navigate: (view: AppView, q: string, lineup?: boolean) => void;
   setQ: (q: string) => void;
 }
 
@@ -749,6 +760,34 @@ const createAutoScrollSlice: StateCreator<AtelierState, [], [], AutoScrollSlice>
   followAnchorId: null,
   followBatch: (batchId) => { set({ followAnchorId: batchId }); },
   clearFollowAnchor: () => { set({ followAnchorId: null }); },
+  submittedBatchId: null,
+  followingSubmissions: false,
+  followSubmissions: follow => {
+    set(state => state.followingSubmissions === follow ? state : {
+      followingSubmissions: follow, submittedBatchId: null,
+    });
+  },
+  noteSubmission: batchId => {
+    set(state => state.followingSubmissions ? { submittedBatchId: batchId } : state);
+  },
+  consumeSubmission: batchId => {
+    set(state => state.submittedBatchId === batchId ? { submittedBatchId: null } : state);
+  },
+  stripAnchors: new Map(),
+  rememberStrip: (scope, tileId) => {
+    set(state => {
+      if (state.stripAnchors.get(scope) === tileId) return state;
+      const anchors = new Map(state.stripAnchors);
+      anchors.delete(scope);
+      anchors.set(scope, tileId);
+      // Searches are part of the scope. Bound the number kept in this tab.
+      if (anchors.size > 64) {
+        const oldest = anchors.keys().next();
+        if (!oldest.done) anchors.delete(oldest.value);
+      }
+      return { stripAnchors: anchors };
+    });
+  },
 });
 
 const createUiSlice: StateCreator<AtelierState, [], [], UiSlice> = (set) => ({
@@ -884,6 +923,7 @@ const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibra
 function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierState> {
   return {
     lightbox: null,
+    lineup: state.lineup && isFeedView(view),
     composerExpanded: false,
     composerMinimized: false,
     activeBatchId: view.kind === 'archive' ? null : state.activeBatchId,
@@ -893,14 +933,17 @@ function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierSta
 
 const createViewSlice: StateCreator<AtelierState, [], [], ViewSlice> = (set) => ({
   view: APP_VIEW_UNSORTED,
+  lineup: false,
   q: '',
   setView: (view) => {
     set((state) => ({ view, ...viewChangeReset(state, view) }));
   },
-  navigate: (view, q) => {
-    set((state) => (appViewEquals(state.view, view)
-      ? { q }
-      : { view, q, ...viewChangeReset(state, view) }));
+  navigate: (view, q, lineup) => {
+    set(state => {
+      const lines = (lineup ?? state.lineup) && isFeedView(view);
+      if (appViewEquals(state.view, view) && lines === state.lineup) return { q };
+      return { view, q, ...viewChangeReset(state, view), lineup: lines };
+    });
   },
   // Clamp at the store boundary so the URL coordinator's truncated
   // serialization and the query cache's bound value never disagree. Cap is

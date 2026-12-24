@@ -15,7 +15,7 @@ import {
   type MirrorChange,
   type ScopeSnapshot,
 } from './scopedHistoryMutation';
-import { useArchiveUndoToast } from './useArchiveUndoToast';
+import { useArchiveUndoToast, type FocusRestored } from './useArchiveUndoToast';
 import { useCancel } from './useCancel';
 import { HISTORY_WRITE_MUTATION_KEY } from './historyWrites';
 import type { QueryKey } from '@tanstack/react-query';
@@ -39,7 +39,7 @@ interface MutationContext {
   readonly archivedTileIds: readonly string[];
 }
 
-export function useDeleteTile(scope: Partial<ActiveScope> = {}) {
+export function useDeleteTile(scope: Partial<ActiveScope> = {}, focusRestored?: FocusRestored) {
   const queryClient = useQueryClient();
   const addToast = useAtelierStore((state) => state.addToast);
   const closeLightbox = useAtelierStore((state) => state.closeLightbox);
@@ -47,7 +47,7 @@ export function useDeleteTile(scope: Partial<ActiveScope> = {}) {
   const clearTileProgress = useAtelierStore((state) => state.clearTileProgress);
   const activeKey = activeScopeKey(scope);
   const { cancelTile } = useCancel(scope);
-  const toastArchived = useArchiveUndoToast();
+  const toastArchived = useArchiveUndoToast(focusRestored);
   return useMutation({
     mutationKey: HISTORY_WRITE_MUTATION_KEY,
     mutationFn: async ({ batchId, tileId }: DeleteTileInput): Promise<void> => {

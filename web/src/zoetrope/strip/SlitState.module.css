@@ -1,0 +1,123 @@
+.slats {
+  position: absolute;
+  inset: 0 -34px 0 0;
+  background: repeating-linear-gradient(90deg, transparent 0 6px, var(--line) 6px 34px);
+  pointer-events: none;
+}
+
+.slats[data-preview] {
+  --gap: calc(3px + 29px * var(--opening));
+  background: repeating-linear-gradient(90deg, transparent 0 var(--gap), var(--bg-sunk) var(--gap) 34px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slats {
+    animation: drift calc(2 * var(--cadence-loop)) linear infinite;
+  }
+}
+
+@keyframes drift {
+  to { transform: translateX(-34px); }
+}
+
+.readout,
+.failure {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px;
+  color: var(--ink);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.readout {
+  background: var(--bg);
+}
+
+.readout span + span,
+.failure p {
+  margin: 0;
+  max-width: 32ch;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.failure[data-reason-below] p {
+  display: none;
+}
+
+.failure strong {
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.failure > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.cancel,
+.failure button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-md);
+  border: none;
+  padding: 0 8px;
+}
+
+.cancel {
+  position: absolute;
+  inset: 4px 4px auto auto;
+  background: var(--bg);
+  border-radius: var(--radius-control);
+}
+
+@media (hover: hover) {
+  .cancel:hover,
+  .failure button:hover {
+    color: var(--bg);
+    background: var(--ink);
+  }
+}
+
+@container slit (width < 210px) {
+  .failure button span {
+    display: none;
+  }
+
+  .failure {
+    padding: 0;
+  }
+}
+
+@container slit (width < 140px) or (height < 200px) {
+  .failure p {
+    display: none;
+  }
+
+  .failure strong {
+    font-size: var(--text-sm);
+  }
+
+  .readout {
+    font-size: var(--text-xs);
+  }
+}
+
+@container slit (width < 118px) {
+  [data-tile]:not([data-front]) > :is(.readout, .failure) {
+    display: none;
+  }
+}

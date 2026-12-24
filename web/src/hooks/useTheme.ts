@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from 'react';
-import { lastTone, readRoom, type Room, type Ui } from '../lib/uiChoice';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import { lastTone, readRoom, type Room, type Tone, type Ui } from '../lib/uiChoice';
 import { createMediaQueryStore } from '../lib/mediaQueryStore';
 import { localStorageOrUndefined, storageGet, storageRemove, storageSet } from '../lib/safeStorage';
 
@@ -26,6 +26,7 @@ function resolve(mode: ThemeMode, systemDark: boolean): Theme {
 
 export interface ThemeApi {
   readonly room: Room;
+  readonly setPictureTone: (tone: Tone) => void;
   readonly setRoom: (room: Room) => void;
   readonly mode: ThemeMode;
   readonly theme: Theme;
@@ -41,18 +42,38 @@ export function useTheme(ui: Ui = 'classic'): ThemeApi {
   const classic = resolve(mode, systemDark);
   const defaultTone = classic === 'dark' ? 'black' : 'white';
   const room = picked ?? defaultTone;
-  const tone = room === 'follow' ? lastTone() ?? defaultTone : room;
+  const [picture, setPicture] = useState(() => lastTone());
+  const setPictureTone = useCallback((value: Tone) => {
+    setPicture(value);
+    storageSet(localStorageOrUndefined(), 'atelier.tone', value);
+  }, []);
+  const tone = room === 'follow' ? picture ?? defaultTone : room;
   const theme = ui === 'classic' ? classic : tone === 'black' ? 'dark' : 'light';
 
   useLayoutEffect(() => {
     const root = document.documentElement;
-    root.dataset.ui = ui;
-    root.dataset.theme = theme;
-    if (ui === 'zoetrope') root.dataset.room = tone;
-    else delete root.dataset.room;
-  }, [ui, theme, tone]);
+    const shift = ui === 'zoetrope' && room === 'follow' && root.dataset.ui === ui
+      && root.dataset.room !== undefined && root.dataset.room !== tone;
+    if (root.dataset.ui !== ui) root.dataset.ui = ui;
+    if (root.dataset.theme !== theme) root.dataset.theme = theme;
+    if (ui === 'classic') delete root.dataset.room;
+    else if (root.dataset.room !== tone) root.dataset.room = tone;
+    if (!shift) return;
+    root.dataset.toneShift = tone;
+    const clear = (event: AnimationEvent) => {
+      if (event.target === root && event.animationName === 'room-shift') delete root.dataset.toneShift;
+    };
+    root.addEventListener('animationend', clear);
+    root.addEventListener('animationcancel', clear);
+    return () => {
+      root.removeEventListener('animationend', clear);
+      root.removeEventListener('animationcancel', clear);
+      delete root.dataset.toneShift;
+    };
+  }, [ui, room, theme, tone]);
 
   const setRoom = (next: Room) => {
+    if (next === 'follow') setPicture(tone);
     setPicked(next);
     storageSet(localStorageOrUndefined(), 'atelier.room', next);
   };
@@ -71,5 +92,5 @@ export function useTheme(ui: Ui = 'classic'): ThemeApi {
     else setMode(theme === 'dark' ? 'light' : 'dark');
   };
 
-  return { mode, theme, setMode, toggle, room, setRoom };
+  return { mode, theme, setMode, toggle, room, setRoom, setPictureTone };
 }

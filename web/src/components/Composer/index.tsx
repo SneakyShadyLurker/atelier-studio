@@ -32,7 +32,7 @@ import { Disclosure } from '../Disclosure';
 import { I } from '../icons/I';
 import ChipSelect, { type ChipSelectOption } from './ChipSelect';
 import { CollapsedBar } from './CollapsedBar';
-import { registerComposerYield } from './composerYield';
+import { registerComposerYield, type YieldRequest } from './composerYield';
 import { protectPresses } from '../../lib/viewTransitionGuard';
 import { useComposerIdleYield } from './useComposerIdleYield';
 import { elementContainsPoint, useRootClickRescue } from './useRootClickRescue';
@@ -492,8 +492,8 @@ function Composer({
   };
   // Scroll and idle: focus inside the Composer moves to the collapsed bar,
   // as minimize() does; focus elsewhere stays where the reader put it.
-  const yieldViewport = () => {
-    if (yieldBlocked(true)) return;
+  const yieldViewport = (pointerMatters = true) => {
+    if (yieldBlocked(pointerMatters)) return;
     if (wrapRef.current?.contains(document.activeElement)) minimize();
     else setComposerMinimized(true);
   };
@@ -521,9 +521,9 @@ function Composer({
     if (event.target instanceof Element && event.target.closest('[data-sidebar-collapse]')) return;
     yieldToOutsidePress(event);
   }, { enabled: !isPhone && !collapsed && !forceExpanded });
-  const onComposerYield = useEffectEvent((press?: MouseEvent) => {
-    if (press) yieldToOutsidePress(press);
-    else yieldViewport();
+  const onComposerYield = useEffectEvent((request?: YieldRequest) => {
+    if (request && request !== 'strip') yieldToOutsidePress(request);
+    else yieldViewport(request !== 'strip');
   });
   useEffect(() => registerComposerYield(onComposerYield), []);
   // Idle is not leaving: a caret resting in a field the reader has typed in

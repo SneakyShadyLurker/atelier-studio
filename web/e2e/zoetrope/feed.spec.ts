@@ -10,7 +10,7 @@ for (const look of ['classic', 'zoetrope']) {
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="960"><rect width="960" height="960"/></svg>',
     }));
-    await page.goto('/e2e/studio/index.html?motionMedia=1');
+    await page.goto('/e2e/studio/index.html?motionMedia=1' + (look === 'zoetrope' ? '&layout=lines' : ''));
     const expand = page.getByRole('button', { name: 'Expand tile 1', exact: true }).first();
     await expect(page.getByRole('button', { name: 'Minimize composer', exact: true })).toBeVisible();
     await expand.hover();
@@ -35,7 +35,7 @@ for (const width of [1440, 1024, 768, 390]) {
         localStorage.setItem('atelier.ui', 'zoetrope');
         localStorage.setItem('atelier.room', value);
       }, room);
-      await page.goto('/e2e/studio/index.html?c=campaign&textModels=1');
+      await page.goto('/e2e/studio/index.html?c=campaign&textModels=1&layout=lines');
       const feed = page.getByTestId('canvas-scroller');
       const batch = feed.locator('section[data-batch-id="studio-batch-2"]');
       const dock = page.locator('#atelier-composer');

@@ -79,6 +79,29 @@ describe('useExtendFromTile lifecycle', () => {
     expect(useAtelierStore.getState().toasts).toHaveLength(0);
   });
 
+  test('the strip can choose a newer clip without a late response clearing its busy state', async () => {
+    const next = { ...tile, id: 'video-2' };
+    const { result } = renderHook(() => useExtendFromTile('strip'));
+    let slow = Promise.resolve(false);
+    let fast = Promise.resolve(false);
+    await act(async () => {
+      slow = result.current.extendFromTile(batch, tile, model);
+      const signal = capturedSignal;
+      fast = result.current.extendFromTile({ ...batch, id: 'batch-2', tiles: [next] }, next, model);
+      expect(signal?.aborted).toBe(true);
+      handoffCalls[0]?.resolve({ uploadId: 'stale' });
+      expect(await slow).toBe(false);
+    });
+    expect(result.current.pendingTileId).toBe('video-2');
+    expect(useAtelierStore.getState().draft.extendsTileId).toBeUndefined();
+    await act(async () => {
+      handoffCalls[1]?.resolve({ uploadId: 'new' });
+      expect(await fast).toBe(true);
+    });
+    expect(result.current.pendingTileId).toBe(null);
+    expect(useAtelierStore.getState().draft.extendsTileId).toBe('video-2');
+  });
+
   test('an Extend in another batch view supersedes a slower one in flight', async () => {
     const otherTile = { ...tile, id: 'video-2' };
     const otherBatch = { ...batch, id: 'batch-2', prompt: 'the dancer bows', tiles: [otherTile] };

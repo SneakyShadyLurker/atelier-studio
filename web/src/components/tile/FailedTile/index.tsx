@@ -56,11 +56,19 @@ function failureMessage(bucket: FailureBucket): string {
   }
 }
 
-function FailedTile({ tile, aspectRatio, seen = false, entered = false, disabled = false, onRetry, onDismiss }: FailedTileProps) {
+export function failureInfo(tile: FailedTileProps['tile']) {
   const bucket = classifyFailure(tile.error);
   const showRetry = bucket !== 'content-policy';
   const moderation = tile.moderation;
   const copy = moderation ? moderationCopy(moderation) : null;
+  return {
+    showRetry, moderation, title: copy?.title,
+    message: copy ? `${copy.label}. ${copy.delivery}.` : failureMessage(bucket),
+  };
+}
+
+function FailedTile({ tile, aspectRatio, seen = false, entered = false, disabled = false, onRetry, onDismiss }: FailedTileProps) {
+  const { showRetry, moderation, title, message } = failureInfo(tile);
   return (
     <div className={styles.tile} data-feed-tile={tile.id} data-seen={seen || entered ? 'true' : undefined} data-entered={entered ? 'true' : undefined} data-moderation={moderation ? 'true' : undefined}>
       {/* The ratio travels as a custom property so the phone layout can drop
@@ -70,8 +78,8 @@ function FailedTile({ tile, aspectRatio, seen = false, entered = false, disabled
           <div className={styles.icon}>
             <I.alert />
           </div>
-          <div className={styles.title}>{copy?.title ?? 'Generation failed'}</div>
-          <div className={styles.message}>{copy ? `${copy.label}. ${copy.delivery}.` : failureMessage(bucket)}</div>
+          <div className={styles.title}>{title ?? 'Generation failed'}</div>
+          <div className={styles.message}>{message}</div>
           <div className={styles.actions}>
             {moderation ? (
               <button className={styles.mini} type="button" onClick={() => { useModerationNotice.getState().show(moderation); }}>

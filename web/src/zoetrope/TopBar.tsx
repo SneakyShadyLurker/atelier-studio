@@ -5,7 +5,9 @@ import { I } from '../components/icons/I';
 import { runWhenReachable } from '../lib/focus';
 import { isImeComposing } from '../lib/ime';
 import { isFeedView } from '../lib/viewChrome';
-import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS, APP_VIEW_UNSORTED, useAtelierStore } from '../store/atelier';
+import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS, APP_VIEW_UNSORTED, appViewEquals, useAtelierStore } from '../store/atelier';
+import { stopFollowing } from './strip/useStripFollow';
+import { replaceUrlState } from '../store/urlState';
 import { MenuSheet, type Choice, type Section } from './MenuSheet';
 import { ScopeMenu } from './ScopeMenu';
 import styles from './TopBar.module.css';
@@ -20,6 +22,7 @@ function Search({ phone }: { phone: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const open = expanded || (!phone && q.length > 0);
   const clear = () => {
+    useAtelierStore.getState().followSubmissions(false);
     setQ('');
     setExpanded(false);
     runWhenReachable(() => { button.current?.focus(); });
@@ -37,6 +40,7 @@ function Search({ phone }: { phone: boolean }) {
       <input type="search" className={styles.input} autoComplete="off" ref={input}
         maxLength={MAX_HISTORY_Q_LEN} aria-label="Search prompts" placeholder="Search prompts"
         spellCheck={false} enterKeyHint="search" value={q}
+        onFocus={() => { setExpanded(true); }}
         onBlur={event => {
           if ((phone || !q) && !event.currentTarget.parentElement?.contains(event.relatedTarget)) setExpanded(false);
         }}
@@ -46,7 +50,10 @@ function Search({ phone }: { phone: boolean }) {
           event.stopPropagation();
           clear();
         }}
-        onChange={event => { setQ(event.currentTarget.value); }} />
+        onChange={event => {
+          useAtelierStore.getState().followSubmissions(false);
+          setQ(event.currentTarget.value);
+        }} />
       <button type="button" className={styles.link} aria-label="Close search"
         onMouseDown={event => { event.preventDefault(); }} onClick={clear}><I.close /></button>
     </>}
@@ -71,6 +78,15 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   const direct = wide || actions === 'views';
   const view = useAtelierStore(state => state.view);
   const { isPhone, models, room, setRoom, promptsEnabled, textModelsEnabled, selectView, switchUi, focusSwitch } = studio;
+  const lineup = useAtelierStore(state => state.lineup);
+  const toggleLineup = () => {
+    const state = useAtelierStore.getState();
+    if (!isFeedView(state.view)) return;
+    studio.reader.save(null);
+    state.followSubmissions(false);
+    if (state.lineup) replaceUrlState(state.view, state.q);
+    else state.navigate(state.view, state.q, true);
+  };
   const [panel, setPanel] = useState<'room' | 'menu' | null>(null);
   const menu = useRef<HTMLButtonElement>(null);
   const rooms = useRef<HTMLButtonElement>(null);
@@ -92,8 +108,12 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   const appearance: Section = { key: 'room', label: 'Room', choices: [
     { id: 'black', label: 'Always black', checked: room === 'black', select: () => { setRoom('black'); } },
     { id: 'white', label: 'Always white', checked: room === 'white', select: () => { setRoom('white'); } },
+    { id: 'follow', label: 'Follow the picture', checked: room === 'follow', select: () => { setRoom('follow'); } },
   ] };
   const sections: Section[] = [];
+  if (isPhone && isFeedView(view)) sections.push({ key: 'layout', choices: [
+    { id: 'lines', label: 'Line up', checked: lineup, select: toggleLineup },
+  ] });
   if (!direct) sections.push({ key: 'views', choices: views });
   sections.push({ key: 'keys', choices: [
     { id: 'keys', label: 'API keys', select: () => { useAtelierStore.getState().openByok(); } },
@@ -104,11 +124,16 @@ export function TopBar({ studio, openCollections }: { studio: Studio; openCollec
   return <div className={styles.frame}>
     <nav ref={bar} className={styles.bar} aria-label="Studio" inert={studio.mainInert || undefined} data-zoetrope-bar="">
       <h1 className={styles.brand}>
-        <button type="button" onClick={() => { selectView(APP_VIEW_UNSORTED); }}>Atelier</button>
+        <button type="button" onClick={() => {
+          stopFollowing();
+          if (!appViewEquals(useAtelierStore.getState().view, APP_VIEW_UNSORTED)) selectView(APP_VIEW_UNSORTED);
+        }}>Atelier</button>
       </h1>
       <ScopeMenu studio={studio} view={view} onCreate={() => { openCollections(true); }} />
       <div className={styles.space} />
       {isFeedView(view) && <Search phone={isPhone} />}
+      {!isPhone && isFeedView(view) && <button type="button" className={styles.link}
+        aria-pressed={lineup} onClick={toggleLineup}>Line up</button>}
       {direct && views.map(item =>
         <button key={item.id} type="button" className={styles.link} aria-current={item.checked ? 'page' : undefined}
           onClick={item.select}>{item.label}</button>

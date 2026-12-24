@@ -5,14 +5,14 @@ import { flushSync } from 'react-dom';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { FEED_SCROLL_END_THRESHOLD_PX, FEED_VIRTUALIZER_ANCHORING, measureFeedScrollMargin, settleFeedScrollMargin, shouldAnchorRowResize, type FeedMarginState } from '../../lib/feedAnchor';
-import { estimateBatchHeight, feedGeometry, readFeedChrome, readFeedContainerWidth, type FeedChrome } from '../../lib/feedEstimate';
+import { estimateLineupHeight, estimateBatchHeight, feedGeometry, readFeedChrome, readFeedContainerWidth, type FeedChrome } from '../../lib/feedEstimate';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
 import { markBatchesSeen, useSeenBatches } from '../../lib/seenBatches';
 import type { ReaderHandoff, ReaderPosition } from '../../lib/readerPosition';
 import { scopeTitle } from '../../lib/viewChrome';
 import { useAtelierStore, type AppView } from '../../store/atelier';
 import BatchView, { type BatchAction, type TileAction, type TileHandoff } from '../Batch';
-import { PrependPin } from '../PrependPin';
+import { PrependPin, prependedRows } from '../PrependPin';
 import { FeedRefreshStatus, InfiniteStatus, useStatusFootprint } from '../InfiniteStatus';
 import { JumpToLatest } from '../JumpToLatest';
 import { feedChangedBelow, snapshotFeedEnd, type LeftEndSnapshot } from '../JumpToLatest/marker';
@@ -49,6 +49,7 @@ interface CanvasProps {
   promptsEnabled: boolean;
   onTileAction: (action: TileAction, batch: Batch, tile: Tile) => void;
   onOpenTile: (batch: Batch, tile: DoneTile) => void;
+  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
   onEditTile?: TileHandoff | undefined;
   onAnimateTile?: TileHandoff | undefined;
   onTellStoryTile?: TileHandoff | undefined;
@@ -67,6 +68,8 @@ interface CanvasProps {
 const FEED_HEADING_ID = 'atelier-feed-heading';
 
 export interface CanvasHandle {
+  /** A horizontal reader must first mount the restored picture before focusing it. */
+  focusRestored?: (tileIds: readonly string[]) => boolean;
   readPosition: () => ReaderPosition | null;
   /** Bring a batch to the top of the feed. False when it isn't loaded. */
   scrollToBatch: (batchId: string) => boolean;
@@ -96,6 +99,7 @@ interface VirtualBatchRowProps {
   promptsEnabled: boolean;
   onTileAction: (action: TileAction, batch: Batch, tile: Tile) => void;
   onOpenTile: (batch: Batch, tile: DoneTile) => void;
+  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
   onEditTile?: TileHandoff | undefined;
   onAnimateTile?: TileHandoff | undefined;
   onTellStoryTile?: TileHandoff | undefined;
@@ -238,6 +242,7 @@ const VirtualBatchRow = memo(function VirtualBatchRow({
   promptsEnabled,
   onTileAction,
   onOpenTile,
+  onChoosePicture,
   onEditTile,
   onAnimateTile,
   onTellStoryTile,
@@ -285,6 +290,7 @@ const VirtualBatchRow = memo(function VirtualBatchRow({
         promptsEnabled={promptsEnabled}
         onTileAction={onTileAction}
         onOpenTile={onOpenTile}
+        onChoosePicture={onChoosePicture}
         onEditTile={onEditTile}
         onAnimateTile={onAnimateTile}
         onTellStoryTile={onTellStoryTile}
@@ -297,7 +303,7 @@ const VirtualBatchRow = memo(function VirtualBatchRow({
   );
 });
 
-function Canvas({ batches: liveBatches, modelById, collections, activeView, hasNextPage, isFetchingNextPage, isFetchNextPageError = false, isLoading = false, error = null, readOnlyActions = false, onLoadMore, onRetry, onBatchAction, promptsEnabled, onTileAction, onOpenTile, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, reader, ref, q }: CanvasProps) {
+function Canvas({ batches: liveBatches, modelById, collections, activeView, hasNextPage, isFetchingNextPage, isFetchNextPageError = false, isLoading = false, error = null, readOnlyActions = false, onLoadMore, onRetry, onBatchAction, promptsEnabled, onTileAction, onOpenTile, onChoosePicture, onEditTile, onAnimateTile, onTellStoryTile, onCreateCardTile, cardPendingTileIds, reader, ref, q }: CanvasProps) {
   // One render snapshot of the feed: the virtualizer, the rows and every
   // handler read it. A change that reshapes the list (a batch leaving or
   // coming back, an older page, a scope swap) commits in a Transition, so the
@@ -353,8 +359,9 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
       layout = { containerWidth: null, chrome: readFeedChrome() };
       layoutRef.current = layout;
     }
-    return estimateBatchHeight(batch, feedGeometry(layout.containerWidth, isPhone, layout.chrome), first);
-  }, [isPhone]);
+    const geometry = feedGeometry(layout.containerWidth, isPhone, layout.chrome);
+    return onChoosePicture ? estimateLineupHeight(batch, geometry, first) : estimateBatchHeight(batch, geometry, first);
+  }, [isPhone, onChoosePicture]);
 
   // The scroller exists from the first commit; the virtualizer waits for it
   // and for the first rows (see `enabled` below). The scroller's geometry is
@@ -388,6 +395,15 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     followUntilRef.current = performance.now() + FEED_FOLLOW_EASE_WINDOW_MS;
   });
   useLayoutEffect(() => { followNewest(); }, [newestBatchId]);
+
+  // While the older page is waiting for its transition, a layout pass
+  // for the old rows can apply the new rows' anchor to the old DOM. Keep
+  // the actual end intact until PrependPin can read it. A reader who
+  // scrolls away or chooses a batch still owns the position.
+  const pendingPrepend = useRef(false);
+  useLayoutEffect(() => {
+    pendingPrepend.current = prependedRows(batches, liveBatches);
+  }, [batches, liveBatches]);
 
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual's useVirtualizer is the canonical virtualization primitive; React Compiler escape hatch.
   const batchVirtualizer = useVirtualizer({
@@ -439,6 +455,9 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     // at their new place. A smooth scroll (a jump to a batch) eases itself.
     scrollToFn: (offset, options, instance) => {
       const scroller = instance.scrollElement;
+      if (pendingPrepend.current && scroller && options.behavior !== 'smooth'
+        && scroller.scrollHeight > scroller.clientHeight
+        && Math.abs(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop) <= 1) return;
       const following = !reducedMotion && options.behavior !== 'smooth' && performance.now() < followUntilRef.current;
       const from = following && scroller ? scroller.scrollTop : 0;
       elementScroll(offset, options, instance);
@@ -627,6 +646,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     scrollToBatch: (batchId: string) => {
       const index = batches.findIndex((batch) => batch.id === batchId);
       if (index < 0) return false;
+      pendingPrepend.current = false;
       landingRef.current = false;
       followUntilRef.current = 0;
       batchVirtualizer.scrollToIndex(index, { align: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -663,6 +683,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
         const top = Math.max(-box.height / 2, Math.min(place.top, scroller.clientHeight / 3));
         batchVirtualizer.scrollBy(box.top - scroller.getBoundingClientRect().top - top);
         reader.take(activeView, q);
+        if (onChoosePicture) tile?.querySelector<HTMLElement>('[data-choose-picture]')?.focus({ preventScroll: true });
         landedRef.current = true;
         return;
       }
@@ -671,7 +692,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     landedRef.current = true;
     landingRef.current = true;
     batchVirtualizer.scrollToEnd();
-  }, [rowsLive, batchVirtualizer, reader, activeView, q, batches, readOnly, renderedBatchIds]);
+  }, [rowsLive, batchVirtualizer, reader, activeView, q, batches, readOnly, renderedBatchIds, onChoosePicture]);
 
   // Until the reader takes over, keep re-asserting the end as the measured
   // total settles: the first scrollToEnd lands on estimates, and rows (and
@@ -956,6 +977,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
                   promptsEnabled={promptsEnabled}
                   onTileAction={onTileAction}
                   onOpenTile={onOpenTile}
+                  onChoosePicture={onChoosePicture}
                   onEditTile={onEditTile}
                   onAnimateTile={onAnimateTile}
                   onTellStoryTile={onTellStoryTile}

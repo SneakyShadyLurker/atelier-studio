@@ -25,25 +25,13 @@ interface TilePlaceholderProps {
   sourceStillUrl?: string | undefined;
 }
 
-function TilePlaceholder({
-  tileId,
-  batchId,
-  batchStatus,
-  aspectRatio,
-  modelName,
-  startedAt,
-  queueLengthAhead,
-  seen = false,
-  isVideo = false,
-  sourceStillUrl,
-}: TilePlaceholderProps) {
+export function useTileCancellation(batchId: string, tileId: string, returnFocus?: () => void) {
   const { cancelTile } = useCancel();
   const queryClient = useQueryClient();
   // Guards a second click or Escape while the optimistic removal is on its
   // way. The tile's exit is the Batch tile boundary's (motion.css
   // .tile-exit), so the cancel leaves at once and nothing is pending.
   const [canceling, setCanceling] = useState(false);
-  const isQueued = batchStatus === 'queued';
 
   const triggerCancel = (from: HTMLElement) => {
     if (canceling) return;
@@ -53,7 +41,8 @@ function TilePlaceholder({
     // marked leaving at once (not through state), so a cancel of its sibling
     // in the same frame never picks it.
     from.closest('[data-feed-tile]')?.setAttribute('data-leaving', 'true');
-    focusSuccessor(lastTileSuccessor(from));
+    if (returnFocus) returnFocus();
+    else focusSuccessor(lastTileSuccessor(from));
     // Suppress the cancel only when the tile is DEFINITIVELY already
     // terminal in cache (the feed renders a deferred snapshot, so the button
     // can outlive the tile's completion by a frame). A cache miss (undefined)
@@ -73,6 +62,24 @@ function TilePlaceholder({
       triggerCancel(event.currentTarget);
     }
   };
+
+  return { canceling, triggerCancel, onKeyDown };
+}
+
+function TilePlaceholder({
+  tileId,
+  batchId,
+  batchStatus,
+  aspectRatio,
+  modelName,
+  startedAt,
+  queueLengthAhead,
+  seen = false,
+  isVideo = false,
+  sourceStillUrl,
+}: TilePlaceholderProps) {
+  const { canceling, triggerCancel, onKeyDown } = useTileCancellation(batchId, tileId);
+  const isQueued = batchStatus === 'queued';
 
   return (
     <div className={loadingStyles.tile} data-feed-tile={tileId} data-seen={seen ? 'true' : undefined} data-leaving={canceling ? 'true' : undefined}>

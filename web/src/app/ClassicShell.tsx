@@ -1,3 +1,4 @@
+import type { Batch, DoneTile } from '@atelier/shared';
 import { lazy, Suspense, ViewTransition, type ReactNode } from 'react';
 import { COMPOSER_FRAME_UPDATE } from '../lib/composerMotion';
 import { shouldShowComposer } from '../lib/viewChrome';
@@ -107,7 +108,14 @@ export function ClassicShell({ studio }: { studio: Studio }) {
 }
 
 // Both shells host the same view boundaries and Composer subscriptions.
-export function StudioViews({ studio, collectionsPage }: { studio: Studio; collectionsPage?: ReactNode }) {
+interface StudioViewsProps {
+  studio: Studio;
+  collectionsPage?: ReactNode;
+  strip?: ReactNode;
+  onChoosePicture?: ((batch: Batch, tile: DoneTile) => void) | undefined;
+}
+
+export function StudioViews({ studio, collectionsPage, strip, onChoosePicture }: StudioViewsProps) {
   const {
     promptLibrary, promptsEnabled, draftSettings, view, isViewPending, stageKey, stageNav,
     setComposerExpanded, composerResetKey, setComposerResetKey, canvasResetKey, modelsQuery,
@@ -156,6 +164,15 @@ export function StudioViews({ studio, collectionsPage }: { studio: Studio; colle
   return (
     <main id="atelier-content" tabIndex={studio.ui === 'zoetrope' ? -1 : undefined} className={styles.main} inert={mainInert || undefined}>
       <Suspense fallback={<LazyFallback label="Loading view" />}>
+      {strip ? (
+        <div className={styles.viewSwap} data-testid="feed" data-stale={isFeedStale || undefined}
+          inert={feedInert || isViewPending || undefined}>
+          <ErrorBoundary resetKeys={[canvasResetKey]} fallback={canvasErrorFallback}>
+            {strip}
+          </ErrorBoundary>
+        </div>
+      ) : (
+      <>
       {/* Before any DOM node so the keyed swap enters and exits; updates
           inside the stage never animate (default="none"). */}
       <ViewTransition key={stageKey} default="none" enter={VIEW_ENTER[stageNav.direction]} exit="view-exit">
@@ -225,6 +242,7 @@ export function StudioViews({ studio, collectionsPage }: { studio: Studio; colle
                 promptsEnabled={promptsEnabled}
                 onTileAction={handleTileAction}
                 onOpenTile={handleOpenTile}
+                onChoosePicture={onChoosePicture}
                 onEditTile={handleEditTile}
                 onAnimateTile={handleAnimateTile}
                 onTellStoryTile={handleTellStoryTile}
@@ -238,6 +256,8 @@ export function StudioViews({ studio, collectionsPage }: { studio: Studio; colle
         )}
       </div>
       </ViewTransition>
+      </>
+      )}
       </Suspense>
       {feedInert && (
         <button

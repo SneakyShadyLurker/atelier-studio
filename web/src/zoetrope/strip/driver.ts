@@ -7,7 +7,8 @@ export interface Position {
 }
 
 interface Listener {
-  window?: (start: number, end: number) => void;
+  window?: (start: number, end: number, items: readonly StripItem[]) => void;
+  nearStart?: (near: boolean) => void;
   front?: (id: string) => void;
   settled?: (id: string) => void;
 }
@@ -17,6 +18,7 @@ const snap = (value: number) => value * value * (3 - 2 * value);
 export class StripDriver {
   private indices = new Map<string, number>();
   private nodes = new Map<string, HTMLElement>();
+  private toolbar: HTMLElement | null = null;
   private plans = new Map<number, SlitBox[]>();
   private start = -1;
   private current: Position | null = null;
@@ -28,6 +30,7 @@ export class StripDriver {
   private previous: string | null = null;
   private anchor: { id: string; fraction: number; dx: number } | null = null;
   private deferred: readonly StripItem[] | null = null;
+  private deferredTarget: string | null = null;
   private frame = 0;
   private dirty = true;
   private resting = false;
@@ -46,6 +49,15 @@ export class StripDriver {
   get position(): Readonly<Position> | null { return this.current; }
   get atRest() { return this.resting; }
   get visibleItems() { return this.items.slice(this.start, this.start + WINDOW_SIZE); }
+  get nearStart() { return this.items[0]?.boundary === 'older' && this.location() <= 12; }
+
+  setReducedMotion(reduced: boolean) {
+    this.reducedMotion = reduced;
+  }
+
+  edge(which: 'Home' | 'End') {
+    return this.items.at(which === 'Home' ? 0 : -1)?.tileId;
+  }
 
   private index() {
     this.indices.clear();
@@ -75,6 +87,11 @@ export class StripDriver {
       this.nodes.set(tileId, node);
       this.dirty = true;
     }
+  }
+
+  registerToolbar(node: HTMLElement | null) {
+    this.toolbar = node;
+    if (node) this.dirty = true;
   }
 
   resize(view: Viewport) {
@@ -119,8 +136,12 @@ export class StripDriver {
         this.anchor = { id: old.tileId, fraction: old.fraction, dx: before.x - after.x };
       }
     } else {
-      const successor = oldItems.slice(oldIndex + 1).find(item => this.indices.has(item.tileId))
-        ?? oldItems.slice(0, oldIndex).reverse().find(item => this.indices.has(item.tileId));
+      // Prefer a surviving picture over the draft or the older-page cell.
+      const survives = (item: StripItem) => !item.boundary && this.indices.has(item.tileId);
+      const successor = oldItems.slice(oldIndex + 1).find(survives)
+        ?? oldItems.slice(0, oldIndex).findLast(survives)
+        ?? items.find(item => !item.boundary)
+        ?? items.find(item => item.boundary === 'draft');
       this.jump(successor?.tileId ?? items[0]?.tileId ?? '');
       return;
     }
@@ -175,14 +196,22 @@ export class StripDriver {
 
   private announcedStart = -1;
   private announcedCount = 0;
+  private announcedNear = false;
   paint() {
     if (!this.dirty) return;
     this.dirty = false;
     const { from, to, t, center } = this.tween();
+    const near = this.nearStart;
+    if (near !== this.announcedNear) {
+      this.announcedNear = near;
+      this.listener.nearStart?.(near);
+    }
     if (this.announcedStart !== this.start || this.announcedCount !== from.length) {
       this.announcedCount = from.length;
       this.announcedStart = this.start;
-      this.listener.window?.(this.start, this.start + from.length);
+      // An incoming picture can be deferred between two neighbours under
+      // the finger. Only the driver knows the exact identities in that gap.
+      this.listener.window?.(this.start, this.start + from.length, this.visibleItems);
     }
     const front = this.items[center];
     for (let i = 0; i < from.length; i++) {
@@ -199,6 +228,11 @@ export class StripDriver {
       node.style.height = `${height}px`;
       node.toggleAttribute('data-open', this.items[this.start + i]?.batchId === front?.batchId);
       node.toggleAttribute('data-front', a.tileId === front?.tileId);
+      if (this.toolbar?.dataset.actionsFor === a.tileId) {
+        this.toolbar.style.setProperty('--picture-center', `${x + width / 2}px`);
+        this.toolbar.style.setProperty('--picture-inset', `${(this.view.height - height) / 2}px`);
+        this.toolbar.style.setProperty('--strip-width', `${this.view.width}px`);
+      }
     }
     if (front && this.previous !== front.tileId) this.listener.front?.(front.tileId);
     this.previous = front?.tileId ?? null;
@@ -240,7 +274,13 @@ export class StripDriver {
   private finish() {
     this.lastTick = 0;
     this.resting = true;
+    const next = this.deferredTarget;
+    this.deferredTarget = null;
     if (this.deferred) this.replace(this.deferred);
+    if (next && this.indices.has(next)) {
+      this.seek(next);
+      return;
+    }
     this.paint();
     if (this.current) this.listener.settled?.(this.current.tileId);
   }
@@ -248,7 +288,7 @@ export class StripDriver {
   stop() {
     cancelAnimationFrame(this.frame);
     this.frame = this.speed = this.lastTick = this.wheelUntil = 0;
-    this.target = this.drag = null;
+    this.target = this.deferredTarget = this.drag = null;
   }
 
   jump(tileId: string) {
@@ -264,7 +304,12 @@ export class StripDriver {
   }
 
   seek(tileId: string) {
-    if (!this.indices.has(tileId)) return;
+    // An arrival between the two pictures in a glide has no index yet.
+    // Finish that interpolation, then follow the latest such request.
+    if (!this.indices.has(tileId)) {
+      if (this.deferred?.some(item => item.tileId === tileId)) this.deferredTarget = tileId;
+      return;
+    }
     this.stop();
     this.target = tileId;
     this.resting = false;
@@ -312,7 +357,7 @@ export class StripDriver {
 
   wheel(delta: number, time: number) {
     if (this.drag) return;
-    this.target = null;
+    this.target = this.deferredTarget = null;
     this.speed = 0;
     this.resting = false;
     this.wheelUntil = time + 140;

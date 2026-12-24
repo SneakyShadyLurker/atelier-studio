@@ -2,6 +2,7 @@ import { isVideoMime } from '@atelier/shared';
 import type { ArchivedTile, Batch, Collection, DoneTile, GenerateRequest, Ratio, Tile, VideoDurationFrames } from '@atelier/shared';
 import { resolveDuration } from '../lib/durations';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
 import { HISTORY_WRITE_MUTATION_KEY } from '../hooks/historyWrites';
@@ -37,6 +38,7 @@ import { useTooltipDismiss } from '../hooks/useTooltipDismiss';
 import { useModels } from '../hooks/useModels';
 import { useAnimateFromTile, useUploadTileSource } from '../hooks/useAnimateFromTile';
 import { useCancel } from '../hooks/useCancel';
+import { useExtendFromTile } from '../hooks/useExtendFromTile';
 import { useEditFromTile } from '../hooks/useEditFromTile';
 import { useCharacterCardFromTile } from '../hooks/useCharacterCardFromTile';
 import { useEphemera } from '../hooks/useEphemera';
@@ -151,7 +153,8 @@ export function useStudio() {
   const promptsEnabled = promptLibrary.enabled;
   const textModelsEnabled = useTextModelsEntry();
   const [ui, setUi] = useState(() => readUi());
-  useUrlState(promptLibrary.gated, ui === 'zoetrope');
+  const [reader] = useState(() => new ReaderHandoff());
+  useUrlState(promptLibrary.gated, ui === 'zoetrope', reader);
   // Only subscribe to the low-churn Composer settings AppContent actually
   // derives from. Typing prompt / motionPrompt / storyOutline / brainstormBrief
   // or editing refImages / rollQueue never re-renders AppContent.
@@ -236,6 +239,7 @@ export function useStudio() {
     void fetchNextArchive({ cancelRefetch: false });
   }, [fetchNextArchive]);
   const generate = useGenerate(modelById);
+  const stripExtension = useExtendFromTile('strip');
   const editFromTile = useEditFromTile();
   const animateFromTile = useAnimateFromTile();
   const uploadTileSource = useUploadTileSource();
@@ -278,8 +282,11 @@ export function useStudio() {
   const handleTellStoryTile = useCallback(async (
     batch: Batch,
     tile: DoneTile,
+    fromViewer = false,
   ): Promise<boolean> => {
     if (storyPrepRef.current !== null) return false;
+    const opener = fromViewer ? useAtelierStore.getState().lightbox : null;
+    if (fromViewer && (opener?.tileId !== tile.id || opener.batchId !== batch.id)) return false;
     const controller = new AbortController();
     storyPrepRef.current = controller;
     // Settled as a value rather than try/finally: React Compiler cannot yet
@@ -289,14 +296,19 @@ export function useStudio() {
       (error: unknown) => ({ ok: false as const, error }),
     );
     if (storyPrepRef.current === controller) storyPrepRef.current = null;
-    if (controller.signal.aborted) return false;
+    // A copy can outlive the picture. Stepping, closing or reopening the
+    // viewer replaces the selection object, even on a return to the same id.
+    if (controller.signal.aborted || (opener && useAtelierStore.getState().lightbox !== opener)) return false;
     if (!source.ok) {
       addToast(describeError(source.error, "Couldn't prepare the story source."), 'error');
       return false;
     }
+    // Give the viewer its own close commit. Its opener must be reachable
+    // before the story dialog captures focus and makes the main view inert.
+    if (opener) flushSync(() => { closeLightbox(); });
     setStorySource(source.value);
     return true;
-  }, [addToast, uploadTileSource]);
+  }, [addToast, closeLightbox, uploadTileSource]);
   const clearAll = useClearAll();
   const { cancelBatch: cancelBatchForStory } = useCancel({ activeView: view, q: debouncedQ });
   const cancelStoryMutate = useMutation({
@@ -309,15 +321,17 @@ export function useStudio() {
     onError: (error) => { addToast(describeError(error, "Couldn't cancel the story."), 'error'); },
     onSettled: () => invalidateLibrary(queryClient),
   }).mutate;
-  const deleteBatch = useDeleteBatch({ activeView: view, q: debouncedQ });
-  const deleteTile = useDeleteTile({ activeView: view, q: debouncedQ });
+  const canvasHandleRef = useRef<CanvasHandle>(null);
+  const focusRestored = useCallback((ids: readonly string[]) => canvasHandleRef.current?.focusRestored?.(ids) ?? false, []);
+  const deleteBatch = useDeleteBatch({ activeView: view, q: debouncedQ }, focusRestored);
+  const deleteTile = useDeleteTile({ activeView: view, q: debouncedQ }, focusRestored);
   const discardTailMutate = useDiscardSequenceTail().mutate;
   const restore = useRestore();
   const downloadMasterMutate = useDownloadSequenceMaster().mutate;
   const permanentDelete = usePermanentDelete();
   const purgeArchive = usePurgeArchive();
   const download = useDownload();
-  const { theme, toggle: toggleTheme, room, setRoom } = useTheme(ui);
+  const { theme, toggle: toggleTheme, room, setRoom, setPictureTone } = useTheme(ui);
   const { collapsed: sidebarCollapsed, toggle: toggleSidebarCollapsed } = useSidebarCollapsed();
   const isPhone = useIsPhone();
   const archiveViewActive = view.kind === 'archive';
@@ -379,8 +393,6 @@ export function useStudio() {
     () => resolveActiveBatchId(batches, followAnchorId, activeBatchId),
     [batches, followAnchorId, activeBatchId],
   );
-  const canvasHandleRef = useRef<CanvasHandle>(null);
-  const [reader] = useState(() => new ReaderHandoff());
   const switching = useRef(false);
   const switchUi = useCallback(() => {
     const next = ui === 'classic' ? 'zoetrope' : 'classic';
@@ -389,9 +401,20 @@ export function useStudio() {
       addToast('Couldn’t save your choice. Using the old look.', 'error');
       if (ui === 'classic') return;
     }
-    reader.save(canvasHandleRef.current?.readPosition() ?? null);
-    if (next === 'classic' && useAtelierStore.getState().view.kind === 'collections') {
-      replaceUrlState(APP_VIEW_UNSORTED, '');
+    // A shell that failed to load never mounted a reader. Keep the
+    // unconsumed handoff for the trip back to the original shell.
+    const handle = canvasHandleRef.current;
+    useAtelierStore.getState().followSubmissions(false);
+    if (handle) {
+      const position = handle.readPosition();
+      const state = useAtelierStore.getState();
+      if (position) reader.save(position);
+      else reader.saveEnd(state.view, state.q);
+    }
+    if (next === 'classic') {
+      const state = useAtelierStore.getState();
+      if (state.view.kind === 'collections') replaceUrlState(APP_VIEW_UNSORTED, '');
+      else if (state.lineup) replaceUrlState(state.view, state.q);
     }
     switching.current = true;
     setSidebarOpen(false);
@@ -428,7 +451,7 @@ export function useStudio() {
     generateFn(request).catch(() => { /* handled in onError */ });
   }, [generateFn]);
 
-  const { submitDraft, submitEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
+  const { submitDraft: sendDraft, submitEnhanced: sendEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
     effectiveModel,
     effectiveRatio,
     effectiveDuration,
@@ -441,6 +464,20 @@ export function useStudio() {
     // not gated. Lets the hook block raw {{var::}} instead of leaking the token.
     libraryPending: !promptLibrary.gated && promptLibrary.data === undefined,
   });
+
+  // Only an explicit press starts following again. Subsequent acceptances
+  // from an already running queue respect a manual move in the strip.
+  const beginFollowing = useCallback(() => {
+    if (ui === 'zoetrope') useAtelierStore.getState().followSubmissions(true);
+  }, [ui]);
+  const submitDraft = useCallback(() => {
+    beginFollowing();
+    sendDraft();
+  }, [beginFollowing, sendDraft]);
+  const submitEnhanced = useCallback(() => {
+    beginFollowing();
+    sendEnhanced();
+  }, [beginFollowing, sendEnhanced]);
 
   const history = useMemo(() => ({ items: batches, nextCursor: historyQuery.hasNextPage ? 'more' : null }), [batches, historyQuery.hasNextPage]);
 
@@ -557,8 +594,9 @@ export function useStudio() {
       return;
     }
     pinGenerationScope();
+    beginFollowing();
     submitPrepared(buildHistoricalRequest(batch, replay));
-  }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, submitPrepared]);
+  }, [modelById, modelsInventoryLoaded, addToast, copyPrompt, pinGenerationScope, beginFollowing, submitPrepared]);
 
   const handleBatchAction = useCallback((action: 'copy' | 'reroll' | 'delete' | 'saveTemplate' | 'reopen' | 'playMaster' | 'downloadMaster' | 'discardSequenceTail' | 'cancelStory', batch: Batch) => {
     if (action === 'cancelStory') {
@@ -707,14 +745,14 @@ export function useStudio() {
   }, [debouncedQ, queryClient, view]);
 
   return {
-    ui, room, setRoom, switchUi, focusSwitch, reader,
+    ui, room, setRoom, setPictureTone, switchUi, focusSwitch, reader,
     sidebarRef, hamburgerRef, promptLibrary, promptsEnabled, textModelsEnabled, draftSettings,
     lightbox, view, isViewPending, stageKey, stageNav, setSidebarOpen, setComposerExpanded,
     toggleSidebar, closeLightbox, byokOpen, confirmOpen, setConfirmOpen, clearTarget,
     setClearTarget, setLightboxPermanentDeleteTileId, discardTailBatch, setDiscardTailBatch,
     storySource, setStorySource, cardTile, setCardTile, composerResetKey, setComposerResetKey,
     canvasResetKey, modelsQuery, models, modelById, debouncedQ, historyQuery, archiveQuery,
-    collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, ephemera,
+    collectionsQuery, onHistoryLoadMore, onArchiveLoadMore, handleEditTile, stripExtension, ephemera,
     createCardFromTile, handleCreateCardTile, handleAnimateTile, handleTellStoryTile, deleteBatch,
     deleteTile, discardTailMutate, permanentDelete, purgeArchive, download, theme, toggleTheme,
     sidebarCollapsed, toggleSidebarCollapsed, isPhone, batches, archivedCount, emptyArchiveCount,

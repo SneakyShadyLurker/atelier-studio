@@ -3,7 +3,8 @@ import { EMPTY_COLLECTIONS, type Studio } from '../app/useStudio';
 import { buildLibraryRows } from '../components/Sidebar/rows';
 import { I } from '../components/icons/I';
 import { isFeedView, scopeTitle } from '../lib/viewChrome';
-import { APP_VIEW_ARCHIVE, APP_VIEW_UNSORTED, appViewEquals, type AppView } from '../store/atelier';
+import { APP_VIEW_ARCHIVE, APP_VIEW_UNSORTED, appViewEquals, useAtelierStore, type AppView } from '../store/atelier';
+import { stopFollowing } from './strip/useStripFollow';
 import { MenuSheet, type Choice } from './MenuSheet';
 import styles from './TopBar.module.css';
 
@@ -26,7 +27,10 @@ export function ScopeMenu({ studio, view, onCreate }: { studio: Studio; view: Ap
     const add = (target: AppView, label: string, count: number) => {
       choices.push({
         id: JSON.stringify(target), label, count, checked: appViewEquals(view, target),
-        select: () => { studio.selectView(target); },
+        select: () => {
+          stopFollowing();
+          if (!appViewEquals(useAtelierStore.getState().view, target)) studio.selectView(target);
+        },
       });
     };
     if (archive) add(APP_VIEW_ARCHIVE, 'Everything archived', studio.archivedCount);

@@ -268,7 +268,10 @@ export function useGenerate(modelById: ReadonlyMap<string, Model>) {
         if (acceptance.replayed) void reReadHistory(queryClient);
         // Sibling tabs read the new row now; their active-work refresh then
         // follows it to completion like any other loading batch.
-        else emitHistoryInvalidate(id);
+        else {
+          useAtelierStore.getState().noteSubmission(id);
+          emitHistoryInvalidate(id);
+        }
         onAccepted?.(id);
       };
       // The request's references describe the batch only when this request

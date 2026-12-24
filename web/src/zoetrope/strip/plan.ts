@@ -5,6 +5,7 @@ export interface StripItem {
   readonly tileId: string;
   readonly batchId: string;
   readonly ratio: Ratio;
+  readonly boundary?: 'older' | 'draft';
 }
 
 export interface Viewport {

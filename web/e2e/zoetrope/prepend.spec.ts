@@ -6,7 +6,7 @@ for (const look of ['classic', 'zoetrope']) {
     if (look === 'zoetrope') {
       await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
     }
-    await page.goto('/e2e/studio/index.html?paged=1&batches=40');
+    await page.goto('/e2e/studio/index.html?paged=1&batches=40' + (look === 'zoetrope' ? '&layout=lines' : ''));
     const canvas = page.getByTestId('canvas-scroller');
     await expect(canvas.locator('[data-index]').first()).toBeAttached();
     const older = await page.evaluateHandle(() => {

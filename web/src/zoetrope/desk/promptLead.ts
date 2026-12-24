@@ -1,26 +1,10 @@
+import { captionText } from '../../lib/captionText';
+
 export interface PromptLead {
   lead: string;
   rest: string;
   /** True when Copy and Show full prompt must use a separate stored text. */
   caption: boolean;
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function captionText(prompt: string): string | null {
-  if (!prompt.trimStart().startsWith('{')) return null;
-  try {
-    const obj: unknown = JSON.parse(prompt);
-    if (!record(obj)) return null;
-    const { high_level_description: text, compositional_deconstruction: scene } = obj;
-    if (typeof text !== 'string' || !text.trim() || !record(scene)
-        || typeof scene.background !== 'string' || !Array.isArray(scene.elements)) return null;
-    return text;
-  } catch {
-    return null;
-  }
 }
 
 const pairs = new Map([['(', ')'], ['[', ']'], ['{', '}'], ['“', '”'], ['«', '»'], ['「', '」'], ['"', '"']]);
@@ -80,6 +64,9 @@ function boundary(text: string): number {
 export function promptLead(prompt: string): PromptLead {
   const caption = captionText(prompt);
   const text = caption ?? prompt;
-  const cut = boundary(text);
+  let cut = boundary(text);
+  // A full-width stop can fall just beyond the last wide character.
+  // Never start the continuation with the preceding sentence's punctuation.
+  while (cut < text.length && /[。！？、，；：]/u.test(text[cut] ?? '')) cut++;
   return { lead: text.slice(0, cut), rest: text.slice(cut), caption: caption !== null };
 }

@@ -22,6 +22,10 @@
 :root[data-ui='zoetrope'] {
   --sans: 'Atelier Text', system-ui, sans-serif;
   --serif: 'Atelier Display', 'Iowan Old Style', Georgia, serif;
+  --room-white: #ffffff;
+  --room-black: #000000;
+  --room-middle-dark: #757575;
+  --room-middle-light: #767676;
   --radius-control: 8px;
   --radius-tile: 0px;
   --radius-panel: 20px;

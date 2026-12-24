@@ -20,7 +20,7 @@ export interface ExtendFromTileResult {
   ) => Promise<boolean>;
 }
 
-export function useExtendFromTile(): ExtendFromTileResult {
+export function useExtendFromTile(owner: 'tile' | 'strip' = 'tile'): ExtendFromTileResult {
   // Store actions are read at call time: a subscription here would re-run a
   // selector in every mounted batch on every store notification (each
   // progress frame) only to hand back stable functions.
@@ -43,7 +43,13 @@ export function useExtendFromTile(): ExtendFromTileResult {
     videoModel: Model,
     options?: ExtendFromTileOptions,
   ): Promise<boolean> => {
-    if (pendingRef.current !== null) return false;
+    // The strip outlives each batch. Moving it leaves a request alone,
+    // but deliberately extending a different clip supersedes that request.
+    const previous = pendingRef.current;
+    if (previous) {
+      if (owner !== 'strip' || previous.tileId === tile.id) return false;
+      previous.controller.abort();
+    }
     const controller = new AbortController();
     const pending = { tileId: tile.id, controller };
     pendingRef.current = pending;
@@ -56,7 +62,8 @@ export function useExtendFromTile(): ExtendFromTileResult {
       (handoff) => ({ ok: true as const, handoff }),
       (error: unknown) => ({ ok: false as const, error }),
     );
-    if (pendingRef.current === pending) pendingRef.current = null;
+    if (pendingRef.current !== pending) return false;
+    pendingRef.current = null;
     if (mountedRef.current) setPendingTileId(null);
     const { setDraft, setComposerExpanded, addToast } = useAtelierStore.getState();
     if (!settled.ok) {
@@ -80,7 +87,7 @@ export function useExtendFromTile(): ExtendFromTileResult {
       options?.focusMotion,
     );
     return true;
-  }, []);
+  }, [owner]);
 
   return { pendingTileId, extendFromTile };
 }

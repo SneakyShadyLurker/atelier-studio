@@ -1,0 +1,193 @@
+.page {
+  --strip-height: min(54.5svh, 640px, 100svh - 349px);
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.reason {
+  display: none;
+  margin: 8px var(--page-margin) 0;
+  font-size: var(--text-md);
+}
+
+.strip:has([data-front] [data-reason-below]) ~ .reason {
+  display: block;
+}
+
+.strip {
+  position: relative;
+  height: var(--strip-height);
+  min-height: 88px;
+  isolation: isolate;
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  cursor: grab;
+}
+
+.slit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--bg-sunk);
+  contain: strict;
+  container: slit / size;
+}
+
+.slit img,
+.slit video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.slit:not([data-open]) {
+  filter: grayscale(1);
+}
+
+@media (hover: hover) {
+  .slit:not([data-open]):hover {
+    filter: none;
+  }
+
+  .slit[data-front][data-state="done"] {
+    cursor: zoom-in;
+  }
+}
+
+.boundary {
+  box-shadow: inset 0 0 0 1px var(--line-control);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--text-display);
+}
+
+.boundary:not([data-front]) > span {
+  visibility: hidden;
+}
+
+/* The keyboard target never unmounts. Pointer input belongs to the stage,
+   so even a touch outside the letterbox steps the strip. */
+.target {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  pointer-events: none;
+}
+
+.target:focus-visible {
+  outline: none;
+}
+
+.target:focus-visible ~ .slit[data-front]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--bg), inset 0 0 0 4px var(--ink);
+  pointer-events: none;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+}
+
+.actions p {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+}
+
+.actions button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: 500;
+  background: transparent;
+  border: 0;
+}
+
+@media (hover: hover) {
+  .actions button:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+@media (768px <= width < 1024px) {
+  .page {
+    --strip-height: min(54.5svh, 640px, 100svh - 407px);
+  }
+}
+
+@media (width < 768px) {
+  .actions {
+    justify-content: flex-end;
+  }
+
+  .actions button > span {
+    display: none;
+  }
+
+  .page {
+    --strip-height: max(200px, min(41svh, 460px, 100svh - 498px));
+    padding-bottom: calc(57px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (height < 560px) {
+  .page {
+    --strip-height: min(50svh, 100svh - 258px);
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}
+
+.mediaError {
+  padding: 8px;
+  color: var(--ink);
+  text-align: center;
+  font-size: var(--text-md);
+}
+
+.print:not([data-ready]) img[data-develop] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .print[data-ready] img[data-develop] {
+    animation: open-print var(--dur-entrance) var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .print[data-ready] img[data-develop] {
+    animation: fade-print var(--dur-reduced) linear;
+  }
+}
+
+@keyframes fade-print {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes open-print {
+  from { clip-path: inset(0 46%); }
+  to { clip-path: inset(0); }
+}

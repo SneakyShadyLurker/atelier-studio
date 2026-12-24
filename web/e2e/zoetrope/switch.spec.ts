@@ -42,8 +42,20 @@ async function draft(page: Page, seed = false) {
       });
     }
     const { view, q, draft: { prompt, rollQueue } } = useAtelierStore.getState();
-    return { view, q, prompt, rollQueue, timeOrigin: performance.timeOrigin };
+    return { view, q, prompt, rollQueue };
   }, seed);
+}
+
+// WebKit can return adjacent milliseconds for two timeOrigin reads in
+// one document. Keep the actual document and reject even a round trip
+// through the back/forward cache. A reload also destroys this JS handle.
+async function watchDocument(page: Page) {
+  return page.evaluateHandle(() => {
+    const original = document;
+    let left = false;
+    window.addEventListener('pagehide', () => { left = true; }, { once: true });
+    return () => document === original && !left;
+  });
 }
 
 async function change(page: Page, destination: 'classic' | 'zoetrope') {
@@ -71,6 +83,8 @@ test('switches at the newest end keep following four-up work and the next genera
   await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('A brass lamp');
   await expectEnd();
   await change(page, 'zoetrope');
+  await expect(page.locator('[data-strip]')).toHaveAttribute('data-rest', 'studio-tile-4-2-extra');
+  await page.getByRole('button', { name: 'Line up', exact: true }).click();
   await expectEnd();
   await page.getByRole('button', { name: 'Generate', exact: true }).click();
   const newest = scroller.locator('section[data-batch-id="studio-generated-1"]');
@@ -89,6 +103,7 @@ for (const width of [1440, 390]) {
     const scroller = page.getByTestId('canvas-scroller');
     await expect(scroller.locator('[data-feed-tile]').first()).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+    const sameDocument = await watchDocument(page);
     const before = await draft(page, true);
     expect(before.view).toEqual({ kind: 'unsorted' });
     expect(before.q).toBe('harbour');
@@ -109,6 +124,7 @@ for (const width of [1440, 390]) {
       await change(page, to);
       await expect(tile).toBeInViewport({ ratio: 0.6 });
       await expect(scroller.locator('[data-batch-id="studio-extra-1"]').first()).toBeVisible();
+      expect(await sameDocument.evaluate(check => check())).toBe(true);
       expect(await draft(page)).toEqual(before);
       expect(new URL(page.url()).searchParams.get('q')).toBe('harbour');
       const focus = width === 390 ? 'Open menu' : to === 'classic' ? classic : zoetrope;
@@ -128,6 +144,44 @@ test('the selected scope survives the swap and the look survives a reload', asyn
   await expect(page.locator('html')).toHaveAttribute('data-ui', 'zoetrope');
   await change(page, 'classic');
   expect((await draft(page)).view).toEqual({ kind: 'pinned' });
+});
+
+test('clearing an inherited search keeps the field focused for a replacement', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto(studio + '?batches=20&q=harbour');
+  const field = page.getByRole('searchbox', { name: 'Search prompts' });
+  await expect(field).toHaveValue('harbour');
+  await field.fill('');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('garden');
+  await expect(field).toHaveValue('garden');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Search prompts' })).toBeFocused();
+});
+
+test('a failed shell download keeps the older picture and draft when going back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/src/zoetrope/Shell.tsx*', route => route.abort());
+  await page.goto(studio + '?batches=20');
+  const scroller = page.getByTestId('canvas-scroller');
+  await expect(scroller.locator('[data-feed-tile]').first()).toBeVisible();
+  const sameDocument = await watchDocument(page);
+  const before = await draft(page, true);
+  await page.mouse.move(700, 220);
+  await page.mouse.wheel(0, -180);
+  const tile = scroller.locator('[data-feed-tile="studio-extra-tile-1-1"]');
+  await expect(async () => {
+    await scroller.evaluate(el => { el.scrollTop = 0; });
+    await expect(tile).toBeInViewport({ ratio: 0.6, timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await page.getByRole('button', { name: classic, exact: true }).click();
+  await expect(scroller).toHaveCount(0);
+  await page.getByRole('button', { name: zoetrope, exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
+  await expect(tile).toBeInViewport({ ratio: 0.6 });
+  expect(await sameDocument.evaluate(check => check())).toBe(true);
+  expect(await draft(page)).toEqual(before);
 });
 
 test('the actual inline script chooses the room before the app loads', async ({ page }) => {

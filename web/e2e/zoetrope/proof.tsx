@@ -1,69 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { StripDriver } from '../../src/zoetrope/strip/driver';
-import { WINDOW_SIZE, windowStart, type StripItem } from '../../src/zoetrope/strip/plan';
-import { batches } from '../studio/fixture';
+import { WINDOW_SIZE, windowStart } from '../../src/zoetrope/strip/plan';
+import { enteringWindow, preparePosters } from '../../src/zoetrope/strip/posters';
+import { assets } from './proofAssets';
 import { ProofDesk } from './proof-desk';
-
-interface Picture extends StripItem {
-  src: string;
-  clip?: string;
-}
 
 const params = new URLSearchParams(location.search);
 const historyChange = params.get('arrival');
 const startIndex = historyChange === 'older' ? 100 : historyChange === 'newer' ? 1975 : 960;
-const thumbWidth = 1536;
-
-async function assets() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = thumbWidth;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas unavailable');
-  const posters: Blob[] = [];
-  for (const batch of batches) {
-    const tile = batch.tiles[0];
-    if (tile?.status !== 'done') throw new Error('Expected finished studio picture');
-    const image = new Image();
-    image.src = tile.url;
-    await image.decode();
-    ctx.drawImage(image, 0, 0, thumbWidth, thumbWidth);
-    posters.push(await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(blob => { if (blob) resolve(blob); else reject(new Error('Thumbnail encoding failed')); }, 'image/jpeg', 0.9);
-    }));
-  }
-  // Record a short, local silent clip from the same artwork. Only the front
-  // clip plays. All other clips cost a thumbnail, just like closed pictures.
-  const stream = canvas.captureStream(12);
-  const recorder = new MediaRecorder(stream);
-  const recording = new Promise<Blob>((resolve, reject) => {
-    const pieces: Blob[] = [];
-    recorder.ondataavailable = event => pieces.push(event.data);
-    recorder.onerror = () => { reject(new Error('Recording failed')); };
-    recorder.onstop = () => { resolve(new Blob(pieces, { type: recorder.mimeType })); };
-  });
-  recorder.start();
-  for (let i = 0; i < 8; i++) {
-    ctx.fillStyle = '#f4ead7';
-    ctx.fillRect(48 * i, 0, 24, thumbWidth);
-    await new Promise(resolve => setTimeout(resolve, 92));
-  }
-  recorder.stop();
-  const clip = await recording;
-  stream.getTracks().forEach(track => { track.stop(); });
-  if (!clip.size) throw new Error('Empty clip');
-  const items: Picture[] = Array.from({ length: 2000 }, (_, i) => {
-    const batch = Math.floor(i / 4);
-    const poster = posters[(i + batch) % posters.length];
-    if (!poster) throw new Error('No poster');
-    return {
-      tileId: String(i), batchId: String(batch), ratio: '1:1',
-      src: URL.createObjectURL(poster),
-      ...(i % 12 === 0 ? { clip: URL.createObjectURL(clip) } : {}),
-    };
-  });
-  return items;
-}
 
 function viewport() {
   return {
@@ -72,8 +17,9 @@ function viewport() {
   };
 }
 
-function Proof({ items }: { items: Picture[] }) {
+function Proof({ items }: { items: Awaited<ReturnType<typeof assets>> }) {
   const press = useRef<{ x: number; hit: string | null } | null>(null);
+  const [moving, setMoving] = useState(false);
   const [row, setRow] = useState(items);
   const [start, setStart] = useState(windowStart(startIndex, items.length));
   const [driver] = useState(() => new StripDriver(items, viewport(), String(startIndex), {
@@ -84,8 +30,12 @@ function Proof({ items }: { items: Picture[] }) {
         else video.pause();
       }
     },
-    settled(id) { document.body.dataset.settled = id; },
+    settled(id) { setMoving(false); document.body.dataset.settled = id; },
   }));
+  useEffect(() => {
+    if (!moving) return;
+    return preparePosters(enteringWindow(row, start).map(item => item.src));
+  }, [moving, row, start]);
   useLayoutEffect(() => {
     driver.paint();
   });
@@ -108,6 +58,7 @@ function Proof({ items }: { items: Picture[] }) {
         press.current = { x: event.clientX, hit: hit?.dataset.tile ?? null };
         if (event.isTrusted) event.currentTarget.setPointerCapture(event.pointerId);
         delete document.body.dataset.settled;
+        setMoving(true);
         driver.begin(event.clientX, event.timeStamp);
       }}
       onPointerMove={event => { driver.dragTo(event.clientX, event.timeStamp); }}
@@ -126,6 +77,7 @@ function Proof({ items }: { items: Picture[] }) {
         if (event.ctrlKey) return;
         const { deltaMode, deltaX, deltaY } = event;
         const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+        setMoving(true);
         driver.wheel(delta * (deltaMode === 1 ? 40 : deltaMode === 2 ? innerWidth : 1), event.timeStamp);
       }}
     >

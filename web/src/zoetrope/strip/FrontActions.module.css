@@ -1,0 +1,96 @@
+/* A quartet can make the front picture narrower than its controls. Centre
+   the row on the resting box and clamp the whole row inside the stage. */
+.bar {
+  position: absolute;
+  z-index: 1;
+  bottom: max(2px, var(--picture-inset) - 20px);
+  left: 0;
+  width: max-content;
+  transform: translateX(clamp(0px, var(--picture-center) - 50%, var(--strip-width) - 100%));
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  color: var(--room-white);
+  background: var(--room-black);
+  border: 1px solid var(--room-white);
+  border-radius: var(--radius-control);
+  cursor: default;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+.bar > button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  border: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.bar > kbd {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 6px;
+  padding: 0 6px;
+  color: inherit;
+  background: inherit;
+  border: inherit;
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
+[data-strip]:not([data-touch]) > .bar[data-pointing]:not([data-dismissed]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  [data-strip]:not([data-touch]):has([data-front]:hover) > .bar:not([data-dismissed]),
+  [data-strip]:not([data-touch]) > .bar:not([data-dismissed]):hover {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .bar > button:enabled:hover {
+    background: var(--room-white);
+    color: var(--room-black);
+  }
+}
+
+[data-strip]:not([data-touch]) > [data-strip-target]:focus-visible + .bar:not([data-dismissed]),
+[data-strip]:not([data-touch]) > .bar:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+  transition: none;
+}
+
+[data-strip-target]:focus-visible + .bar > kbd {
+  display: block;
+}
+
+.bar > button:focus-visible {
+  background: var(--room-white);
+  color: var(--room-black);
+  outline: 1px solid var(--room-white);
+  outline-offset: 1px;
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  .bar > button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    transition: none;
+  }
+}

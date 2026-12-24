@@ -40,6 +40,11 @@ const prompts = [
   'Modernist courtyard garden after the rain, textured stone and olive trees',
 ];
 
+export const studioCaption = JSON.stringify({
+  high_level_description: prompts[2], compositional_deconstruction: { background: 'Sky', elements: [] },
+}, null, 2);
+export const studioLongPrompt = (prompts.join('. ') + '. ').repeat(25).slice(0, 6000);
+
 export const batches: readonly Batch[] = prompts.map((prompt, index) => ({
   id: `studio-batch-${index + 1}`,
   prompt,
@@ -165,7 +170,10 @@ function json(value: unknown, status = 200): Response {
 
 // This replaces fetch before App mounts. It never delegates to the network:
 // preview actions cannot reach a provider, mutate data or request live assets.
-export function installOfflineResponses(motionParams = new URLSearchParams(window.location.search)): void {
+export function installOfflineResponses(
+  motionParams = new URLSearchParams(window.location.search),
+  history?: readonly Batch[],
+): Map<string, Batch> {
   const scopes = motionParams.get('longCollection') === '1' ? {
     ...library,
     items: collections.map(item => item.id === 'campaign' ? { ...item, name: 'W'.repeat(64) } : item),
@@ -211,7 +219,9 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   const emptyLibrary = motionParams.get('emptyLibrary') === '1';
   // `video=1` adds an image-to-video model (the Composer's mode swap).
   const withVideo = motionParams.get('video') === '1';
-  const inventory: readonly Model[] = withVideo ? [...models, videoModel] : models;
+  const inventory: readonly Model[] = motionParams.has('review')
+    ? models.map(model => ({ ...model, ideogramLayout: true }))
+    : withVideo ? [...models, videoModel] : models;
   // `modelsFail=N` fails the first N model inventory requests (the query
   // retries twice, so 3 reaches the Composer's banner) and answers every
   // later one (its Retry).
@@ -259,7 +269,16 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
       tiles: batch.tiles.map((tile, index) => (index === 0 ? { ...tile, refImageIds: Array.from({ length: refCount }, (_, ref) => `studio-ref-${String(ref + 1)}`) } : tile)),
     }))
     : feedItems;
-  const feed = feedWithRefs;
+  const desk = motionParams.get('desk');
+  const paper = motionParams.get('paper') === '1';
+  // Alternate adjacent batches in the actual Unsorted scope. Three studio
+  // rows between the numbered studies and the latest picture are collected.
+  const feed = history ?? (paper ? feedWithRefs.map((batch, index) => {
+    const tone = batch.id !== 'studio-batch-4' && (extra - index) % 2 === 1 ? '#000000' : '#ffffff';
+    const thumbUrl = still(tone, tone, tone, 0);
+    return { ...batch, tiles: batch.tiles.map(tile => ({ ...tile, thumbUrl })) };
+  }) : desk ? feedWithRefs.map(batch => batch.id === 'studio-batch-4'
+    ? { ...batch, prompt: desk === 'caption' ? studioCaption : studioLongPrompt } : batch) : feedWithRefs);
   // `writable=1` keeps tile and batch archive, and Undo's restore, in memory,
   // so the feed's removal and return motion can run against the real App.
   // Each write answers after `writeDelay` ms (default 400), like a network
@@ -374,7 +393,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
         },
       }), { headers: { 'Content-Type': 'text/event-stream' } }));
     }
-    if (generates && method === 'POST' && url.pathname === '/api/history/refresh') {
+    if ((generates || motionParams.get('modalMotion') === '1') && method === 'POST' && url.pathname === '/api/history/refresh') {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { batchIds?: string[] } : {};
       const wanted = body.batchIds ?? [];
       const items = wanted.flatMap((id) => { const row = generatedRows.get(id); return row ? [row] : []; });
@@ -382,6 +401,16 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
     }
     if (method === 'POST' && url.pathname === '/api/prompts/library-diagnosis') return Promise.resolve(json(libraryDiagnosis));
     if (method === 'POST' && url.pathname === '/api/prompts/library-coverage') return Promise.resolve(json(libraryCoverage));
+    if (motionParams.get('handoffs') === '1') {
+      if (method === 'GET' && url.pathname === '/api/ephemera') {
+        return Promise.resolve(json({ origin: location.origin, timeoutMs: 30000 }));
+      }
+      const source = /^\/api\/tiles\/([^/]+)\/source-upload$/.exec(url.pathname);
+      if (method === 'POST' && source?.[1]) {
+        const upload = { id: 'source-' + source[1], mime: 'image/png', ext: 'png', sizeBytes: 1200, width: 1024, height: 1024, createdAt: now };
+        return new Promise(resolve => { window.setTimeout(() => { resolve(json(upload)); }, writeDelay); });
+      }
+    }
     if (writable) {
       const tileRoute = /^\/api\/history\/([^/]+)\/([^/]+)$/.exec(url.pathname);
       const batchRoute = /^\/api\/history\/([^/]+)$/.exec(url.pathname);
@@ -402,7 +431,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
         });
       }
       if (method === 'DELETE' && batchRoute?.[1]) {
-        for (const tile of feed.find((batch) => batch.id === batchRoute[1])?.tiles ?? []) archived.add(tile.id);
+        for (const tile of (generatedRows.get(batchRoute[1]) ?? feed.find((batch) => batch.id === batchRoute[1]))?.tiles ?? []) archived.add(tile.id);
         return written();
       }
       if (method === 'POST' && restoreRoute?.[1]) {
@@ -510,4 +539,5 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
     preconnect: () => Promise.resolve(),
   });
   window.fetch = offlineFetch;
+  return generatedRows;
 }

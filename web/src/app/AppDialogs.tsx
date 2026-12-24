@@ -51,6 +51,14 @@ export function AppDialogs({ studio }: { studio: Studio }) {
       {lightbox && visibleLightboxBatch && (
         <ErrorBoundary resetKeys={[lightbox.masterSequenceId ?? lightbox.tileId]} fallback={lightboxErrorFallback}>
         <Lightbox
+          zoetrope={studio.ui === 'zoetrope'}
+          {...(studio.ui === 'zoetrope' && view.kind !== 'archive' && !lightboxMaster ? {
+            onTellStory: tile => studio.handleTellStoryTile(visibleLightboxBatch, tile, true),
+            onCreateCard: studio.ephemera.enabled ? tile => {
+              closeLightbox();
+              return studio.handleCreateCardTile(visibleLightboxBatch, tile);
+            } : undefined,
+          } : {})}
           batch={visibleLightboxBatch}
           modelById={modelById}
           triggerKey={lightbox.tileId}

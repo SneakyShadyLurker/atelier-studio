@@ -1,3 +1,4 @@
+import { captionText } from '../../lib/captionText';
 import { isVideoMime } from '@atelier/shared';
 import type { ComponentType, CSSProperties } from 'react';
 import { createElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -13,6 +14,8 @@ import { useAtelierStore } from '../../store/atelier';
 import { DialogShell, focusReachable } from '../DialogShell';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { I } from '../icons/I';
+import { TEXT_MODEL_NOTE_ATTR } from '../TextModelNote';
+import { useViewerMotion } from './useViewerMotion';
 import type { LightboxCancelHandle, LightboxContentProps, LightboxProps, ViewerDescriptor } from './types';
 import styles from './index.module.css';
 
@@ -90,11 +93,22 @@ function BodyError({ frameHost, onReady, requestClose, returnLabel }: {
  * opening row is on its way out with the feed's next snapshot, so focus skips
  * it for the neighbouring row.
  */
-function feedRestore(opener: HTMLElement, closedByViewer: { readonly current: boolean }): () => HTMLElement | null {
+function feedRestore(
+  opener: HTMLElement,
+  closedByViewer: { readonly current: boolean },
+  archiving: { readonly current: string | null },
+): () => HTMLElement | null {
+  const openedId = opener.closest<HTMLElement>('[data-feed-tile]')?.dataset.feedTile;
   const nextTile = tileSuccessor(opener);
   const nextRow = batchSuccessor(opener);
   return () => {
     if (!closedByViewer.current && useAtelierStore.getState().lightbox !== null) return nextRow;
+    // Archive success can close the viewer while the grid's transition
+    // still shows its old snapshot. Do not focus the outgoing tile, even
+    // though its button is connected. A manual close keeps the normal chain.
+    if (!closedByViewer.current && openedId && archiving.current === openedId) {
+      return [nextTile, nextRow].find(focusReachable) ?? null;
+    }
     return [opener, nextTile, nextRow].find(focusReachable) ?? null;
   };
 }
@@ -104,7 +118,7 @@ function navNoun(target: { mime: string } | undefined): 'image' | 'video' {
   return target !== undefined && isVideoMime(target.mime) ? 'video' : 'image';
 }
 
-export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, onClose, onDownload, onDelete, master, returnLabel = 'Back to Unsorted' }: LightboxProps) {
+export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, onClose, onDownload, onDelete, master, onTellStory, onCreateCard, zoetrope, returnLabel = 'Back to Unsorted' }: LightboxProps) {
   // Selection stays live even while the body chunk is pending or has failed.
   const storeTileId = useAtelierStore((state) => state.lightbox?.tileId);
   const setLightboxTile = useAtelierStore((state) => state.setLightboxTile);
@@ -124,7 +138,8 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   const showingVideo = showingMaster || (tile !== undefined && activeRefImageId === null && isVideoMime(tile.mime));
   const thumbSrc = showingMaster || activeRefImageId ? undefined : tile?.thumbUrl;
   const fittedRatio = getRatioDefinition(batch.ratio);
-  const promptPreview = `${batch.prompt.slice(0, 120)}${batch.prompt.length > 120 ? '…' : ''}`;
+  const prompt = zoetrope ? captionText(batch.prompt) ?? batch.prompt : batch.prompt;
+  const promptPreview = `${prompt.slice(0, 120)}${prompt.length > 120 ? '…' : ''}`;
   const imageContext = `prompt: ${promptPreview}`;
   const dialogLabel = showingMaster
     ? `Sequence master preview, ${master.durationLabel}`
@@ -142,6 +157,11 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   const cancelRef = useRef<LightboxCancelHandle | null>(null);
   const titleId = useId();
   const closedByViewerRef = useRef(false);
+  const archiving = useRef<string | null>(null);
+  const remove: LightboxProps['onDelete'] = (selected) => {
+    if (deleteVariant === 'archive' && batch.tiles.length > 1) archiving.current = selected.id;
+    onDelete(selected);
+  };
   const { closing, requestClose } = useExitTransition(() => {
     closedByViewerRef.current = true;
     onClose();
@@ -151,6 +171,8 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   const [frameMounted, setFrameMounted] = useState(!showingVideo);
   if (!frameMounted && (!showingVideo || bodyReady)) setFrameMounted(true);
   const [frameHost, setFrameHost] = useState<HTMLDivElement | null>(null);
+
+  useViewerMotion(zoetrope ? frameHost : null, closing);
 
   // Only the shell's initial commit chooses focus. Body readiness never does.
   useEffect(() => {
@@ -197,14 +219,19 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
     if (next) setLightboxTile(next.id);
   };
   const cancel = () => {
+    // A native dialog must contain the note's portal, so its capture
+    // listener also sees the Escape that belongs to the nested note.
+    if (dialogRef.current?.querySelector(`[${TEXT_MODEL_NOTE_ATTR}]`)) return;
     if (cancelRef.current) cancelRef.current.cancel();
     else requestClose();
   };
 
   return (
-    <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef)}>
+    <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef, archiving)}>
       <h2 id={titleId} className="srOnly">{dialogLabel}</h2>
-      <button ref={closeRef} className={styles.close} type="button" aria-label="Close lightbox" data-tip="Close" data-tip-place="below" onClick={requestClose}>
+      {/* The strip opens by keyboard. Suppress the automatic focus tip so
+          Escape goes straight back. useTooltipDismiss rearms it on blur. */}
+      <button ref={closeRef} className={styles.close} type="button" aria-label="Close lightbox" data-tip="Close" data-tip-dismissed={zoetrope ? '' : undefined} data-tip-place="below" onClick={requestClose}>
         <I.close />
       </button>
       {!showingMaster && <button className={`${styles.nav} ${styles.prev}`} type="button" aria-label={`Previous ${navNoun(readyTiles[activeIndex - 1] ?? tile)}`} data-tip="Previous" aria-disabled={atStart || undefined} onClick={() => { if (!atStart) showTileAt(activeIndex - 1); }}>
@@ -214,10 +241,10 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
         <I.chevronRight width="18" height="18" />
       </button>}
       <div className={styles.stage}>
-        {frameMounted && <div ref={setFrameHost} className={styles.frame} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
+        {frameMounted && <div ref={setFrameHost} className={styles.frame} data-picture={zoetrope && !showingMaster && !showingReference ? tile.id : undefined} data-media={showingVideo ? 'video' : 'image'} style={frameStyle} aria-busy={!bodyReady} onMouseDown={(event) => { event.stopPropagation(); }} />}
       </div>
       <ErrorBoundary resetKeys={[showingMaster ? master.url : activeTileId]} fallback={<BodyError frameHost={frameHost} onReady={onReady} requestClose={requestClose} returnLabel={returnLabel} />}>
-        <LightboxContentSlot batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={onDelete} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
+        <LightboxContentSlot batch={batch} modelById={modelById} deleteVariant={deleteVariant} onDownload={onDownload} onDelete={remove} onTellStory={onTellStory} onCreateCard={onCreateCard} {...(master ? { master } : {})} descriptor={descriptor} frameHost={frameHost} requestClose={requestClose} setActiveRefImageId={setActiveRefImageId} cancelRef={cancelRef} onReady={onReady} />
       </ErrorBoundary>
     </DialogShell>
   );

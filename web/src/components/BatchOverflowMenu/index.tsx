@@ -20,6 +20,8 @@ interface BatchOverflowMenuProps {
   ideogramReview?: boolean;
   mossReview?: boolean;
   promptTruncated?: boolean;
+  /** Copy and pin already have their own buttons in the strip. */
+  directActions?: boolean;
   onSelect: (action: BatchOverflowAction) => void;
   onClose: () => void;
 }
@@ -46,17 +48,17 @@ const GROUP_ORDER: readonly { key: GroupKey; label: string }[] = [
 
 /** Zero-allocation check matching `buildBatchOverflowGroups(...).length > 0`. */
 export function hasBatchOverflowItems({
-  batch, promptsEnabled, mossReview = false, i2vAvailable = false, promptTruncated = false, isPhone,
-}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'i2vAvailable' | 'ideogramReview' | 'mossReview' | 'promptTruncated'> & { isPhone: boolean }): boolean {
-  if (mossReview || isPhone || promptsEnabled || promptTruncated || !batch.pinned) return true;
+  batch, promptsEnabled, mossReview = false, i2vAvailable = false, promptTruncated = false, isPhone, directActions = false,
+}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'i2vAvailable' | 'ideogramReview' | 'mossReview' | 'promptTruncated' | 'directActions'> & { isPhone: boolean }): boolean {
+  if (mossReview || promptsEnabled || promptTruncated || (!directActions && (isPhone || !batch.pinned))) return true;
   if (batch.story?.status === 'rendering') return true;
   const sequenceActions = sequenceActionAvailability(batch, i2vAvailable);
   return sequenceActions.playMaster || sequenceActions.downloadMaster || sequenceActions.extend || sequenceActions.discardTail;
 }
 
 export function buildBatchOverflowGroups({
-  batch, promptsEnabled, readOnlyActions, ideogramReview, mossReview = false, i2vAvailable = false, promptTruncated = false, isPhone,
-}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'readOnlyActions' | 'i2vAvailable' | 'ideogramReview' | 'mossReview' | 'promptTruncated'> & { isPhone: boolean }) {
+  batch, promptsEnabled, readOnlyActions, ideogramReview, mossReview = false, i2vAvailable = false, promptTruncated = false, isPhone, directActions = false,
+}: Pick<BatchOverflowMenuProps, 'batch' | 'promptsEnabled' | 'readOnlyActions' | 'i2vAvailable' | 'ideogramReview' | 'mossReview' | 'promptTruncated' | 'directActions'> & { isPhone: boolean }) {
   const hasTemplate = batch.provenance != null && batch.provenance.templateId !== null;
   const sequenceActions = sequenceActionAvailability(batch, i2vAvailable);
 
@@ -70,9 +72,9 @@ export function buildBatchOverflowGroups({
     { action: 'discardSequenceTail', label: 'Discard tail', icon: <I.trash />, group: 'sequence', show: sequenceActions.discardTail, disabled: readOnlyActions, danger: true },
     { action: 'cancelStory', label: 'Cancel story', icon: <I.close />, group: 'sequence', show: batch.story?.status === 'rendering', disabled: readOnlyActions, danger: true },
     { action: 'showPrompt', label: 'Show full prompt', icon: <I.expand />, group: 'prompt', show: promptTruncated, disabled: false },
-    { action: 'copy', label: 'Copy prompt', icon: <I.copy />, group: 'prompt', show: isPhone, disabled: !batch.prompt },
+    { action: 'copy', label: 'Copy prompt', icon: <I.copy />, group: 'prompt', show: !directActions && isPhone, disabled: !batch.prompt },
     { action: 'saveTemplate', label: 'Save to templates', icon: <I.library />, group: 'prompt', show: promptsEnabled, disabled: readOnlyActions || !batch.prompt },
-    { action: 'pin', label: 'Pin batch', icon: <I.star />, group: 'organize', show: !batch.pinned, disabled: readOnlyActions },
+    { action: 'pin', label: 'Pin batch', icon: <I.star />, group: 'organize', show: !directActions && !batch.pinned, disabled: readOnlyActions },
   ];
 
   return GROUP_ORDER
@@ -82,9 +84,9 @@ export function buildBatchOverflowGroups({
 }
 
 export default function BatchOverflowMenu({
-  batch, anchorRef, open, ideogramReview = false, mossReview = false, promptsEnabled, readOnlyActions, i2vAvailable = false, promptTruncated = false, onSelect, onClose,
+  batch, anchorRef, open, ideogramReview = false, mossReview = false, promptsEnabled, readOnlyActions, i2vAvailable = false, promptTruncated = false, directActions = false, onSelect, onClose,
 }: BatchOverflowMenuProps) {
   const isPhone = useIsPhone();
-  const groups = buildBatchOverflowGroups({ batch, ideogramReview, mossReview, promptsEnabled, readOnlyActions, i2vAvailable, promptTruncated, isPhone });
+  const groups = buildBatchOverflowGroups({ batch, ideogramReview, mossReview, promptsEnabled, readOnlyActions, i2vAvailable, promptTruncated, isPhone, directActions });
   return <OverflowMenu label="Batch actions" anchorRef={anchorRef} open={open && groups.length > 0} groups={groups} onSelect={onSelect} onClose={onClose} />;
 }

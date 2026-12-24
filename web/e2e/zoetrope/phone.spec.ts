@@ -347,3 +347,29 @@ test('Line up keeps the resolved draft visible on a wider landscape phone', asyn
   await button(page, 'Expand composer').tap();
   await expect(prompt(page)).toHaveValue(raw);
 });
+
+test('the strip fits a resolved line across both short-window boundaries', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 520 });
+  await openDesk(page);
+  const raw = 'A lighthouse in {{var::lighting}} beside the sea';
+  await editDraft(page, raw);
+  const resolved = desk(page).locator('[data-resolved]');
+  await expect(resolved).toContainText('A lighthouse in');
+  for (const [width, height] of [[1024, 520], [768, 510], [1024, 559], [1024, 560], [1024, 509]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(resolved).toBeInViewport({ ratio: 1 });
+    const line = await resolved.evaluate(node => ({ available: node.clientHeight, needed: node.scrollHeight }));
+    expect(line.needed).toBeGreaterThan(0);
+    expect(line.available, String(width) + ' by ' + String(height)).toBeGreaterThanOrEqual(line.needed);
+    const picture = strip(page).locator('[data-front]');
+    await expect(picture).toBeInViewport({ ratio: 0.99 });
+    await expect(button(page, 'Generate')).toBeInViewport({ ratio: 1 });
+    await expect(prompt(page)).toHaveValue(raw);
+    await expect.poll(() => page.evaluate(() => {
+      const strip = document.querySelector('[data-strip]')?.getBoundingClientRect();
+      const desk = document.querySelector('[data-desk]')?.getBoundingClientRect();
+      if (!strip || !desk || strip.height < 88 || desk.bottom > innerHeight + 1) return false;
+      return innerHeight < 510 ? strip.right <= desk.left + 1 : strip.bottom <= desk.top + 1;
+    })).toBe(true);
+  }
+});

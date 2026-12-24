@@ -381,8 +381,9 @@
 
 @media (width >= 768px) and (height < 560px) {
   /* The short desk normally leaves 56px for editing. A resolved line
-     needs room below the 44px field, even when the keyboard is closed. */
-  .bed .desk:not([data-collapsed], [data-keyboard]):has([data-resolved]) {
+     needs room below the field. Keep specificity low so the side-by-side
+     strip layout below 510px can still use its full-height rows. */
+  .desk:has([data-resolved]):where(:not([data-collapsed], [data-keyboard])) {
     grid-template-rows: var(--desk-control) minmax(min-content, 1fr) repeat(3, var(--desk-control));
     height: auto;
   }

@@ -83,6 +83,7 @@ export interface ComposerProps {
   onSubmitEnhanced?: () => void;
   onTellStory?: (() => void) | undefined;
   onStopDraining?: () => void;
+  onRetryRoll?: (id: string) => void;
   retryingPrepared?: boolean;
   onRetryModels?: () => void;
 }

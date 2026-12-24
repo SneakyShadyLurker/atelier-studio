@@ -223,3 +223,35 @@ test('blocked storage keeps Classic operable with feedback', async ({ page }) =>
   await expect(page.locator('html')).toHaveAttribute('data-ui', 'classic');
   await expect(page.getByTestId('canvas-scroller')).toBeVisible();
 });
+
+test('a refused variation keeps its own retry when switching back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => { localStorage.setItem('atelier.ui', 'zoetrope'); });
+  await page.goto(studio + '?generate=1&handoffs=1');
+  await expect(page.locator('[data-strip-target]')).toBeVisible();
+  const id = await page.evaluate(async () => {
+    const path = '/src/store/atelier.ts';
+    const { useAtelierStore } = await import(/* @vite-ignore */ path) as { useAtelierStore: typeof Store };
+    const id = crypto.randomUUID();
+    useAtelierStore.getState().setDraft({
+      prompt: 'A new sentence',
+      rollQueue: [{
+        id, seed: 1, source: 'composer', text: 'A lighthouse after dark', heldForRetry: true, resolved: true,
+        submission: {
+          prepared: true, lockedSeed: 39, wantsMotion: false, motionFields: {},
+          request: { modelId: 'gpt-image-2.6-sunburst', ratio: '1:1', count: 1 },
+        },
+      }],
+    });
+    return id;
+  });
+  await change(page, 'classic');
+  await page.getByRole('button', { name: 'Roll queue, 1 roll' }).click();
+  const retry = page.getByRole('button', { name: 'Try again, A lighthouse after dark' });
+  await expect(retry).toBeVisible();
+  await retry.press('Enter');
+  await expect.poll(async () => (await draft(page)).rollQueue.length).toBe(0);
+  await expect.poll(() => page.evaluate(() => (window as Window & { __studioRequests?: unknown[] }).__studioRequests))
+    .toEqual([expect.objectContaining({ idempotencyKey: id, prompt: 'A lighthouse after dark', seed: 39 })]);
+  expect((await draft(page)).prompt).toBe('A new sentence');
+});

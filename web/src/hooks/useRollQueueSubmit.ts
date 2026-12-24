@@ -171,6 +171,7 @@ export function useRollQueueSubmit({
   // invalid composer) leaves them queued whoever joins, as it always has.
   const drainLibraryRef = useRef<RollSubmission | null>(null);
   const drainEnhanceOnlyRef = useRef(false);
+  const retryPausedRef = useRef<Set<string> | null>(null);
   // Plain Generate presses not yet finished, by press key, with their settings.
   const libraryPressesRef = useRef(new Map<string, RollSubmission>());
   // Explicit Resume may adopt a capacity-held replay, but only after its
@@ -651,7 +652,19 @@ export function useRollQueueSubmit({
     // ownership, Stop must return this one, including any paid fill, to
     // its original position. A sent POST owns its own recovery instead.
     let unsent: FireItem | null = null;
-    const rememberUnsent = (item: FireItem | null) => { unsent = item; };
+    // Keep a reload copy from the press until the POST takes ownership.
+    // A server-side fill already has a longer-lived receipt copy.
+    let savedUnsent = false;
+    const rememberUnsent = (item: FireItem | null) => {
+      unsent = item;
+      if (item && committed && !savedFill && live()) {
+        beginInFlight([composerRoll(item)], queuedBeforeHead);
+        savedUnsent = true;
+      } else if (!item && savedUnsent) {
+        if (!savedFill) settleInFlight([pressKey]);
+        savedUnsent = false;
+      }
+    };
     const holdRefused = (item: FireItem | null = unsent) => {
       if (!committed || !item || !owned()) return;
       const held = { ...composerRoll(item), heldForRetry: true as const };
@@ -659,7 +672,7 @@ export function useRollQueueSubmit({
     };
     const keepOnStop = (item: FireItem) => {
       if (!committed) return;
-      unsent = item;
+      rememberUnsent(item);
       pressController.signal.addEventListener('abort', () => {
         if (!unsent || !owned()) return;
         waitingAfter = queuedBeforeHead;
@@ -668,7 +681,7 @@ export function useRollQueueSubmit({
     };
     const finishPress = () => {
       unsent = null;
-      if (savedFill) settleInFlight([pressKey]);
+      if (savedFill || savedUnsent) settleInFlight([pressKey]);
       libraryPressesRef.current.delete(pressKey);
       pressControllersRef.current.delete(pressController);
       unfinishedPressKeysRef.current.delete(pressKey);
@@ -755,6 +768,15 @@ export function useRollQueueSubmit({
     // saturated the enhance pool in the silent-drop incident. The running drain
     // re-reads the LIVE queue every pass, so this press's resolved composer item
     // can join it without starting a parallel owner.
+    // A later Generate or Resume grants the running retry permission
+    // to take the rows on the button. A retry or a replay never does.
+    if (store().draining && retryPausedRef.current?.size && !byok && !boundOnly
+      && !preparedRequest && (!queueOnly || options.explicitResume)) {
+      retryPausedRef.current.clear();
+      if (libraryRollsBindable) drainLibraryRef.current = submission;
+      // With no new head there would be no insertion to wake the pump.
+      if (!activeItem) store().setDraft({ rollQueue: [...store().draft.rollQueue] });
+    }
     if (!byok && turn === null && store().draining) {
       if (activeItem !== null) {
         joinDrain(activeItem);
@@ -1011,6 +1033,7 @@ export function useRollQueueSubmit({
       const drainController = new AbortController();
       drain.controller = drainController;
       drainAbortRef.current = drainController;
+      retryPausedRef.current = pausedAtRetry;
       drainEnhanceOnlyRef.current = boundOnly;
       drainLibraryRef.current = libraryRollsBindable
         ? submission
@@ -1050,7 +1073,9 @@ export function useRollQueueSubmit({
           pinFeedScope();
           endResolvingOnce();
         },
-        submitQueueOnly: () => { void submitDraftAsyncRef.current({ queueOnly: true }); },
+        submitQueueOnly: () => {
+          void submitDraftAsyncRef.current(retryId ? { queueOnly: true, boundOnly: true, retryId } : { queueOnly: true });
+        },
       });
     } finally {
       endResolvingOnce();
@@ -1061,6 +1086,7 @@ export function useRollQueueSubmit({
       if (drainAbortRef.current === drain.controller) {
         drainAbortRef.current = null;
         if (drain.controller) {
+          retryPausedRef.current = null;
           drainLibraryRef.current = null;
           drainEnhanceOnlyRef.current = false;
         }

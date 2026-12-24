@@ -694,6 +694,7 @@ function Composer(props: ComposerProps) {
             <RollQueueList
               rolls={parts.rollQueue}
               liveRolls={rollQueue}
+              {...(props.onRetryRoll ? { onRetry: props.onRetryRoll, retryDisabled: canStop } : {})}
               onRemove={removeQueuedRoll}
               onReorder={reorderQueuedRolls}
               onClear={clearRollQueue}

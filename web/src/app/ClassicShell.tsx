@@ -300,6 +300,7 @@ export function StudioViews({ studio, collectionsPage, strip, desk, onChoosePict
               onSubmitEnhanced={submitEnhanced}
               onTellStory={handleComposerTellStory}
               onStopDraining={stopDraining}
+              onRetryRoll={id => { studio.resumeQueue(undefined, id); }}
               retryingPrepared={retryingPrepared}
               onRetryModels={onRetryModels}
             />

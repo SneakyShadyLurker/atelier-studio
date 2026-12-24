@@ -5,7 +5,7 @@ import { ApiError } from '../api/client';
 import { loadRollQueue, setRollQueueScope } from '../lib/rollQueuePersist';
 import { resolveSentence } from '../lib/sentence';
 import { rollFromPins } from '../lib/wordLocks';
-import { initialAtelierState, useAtelierStore } from '../store/atelier';
+import { initialAtelierState, useAtelierStore, type ToastAction } from '../store/atelier';
 import { useRollQueueSubmit } from './useRollQueueSubmit';
 
 const model = { id: 'sun', name: 'Sun', pool: 'shared', backend: 'cloud' } as unknown as Model;
@@ -50,7 +50,7 @@ function mount(body = normal, opts: {
   literal?: boolean;
   pending?: boolean;
   model?: Model;
-  post?: (req: GenerateRequest) => Promise<void>;
+  post?: (req: GenerateRequest, accept: () => void) => Promise<void>;
 } = {}) {
   const library: PromptLibraryResponse = {
     templates: [{ ...stamp, id: 'tid', name: 'weather', body }], dimensions: [],
@@ -65,12 +65,16 @@ function mount(body = normal, opts: {
   state().setDraft({ prompt: body, roll: rollFromPins(body, 'tid', 10, {}) });
   const requests: GenerateRequest[] = [];
   const toasts: string[] = [];
+  const actions: ToastAction[] = [];
   const hook = renderHook(() => useRollQueueSubmit({
     effectiveModel: opts.model ?? model, effectiveRatio: '1:1', effectiveDuration: undefined,
-    generate: req => { requests.push(req); return opts.post?.(req) ?? Promise.resolve(); },
+    generate: (req, options) => {
+      requests.push(req);
+      return opts.post?.(req, () => { options?.onAccepted?.('accepted'); }) ?? Promise.resolve();
+    },
     fireGenerate: () => { throw new Error('Unexpected BYOK'); },
     setComposerExpanded: () => undefined,
-    addToast: text => { toasts.push(text); return ''; },
+    addToast: (text, _tone, _duration, action) => { if (action) actions.push(action); toasts.push(text); return ''; },
     library: opts.pending ? undefined : library, libraryPending: !!opts.pending,
   }));
   function shown() {
@@ -83,7 +87,7 @@ function mount(body = normal, opts: {
     hook.result.current.submitSentence(atPress, enhance);
     return atPress.sentence.text;
   }
-  return { ...hook, shown, press, requests, toasts };
+  return { ...hook, shown, press, requests, toasts, actions };
 }
 
 test('ten synchronous presses use the ten displayed sentences and the same locked image seed', async () => {
@@ -315,6 +319,7 @@ for (const kind of ['Enhance', 'buffered writer', 'writer preparing']) {
       } else {
         act(() => { display = h.press(enhance); });
       }
+      expect(loadRollQueue().map(item => item.text)).toEqual([display]);
       act(() => { h.result.current.stopDraining(); });
       await waitFor(() => { expect(state().preparing).toBe(0); });
       expect(h.requests).toHaveLength(0);
@@ -451,3 +456,72 @@ for (const i2v of [false, true]) {
     expect(rewrites).toEqual([edit]);
   });
 }
+
+test('Retry after a second refusal targets only that row and leaves stopped work alone', async () => {
+  let failures = 2;
+  const h = mount(normal, { post: () => failures-- > 0 ? Promise.reject(new ApiError(400, 'Refused')) : Promise.resolve() });
+  act(() => { h.press(); });
+  await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+  const held = state().draft.rollQueue[0];
+  if (!held) throw new Error('Missing refusal');
+  const { heldForRetry: _held, ...ready } = held;
+  const stopped = { ...ready, id: 'paused', text: 'Not requested' };
+  state().stashRoll(stopped);
+  act(() => { h.result.current.resumeQueue(undefined, held.id); });
+  await waitFor(() => { expect(h.actions.at(-1)?.label).toBe('Retry'); });
+  expect(h.requests.map(r => r.idempotencyKey)).toEqual([held.id, held.id]);
+  act(() => { h.actions.at(-1)?.onClick(); });
+  await waitFor(() => { expect(h.requests).toHaveLength(3); });
+  expect(h.requests[2]).toEqual(h.requests[0]);
+  expect(state().draft.rollQueue).toEqual([stopped]);
+});
+
+test('Generate during a retry stream authorizes the displayed sweep and the new sentence', async () => {
+  const stream = Promise.withResolvers<undefined>();
+  let n = 0;
+  const h = mount(normal, { post: (_req, accept) => {
+    n++;
+    if (n === 1) return Promise.reject(new ApiError(400, 'Refused'));
+    if (n === 2) {
+      accept();
+      return stream.promise;
+    }
+    return Promise.resolve();
+  } });
+  try {
+    act(() => { h.press(); });
+    await waitFor(() => { expect(state().draft.rollQueue[0]?.heldForRetry).toBe(true); });
+    const id = state().draft.rollQueue[0]?.id;
+    const sweep = ['Snow', 'Rain', 'Sun'];
+    for (const text of sweep) state().stashRoll({ text, id: text, source: 'sweep', seed: 1, awaitingPress: true, resolved: true });
+    act(() => { h.result.current.resumeQueue(undefined, id); });
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    expect(state().draining).toBe(true);
+    expect(state().draft.rollQueue.map(r => r.text)).toEqual(sweep);
+    const next = h.shown().sentence.text;
+    act(() => { h.press(); });
+    await waitFor(() => { expect(h.requests.slice(2).map(r => r.prompt)).toEqual([...sweep, next]); });
+    expect(state().draft.rollQueue).toHaveLength(0);
+  } finally { stream.resolve(undefined); }
+  await waitFor(() => { expect(state().draining).toBe(false); });
+});
+
+test('reload keeps the exact frozen cloud presses during preparation and after the writer answers', async () => {
+  const response = Promise.withResolvers<undefined>();
+  const h = mount(normal + ' at {{ai-fill: time}}', { post: () => response.promise });
+  const seen: string[] = [];
+  try {
+    act(() => { seen.push(h.press(), h.press()); });
+    const pending = loadRollQueue();
+    expect(pending.map(r => r.text)).toEqual(seen);
+    await waitFor(() => { expect(h.requests).toHaveLength(1); });
+    const later = seen[1]?.replace('{{ai-fill: time}}', 'sunset');
+    if (!later) throw new Error('Expected the second displayed variation');
+    await waitFor(() => { expect(loadRollQueue().map(r => r.text)).toEqual([later]); });
+    expect(loadRollQueue()[0]).toMatchObject({ resolved: true, id: pending[1]?.id });
+    response.resolve(undefined);
+    await waitFor(() => { expect(h.requests).toHaveLength(2); });
+    expect(h.requests.map(r => r.idempotencyKey)).toEqual(pending.map(r => r.id));
+    await waitFor(() => { expect(loadRollQueue()).toHaveLength(0); });
+  } finally { response.resolve(undefined); }
+});

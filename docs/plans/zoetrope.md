@@ -845,6 +845,12 @@ Walked in the running app at T7.1. Each line must work in the new look; the task
 - Fixed three observations. Remember the pictured still model for the return from a video. Follow the design advice to send a pictured H3 script unchanged when the displayed text matches, including after undo. Edited scripts retain T3.2 motion preparation. A failed writer or refused direct press now keeps a separate Not sent row with its own Try again. It survives reload, never joins Generate or Resume and preserves the exact prepared request after a refusal.
 - All six new unit cases failed before the fixes and passed afterward. The browser check then caught Generate counting a held prompt. Exclude it from both the total and the enabled state. The same browser case passed in both engines in 11.2 s, comparing the original and retried request and preserving the next sentence. Ten related queue and script cases passed with 125 assertions. Fixed two test types and one lint finding. Scoped types, changed-file lint and the compiler guard for the changed view passed.
 
+#### M3 review, round 9
+
+- Claude Code Opus 5.6 on xhigh confirmed the previous corrections. The reviewer found two more retry paths. Both failed under test. After a second refusal, the Retry toast sent an unrelated paused request. Keep the retry tied to its own row through every retry action. While a retry streamed, a separate Generate sent one prompt despite counting four. A later explicit Generate or Resume now lets the running queue take the requested work.
+- Corrected both observations. Persist frozen cloud variations while the writer works, replace that copy with the completed text and release it at admission. A switch of looks retains the same explicit retry for a refused picture.
+- All three new queue tests passed after reproducing the failures. The third originally lost both buffered presses on reload. Fixed a type error in that test and ran eleven related checks including compiler guards, Stop, Clear, refusals and reload. All passed with 128 assertions. Scoped types and changed-file lint passed. The two switch checks passed in 17.3 s, including the original key, seed, prompt and untouched draft.
+
 ## Discovered (not approved)
 
 (none yet)

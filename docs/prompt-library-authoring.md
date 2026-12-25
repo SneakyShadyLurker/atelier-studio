@@ -78,7 +78,7 @@ Tier-3 patterns:
 - **List-render hybrid.** `{{ai-fill: she is caught in this exact moment, render it concretely: {{var::situation}}}}`: the list guarantees moment variety, the LLM contextualizes it.
 - **Story tell.** `In the frame: {{ai-fill: one small visible tell … shown concretely and never explained}}`: pure Tier 2; the skeleton's per-roll picks supply the entropy.
 
-Supporting rails: the ai-fill system prompt (`api/src/prompts/aiFillSystemPrompt.ts`) defines the role and permissions, separates inputs with XML tags, gives an ordered procedure, and carries the **OPEN CHOICES**, RENDER DON'T RESTATE and **EXPLICIT REGISTER** rules. It never invents sexual content, and the target-image-model block owns the downstream ceiling.
+Supporting rails: the ai-fill system prompt (`api/src/prompts/aiFillSystemPrompt.ts`) defines the role and permissions, separates inputs with XML tags, gives an ordered procedure, and carries the **OPEN CHOICES** and **RENDER DON'T RESTATE** rules. It never invents sexual content, and the target-image-model block owns the downstream ceiling.
 
 **The fill-boundary coherence rule.** Var picks nested inside an `{{ai-fill}}` instruction resolve in their OWN context: `buildAiFillRequest` (`web/src/lib/resolveAiFillItem.ts`) resolves the masked static text with one seed and each instruction separately with `seed + i + 1`. SAT coherence therefore never crosses a fill boundary: a tagged-dimension pairing split between static text and a fill (or between two fills) is silently unenforced at runtime, even though the audit's SAT pass validates the whole body as one joint context. **Keep coherence-critical tagged slots in ONE context: all static, or all inside the same single instruction.** The audit CLI's `FILL BOUNDARIES` section flags every non-vacuous cross-context pairing; keep it at 0 warnings.
 
@@ -129,7 +129,7 @@ Quote exact image text and specify its placement and typography. For edits, stat
 
 Enhancement, fill fragments and complete concepts share this visual guidance while retaining their own output contracts. Code still owns fill insertion and section assembly.
 
-**Cloud-lane moderation.** GPT image requests pass Atelier's own input gate ([providers](providers.md#gpt-only-input-moderation)) and the provider's input and output checks. The provider's output check scans the rendered image, so wording alone cannot clear a garment state that renders exposure. `gptImagePhrasing.ts` encodes the phrasing rules for this lane: no youth-coded register (age phrased as twenties, thirties, forties), no transparency vocabulary on clothing, and at most two reveal cues per garment. Lists reached by cloud-lane templates follow the same rules; a list written for the local lane must not be referenced by a cloud template.
+**Cloud-lane moderation.** GPT image requests pass Atelier's own input gate ([providers](providers.md#gpt-only-input-moderation)) and the provider's input and output checks. The provider's output check scans the rendered image, so wording alone cannot clear a garment state that renders exposure. `api/src/prompts/gptImagePhrasing.ts` classifies target model families (`isGptImageModelId`, `classifyImageModelTarget`, `isLocalOpenWeightsTarget`); keep cloud-lane templates and their variable lists separate from local-lane lists written for unscreened models.
 
 Prompt instructions cannot guarantee exact preservation or improved output quality. Inspect representative generations and edits before making those claims.
 
@@ -184,7 +184,7 @@ The layout writer was sampled the same way on 2026-12-19 (the local writer at ef
 | Scenes | One frozen moment: the subject's visible state or action, viewpoint, setting and meaningful light. Left and right, foreground and background, gaze, body orientation to the camera, hands and contact must agree; where contact matters, say which hand touches what. |
 | People | User-provided age as a number or a decade, preserved exactly; when the user supplies no age, the writers omit it rather than inferring one from appearance, references or role. Build named outright (a slim waist); "athletic" renders visible abdominal definition. Each garment with its material. |
 | Skin | Skin wording is the user's call. Atelier's writers for this model (Enhance, the queued expansion, AI fill, Brainstorm) neither add a skin-texture cue nor replace one with smooth-skin wording, and a requested texture such as visible pores is kept (`SKIN_MARKING_BAN_H3`). Brainstorm's appended tail and goal phrase (`BRAINSTORM_CONSTRAINTS_H3`) name no skin finish. The earlier exclusion came from 2026-11-10 renders on the row's former Euler sampler, which aged subjects by itself; on the LCM recipe (2026-11-11, two seeds) neither a skin-texture sentence nor a smooth-skin one changed apparent age, so the rule was removed on 2026-11-11. |
-| Adult content | The local pipeline has no safety checker and the stock checkpoint renders adult nudity with correct anatomy (front, rear and seated, verified 2026-11-10); no LoRA is used. Visible anatomy in plain anatomical words, once, only where it faces the camera; the brainstorm hint omits "once" because its exposure contract outranks it and asks for a second statement. Sex acts are untested. |
+| Adult content | The local pipeline has no safety checker and the stock checkpoint renders adult nudity with correct anatomy (front, rear, and seated; no LoRA required). Describe requested details plainly and concretely rather than with vague euphemisms. |
 | Designed artifacts | Poster, card, interface, chart, infographic, packaging: hierarchy in reading order, every region with its actual content (real title, labels, values, copy), never "some icons". No invented statistics presented as real. |
 | Text rendering | Renders text well. Literal words verbatim in double quotes on the surface that carries them, keeping capitalisation, punctuation and line order. Narration is English; lettering keeps its own language. No unrequested lettering. |
 | Exclusions | Stated plainly in one closing sentence, as the official examples do ("No lettering or additional people appear."); the model has no negative prompt. This differs from MOSS. |
@@ -310,7 +310,7 @@ A template that renders as a painting, a drawing, a print or an animation frame 
 
 ### 2. Inventory the current library
 
-Dump the library before authoring (`bun api/scripts/dump-prompt-library.ts`, or `GET /api/prompts`). Reuse where the semantic match is real; author new lists only when the existing register is wrong.
+Fetch the current library with `GET /api/prompts`, save the JSON, and optionally convert it into an infer snapshot with `LIB_JSON=/path/to/prompts.json bun api/scripts/dump-prompt-library.ts` (writes `api/.tmp/library-snapshot.json`). Reuse existing lists where the semantic match is real; author new lists only when the existing register does not fit.
 
 ### 3. Sketch the dimension wiring before authoring options
 

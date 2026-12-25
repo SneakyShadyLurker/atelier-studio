@@ -1,6 +1,7 @@
-/* The loading tile's grain before its turn: at rest, no light. */
+/* The queue state on the tile's silk, which hangs still until its turn. */
 .queued {
-  composes: still from '../../../styles/grain.module.css';
+  position: absolute;
+  inset: 0;
 }
 
 .text {

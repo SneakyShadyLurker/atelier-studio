@@ -91,6 +91,7 @@ export default function HelpPanel({ open, panelId, triggerRef, exitRef, onClose 
             <strong>Variable lists</strong> are the reusable axes (e.g. <em>ethnicity</em>, <em>era</em>). Edit a list
             once — every template using it updates. Tags drive coherence: two options tagged on the same dimension with
             no shared tag can&rsquo;t be rolled or picked together. Leave an option untagged to keep it always compatible.
+            The number beside an option is its weight, how often it is rolled: 1 is the default, 0 means pin only.
           </p>
           <p>
             <strong>Dimensions</strong> are coherence axes. Add mutually-exclusive tags (e.g. ancient, medieval,

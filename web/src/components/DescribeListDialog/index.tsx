@@ -29,11 +29,6 @@ interface DescribeListDialogProps {
   onCancel: () => void;
 }
 
-const SEED_BODY = 'Say what this list should hold. The options fill the list for you to edit, reorder or delete, and nothing is saved until you press Save list.';
-const CREATE_BODY = 'Say what the list should vary and how many options you want. The AI names the list and writes its options, which stay unsaved until you press Save list.';
-const ADD_BODY = 'The AI adds options in the vein of the ones you have. Say what to add, or leave this blank for more of the same. You review each one before it is applied.';
-const REWORK_BODY = "Say what should change: rewrite, remove, reweight or add options. You review each change before it is applied, and options you don't mention stay as they are.";
-
 const CHOICES: readonly { readonly value: ListReviewMode; readonly label: string }[] = [
   { value: 'extend', label: 'Add options' },
   { value: 'rework', label: 'Rework' },
@@ -72,9 +67,8 @@ export default function DescribeListDialog({
     return (
       <DescribeDialog
         title={adding ? 'Add to the list' : 'Rework the list'}
-        body={adding ? ADD_BODY : REWORK_BODY}
         fieldLabel={adding ? 'What to add' : 'Change instructions'}
-        placeholder={adding ? 'e.g. 15 more, leaning toward winter' : 'e.g. shorten every option and drop the near-duplicates'}
+        placeholder={adding ? 'Optional, e.g. 15 more, leaning toward winter' : 'e.g. shorten every option and drop the near-duplicates'}
         submitLabel={adding ? 'Add options' : 'Rework list'}
         {...(adding ? {} : { busyLabel: 'Reworking…' })}
         optional={adding}
@@ -121,7 +115,6 @@ export default function DescribeListDialog({
   return (
     <DescribeDialog
       title={creating ? 'Describe the new list' : 'Describe the list'}
-      body={creating ? CREATE_BODY : SEED_BODY}
       fieldLabel="List description"
       placeholder={creating ? 'e.g. twenty weather conditions, from clear to stormy' : 'e.g. cat breeds for a portrait template'}
       submitLabel="Draft list"

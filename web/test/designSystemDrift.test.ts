@@ -1,7 +1,7 @@
 import { Glob } from 'bun';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dir, '../..');
 
@@ -151,19 +151,18 @@ describe('design system drift guards', () => {
     }
   });
 
-  test('the aurora placeholder material is gone; grain is the one waiting material', () => {
+  test('the aurora placeholder material is gone; silk is the one waiting material', () => {
     const offenders = [...webStylesheets(), ...webSources()].filter((path) => read(path).includes('--aurora'));
     expect(offenders).toEqual([]);
   });
 
-  test('only styles/grain.module.css sets a url() mask or shows a grain texture (gradient masks stay legal)', () => {
+  test('no stylesheet sets a url() mask or shows a grain texture (gradient masks stay legal)', () => {
     // A mask / mask-image declaration (any vendor prefix) whose value carries a
     // url(); the --scroll-fade-mask gradients have none.
     const declaration = /(?:^|[\s;{])(?:-webkit-)?mask(?:-image)?\s*:\s*([^;}]*)/g;
     const inline = /\bmask(?:Image)?\s*:\s*[^,}]*url\(/i;
     const offenders: string[] = [];
     for (const path of webStylesheets()) {
-      if (path === 'web/src/styles/grain.module.css') continue;
       expect(read(path), path).not.toContain('assets/grain/');
       const css = read(path).replace(/\/\*[\s\S]*?\*\//g, '');
       for (const match of css.matchAll(declaration)) {
@@ -174,9 +173,36 @@ describe('design system drift guards', () => {
       if (inline.test(read(path))) offenders.push(path);
     }
     expect(offenders).toEqual([]);
-    // The owner's break-up runs through every step of the blue-noise set.
-    const grain = read('web/src/styles/grain.module.css');
-    for (let step = 1; step <= 14; step += 1) expect(grain).toContain(`url('../assets/grain/dissolve-${String(step).padStart(2, '0')}.png')`);
+  });
+
+  test('every class a component reads from a CSS module exists there', () => {
+    const missing: string[] = [];
+    for (const path of webSources()) {
+      const source = read(path);
+      for (const match of source.matchAll(/^import (\w+) from '(\.[^']+\.module\.css)';/gm)) {
+        const [, name = '', file = ''] = match;
+        const css = read(join(dirname(path), file));
+        for (const use of source.matchAll(new RegExp(`(?<![\\w.])${name}\\.(\\w+)`, 'g'))) {
+          if (use[1] === 'module') continue; // the import's own path
+          const known = new RegExp(`\\.${use[1] ?? ''}(?![\\w-])`);
+          if (!known.test(css)) missing.push(`${path}: ${name}.${use[1] ?? ''}`);
+        }
+      }
+    }
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
+  test('the silk shader reads its colours from tokens, plain hex in both themes', () => {
+    const tokens = read('web/src/styles/tokens.css');
+    const names = [...read('web/src/components/Silk/renderer.ts').matchAll(/'(--silk-[a-z]+)'/g)].map((match) => match[1] ?? '');
+    expect(names).toHaveLength(6);
+    for (const name of names) expect([...tokens.matchAll(new RegExp(`${name}: #[0-9a-f]{6};`, 'g'))], name).toHaveLength(2);
+    const users = [...webStylesheets(), ...webSources()].filter((path) => read(path).includes('--silk-'));
+    expect(users.sort()).toEqual([
+      'web/src/components/Silk/index.module.css',
+      'web/src/components/Silk/renderer.ts',
+      'web/src/styles/tokens.css',
+    ]);
   });
 
   test('grain artwork is read only by components/GrainArt, and every file belongs to a state', () => {
@@ -513,14 +539,14 @@ describe('design system drift guards', () => {
   test('no subtitles: headings stand alone, with no small-caps or muted line beside them', () => {
     for (const path of webStylesheets()) {
       const found = [...read(path).matchAll(/\.(?:subtitle|paneTitle|kicker|version|backLink)\b/g)].map((match) => match[0]);
-      const subtitles = path === 'web/src/components/PromptManager/index.module.css'
-        ? found.filter((name) => name !== '.kicker')
-        : found;
-      expect({ path, subtitles }).toEqual({ path, subtitles: [] });
+      expect({ path, found }).toEqual({ path, found: [] });
     }
-    // The PromptManager kicker is the visible label of the inline name field.
-    const kickerUsers = webSources().filter((path) => /\bstyles\.kicker\b/.test(read(path)));
-    expect(kickerUsers).toEqual(['web/src/components/PromptManager/InlineFieldChrome.tsx']);
+    // A Settings sheet or a dialog never explains its own title: `note` is for
+    // what is wrong or loading, `body` for the clarify question alone.
+    for (const path of webSources()) {
+      expect(read(path), path).not.toMatch(/<SettingsPanel[^>]*\bnote="/);
+      expect(read(path), path).not.toMatch(/\b[A-Z]+_BODY = ['"`]/);
+    }
     expect(read('web/src/components/ManagedViewHeader/index.tsx')).not.toMatch(/\blabel\??:/);
     const picker = read('web/src/components/PromptPicker/index.tsx');
     const header = picker.slice(picker.indexOf('data-zone="head"'), picker.indexOf('aria-label="Close templates"'));

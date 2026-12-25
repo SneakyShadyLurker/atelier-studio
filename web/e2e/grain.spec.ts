@@ -2,9 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /*
  * Grain (docs/web-conventions.md): the creatures of the empty states are drawn
- * on a canvas, a tile being made is moving colour grain, and a picture that
- * arrives on that tile resolves out of it. happy-dom paints nothing and runs no
- * animation, so what each engine really shows is pinned here.
+ * on a canvas. happy-dom paints nothing and runs no animation, so what each
+ * engine really shows is pinned here. A tile being made is in silk.spec.ts.
  */
 
 async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
@@ -93,54 +92,6 @@ test('a state whose artwork cannot be fetched keeps its words', async ({ page })
   await page.goto('/e2e/harness/index.html?case=grain');
   await expect(page.getByRole('heading', { name: 'What would you like to make?' })).toBeVisible();
   await expect(page.locator('[data-grain-art="empty-canvas"]')).not.toHaveAttribute('data-drawn', 'true');
-});
-
-for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-  test(`a tile being made is moving grain, a queued one grain at rest (${reducedMotion})`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion });
-    await page.goto('/e2e/harness/index.html?case=grain&tiles=loading');
-    await expect(page.getByRole('button', { name: 'Cancel generation' })).toHaveCount(2);
-    const layers = await page.evaluate(() => Array.from(document.querySelectorAll('[data-feed-tile]')).map((tile) => {
-      const layer = Array.from(tile.querySelectorAll<HTMLElement>('[data-visible="true"] *')).find((element) => getComputedStyle(element, '::after').backgroundImage.includes('colour-grain'));
-      if (!layer) return null;
-      const light = getComputedStyle(layer, '::before');
-      const grain = getComputedStyle(layer, '::after');
-      return { light: light.backgroundImage.includes('radial-gradient'), animated: [light.animationName, grain.animationName].filter((name) => name !== 'none').length };
-    }));
-    expect(layers).toHaveLength(2);
-    const making = layers.filter((layer) => layer?.light === true);
-    const resting = layers.filter((layer) => layer?.light === false);
-    expect(making).toHaveLength(1);
-    expect(resting).toHaveLength(1);
-    expect(making[0]?.animated).toBe(reducedMotion === 'reduce' ? 0 : 2);
-    expect(resting[0]?.animated).toBe(0);
-  });
-}
-
-test('a finished picture resolves out of its grain once, and history never does', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto('/e2e/studio/index.html?generate=1&generateDelay=100&generateFinish=900');
-  const history = page.locator('section[data-batch-id="studio-batch-4"]');
-  await expect(history.getByRole('button', { name: /^Open image 1/ })).toBeVisible();
-  await expect(page.locator('[data-mat="grain"]')).toHaveCount(0);
-  await page.evaluate(() => {
-    document.body.dataset.dissolves = '0';
-    document.addEventListener('animationstart', (event) => {
-      if (event.animationName.includes('dissolve')) document.body.dataset.dissolves = String(Number(document.body.dataset.dissolves) + 1);
-    });
-  });
-  await page.getByRole('textbox', { name: 'Prompt' }).fill('a brass lamp');
-  await page.getByRole('button', { name: 'Generate', exact: true }).click();
-  const made = page.locator('section[data-batch-id="studio-generated-1"]');
-  const tiles = made.getByRole('button', { name: /^Open image/ });
-  await expect(tiles.first()).toBeVisible({ timeout: 5000 });
-  const count = await tiles.count();
-  await expect(page.locator('body')).toHaveAttribute('data-dissolves', String(count));
-  // The layer leaves with its last grain, so nothing keeps animating under it.
-  await expect(made.locator('[data-mat]')).toHaveCount(0, { timeout: 3000 });
-  await expect(made.locator('img[alt^="Generated image"]').first()).toHaveCSS('filter', 'none');
-  await expect(page.locator('body')).toHaveAttribute('data-dissolves', String(count));
 });
 
 for (const theme of ['light', 'dark'] as const) {

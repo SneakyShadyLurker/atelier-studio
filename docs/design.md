@@ -6,18 +6,37 @@ How Atelier looks and moves, and why. Values live in
 
 ## The idea
 
-A generated picture starts as noise and resolves. That is what the product does,
-so it is what the interface is about: **grain that becomes a picture**. It shows in
-four places and is never decoration anywhere else.
+Something is being made, and then it is there. The interface says that in two
+materials: **grain that gathers into a picture**, for the artwork and the mark, and
+**silk with a light behind it**, for the wait. Neither is decoration anywhere else.
 
 | Where | What happens | Owner |
 |---|---|---|
-| The wait | a tile being made is moving colour grain over drifting light; real sampler progress calms it. A queued tile shows the same grain at rest | `styles/grain.module.css` `.field`, `.still` |
-| The arrival | the grain breaks up into ever finer grain and the picture stands there, once, in `--dur-reveal` | `.dissolve`, `components/tile/ImageTile` |
+| The wait | silk hangs where the picture will be, in slow folds; the light behind it comes up with real sampler progress. A queued tile's silk hangs still and unlit | `components/Silk` |
+| The arrival | the silk is drawn off the picture, corner to corner along its own folds, once, in `--dur-unveil` | `components/Silk`, `components/tile/ImageTile` |
 | The artwork | creatures drawn from a few thousand coloured dots that gather, and part around the pointer | `components/GrainArt` |
 | The mark | an A: one leg grain, one leg whole. Generate's glyph and the text-model icon speak the same way | `components/icons/Mark`, `Composer/GenerateGlyph` |
 
 Everything around it stays quiet, so the pictures carry the colour.
+
+### Silk
+
+The wait should be watched, not endured, so it is slow, smooth and hides something.
+Four rules keep it calm:
+
+- **One sheet per batch.** Its tiles are windows onto the same cloth, folds running on
+  from one to the next. Four tiles read as one thing, not four.
+- **Nothing is faked.** The light follows the sampler. A model that reports no progress
+  keeps the low light of the start.
+- **It never jumps.** Cloth, light and progress ease, and the finished tile takes over
+  the exact pose of its loading tile. Cloth starts from rest and moves broadly, a few
+  dozen seconds to a fold.
+- **No points, sparkles or grain in it.** Moving coloured dots stood here first and read
+  as busy and cheap.
+
+Its six colours are the `--silk-*` tokens. One WebGL context draws every tile, skipping
+frames on screens faster than 100 Hz, and only while a tile is on screen and being made. Without WebGL a
+plain sheet of the same colours stands in and fades.
 
 ## Colour
 
@@ -51,7 +70,11 @@ One family, Atelier Grotesk, on its width axis:
 | Narrow | `--narrow` | readouts: meta lists, counts, timers |
 
 Atelier Code is for keys, template tokens and the resolved prompt. There is no serif
-and no italic. A title stands alone: no line above or below it.
+and no italic. A title stands alone: no line above or below it, in a view, a dialog,
+an empty state or a Settings row. Another line earns its place only by saying what the
+screen does not show and the reader would act on: a consequence, a state, an error,
+syntax to type. A label never explains itself, and a hint never repeats the control
+beside it.
 
 ## Surfaces
 
@@ -79,7 +102,7 @@ and no italic. A title stands alone: no line above or below it.
   (`styles/global.css`, "Icon grain"; each part carries its own way in `icons/I`).
 - Releasing Generate lets its light spread over the pane and go out.
 - Reduced motion: tokens collapse (`styles/motion.css`), loops stop in their own
-  module, artwork is drawn finished, the arrival is a short fade.
+  module, artwork is drawn finished, silk hangs still under its light, the arrival is a short fade.
 
 ## Artwork
 
@@ -102,7 +125,7 @@ says.
 | the app crashed | beetle on its back | a bug |
 
 The painted masters are in [`web/art`](../web/art/README.md). `web/scripts/build-grain.sh`
-turns each into a 12 to 22 kB dot file and builds the grain textures. A new state takes
+turns each into a 12 to 22 kB dot file. A new state takes
 a new creature in the same style; do not reuse one for a second meaning.
 
 ## Before changing the look

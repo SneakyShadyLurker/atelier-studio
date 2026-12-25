@@ -552,7 +552,7 @@ const css = `
   to { opacity: 1; filter: blur(0); transform: scale(1); }
 }
 
-/* Loading state. The app shows moving grain here (styles/grain.module.css). */
+/* Loading state. The app shows silk here (components/Silk). */
 .loading {
   position: absolute; inset: 0;
   background: var(--bg-sunk);
@@ -1314,7 +1314,7 @@ function HistorySidebar({ batches, onSelect, activeBatchId, onClear }) {
       </div>
       <div className="sb-list">
         {batches.length === 0 ? (
-          <div className="sb-empty">Nothing here yet. Your generations will appear here.</div>
+          <div className="sb-empty">Nothing here yet.</div>
         ) : batches.map(batch => {
           const firstReady = batch.tiles.find(t => t.status === 'done');
           return (

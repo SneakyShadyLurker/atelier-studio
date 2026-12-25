@@ -23,7 +23,7 @@ interface RenderOpts {
 
 function renderTile({ canAnimate = false, onAnimate }: RenderOpts = {}) {
   return render(
-    <ImageTile
+    <ImageTile batchId="b1"
       tile={imageTile}
       index={0}
       ratio="16:9"

@@ -305,6 +305,9 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   // running. `generateFinish=N` finishes them N ms after their batch event,
   // so the loading → done handoff can run against the real App.
   const generateFinish = Number(motionParams.get('generateFinish') ?? 0);
+  // `generateTiles=N` gives each generated batch N tiles instead of one.
+  const generateTiles = Number(motionParams.get('generateTiles') ?? 1);
+  const generatedTileId = (batchId: string, index: number) => `${batchId}-tile${index === 0 ? '' : `-${String(index)}`}`;
   // Offline text preparation for queue-drain motion regressions. Announce a
   // backend immediately, then resolve the slots after the requested delay.
   const aiFillDelay = Number(motionParams.get('aiFillDelay') ?? 0);
@@ -352,7 +355,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
         id: batchId, prompt: request.prompt, ratio: request.ratio, modelId: request.modelId,
         modelLabel: models.find((model) => model.id === request.modelId)?.name ?? request.modelId,
         createdAt: Date.now(), collectionId: null, pinned: false, status: 'queued',
-        tiles: [{ id: `${batchId}-tile`, status: 'loading', seed: request.seed ?? 1 }],
+        tiles: Array.from({ length: generateTiles }, (_, index) => ({ id: generatedTileId(batchId, index), status: 'loading' as const, seed: request.seed ?? 1 })),
       });
       return new Promise((resolve) => {
         window.setTimeout(() => { resolve(json({ batchId }, 201)); }, generateDelay);
@@ -366,9 +369,8 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
       const running: Batch = { ...accepted, status: 'running' };
       generatedRows.set(batchId, running);
       const { createdAt } = running;
-      const tileId = `${batchId}-tile`;
       const seed = running.tiles[0]?.seed ?? 1;
-      const frame = `event: batch\ndata: ${JSON.stringify({ batchId, createdAt, status: 'running', tiles: [{ tileId, tileIndex: 0, seed }] })}\n\n`;
+      const frame = `event: batch\ndata: ${JSON.stringify({ batchId, createdAt, status: 'running', tiles: running.tiles.map((tile, tileIndex) => ({ tileId: tile.id, tileIndex, seed })) })}\n\n`;
       const encoder = new TextEncoder();
       return Promise.resolve(new Response(new ReadableStream({
         start(controller) {
@@ -376,12 +378,12 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
           if (generateFinish <= 0) return;
           window.setTimeout(() => {
             const completedAt = Date.now();
-            const url = stills[0];
+            const done = running.tiles.map((tile, index) => ({ id: tile.id, status: 'done' as const, url: stills[index % stills.length] ?? stills[0], ext: 'png' as const, mime: 'image/png' as const, seed, completedAt }));
             generatedRows.set(batchId, {
               ...running, status: 'done',
-              tiles: [{ id: tileId, status: 'done', url, ext: 'png', mime: 'image/png', seed, completedAt }],
+              tiles: done,
             });
-            controller.enqueue(encoder.encode(`event: tile\ndata: ${JSON.stringify({ tileId, tileIndex: 0, status: 'done', url, ext: 'png', mime: 'image/png', completedAt })}\n\n`));
+            for (const [tileIndex, { id: tileId, url, ext, mime }] of done.entries()) controller.enqueue(encoder.encode(`event: tile\ndata: ${JSON.stringify({ tileId, tileIndex, status: 'done', url, ext, mime, completedAt })}\n\n`));
             controller.enqueue(encoder.encode(`event: done\ndata: ${JSON.stringify({ batchId })}\n\n`));
             controller.close();
           }, generateFinish);

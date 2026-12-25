@@ -3,7 +3,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import type { Model, PublicTextModel, TaskRow, TextModelsResponse } from '@atelier/shared';
-import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_USER_TASKS } from '@atelier/shared';
+import { TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_USER_TASKS } from '@atelier/shared';
 import { modelKeys } from '../../api/models';
 import { promptKeys } from '../../api/prompts';
 import { textModelKeys } from '../../api/textModels';
@@ -28,7 +28,6 @@ function settings(rows: Partial<Record<string, Omit<TaskRow, 'task'>>> = {}): Te
   };
 }
 
-const PICKS_NOTE = 'Pick a model for a feature to use it instead of the shared one. A feature you leave alone follows the shared setup, shown with ↳.';
 
 /** A query client; by default the person has Prompt Library access (the library is loaded). */
 function newClient(library = true) {
@@ -87,7 +86,7 @@ describe('YourPicks', () => {
       expect(screen.queryByRole('button', { name: /^Reasoning effort for / })).toBeNull();
       expect(screen.queryByRole('link')).toBeNull();
       await act(async () => { client.setQueryData(textModelKeys.all(), settings()); await Promise.resolve(); });
-      expect(await screen.findByText(PICKS_NOTE)).toBeTruthy();
+      expect(await screen.findByRole('region', { name: 'Your picks' })).toBeTruthy();
       expect(screen.queryByText(copy)).toBeNull();
       expect(screen.getAllByRole('button', { name: /^Text model for / })).toHaveLength(TEXT_USER_TASKS.length);
       for (const row of screen.getAllByRole('button', { name: /^Text model for / })) expect(row.hasAttribute('disabled')).toBe(false);
@@ -112,7 +111,7 @@ describe('YourPicks', () => {
     const { rerender } = render(<YourPicks admin={false} />, { wrapper: wrapper(client) });
     expect(await screen.findByText('Ask your admin to connect a text model.')).toBeTruthy();
     rerender(<YourPicks admin onGoToProviders={() => undefined} />);
-    expect(await screen.findByText('Add a provider and its models under Providers.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Go to Providers' })).toBeTruthy();
     expect(screen.queryByText('Ask your admin to connect a text model.')).toBeNull();
   });
 
@@ -121,7 +120,6 @@ describe('YourPicks', () => {
 
     expect(await screen.findByRole('heading', { level: 3, name: 'Your picks' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Your picks' })).toBeTruthy();
-    expect(screen.getByText(PICKS_NOTE)).toBeTruthy();
     for (const task of TEXT_USER_TASKS) {
       expect(screen.getByRole('button', { name: `Text model for ${TEXT_TASK_LABELS[task]}, currently Shared setup (Kimi K3)` })).toBeTruthy();
     }
@@ -430,7 +428,7 @@ function renderAccess(response: TextModelsResponse, library: LibraryAccess, imag
 const groupNames = () => screen.getAllByRole('group').map((group) => document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent);
 
 describe('YourPicks groups', () => {
-  test('lists features under Composer, Stories and Prompt Library with a description each', async () => {
+  test('lists features under Composer, Stories and Prompt Library with nothing but its name', async () => {
     renderAccess(settings(), 'enabled');
     await screen.findByRole('region', { name: 'Your picks' });
     expect(groupNames()).toEqual(['Composer', 'Stories', 'Prompt Library']);
@@ -439,15 +437,15 @@ describe('YourPicks groups', () => {
         .map((chip) => chip.getAttribute('aria-label')?.replace(/^Text model for (.+), currently .*$/, '$1'));
       expect(labels).toEqual((TEXT_TASK_GROUPS[index]?.tasks ?? []).map((task) => TEXT_TASK_LABELS[task]));
     });
-    for (const task of TEXT_USER_TASKS) expect(screen.getByText(TEXT_TASK_DESCRIPTIONS[task])).toBeTruthy();
-    expect(screen.getByText(PICKS_NOTE)).toBeTruthy();
+    const labels = TEXT_USER_TASKS.map((task) => TEXT_TASK_LABELS[task]).sort();
+    expect([...screen.getByRole('region', { name: 'Your picks' }).querySelectorAll('p')].map((line) => line.textContent).filter((line) => line !== 'Default').sort()).toEqual(labels);
   });
 
   test('the admin-only caption writer has no row, and its group is hidden', async () => {
     renderAccess(settings(), 'enabled');
     await screen.findByRole('region', { name: 'Your picks' });
     expect(screen.queryByRole('button', { name: /^Text model for Caption writer/ })).toBeNull();
-    expect(screen.queryByText(TEXT_TASK_DESCRIPTIONS.caption)).toBeNull();
+    expect(screen.queryByText('Caption writer')).toBeNull();
     expect(groupNames()).not.toContain('Prompt formatting');
   });
 
@@ -459,7 +457,7 @@ describe('YourPicks groups', () => {
       expect(groupNames()).toEqual(['Composer', 'Stories']);
       expect(screen.getAllByRole('button', { name: /^Text model for / })).toHaveLength(4);
       expect(screen.queryByRole('button', { name: /^Text model for AI fill/ })).toBeNull();
-      expect(screen.queryByText(TEXT_TASK_DESCRIPTIONS['ai-fill'])).toBeNull();
+      expect(screen.queryByText('AI fill')).toBeNull();
     });
   }
 });

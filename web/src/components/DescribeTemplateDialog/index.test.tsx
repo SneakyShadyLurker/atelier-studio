@@ -9,7 +9,7 @@ afterEach(() => { cleanup(); });
 const noop = () => undefined;
 
 describe('DescribeTemplateDialog', () => {
-  test('seed mode renders seed heading + helper copy', () => {
+  test('seed mode says what the model gets beyond the description', () => {
     render(
       <DescribeTemplateDialog
         mode="seed" question={null}
@@ -17,7 +17,7 @@ describe('DescribeTemplateDialog', () => {
       />,
     );
     expect(screen.getByRole('heading', { name: /describe the template/i })).toBeTruthy();
-    expect(screen.getByText(/use your variable library for entropy/i)).toBeTruthy();
+    expect(screen.getByText('The model also gets the names and a few options of your variable lists.')).toBeTruthy();
   });
 
   test('clarify mode renders the model-supplied question', () => {
@@ -121,7 +121,6 @@ describe('DescribeTemplateDialog rework mode and model fields', () => {
     const onSubmit = mock((_: string) => undefined);
     render(<DescribeTemplateDialog mode="rework" question={null} onSubmit={onSubmit} onCancel={noop} busy={false} />);
     expect(screen.getByRole('heading', { name: 'Rework the template' })).toBeTruthy();
-    expect(screen.getByText("Say what should change. You review each edit before anything is applied, and everything you don't mention stays as it is.")).toBeTruthy();
     const area = screen.getByLabelText('Change instructions');
     expect(area.getAttribute('placeholder')).toBe('e.g. make the lighting moodier and move the outfit into a variable');
     const primary = screen.getByRole('button', { name: 'Rework template' });

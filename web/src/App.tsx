@@ -749,7 +749,6 @@ function AppContent() {
       role="status"
       art="state-error"
       title="This view hit an error"
-      body="The rest of Atelier is unaffected — go back to Unsorted."
       action={{ label: 'Back to Unsorted', onClick: () => { selectView(APP_VIEW_UNSORTED); } }}
     />
   );
@@ -763,7 +762,6 @@ function AppContent() {
         role="status"
         art="state-error"
         title="Images unavailable"
-        body="The image list hit an error — reload it."
         action={{ label: 'Reload images', onClick: handleCanvasReset }}
       />
     </div>
@@ -773,7 +771,6 @@ function AppContent() {
       role="status"
       art="state-error"
       title="Composer unavailable"
-      body="Composer hit an error — click to reload the composer area."
       action={{ label: 'Reload composer', onClick: () => { setComposerResetKey((key) => key + 1); } }}
     />
   );
@@ -788,7 +785,6 @@ function AppContent() {
       role="status"
       art="state-error"
       title="Image view unavailable"
-      body="The viewer hit an error — the rest of Atelier is unaffected."
       action={{ label: `Back to ${scopeTitle(view, collectionsQuery.data?.items ?? EMPTY_COLLECTIONS)}`, onClick: () => { setLightboxPermanentDeleteTileId(null); closeLightbox(); } }}
     />
   );

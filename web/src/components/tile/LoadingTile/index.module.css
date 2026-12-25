@@ -15,27 +15,6 @@
   container-type: inline-size;
 }
 
-/* The picture before it exists: living grain (styles/grain.module.css). The
-   sampler's progress arrives as --develop and calms it. */
-.loading {
-  composes: field from '../../../styles/grain.module.css';
-  z-index: 1;
-}
-
-/* A partial preview is showing behind: the light goes, and a thinning grain
-   stays over the picture, as it does in the sampler. */
-.loading.veiled {
-  background-color: transparent;
-}
-
-.loading.veiled::before {
-  opacity: 0;
-}
-
-.loading.veiled::after {
-  opacity: calc(0.4 - 0.26 * var(--develop));
-}
-
 .preview {
   position: absolute;
   inset: 0;
@@ -56,10 +35,6 @@
 .preview:where([data-pass]) {
   transition: filter var(--dur-settle) var(--ease-out);
   animation-duration: var(--dur-overlay);
-}
-
-.preview[data-pass] + .loading {
-  transition-duration: var(--dur-overlay);
 }
 
 .preview[data-pass="1"] { --pass-blur: 12px; }
@@ -248,16 +223,11 @@
   }
 }
 
-/* Reduced motion: the grain stands still (grain.module.css) and breathes with
-   the shared pulse (motion.css's stand-in for loops); the progress loop stops. The
+/* Reduced motion: the silk hangs still and the progress loop stops. The
    shell's tile-in already collapses to a brief fade through the shared
    rule set. Pin the partial-preview blur curve so it reads as a single still pass instead of a
    sharpen sequence. */
 @media (prefers-reduced-motion: reduce) {
-  .loading {
-    animation: global(atelier-pulse) var(--cadence-loop) ease-in-out infinite;
-  }
-
   .bar::after {
     animation: none;
   }

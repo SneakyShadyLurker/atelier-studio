@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuilds every grain artwork and texture from web/art (needs ImageMagick).
+# Rebuilds every grain artwork from web/art (needs ImageMagick).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=src/assets/grain
@@ -19,4 +19,3 @@ art hedgehog 5200 200
 art beetle 4800 none
 art ladybird 3000 none
 art tortoise 4600 190
-bun scripts/build-grain-textures.ts "$out"

@@ -12,31 +12,27 @@ interface CharacterCardDialogProps {
   onCancel: () => void;
 }
 
-const KINDS: readonly { kind: CharacterCardKind; title: string; hint: string; placeholder: string }[] = [
+const KINDS: readonly { kind: CharacterCardKind; title: string; placeholder: string }[] = [
   {
     kind: 'subject',
     title: 'Single subject',
-    hint: 'One person',
-    placeholder: 'e.g. a retired sea captain, gruff but kind, who speaks with a Scottish lilt',
+    placeholder: 'Optional, e.g. a retired sea captain, gruff but kind, who speaks with a Scottish lilt',
   },
   {
     kind: 'group',
-    title: 'Multiple subjects',
-    hint: 'Two or three people',
-    placeholder: 'e.g. two sisters who run a failing vineyard together and never agree on anything',
+    title: 'Multiple subjects (2–3)',
+    placeholder: 'Optional, e.g. two sisters who run a failing vineyard together and never agree on anything',
   },
   {
     kind: 'scenario',
     title: 'Scenario',
-    hint: 'A world and its cast',
-    placeholder: 'e.g. a rain-soaked port city where you arrive as the new harbour inspector',
+    placeholder: 'Optional, e.g. a rain-soaked port city where you arrive as the new harbour inspector',
   },
 ];
 
-// The body copy stays constant across kinds: DescribeDialog clears its field
-// whenever `body` changes, so only the placeholder follows the picked kind.
-const BODY =
-  'Choose what Ephemera should write, then steer it if you like: names, personalities, history, relationships or the world. Leave the direction blank to write the card from the image and its prompt alone.';
+// What leaves the app on submit, and where the result goes. It stays the same
+// across kinds: DescribeDialog clears its field whenever `body` changes.
+const SENT = 'Ephemera gets this image and its prompt, and keeps the card.';
 
 // Card kind and optional steering before an Ephemera character card is
 // written. Submitting closes at once: the card is written in the background
@@ -48,7 +44,7 @@ export default function CharacterCardDialog({ initial, onSubmit, onCancel }: Cha
   return (
     <DescribeDialog
       title="Create a character card"
-      body={BODY}
+      body={SENT}
       fieldLabel="Direction for the character card"
       placeholder={placeholder}
       maxLength={CHARACTER_CARD_DIRECTION_MAX_CHARS}
@@ -72,7 +68,6 @@ export default function CharacterCardDialog({ initial, onSubmit, onCancel }: Cha
               onChange={() => { setKind(option.kind); }}
             />
             <span className={styles.kindTitle}>{option.title}</span>
-            <span className={styles.kindHint}>{option.hint}</span>
           </label>
         ))}
       </fieldset>

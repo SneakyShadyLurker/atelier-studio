@@ -21,7 +21,7 @@ export default function ImageModels() {
   const withKey = keyed === undefined || keyed.length > 0;
   return (
     <>
-      {withKey && <GoogleKey models={(keyed ?? []).map((model) => model.name)} />}
+      {withKey && <GoogleKey />}
       <LocalModels alone={!withKey} />
     </>
   );
@@ -65,7 +65,7 @@ function LocalModels({ alone }: { readonly alone: boolean }) {
   };
 
   return (
-    <SettingsPanel label="Local models" note="More steps and larger sizes take longer. Changes apply to your next pictures.">
+    <SettingsPanel label="Local models">
       {failed.length > 0 && (
         <p className={parts.note} role="status">
           Some settings couldn’t be loaded.{' '}
@@ -75,7 +75,7 @@ function LocalModels({ alone }: { readonly alone: boolean }) {
       {withFastMode && (
         <SettingsRow
           label="MOSS fast mode"
-          description={`Caps the MOSS models at ${MOSS_FAST_MODE_STEPS} steps. Your counts below stay saved.`}
+          description={`Caps the MOSS models at ${MOSS_FAST_MODE_STEPS} steps.`}
         >
           <Switch
             checked={fastMode.settings.data?.enabled === true}

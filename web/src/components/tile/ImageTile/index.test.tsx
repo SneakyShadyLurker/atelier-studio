@@ -76,7 +76,7 @@ const tile: Extract<Tile, { status: 'done' }> = {
 describe('ImageTile frame semantics', () => {
   test('uses a native button frame without nesting tile action buttons inside it', () => {
     render(
-      <ImageTile
+      <ImageTile batchId="b1"
         tile={tile}
         index={0}
         ratio="1:1"
@@ -95,7 +95,7 @@ describe('ImageTile frame semantics', () => {
 
   test('loads above-fold images eagerly with high fetch priority', () => {
     render(
-      <ImageTile
+      <ImageTile batchId="b1"
         tile={tile}
         index={0}
         isAboveFold
@@ -121,7 +121,7 @@ describe('ImageTile frame semantics', () => {
       const onDelete = mock();
       render(<>
         <button type="button">Elsewhere</button>
-        <ImageTile tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={onOpen} onDownload={onDownload} onDelete={onDelete} />
+        <ImageTile batchId="b1" tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={onOpen} onDownload={onDownload} onDelete={onDelete} />
       </>);
       const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
       elsewhere.focus();
@@ -141,7 +141,7 @@ describe('ImageTile frame semantics', () => {
       const onOpen = mock();
       render(<>
         <button type="button">Elsewhere</button>
-        <ImageTile tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" disabled onOpen={onOpen} onDownload={mock()} onDelete={mock()} />
+        <ImageTile batchId="b1" tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" disabled onOpen={onOpen} onDownload={mock()} onDelete={mock()} />
       </>);
       const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
       elsewhere.focus();
@@ -160,7 +160,7 @@ describe('ImageTile session media cache', () => {
   const thumbTile = { ...tile, thumbUrl: 'http://atelier.test/api/img/tile-1/thumb' };
 
   test('downloads the thumbnail through the cache with high priority above the fold', async () => {
-    const { container } = render(<ImageTile tile={thumbTile} index={0} isAboveFold ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
+    const { container } = render(<ImageTile batchId="b1" tile={thumbTile} index={0} isAboveFold ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
     expect(calls.map((call) => call.url)).toEqual(['http://atelier.test/api/img/tile-1/thumb']);
     expect(calls[0]?.init?.priority).toBe('high');
     // No native request while the bytes are on their way.
@@ -172,7 +172,7 @@ describe('ImageTile session media cache', () => {
 
   test('a remount with a cached thumbnail paints from memory with data-cached at once and no request', async () => {
     await seedThumb(thumbTile.thumbUrl);
-    const { container } = render(<ImageTile tile={thumbTile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
+    const { container } = render(<ImageTile batchId="b1" tile={thumbTile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
     const frame = screen.getByRole('button', { name: 'Open image 1' });
     expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:thumb/1');
     expect(frame.getAttribute('data-cached')).toBe('true');
@@ -186,7 +186,7 @@ describe('ImageTile session media cache', () => {
   });
 
   test('falls back to the original only after the thumbnail retries fail', async () => {
-    const { container } = render(<ImageTile tile={thumbTile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
+    const { container } = render(<ImageTile batchId="b1" tile={thumbTile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       expect(container.querySelector('img')).toBeNull();
       calls[attempt]?.resolve(new Response(null, { status: 503, headers: { 'Retry-After': '1' } }));
@@ -202,7 +202,7 @@ describe('ImageTile media failure', () => {
     // happy-dom reports a complete image with no pixels at mount.
     const decode = spyOn(HTMLImageElement.prototype, 'decode').mockRejectedValue(new Error('broken image'));
     try {
-      render(<ImageTile tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
+      render(<ImageTile batchId="b1" tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
       await settle();
       expect(screen.getByRole('button', { name: 'Image 1 failed to load. Retry' })).toBeTruthy();
     } finally {
@@ -212,7 +212,7 @@ describe('ImageTile media failure', () => {
 
   test('keeps the mat until decode settles and ignores a stale image after fallback', async () => {
     await seedThumb('http://atelier.test/thumb');
-    const { container } = render(<ImageTile tile={{ ...tile, thumbUrl: 'http://atelier.test/thumb' }} index={0} ratio="1:1" aspectRatio="1 / 1" seen onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
+    const { container } = render(<ImageTile batchId="b1" tile={{ ...tile, thumbUrl: 'http://atelier.test/thumb' }} index={0} ratio="1:1" aspectRatio="1 / 1" seen onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
     const frame = screen.getByRole('button', { name: 'Open image 1' });
     const thumb = container.querySelector('img');
     if (!thumb) throw new Error('missing thumb');
@@ -234,7 +234,7 @@ describe('ImageTile media failure', () => {
   test('falls back from thumbnail to full image, then offers a retry instead of a broken image', async () => {
     const onOpen = mock();
     const { container } = render(
-      <ImageTile
+      <ImageTile batchId="b1"
         tile={{ ...tile, thumbUrl: 'http://atelier.test/api/img/tile-1/thumb' }}
         index={0}
         ratio="1:1"
@@ -274,7 +274,7 @@ describe('ImageTile preview handoff', () => {
   test('keeps the last partial preview over the mat until the final image is ready, then hands it back', async () => {
     const onPreviewDone = mock();
     const preview = 'data:image/png;base64,UFJFVklFVw==';
-    const { container } = render(<ImageTile tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" preview={preview} onPreviewDone={onPreviewDone} onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
+    const { container } = render(<ImageTile batchId="b1" tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" preview={preview} onPreviewDone={onPreviewDone} onOpen={mock()} onDownload={mock()} onDelete={mock()} />);
     const frame = screen.getByRole('button', { name: 'Open image 1' });
     const underlay = container.querySelector<HTMLImageElement>('img[data-preview]');
     expect(underlay?.getAttribute('src')).toBe(preview);
@@ -307,7 +307,7 @@ describe('ImageTile archive focus', () => {
           <section data-batch-id="b1">
             <header><button type="button">Batch header</button></header>
             <div>
-              <ImageTile tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={onDelete} />
+              <ImageTile batchId="b1" tile={tile} index={0} ratio="1:1" aspectRatio="1 / 1" onOpen={mock()} onDownload={mock()} onDelete={onDelete} />
             </div>
           </section>
         </div>

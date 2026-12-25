@@ -19,10 +19,10 @@ interface DescribeTemplateDialogProps {
 }
 
 const SEED_TITLE = 'Describe the template';
-const SEED_BODY = 'Tell the AI what kind of image-gen template to draft — subject, mood, lens, style. The AI will use your variable library for entropy.';
+// What goes to the text model beyond the description.
+const SENT = 'The model also gets the names and a few options of your variable lists.';
 
 const REWORK_TITLE = 'Rework the template';
-const REWORK_BODY = "Say what should change. You review each edit before anything is applied, and everything you don't mention stays as it is.";
 
 const CLARIFY_TITLE = 'One more thing';
 
@@ -44,7 +44,6 @@ export default function DescribeTemplateDialog({
     return (
       <DescribeDialog
         title={REWORK_TITLE}
-        body={REWORK_BODY}
         fieldLabel="Change instructions"
         placeholder="e.g. make the lighting moodier and move the outfit into a variable"
         maxLength={TEMPLATE_DESCRIPTION_MAX_CHARS}
@@ -65,7 +64,7 @@ export default function DescribeTemplateDialog({
   return (
     <DescribeDialog
       title={isSeed ? SEED_TITLE : CLARIFY_TITLE}
-      body={isSeed ? SEED_BODY : (question ?? '')}
+      body={isSeed ? SENT : (question ?? '')}
       fieldLabel="Template description"
       placeholder="e.g. moody noir street portrait, overcast light, 35mm"
       maxLength={TEMPLATE_DESCRIPTION_MAX_CHARS}

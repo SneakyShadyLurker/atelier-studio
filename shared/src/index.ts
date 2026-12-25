@@ -875,22 +875,6 @@ export const TEXT_TASK_LABELS = {
   caption: 'Caption writer',
 } as const satisfies Record<TextTask, string>;
 
-/** One sentence per feature, shown under its label in Settings. */
-export const TEXT_TASK_DESCRIPTIONS = {
-  enhance: 'Rewrites a prompt before it renders.',
-  motion: 'Rewrites the motion prompt when you animate an image.',
-  storytelling: 'Plans the segments of a story.',
-  'story-segments': 'Writes the motion prompt for each story segment.',
-  'ai-fill': 'Fills the ai-fill parts of a template when you generate.',
-  brainstorm: 'Produces prompt ideas for the queue.',
-  'template-draft': 'Drafts and reworks template bodies.',
-  'list-draft': 'Drafts, extends and reworks variable lists.',
-  infer: 'Proposes dimensions and tags for list options.',
-  rescue: 'Proposes a list option when new tags leave a template with no valid roll.',
-  caption:
-    'Turns prompts into the structured forms some image models are trained on (Ideogram captions, MOSS layouts). Locked: when assigned, it overrides everyone\'s picks and never falls back.',
-} as const satisfies Record<TextTask, string>;
-
 export interface TextTaskGroup {
   readonly id: string;
   readonly label: string;

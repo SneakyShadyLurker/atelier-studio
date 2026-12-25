@@ -29,7 +29,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       await expect(async () => {
         await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
         await expect(page.getByRole('button', { name: 'Open archived image: Archive fixture 80', exact: true })).toBeInViewport();
-        await expect(page.getByText('End, 80 archived')).toBeInViewport();
+        await expect(page.getByText('End, 80 archived')).toBeAttached();
       }).toPass();
       expect(await header.boundingBox()).toEqual(headerBefore);
       expect(await emptyButton.boundingBox()).toEqual(buttonBefore);

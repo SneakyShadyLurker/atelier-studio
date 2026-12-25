@@ -394,7 +394,7 @@ function TipsCase() {
       {/* Glass tile actions: each host is its own containing block. */}
       {tile?.status === 'done' ? (
         <div style={{ width: 260 }}>
-          <ImageTile
+          <ImageTile batchId="b1"
             tile={tile}
             index={0}
             ratio="1:1"

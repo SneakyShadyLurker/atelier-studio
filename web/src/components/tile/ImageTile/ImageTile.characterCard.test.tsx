@@ -34,7 +34,7 @@ interface RenderOptions {
 
 function tileElement({ tile = imageTile, canCreateCard = false, creatingCard = false, onCreateCard }: RenderOptions = {}) {
   return (
-    <ImageTile
+    <ImageTile batchId="b1"
       tile={tile}
       index={0}
       ratio="16:9"

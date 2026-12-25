@@ -426,6 +426,7 @@
     --dur-settle: var(--dur-reduced);
     --dur-rise: var(--dur-reduced);
     --dur-reveal: var(--dur-reduced);
+    --dur-unveil: var(--dur-reduced);
     --ease-out: linear;
     --ease-exit: linear;
     --ease-tactile: linear;

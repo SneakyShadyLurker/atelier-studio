@@ -38,11 +38,12 @@ describe('CharacterCardDialog', () => {
     const onSubmit = mock((_direction: string, _kind: CharacterCardKind) => undefined);
     render(<CharacterCardDialog initial={blank} onSubmit={onSubmit} onCancel={noop} />);
     expect(screen.getByRole('group', { name: 'Card type' })).toBeTruthy();
+    expect(screen.getByText('Ephemera gets this image and its prompt, and keeps the card.')).toBeTruthy();
     const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Direction for the character card' });
     fireEvent.change(field, { target: { value: 'two sisters' } });
     fireEvent.click(screen.getByRole('radio', { name: /Multiple subjects/ }));
     expect(field.value).toBe('two sisters');
-    expect(field.placeholder).toStartWith('e.g. two sisters who run a failing vineyard');
+    expect(field.placeholder).toStartWith('Optional, e.g. two sisters who run a failing vineyard');
     fireEvent.click(screen.getByRole('button', { name: 'Create card' }));
     expect(onSubmit).toHaveBeenCalledWith('two sisters', 'group');
   });

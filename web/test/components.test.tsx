@@ -171,12 +171,9 @@ describe('visual scaffold components', () => {
       />,
     ));
     expect(screen.getByText('What would you like to make?')).toBeTruthy();
-    // First run: the empty-canvas artwork and the one-sentence
-    // body with its shortcut keys; no backend explanation.
+    // First run: the artwork and the question alone; the composer under it shows the rest.
     expect(document.querySelector('[data-grain-art="empty-canvas"]')).not.toBeNull();
-    const firstRunBody = screen.getByText(/Write a prompt, pick a model, press/);
-    expect(firstRunBody.textContent).toBe('Write a prompt, pick a model, press ⌘ ↵.');
-    expect([...firstRunBody.querySelectorAll('kbd')].map((key) => key.textContent)).toEqual(['⌘', '↵']);
+    expect(screen.getByRole('heading', { name: 'What would you like to make?' }).parentElement?.querySelector('p')).toBeNull();
 
     rerender(
       withQueryClient(<Canvas

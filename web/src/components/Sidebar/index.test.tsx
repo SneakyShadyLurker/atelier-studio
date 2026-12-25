@@ -74,7 +74,7 @@ afterEach(() => {
 
 describe('Sidebar landmarks and scroll zones', () => {
   test.each([
-    { totalCount: 0, q: '', copy: 'Nothing here yet. Your generations will appear here.' },
+    { totalCount: 0, q: '', copy: 'Nothing here yet.' },
     { totalCount: 1, q: '', copy: 'No unsorted batches.' },
     { totalCount: 1, q: 'forest', copy: 'No prompts match "forest".' },
   ])('keeps empty Unsorted copy scoped to total=$totalCount and query=$q', async ({ totalCount, q, copy }) => {

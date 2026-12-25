@@ -190,7 +190,7 @@ describe('Sidebar Library rail', () => {
     }
   });
 
-  test('renders library counts, conditional rows, empty microcopy, and scopes to archive when active', async () => {
+  test('renders library counts, conditional rows, and scopes to archive when active', async () => {
     renderSidebar();
 
     const library = await screen.findByRole('navigation', { name: 'Library' });
@@ -203,7 +203,7 @@ describe('Sidebar Library rail', () => {
     renderSidebar({ response: collectionResponse({ items: [], summary: { totalCount: 4, pinnedCount: 0, unsortedCount: 4, archivedTotalCount: 0, archivedPinnedCount: 0, archivedUnsortedCount: 0 } }) });
     expect(screen.queryByRole('button', { name: /Pinned/i })).toBeNull();
     expect(screen.getByRole('button', { name: /Unsorted/i })).toBeTruthy();
-    expect(screen.getByText('Group related batches into collections.')).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Library' })).getByRole('button', { name: 'New collection' }).textContent).toBe('New collection');
 
     // Archive is a terminal deletion bin: rail chrome is identical to live
     // views, but content is gated to archived scope — collections with zero

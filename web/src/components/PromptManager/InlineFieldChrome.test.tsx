@@ -13,14 +13,12 @@ describe('InlineFieldChrome', () => {
     render(
       <InlineFieldChrome
         ref={ref}
-        kicker="TEMPLATE"
         ariaLabel="Template name"
         value="Hero"
         onChange={() => undefined}
       />,
     );
 
-    expect(screen.getByText('TEMPLATE')).toBeTruthy();
     const input = screen.getByRole<HTMLInputElement>('textbox', { name: 'Template name' });
     expect(input.value).toBe('Hero');
     expect(input.getAttribute('title')).toBeNull();
@@ -39,7 +37,6 @@ describe('InlineFieldChrome', () => {
       const [name, setName] = useState('Hero');
       return (
         <InlineFieldChrome
-          kicker="TEMPLATE"
           ariaLabel="Template name"
           value={name}
           onChange={(event) => { setName(event.target.value); }}

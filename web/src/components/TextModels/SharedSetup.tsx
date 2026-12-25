@@ -1,5 +1,5 @@
 import type { AdminModel, AdminProvider, TextReasoningEffort, TextTask, TextUserTask, TextWriterMode, TextWriterPutRequest } from '@atelier/shared';
-import { isTextUserTask, TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_USER_TASKS } from '@atelier/shared';
+import { isTextUserTask, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_USER_TASKS } from '@atelier/shared';
 import { describeError } from '../../lib/errorCopy';
 import {
   EFFORT_FIXED_LABEL,
@@ -30,8 +30,8 @@ const WRITER_MODES: readonly { readonly mode: TextWriterMode; readonly label: st
   { mode: 'prefer', label: 'Unless someone picked their own' },
 ];
 
-const FEATURES_NOTE = 'What each feature writes with for everyone. People can pick their own under Text models.';
-const WRITERS_NOTE = 'Give an image model its own prompt writer. It writes every prompt made for that image model.';
+// The one feature whose assignment reaches past the picks of everyone else.
+const CAPTION_LOCK = 'Once assigned, it overrides everyone’s picks and never falls back.';
 
 // Enabled models grouped by provider; offline ones stay assignable (routing
 // falls back while they are down) but carry the hint.
@@ -82,19 +82,20 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
   // The caption writer is left out: without an assignment it follows Enhance, which is normal.
   const unassigned = TEXT_USER_TASKS.filter((task) => data.defaults.byTask[task] === undefined).length;
   const defaultModel = data.defaults.default === undefined ? undefined : byId.get(data.defaults.default);
+  // Only what needs a hand; a default that works says nothing.
   const defaultNote = ![...byId.values()].some((model) => model.enabled)
     ? 'Turn on a model to choose a default.'
     : data.defaults.default === undefined
       ? unassigned > 0
         ? `No default yet. Choose one for the ${unassigned} unassigned ${unassigned === 1 ? 'feature' : 'features'}.`
-        : 'All features have assignments.'
+        : undefined
       : defaultModel === undefined
         ? 'This default model is no longer listed. Choose another.'
         : !defaultModel.enabled
           ? `${defaultModel.displayName} is off. Turn it on or choose another default.`
           : defaultModel.status === 'offline'
             ? `${defaultModel.displayName} is offline right now.`
-            : 'Every feature uses it unless one is assigned below.';
+            : undefined;
 
   const fail = (fallback: string) => (error: unknown) => {
     addToast(describeError(error, fallback), 'error');
@@ -172,7 +173,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
 
   return (
     <>
-      <SettingsPanel label="Features" note={FEATURES_NOTE}>
+      <SettingsPanel label="Features">
         <FeatureRow
           label="Default model"
           description={defaultNote}
@@ -207,7 +208,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
                 <FeatureRow
                   key={task}
                   label={label}
-                  description={TEXT_TASK_DESCRIPTIONS[task]}
+                  description={task === 'caption' ? CAPTION_LOCK : undefined}
                   note={pickTask === undefined || own === undefined ? undefined : (
                     <p className={parts.note}>
                       {`Your own pick here is ${own}. `}
@@ -243,7 +244,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
         ))}
       </SettingsPanel>
 
-      <SettingsPanel label="Prompt writers" note={WRITERS_NOTE}>
+      <SettingsPanel label="Prompt writers">
         {data.imageModels.map((image) => {
           const writer = data.writers[image.id];
           const display = nameOf(writer?.modelId, NO_WRITER_LABEL);

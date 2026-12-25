@@ -107,7 +107,7 @@ describe('ImageModels steps', () => {
     const fetchMock = renderSteps(STEPS_MODELS, 200, true, pending);
     const toggle = await screen.findByRole('switch', { name: 'MOSS fast mode' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText('Caps the MOSS models at 16 steps. Your counts below stay saved.')).toBeTruthy();
+    expect(screen.getByText('Caps the MOSS models at 16 steps.')).toBeTruthy();
     fireEvent.click(toggle);
     await waitFor(() => {
       // Busy, never disabled: the switch just pressed keeps keyboard focus.
@@ -538,12 +538,12 @@ describe('ImageModels, one entry per model', () => {
     expect(screen.queryByRole('heading', { name: 'No settings for this setup' })).toBeNull();
   });
 
-  test('the Google key panel names what it unlocks and opens the key dialog', async () => {
+  test('the Google key panel is its name and the way into the key dialog', async () => {
     renderBoth({ keyed: true, key: () => Response.json({ present: false }) });
     const panel = await screen.findByRole('region', { name: 'Google API key' });
-    const keyed = fixtureModels.filter((model) => model.pool === 'byok');
-    for (const model of keyed) expect(panel.textContent).toContain(model.name);
-    fireEvent.click(await within(panel).findByRole('button', { name: 'Add key' }));
+    const add = await within(panel).findByRole('button', { name: 'Add key' });
+    expect(panel.querySelector('p')).toBeNull();
+    fireEvent.click(add);
     expect(useAtelierStore.getState().byokOpen).toBe(true);
   });
 
@@ -556,7 +556,6 @@ describe('ImageModels, one entry per model', () => {
     }) as unknown as typeof fetch;
     render(<ImageModels />, { wrapper: wrapper(new QueryClient({ defaultOptions: { queries: { retry: false } } })) });
     const panel = await screen.findByRole('region', { name: 'Google API key' });
-    expect(panel.textContent).toContain('Unlocks Google’s image models.');
     expect(await within(panel).findByRole('button', { name: 'Add key' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('Loading settings');
   });
@@ -570,7 +569,7 @@ describe('ImageModels, one entry per model', () => {
       return Response.json({ error: 'bad request' }, { status: 400 });
     }) as unknown as typeof fetch;
     const { result } = renderHook(() => ({ save: useSetKey('google'), remove: useDeleteKey('google') }), { wrapper: wrapper(client) });
-    render(<GoogleKey models={[]} />, { wrapper: wrapper(client) });
+    render(<GoogleKey />, { wrapper: wrapper(client) });
     await act(() => result.current.save.mutateAsync('AIza-example'));
     await waitFor(() => { expect(client.isFetching()).toBe(0); });
     expect(await screen.findByRole('button', { name: 'Change key' })).toBeTruthy();

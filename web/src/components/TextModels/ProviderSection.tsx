@@ -102,9 +102,8 @@ export default function ProviderSection({ provider, imageLabel, onEditProvider, 
         </div>
       </header>
 
-      {(!provider.enabled || provider.warnings.length > 0 || allOffline) && (
+      {(provider.warnings.length > 0 || allOffline) && (
         <div className={styles.providerNotes}>
-          {!provider.enabled && <p className={styles.note}>This provider is turned off. Its models are not used.</p>}
           {provider.warnings.map((warning) => (
             <p key={warning} className={styles.warning}>
               <I.warn aria-hidden="true" />

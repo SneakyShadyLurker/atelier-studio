@@ -1,0 +1,26 @@
+.silk {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* No WebGL: the same cloth and light, without the folds. */
+.silk[data-flat='true'] {
+  background:
+    radial-gradient(60% 55% at 50% 50%, color-mix(in oklab, var(--silk-rose) 60%, transparent), transparent),
+    linear-gradient(150deg, var(--silk-cloth), var(--silk-shade));
+}
+
+.silk[data-flat='true'][data-silk='rest'] {
+  background: linear-gradient(150deg, var(--silk-cloth), var(--silk-shade));
+}
+
+@media (forced-colors: active) {
+  .silk {
+    display: none;
+  }
+}

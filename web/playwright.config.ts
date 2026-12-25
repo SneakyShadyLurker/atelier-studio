@@ -47,9 +47,8 @@ export default defineConfig({
     // transition implementation, so it runs on WebKit too.
     { name: 'webkit-motion', use: { ...devices['Desktop Safari'] }, testMatch: '**/motion.spec.ts' },
     { name: 'webkit-composer', use: { ...devices['Desktop Safari'] }, testMatch: ['**/composer-typing.spec.ts', '**/phone-reload.spec.ts'] },
-    // Grain is canvas drawing, stepped masks and registered properties, which
-    // each engine resolves itself.
-    { name: 'webkit-grain', use: { ...devices['Desktop Safari'] }, testMatch: ['**/grain.spec.ts', '**/tile-actions.spec.ts'] },
+    // Grain and silk are canvas and WebGL drawing, which each engine does itself.
+    { name: 'webkit-grain', use: { ...devices['Desktop Safari'] }, testMatch: ['**/grain.spec.ts', '**/silk.spec.ts', '**/tile-actions.spec.ts'] },
     // The template and list reviews' marks (box-decoration-break),
     // scrollIntoView and focus hand-off are resolved per engine.
     { name: 'webkit-rework', use: { ...devices['Desktop Safari'] }, testMatch: ['**/template-rework-review.spec.ts', '**/list-draft-review.spec.ts'] },
@@ -57,7 +56,10 @@ export default defineConfig({
     // independently, so their behaviour lane runs on every installed one.
     // Unrelated specs and pixel baselines stay Chromium-only.
     ...(firefoxInstalled
-      ? [{ name: 'firefox-anchors', use: { ...devices['Desktop Firefox'] }, testMatch: '**/native-anchors.spec.ts' }]
+      ? [
+          { name: 'firefox-anchors', use: { ...devices['Desktop Firefox'] }, testMatch: '**/native-anchors.spec.ts' },
+          { name: 'firefox-silk', use: { ...devices['Desktop Firefox'] }, testMatch: '**/silk.spec.ts' },
+        ]
       : []),
     { name: 'webkit-anchors', use: { ...devices['Desktop Safari'] }, testMatch: '**/native-anchors.spec.ts' },
   ],

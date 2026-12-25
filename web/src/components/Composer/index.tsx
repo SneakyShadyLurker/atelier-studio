@@ -1177,9 +1177,7 @@ function Composer({
                 <span className={styles.sourceHint} aria-live="polite">
                   {resolving > 0 && i2vSourceUploadId ? (
                     <span className={styles.composing}>Composing motion…</span>
-                  ) : i2vSourceUploadId ? (
-                    isExtendMode ? 'Last frame of the previous clip' : 'The frame to animate'
-                  ) : sourceUploading ? (
+                  ) : i2vSourceUploadId ? null : sourceUploading ? (
                     'Uploading…'
                   ) : (
                     'Required: pick the frame to animate'

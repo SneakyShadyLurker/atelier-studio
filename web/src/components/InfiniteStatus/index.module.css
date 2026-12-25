@@ -2,7 +2,7 @@
    box while empty, and the row reserves the visible Retry button (5px padding
    and a 1px border around one line; the touch floor below), so neither a
    fetch nor a failed one moves the feed. The end state renders no sentinel
-   and no Retry, so it keeps only the hairline and its label
+   and no Retry and its label is only announced, so it keeps only the hairline
    (`.root[data-footprint="end"]`, set in the deferred render). */
 .root {
   composes: label from '../../styles/type.module.css';
@@ -23,6 +23,10 @@
 
 .status {
   min-height: 1lh;
+}
+
+.root[data-footprint="end"] .status:has(> :global(.srOnly)) {
+  min-height: 0;
 }
 
 /* The feed's refresh-failure row (FeedRefreshStatus): the end footprint while

@@ -57,12 +57,6 @@
   color: var(--ink);
 }
 
-.kindHint {
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-  line-height: 1.4;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .kind {
     transition: none;

@@ -187,6 +187,7 @@ function TileRowImpl({
     // cannot drift between the three action surfaces.
     <ImageTile
       tile={tile}
+      batchId={batch.id}
       index={index}
       isAboveFold={isAboveFold}
       ratio={ratio}

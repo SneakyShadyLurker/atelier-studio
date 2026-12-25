@@ -477,15 +477,13 @@ describe('PromptPicker', () => {
     expect(Object.keys(body).sort()).toEqual(['count', 'idempotencyKey', 'modelId', 'prompt', 'ratio', 'seed']);
   });
 
-  test('hint lives inside the collapsed-by-default Advanced disclosure', () => {
+  test('the variables live inside the collapsed-by-default Advanced disclosure, with no text above them', () => {
     renderPicker();
-    expect(screen.queryByText(/rolls each axis within the constraints/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Constraint portrait/i }));
     expect(screen.getByLabelText('Resolved prompt preview')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Advanced variables' })).toBeNull();
-    expect(screen.getByText(/rolls each axis within the constraints/i).closest('[inert][aria-hidden="true"]')).not.toBeNull();
     expandAdvanced();
-    expect(within(screen.getByRole('group', { name: 'Advanced variables' })).getByText(/rolls each axis within the constraints/i)).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Advanced variables' }).querySelector('p')).toBeNull();
   });
 
   test('axis dropdown: trigger shows option count, filter narrows the list, pick updates trigger', () => {
@@ -534,7 +532,6 @@ describe('PromptPicker empty states', () => {
     fireEvent.click(screen.getByRole('button', { name: /Brainstorm/i }));
 
     expect(screen.getByRole('heading', { name: 'No characters yet' })).toBeTruthy();
-    expect(screen.getByText('Set a brief and generate.')).toBeTruthy();
     expect(document.querySelector('[data-grain-art="empty-brainstorm"]')).not.toBeNull();
   });
 });

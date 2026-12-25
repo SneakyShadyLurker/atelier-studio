@@ -23,7 +23,7 @@ interface RenderOptions {
 
 function renderTile({ canEdit = false, onEdit }: RenderOptions = {}) {
   return render(
-    <ImageTile
+    <ImageTile batchId="b1"
       tile={imageTile}
       index={0}
       ratio="16:9"
@@ -43,7 +43,7 @@ describe('ImageTile Edit action', () => {
     expect(screen.getByRole('button', { name: 'Edit image 1' })).toBeTruthy();
 
     rerender(
-      <ImageTile
+      <ImageTile batchId="b1"
         tile={imageTile}
         index={0}
         ratio="16:9"

@@ -194,7 +194,7 @@ export function UnplacedList({ count, children }: UnplacedListProps) {
   const id = useId();
   if (count === 0) return null;
   return (
-    <div className={styles.unplaced}>
+    <div>
       <button
         type="button"
         className={styles.unplacedToggle}

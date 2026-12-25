@@ -5,9 +5,9 @@ import { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayo
 import {
   APP_VIEW_ARCHIVE,
   APP_VIEW_PROMPTS,
-  APP_VIEW_TEXT_MODELS,
   type AppView,
   appViewEquals,
+  settingsView,
   useAtelierStore,
 } from '../../store/atelier';
 import { FEED_VIRTUALIZER_ANCHORING, measureFeedScrollMargin, settleFeedScrollMargin, type FeedMarginState } from '../../lib/feedAnchor';
@@ -64,8 +64,6 @@ interface SidebarProps {
   historyQ: string;
   archivedCount: number;
   promptsEnabled?: boolean;
-  /** The signed-in user administers text providers (`GET /api/text-providers` is not 404). */
-  textModelsEnabled?: boolean;
   theme?: Theme;
   error?: string | null;
   historyReadOnly?: boolean;
@@ -147,7 +145,7 @@ function railScopeKey(view: AppView, q: string): string {
     case 'unsorted':
     case 'pinned':
     case 'prompts':
-    case 'text-models':
+    case 'settings':
       return `${view.kind}\0${q}`;
   }
 }
@@ -481,7 +479,6 @@ function Sidebar({
   historyQ,
   archivedCount,
   promptsEnabled = false,
-  textModelsEnabled = false,
   theme = 'light',
   error = null,
   historyReadOnly = false,
@@ -551,10 +548,10 @@ function Sidebar({
   const railState = useDeferredValue(liveRailState);
   const isArchive = view.kind === 'archive';
   // The recent-generations feed is a Canvas concept. Full-screen management
-  // views (Archive, Prompt Library, Text models) suppress it but keep the Library rail
+  // views (Archive, Prompt Library, Settings) suppress it but keep the Library rail
   // byte-identical to the normal view — only the contextually-irrelevant
   // feed list is dropped.
-  const hideFeed = isArchive || view.kind === 'prompts' || view.kind === 'text-models';
+  const hideFeed = isArchive || view.kind === 'prompts' || view.kind === 'settings';
   const railScope = railScopeKey(view, historyQ);
   const [inlineState, setInlineState] = useState<InlineState>(IDLE);
   const [inlineContext, setInlineContext] = useState<InlineContext | null>(null);
@@ -1083,20 +1080,6 @@ function Sidebar({
         </button>
       )}
 
-      {textModelsEnabled && (
-        <button
-          className={`${styles.archiveBtn} ${view.kind === 'text-models' ? styles.archiveActive : ''}`}
-          type="button"
-          aria-label="Text models"
-          aria-pressed={view.kind === 'text-models'}
-          aria-current={view.kind === 'text-models' ? 'page' : undefined}
-          onClick={() => { onSelectView(APP_VIEW_TEXT_MODELS); }}
-        >
-          <span className={styles.archiveChip} aria-hidden="true"><I.chip /></span>
-          <span className={styles.archiveLabel}>Text models</span>
-        </button>
-      )}
-
       <button
         className={`${styles.archiveBtn} ${view.kind === 'archive' ? styles.archiveActive : ''}`}
         type="button"
@@ -1110,20 +1093,22 @@ function Sidebar({
         {archivedCount > 0 && <span className={styles.archiveCount}>{archivedCount}</span>}
       </button>
 
+      <button
+        className={`${styles.archiveBtn} ${view.kind === 'settings' ? styles.archiveActive : ''}`}
+        type="button"
+        aria-label="Settings"
+        aria-pressed={view.kind === 'settings'}
+        aria-current={view.kind === 'settings' ? 'page' : undefined}
+        // Back to the section last shown this session.
+        onClick={() => { onSelectView(settingsView(useAtelierStore.getState().settingsSection)); }}
+      >
+        <span className={styles.archiveChip} aria-hidden="true"><I.settings /></span>
+        <span className={styles.archiveLabel}>Settings</span>
+      </button>
+
       <footer className={styles.footer} data-zone="foot">
         <span className={styles.dot} />
         <Meta className={styles.footerLabel} items={[`${String(models.length)} models`, `${String(backends)} backends`]} />
-        <button
-          className={`${buttons.iconAction} ${styles.footerBtn}`}
-          data-size="26"
-          type="button"
-          aria-label="API keys"
-          data-tip="API keys"
-          data-tip-place="above-end"
-          onClick={() => { useAtelierStore.getState().openByok(); }}
-        >
-          <I.settings />
-        </button>
         {onToggleTheme && (
           <button
             className={`${buttons.iconAction} ${styles.footerBtn}`}

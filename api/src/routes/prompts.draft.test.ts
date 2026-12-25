@@ -180,7 +180,7 @@ describe('POST /api/prompts/lists/draft: order and limits', () => {
     const res = await draft(app, extendBody);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
-      error: 'No text model is set up. An admin can add one under Text models.',
+      error: 'No text model is set up. An admin can add one in Settings, under Providers.',
       code: 'TEXT_MODEL_NOT_CONFIGURED',
     });
   });

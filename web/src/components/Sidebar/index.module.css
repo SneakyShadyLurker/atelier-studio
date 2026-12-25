@@ -841,7 +841,7 @@
   transition: background var(--dur-hover) var(--ease-out);
 }
 
-/* Neutral for every management row (Prompt Library, Text models, Archive):
+/* Neutral for every management row (Prompt Library, Archive, Settings):
    none of them is destructive, so the hover stays in ink on the mat. */
 @media (hover: hover) {
   .archiveBtn:not(.archiveActive):hover {

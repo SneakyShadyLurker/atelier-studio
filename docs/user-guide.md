@@ -16,9 +16,8 @@ or [Deployment](deployment.md).
    of images with the count chip (`×1` to `×4`). The available choices depend
    on the model. MiniMax H3 Image renders one image per roll, because the
    model's ComfyUI implementation supports batch size 1 only; press Generate
-   again for more variations. Leave its steps at the default 6 in Prompt
-   Library → Settings → Model steps: the model is distilled for exactly that
-   count.
+   again for more variations. Leave its steps at the default 6 in
+   Settings → Image models: the model is distilled for exactly that count.
 4. Press **Generate**, or **Cmd+Enter** on macOS / **Ctrl+Enter** elsewhere while
    editing the prompt. Each press queues one more batch, so press it as many
    times as you want variations; there is no need to wait for the last one.
@@ -54,14 +53,14 @@ on a model you can use without adding a key.
 Choose **Mock Fast** only when testing a development installation. Its small
 solid-colour images do not reflect your prompt.
 
-For Gemini, open **API keys** at the bottom of the sidebar and save your own
-Google key first. If the dialog reports that BYOK is not configured, the server
+For Gemini, save your own Google key first: choose **Add key** in
+**Settings → Image models**, or pick a locked model in the composer, which
+opens the same dialog. If Settings says the server can't store keys, its
 operator needs to set `BYOK_ENCRYPTION_KEY`. Provider credits and quotas belong
 to the configured service or your own key.
 
 Text features such as **Enhance** need a text model, which an admin connects
-in the **Text models** view, listed in the sidebar below **Prompt Library**
-for admins. If they answer "No text model is set up", ask
+in **Settings**, under **Providers**. If they answer "No text model is set up", ask
 your operator, or follow [Connect a text model](connect-a-text-model.md) if
 you run the server yourself.
 
@@ -129,12 +128,12 @@ automatically before it renders when a text model that accepts images is
 available. By default every MiniMax H3 Image result is delivered with a 2048
 pixel long edge: without pictures the model renders at about 16 megapixels and the
 result is reduced from that, with pictures it renders at about 4.
-You can change both sizes in Prompt Library → Settings → Render resolution:
-pick 4, 8 or 16 MP for Text to image and for With reference pictures. A
+You can change both in Settings → Image models, under the model's name:
+pick 4, 8 or 16 MP for **Size** and for **Size with reference pictures**. A
 larger size takes longer; the delivered image stays 2048 pixels on the long
 edge while Downsize to 2K is on. With pictures, 4 and 8 MP give clean results; 16 MP is available but
-tends to come out harsh and over-sharpened. Turn off Downsize to 2K in the
-same row to keep the image at the size it was rendered: at the default 16 MP
+tends to come out harsh and over-sharpened. Turn off Downsize to 2K
+beside them to keep the image at the size it was rendered: at the default 16 MP
 that is a PNG of roughly 20 to 34 MB. Reset turns it back on.
 
 Reference uploads are kept with your user data. Removing a reference from the
@@ -170,6 +169,28 @@ Your history lives on the server. Changing browser, or clearing browser storage,
 does not delete it. Signing in under a different username gives you a different
 history; the server does not merge usernames automatically.
 
+## Settings
+
+**Settings** is the last row of the sidebar. Everything you can set is there,
+in three sections of your own:
+
+- **Image models** holds your Google API key, and for each local model its step
+  count and, where the model offers them, its sizes. More steps and larger
+  sizes take longer. Beside a step count you changed you see its default;
+  **Reset** puts everything about that model back. **MOSS fast mode** limits
+  MOSS renders to 16 steps: lower counts still apply, and your saved counts
+  stay as they are.
+- **Text models** decides which model writes for you, feature by feature. See
+  [text assistance](#prompt-library-and-text-assistance).
+- **Appearance** is the theme: **System** follows your device, **Light** and
+  **Dark** stay as they are. The sun and moon button at the bottom of the
+  sidebar is a shortcut for the same setting.
+
+Steps, sizes and fast mode apply when a batch starts, including batches already
+in the queue. They belong to your account; the theme belongs to the browser you
+chose it in. Admins also see the sections that set up text models for everyone,
+described in the [Admin guide](admin-guide.md).
+
 ## Prompt Library and text assistance
 
 The operator enables **Prompt Library** for selected users. If it is missing,
@@ -179,14 +200,6 @@ New installations do not include the operator's personal Prompt Library.
 - **Templates** hold reusable prompt text.
 - **Variable lists** provide alternatives for parts of a template.
 - **Dimensions** group tags that keep related choices coherent.
-- **Settings** holds the Model steps and Render resolution
-  options. Which text model writes for you is under **Text models** in the
-  sidebar (see below).
-
-In **Settings → Model steps**, turn on **MOSS fast mode** to limit MOSS
-renders to 16 steps. Lower step counts still apply. The switch starts off
-and leaves your saved counts intact. It applies when a batch starts, including
-batches already in the queue.
 
 Start with a simple reusable template, then add variables as you need them.
 Choose **Templates** in the composer to open the picker. A roll queue lets
@@ -228,7 +241,7 @@ template: nothing is saved until you press **Save template**.
 
 The dialog also shows the **Model** and
 **Reasoning** level that write the draft. They are your **Template drafts**
-pick under **Text models**, **Your picks**, so a change made in the dialog
+pick in **Settings → Text models**, so a change made in the dialog
 stays for later drafts and shows there too.
 If an admin locked the prompt writer for the image model selected in the
 Composer, the dialog names that model instead and there is nothing to pick.
@@ -292,19 +305,18 @@ Atelier tells you and stops that prompt, even for an automatic rewrite.
 Other prompts can continue. In a story, the refused segment stops the story
 and earlier clips remain available.
 
-Once a text model is connected, **Text models** appears in the sidebar. Its
-**Your picks** page (a tab of that name for admins) lists each feature with a
+**Settings → Text models** lists each feature with a
 model menu, grouped under **Composer**, **Stories** and, if you have the
 Prompt Library, **Prompt Library**. A feature you leave alone follows the
 shared setup your admin chose: its chip shows the model it uses after a ↳,
 and **Shared setup (…)** in the menu, with that model's name, brings a
 feature back to it. Pick another model to use it for that feature, then
 choose a reasoning effort if the model offers levels: the chip reads
-**Default effort** until you do, and models without levels show "Effort fixed
-by the model". A model that is offline right now cannot be picked, and if
+**Default effort** until you do, and models without levels show "Fixed
+effort". A model that is offline right now cannot be picked, and if
 your pick goes offline, the feature uses the shared setup until it is back.
 
-<img src="assets/your-picks.webp" alt="The Your picks page of Text models: a note naming image models with their own prompt writer, then the features by area, one with its own model and effort and the rest showing the inherited model after a ↳" width="900">
+<img src="assets/your-picks.webp" alt="Text models in Settings: a note naming image models with their own prompt writer, then the features by area, one with its own model and effort and the rest showing the inherited model after a ↳" width="900">
 
 An admin can also choose a text model to write the prompts for a particular
 image model. A note above your picks names each one. If it is always used,

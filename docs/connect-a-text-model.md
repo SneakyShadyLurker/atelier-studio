@@ -62,12 +62,11 @@ Add these lines to the API's environment file (`api/.env` for a local install,
    OPENROUTER_API_KEY=<your OpenRouter key>
    ```
 
-After the restart, sign in as one of the admins. A **Text models** row (a
-chip icon) appears near the bottom of the sidebar, between **Prompt Library**
-and **Archive**. Click it to open the Text models view. The
+After the restart, sign in as one of the admins, click **Settings** near the
+bottom of the sidebar and choose **Providers**. The
 [Admin guide](admin-guide.md#2-open-the-admin-panel) shows where with a
-screenshot. With nothing connected yet it opens on the **Providers** tab,
-which shows "No text model yet" and an **Add provider** button.
+screenshot. With nothing connected yet the section shows "No text model yet"
+and an **Add provider** button.
 
 ## Connect a local model
 
@@ -85,7 +84,7 @@ write weaker prompts.
 1. Install [Ollama](https://ollama.com), then download a model in a terminal,
    for example `ollama pull llama3.2`. Any model you have pulled works, and
    the name here is only an example.
-2. In Atelier's Text models view, click **Add provider**.
+2. In Atelier, open **Settings → Providers** and click **Add provider**.
 3. Under **Preset**, choose **Ollama**. Atelier fills in the name `Ollama` and
    the **Base URL** `http://localhost:11434/v1`.
 4. Leave **API key** empty. Ollama does not need one unless you set one up.
@@ -102,7 +101,7 @@ write weaker prompts.
 1. Install [LM Studio](https://lmstudio.ai), download a model and start its
    local server from the Developer tab. The server listens on port 1234 by
    default.
-2. In the Text models view, click **Add provider** and choose the **LM Studio**
+2. In **Settings → Providers**, click **Add provider** and choose the **LM Studio**
    preset. The Base URL becomes `http://localhost:1234/v1`.
 3. Leave **API key** empty, adjust the address for Docker if needed, then click
    **Test connection** and **Save provider**.
@@ -274,8 +273,8 @@ on reference images per request), **JSON output**, **Reasoning levels** and
 
 ## Choose which model writes what
 
-The **Shared setup** tab of Text models decides which model each feature
-uses for everyone. Each model choice has an effort chip beside it for models
+**Settings → Shared setup** decides which model each feature uses for
+everyone. Each model choice has an effort chip beside it for models
 with reasoning levels.
 
 1. **Default model**, at the top of the **Features** panel: every feature
@@ -295,7 +294,7 @@ with reasoning levels.
    or cannot take an attached image the request fails instead of moving to
    another model. Left unassigned, captions use the model Enhance would use,
    and the row reads **Same as Enhance**, so leaving it empty is fine.
-3. **Prompt writers**, in the **Image models** panel: pick a model to write
+3. **Prompt writers**, in the panel of that name: pick a model to write
    every prompt for one image model. After you pick one, choose how firmly
    it applies:
    - **Always** (lock). This model writes every prompt for that image model,
@@ -304,7 +303,7 @@ with reasoning levels.
      another model.
    - **Unless someone picked their own** (prefer). This model replaces the
      feature assignment and the default for that image model, but a person's
-     own pick under **Your picks** still wins.
+     own pick under **Text models** still wins.
 
 The [Admin guide](admin-guide.md#5-optional-fine-tuning) lists the full
 order Atelier follows for each request and which effort applies. If nothing
@@ -313,17 +312,16 @@ attached, "None of the available text models accepts images".
 
 ## Let people pick their own model
 
-Once a model is connected, everyone sees **Text models** in the sidebar and
-can set their own model per feature there, under **Your picks** (admins open
-that tab; everyone else sees only that page). A feature left alone follows
+Everyone can set their own model per feature in **Settings → Text models**.
+A feature left alone follows
 the shared setup and shows the model it inherits after a ↳; **Shared setup
 (…)** in its menu goes back to that. The Prompt Library features are listed
 only for people with Prompt Library access. A person can pick any model that
 is switched on and not offline, and for models with reasoning levels, a
-reasoning effort. Models without levels show "Effort fixed by the model".
+reasoning effort. Models without levels show "Fixed effort".
 
 The picked effort applies only while the picked model actually serves the
-feature. If a picked model goes offline, **Your picks** says so and the
+feature. If a picked model goes offline, **Text models** says so and the
 feature uses the shared setup until it is back. Admins see how many people
 picked a model before they remove it.
 
@@ -355,7 +353,7 @@ another model, it only picks one that screens at least as strictly. Leave the sw
 
 | What you see | What to do |
 |---|---|
-| No **Text models** row in the sidebar | Add your exact signed-in username to `TEXT_PROVIDER_ADMINS` and restart the API. |
+| No **Providers** section in Settings | Add your exact signed-in username to `TEXT_PROVIDER_ADMINS` and restart the API. |
 | "Could not reach the server: …" (connection refused) | Check that the model server is running and that the Base URL, including the port, is right. Under Docker, replace `localhost` (see [When Atelier runs in Docker](#when-atelier-runs-in-docker)). |
 | "The server refused the key (401)" or "(403)" | Re-check the API key, then click **Replace key** under **Edit provider** (the pencil next to the provider's name). Check that the key has access and credit. |
 | "The server answered with a redirect. Enter the address it redirects to instead." | Atelier never follows redirects. Use the final address, often `https://` instead of `http://`, or with `/v1` added. |
@@ -365,8 +363,8 @@ another model, it only picks one that screens at least as strictly. Leave the sw
 | "The server refused the image" during **Test model** | The model cannot read images. Atelier turns **Image input** off. Use another model for Enhance or the motion writer with reference images. |
 | "The server refused both JSON modes" | The model has no JSON mode. Atelier turns **JSON output** off and asks for JSON in the prompt instead, which works less reliably. Prefer a model that passed this check for the Prompt Library helpers. |
 | Requests to a model time out or replies are cut off | Turn on **Slow model** under **Advanced** for models that think for minutes, or choose a lower reasoning effort. |
-| "No text model is set up. An admin can add one under Text models." (HTTP 409) | Set a **Default model** under **Shared setup**, and check that the model and its provider are switched on. |
+| "No text model is set up. An admin can add one in Settings, under Providers." (HTTP 409) | Set a **Default model** under **Shared setup**, and check that the model and its provider are switched on. |
 | "None of the available text models accepts images. Remove the reference images or ask an admin to enable image input on a model." (HTTP 409) | Remove the reference images, or connect a model that can read images, test it and make sure **Image input** is on. |
-| "The text model set for this image model is turned off or unavailable." (HTTP 409) | A locked prompt writer cannot serve. Turn the model back on, or change the writer to another model or to **No writer**. |
+| "The text model set for this image model is turned off or unavailable. Ask an admin to check Shared setup in Settings." (HTTP 409) | A locked prompt writer cannot serve. Turn the model back on, or change the writer to another model or to **No writer**. |
 | A screened model refuses every request | Set `OPENROUTER_API_KEY`, or set **Screen requests first** to **Off** for that model. |
 | A model shows **offline** | The provider answered without listing it. Check the id, or that the local server has the model loaded, then click **Check again**. |

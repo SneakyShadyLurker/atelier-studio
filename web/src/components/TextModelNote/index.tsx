@@ -29,7 +29,7 @@ export interface TextModelNoteProps {
   readonly escape: 'top-level' | 'nested';
   /**
    * Host-aware: closes the host's own overlay through its exit, then switches
-   * to Text models (`lib/textModelsNav.ts goToTextModels`).
+   * to Settings, Providers (`lib/settingsNav.ts goToTextModels`).
    */
   readonly navigateToTextModels: () => void;
 }
@@ -40,7 +40,7 @@ export const TEXT_MODEL_NOTE_ATTR = 'data-text-model-note';
 /**
  * The anchored note an AI action opens when no text model is configured at
  * all (`useTextModelGate` 'none'): a single-purpose popover (phone: sheet),
- * like MovePopover. Admins get a way to Text models; everyone else is told to
+ * like MovePopover. Admins get a way to Settings; everyone else is told to
  * ask their admin, which is also the reading while the admin probe is still
  * unsettled (it upgrades in place when the probe answers 'yes').
  */

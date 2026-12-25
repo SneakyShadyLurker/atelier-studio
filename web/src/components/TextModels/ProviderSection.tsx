@@ -64,7 +64,7 @@ export default function ProviderSection({ provider, imageLabel, onEditProvider, 
   };
 
   return (
-    <section className={`${styles.panel} ${styles.providerCard}`} aria-labelledby={headingId} data-enabled={provider.enabled ? 'true' : 'false'}>
+    <section className={styles.providerCard} aria-labelledby={headingId} data-enabled={provider.enabled ? 'true' : 'false'}>
       <header className={styles.providerHead}>
         <div className={styles.providerTitle}>
           <div className={styles.providerNameLine}>

@@ -1,6 +1,6 @@
 import type { AdminModel, AdminProvider, TextModelUsage, TextRoutingResponse } from '@atelier/shared';
 
-// Shared test fixtures for the Text models view.
+// Shared test fixtures for the text-model sections of Settings.
 
 const NO_USAGE: TextModelUsage = { isDefault: false, tasks: [], writers: [], userPicks: 0 };
 

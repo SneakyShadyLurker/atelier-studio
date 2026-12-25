@@ -193,13 +193,10 @@ async function openPicker(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: /^Advanced/ })).toBeVisible();
 }
 
-// A text admin with a provider lands on Shared setup; the provider inventory
-// is its own tab.
+// The provider inventory is a section of Settings, for a text admin.
 async function openTextProviders(page: Page): Promise<void> {
-  await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-  const tab = page.getByRole('tab', { name: 'Providers', exact: true });
-  await tab.click();
-  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await page.goto('/e2e/studio/index.html?view=settings&section=providers&textAdmin=1&textProvider=1');
+  await expect(page.getByRole('button', { name: 'Providers', exact: true })).toHaveAttribute('aria-current', 'page');
 }
 
 const AXIS_MENU = '[role="dialog"][data-axis-menu="true"]';
@@ -482,7 +479,7 @@ test.describe('motion polish continuity', () => {
     const art = page.locator('[data-grain-art="empty-canvas"]');
     await expect(art).toBeVisible();
     const originalY = (await art.boundingBox())?.y ?? -1;
-    for (const name of ['Archive', 'Prompt Library', 'Text models']) {
+    for (const name of ['Archive', 'Prompt Library', 'Settings']) {
       await page.getByRole('button', { name, exact: true }).click();
       const back = page.getByRole('button', { name: 'Back to Unsorted', exact: true });
       await expect(back).toBeVisible();
@@ -825,7 +822,7 @@ test('pressed controls scale and ease back on release', async ({ page }) => {
   const controls = [
     page.getByRole('button', { name: 'Collapse sidebar' }),
     page.getByRole('button', { name: 'Archive', exact: true }),
-    page.getByRole('button', { name: 'API keys' }),
+    page.getByRole('button', { name: 'Settings', exact: true }),
     page.getByRole('button', { name: /^Open batch:/ }).first(),
     page.getByRole('button', { name: 'Switch to dark theme' }),
     page.getByRole('button', { name: /^Pinned/ }),
@@ -942,7 +939,7 @@ test.describe('reduced motion holds every leak site still', () => {
     expectStill(await recordedFrames(page), 'toast');
   });
 
-  test('the Text models switch thumb jumps without travel', async ({ page }) => {
+  test('a settings switch thumb jumps without travel', async ({ page }) => {
     await openTextProviders(page);
     const toggle = page.getByRole('switch', { name: 'Use Preview writer' });
     await expect(toggle).toBeVisible();
@@ -988,8 +985,8 @@ test.describe('reduced motion holds every leak site still', () => {
       await route.continue();
     });
     try {
-      await page.goto('/e2e/studio/index.html');
-      await page.getByRole('button', { name: 'API keys', exact: true }).click();
+      await page.goto('/e2e/studio/index.html?view=settings&imageSettings=1');
+      await page.getByRole('button', { name: 'Add key', exact: true }).click();
       const loader = page.getByRole('status').filter({ hasText: 'Loading key manager' });
       await expect(loader).toBeVisible();
       await loader.locator('span').first().evaluate((spinner) => { spinner.id = 'motion-spinner'; });

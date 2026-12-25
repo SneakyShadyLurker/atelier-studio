@@ -43,7 +43,7 @@
    Switch based on the manager's actual space, not the phone breakpoint. */
 @media (width >= 768px) {
 @container (max-width: 640px) {
-  .body:not(.bodySettings) {
+  .body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     overflow-y: auto;
@@ -88,11 +88,6 @@
 /* The empty Lists tab: the same header row above its empty state. */
 .bodyWithHeader {
   grid-template-rows: auto minmax(0, 1fr);
-}
-
-/* Settings tab has no resource rail — the panel spans the full width. */
-.bodySettings {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 /* The wide AI panels (DiagnosisCard, DimensionProposal) are inline grid

@@ -15,7 +15,7 @@ import { useTaskModelChoice } from '../../hooks/useTaskModelChoice';
 import { useTextModelGate } from '../../hooks/useTextModelGate';
 import { runWhenReachable } from '../../lib/focus';
 import { isImeComposing } from '../../lib/ime';
-import { goToTextModels } from '../../lib/textModelsNav';
+import { goToTextModels } from '../../lib/settingsNav';
 import { useAtelierStore } from '../../store/atelier';
 import { Disclosure } from '../Disclosure';
 import { I } from '../icons/I';

@@ -20,7 +20,9 @@ import {
 } from '../../lib/textModelPick';
 import ChipSelect from '../Composer/ChipSelect';
 import { ErrorState, LoadingState, StateView } from '../StateView';
-import { ChipText, FeatureGroup, FeaturePanel, FeatureRow } from './FeatureRow';
+import { SettingsGroup, SettingsPanel } from '../Settings/parts';
+import parts from '../Settings/parts.module.css';
+import { ChipText, FeatureRow } from './FeatureRow';
 import styles from './index.module.css';
 
 interface NoTextModelStateProps {
@@ -207,7 +209,7 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
         label={label}
         description={TEXT_TASK_DESCRIPTIONS[task]}
         note={offlinePick && picked !== undefined ? (
-          <p className={styles.featureNote}>
+          <p className={parts.note}>
             {`${picked.displayName} is offline right now; ${label} is using the shared setup.`}
           </p>
         ) : undefined}
@@ -233,16 +235,16 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
     <ViewTransition key="loaded" default="none" enter="part-enter" exit="part-exit">
       <div className={styles.picks}>
         <WritersNote data={data} imageModels={snapshot.imageModels} />
-        <FeaturePanel
+        <SettingsPanel
           label="Your picks"
           note="Pick a model for a feature to use it instead of the shared one. A feature you leave alone follows the shared setup, shown with ↳."
         >
           {groups.map((group) => (
-            <FeatureGroup key={group.id} label={group.label}>
+            <SettingsGroup key={group.id} label={group.label}>
               {group.tasks.map(renderRow)}
-            </FeatureGroup>
+            </SettingsGroup>
           ))}
-        </FeaturePanel>
+        </SettingsPanel>
       </div>
     </ViewTransition>
   );

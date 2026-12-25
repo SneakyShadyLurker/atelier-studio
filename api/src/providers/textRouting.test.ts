@@ -32,7 +32,7 @@ describe('imageModelRouting', () => {
 describe('textModelFailureBody', () => {
   test('maps each resolver failure to its 409 code and plain-English copy', () => {
     expect(textModelFailureBody('not-configured')).toEqual({
-      error: 'No text model is set up. An admin can add one under Text models.',
+      error: 'No text model is set up. An admin can add one in Settings, under Providers.',
       code: 'TEXT_MODEL_NOT_CONFIGURED',
     });
     expect(textModelFailureBody('no-vision-model')).toEqual({

@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
-import type { PropsWithChildren } from 'react';
-import type { AdminProvider, Model, PublicTextModel, TextModelsResponse, TextRoutingResponse } from '@atelier/shared';
+import { useState, type PropsWithChildren } from 'react';
+import type { AdminProvider, PublicTextModel, TextModelsResponse, TextRoutingResponse } from '@atelier/shared';
 import { textAdminKeys } from '../../api/textProviders';
 import { textModelKeys } from '../../api/textModels';
 import {
@@ -11,12 +11,11 @@ import {
   useTextProviders,
   useUpdateModel,
 } from '../../hooks/useTextProviders';
-import { useTextModelsEntry } from '../../hooks/useTextModelsAccess';
-import { goToTextModels } from '../../lib/textModelsNav';
-import { APP_VIEW_TEXT_MODELS, APP_VIEW_UNSORTED, useAtelierStore, type TextModelsTab } from '../../store/atelier';
+import { goToTextModels } from '../../lib/settingsNav';
+import { APP_VIEW_SETTINGS, APP_VIEW_UNSORTED, settingsView, useAtelierStore, type SettingsSection } from '../../store/atelier';
 import Sidebar from '../Sidebar';
-import { GLM, KIMI, PROVIDERS, ROUTING } from './fixtures';
-import TextModels from './index';
+import { GLM, KIMI, PROVIDERS, ROUTING } from '../TextModels/fixtures';
+import Settings from './index';
 
 interface Call {
   readonly method: string;
@@ -82,27 +81,32 @@ function installFetch(options: {
   return calls;
 }
 
-/**
- * `tab`: the tab chosen this session; the inventory tests open Providers.
- * null leaves the choice to the view's default.
- */
-function renderView(options: Parameters<typeof installFetch>[0] & { tab?: TextModelsTab | null } = {}) {
-  const { tab = 'providers', ...fetchOptions } = options;
-  useAtelierStore.setState({ textModelsTab: tab });
+/** Settings as App hosts it: the section comes from outside and follows a press. */
+function Host({ initial, onBack }: { readonly initial: SettingsSection; readonly onBack: () => void }) {
+  const [section, setSection] = useState(initial);
+  return <Settings section={section} onSelectSection={setSection} onBack={onBack} themeMode="system" onThemeMode={() => undefined} />;
+}
+
+/** The inventory tests open Providers; the others name their section. */
+function renderView(options: Parameters<typeof installFetch>[0] & { section?: SettingsSection } = {}) {
+  const { section = 'providers', ...fetchOptions } = options;
   const calls = installFetch(fetchOptions);
   const client = newClient();
   const onBack = mock(() => undefined);
-  const view = render(<TextModels onBack={onBack} />, { wrapper: wrapper(client) });
+  const view = render(<Host initial={section} onBack={onBack} />, { wrapper: wrapper(client) });
   return { ...view, calls, client, onBack };
 }
+
+const sectionButton = (name: string) => screen.getByRole('button', { name });
+const isCurrent = (name: string) => sectionButton(name).getAttribute('aria-current') === 'page';
 
 afterEach(() => {
   cleanup();
   mock.restore();
-  useAtelierStore.setState({ toasts: [], view: APP_VIEW_UNSORTED, textModelsTab: null });
+  useAtelierStore.setState({ toasts: [], view: APP_VIEW_UNSORTED, settingsSection: 'image-models' });
 });
 
-describe('Text models gating', () => {
+describe('text admin gating', () => {
   test('a 404 from the admin route reads as gated, not as an error', async () => {
     installFetch({ providers: 404 });
     const { result } = renderHook(() => useTextProviders(), { wrapper: wrapper(newClient()) });
@@ -117,40 +121,10 @@ describe('Text models gating', () => {
     await waitFor(() => { expect(result.current.enabled).toBe(true); });
   });
 
-  test('the sidebar shows the labelled Text models row only when enabled', () => {
-    const models: readonly Model[] = [];
-    const onSelectView = mock();
-    const props = {
-      history: { items: [], nextCursor: null },
-      models,
-      activeBatchId: null,
-      historyQ: '',
-      archivedCount: 0,
-      onSelect: mock(),
-      onSelectView,
-      onClear: mock(),
-    };
-    installFetch();
-    const { rerender } = render(<Sidebar {...props} />, { wrapper: wrapper(newClient()) });
-    expect(screen.queryByRole('button', { name: 'Text models' })).toBeNull();
+});
 
-    rerender(<Sidebar {...props} promptsEnabled textModelsEnabled />);
-    const button = screen.getByRole('button', { name: 'Text models' });
-    // A labelled rail row directly after Prompt Library, not a footer icon.
-    expect(button.textContent).toBe('Text models');
-    expect(button.closest('footer')).toBeNull();
-    expect(button.previousElementSibling).toBe(screen.getByRole('button', { name: 'Prompt Library' }));
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(button.getAttribute('aria-current')).toBeNull();
-    const footer = screen.getByRole('button', { name: 'API keys' }).closest('footer');
-    if (!footer) throw new Error('expected the sidebar footer');
-    expect(within(footer).queryByRole('button', { name: 'Text models' })).toBeNull();
-    fireEvent.click(button);
-    expect(onSelectView).toHaveBeenCalledWith(APP_VIEW_TEXT_MODELS);
-  });
-
-  test('the Text models row marks itself current in the Text models view', () => {
-    useAtelierStore.setState({ view: APP_VIEW_TEXT_MODELS });
+describe('the rail’s Settings row', () => {
+  function renderRail(onSelectView = mock()) {
     installFetch();
     render(
       <Sidebar
@@ -160,21 +134,44 @@ describe('Text models gating', () => {
         historyQ=""
         archivedCount={0}
         onSelect={mock()}
-        onSelectView={mock()}
+        onSelectView={onSelectView}
         onClear={mock()}
-        textModelsEnabled
       />,
       { wrapper: wrapper(newClient()) },
     );
-    const button = screen.getByRole('button', { name: 'Text models' });
+    return onSelectView;
+  }
+
+  test('is there for everyone, last of the labelled rows, with no text-model or key entry beside it', () => {
+    const onSelectView = renderRail();
+    const button = screen.getByRole('button', { name: 'Settings' });
+    expect(button.textContent).toBe('Settings');
+    expect(button.closest('footer')).toBeNull();
+    expect(button.previousElementSibling).toBe(screen.getByRole('button', { name: 'Archive' }));
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(button.getAttribute('aria-current')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Text models' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'API keys' })).toBeNull();
+    fireEvent.click(button);
+    expect(onSelectView).toHaveBeenCalledWith(APP_VIEW_SETTINGS);
+  });
+
+  test('returns to the section last shown this session and marks itself current', () => {
+    useAtelierStore.getState().setView(settingsView('providers'));
+    useAtelierStore.getState().setView(APP_VIEW_UNSORTED);
+    const onSelectView = renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(onSelectView).toHaveBeenCalledWith(settingsView('providers'));
+    act(() => { useAtelierStore.getState().setView(settingsView('appearance')); });
+    const button = screen.getByRole('button', { name: 'Settings' });
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(button.getAttribute('aria-current')).toBe('page');
   });
 });
 
-describe('Text models view', () => {
+describe('Providers', () => {
   test('first run: empty state with one action and the guide link', async () => {
-    renderView({ providers: [], tab: null });
+    renderView({ providers: [] });
 
     expect(await screen.findByRole('heading', { name: 'No text model yet' })).toBeTruthy();
     expect(document.querySelector('[data-grain-art="empty-text-models"]')).not.toBeNull();
@@ -193,13 +190,12 @@ describe('Text models view', () => {
     expect(await screen.findByRole('dialog', { name: 'Add a provider' })).toBeTruthy();
   });
 
-  test('with providers, Add provider is the first row of the Providers tab, not a header action', async () => {
+  test('with providers, Add provider is the section’s first row, not a header action', async () => {
     const { container } = renderView();
-    const panel = await screen.findByRole('tabpanel', { name: 'Providers' });
-    const add = within(panel).getByRole('button', { name: 'Add provider' });
+    const add = await screen.findByRole('button', { name: 'Add provider' });
     expect(screen.getAllByRole('button', { name: 'Add provider' })).toHaveLength(1);
     expect(container.querySelector('[data-zone="head"]')?.contains(add)).toBe(false);
-    const cli = within(panel).getByRole('region', { name: 'CLIProxyAPI' });
+    const cli = screen.getByRole('region', { name: 'CLIProxyAPI' });
     expect(add.compareDocumentPosition(cli) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(add);
     expect(await screen.findByRole('dialog', { name: 'Add a provider' })).toBeTruthy();
@@ -208,7 +204,7 @@ describe('Text models view', () => {
   test('uses the managed-view header and fixed zones', async () => {
     const { container, onBack } = renderView();
     await screen.findByRole('region', { name: 'CLIProxyAPI' });
-    const heading = screen.getByRole('heading', { level: 2, name: 'Text models' });
+    const heading = screen.getByRole('heading', { level: 2, name: 'Settings' });
     expect(container.querySelector('[data-zone="head"]')?.contains(heading)).toBe(true);
     const body = container.querySelector('[data-zone="body"]');
     expect(body?.textContent).toContain('Kimi K3');
@@ -290,19 +286,18 @@ describe('Text models view', () => {
   });
 
   test('routing sits in Shared setup, the inventory in Providers', async () => {
-    const { container } = renderView({ tab: 'shared', models: LISTED });
-    const shared = await screen.findByRole('tabpanel', { name: 'Shared setup' });
-    const routing = await within(shared).findByRole('region', { name: 'Features' });
-    expect(within(routing).getByText('What each feature writes with for everyone. People can pick their own model under Your picks.')).toBeTruthy();
-    expect(within(shared).getByRole('region', { name: 'Image models' })).toBeTruthy();
+    const { container } = renderView({ section: 'shared-setup', models: LISTED });
+    const routing = await screen.findByRole('region', { name: 'Features' });
+    expect(within(routing).getByText('What each feature writes with for everyone. People can pick their own under Text models.')).toBeTruthy();
+    // Not "Image models": that names the section of a person's own settings.
+    expect(screen.getByRole('region', { name: 'Prompt writers' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'CLIProxyAPI' })).toBeNull();
     expect(container.querySelector('[data-zone="body"]')?.contains(routing)).toBe(true);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Providers' }));
-    const providers = await screen.findByRole('tabpanel', { name: 'Providers' });
-    expect(await within(providers).findByRole('region', { name: 'CLIProxyAPI' })).toBeTruthy();
+    fireEvent.click(sectionButton('Providers'));
+    const provider = await screen.findByRole('region', { name: 'CLIProxyAPI' });
     await waitFor(() => { expect(screen.queryByRole('region', { name: 'Features' })).toBeNull(); });
-    expect(container.querySelector('[data-zone="body"]')?.contains(providers)).toBe(true);
+    expect(container.querySelector('[data-zone="body"]')?.contains(provider)).toBe(true);
   });
 
   test('a provider with every model offline says so', async () => {
@@ -422,7 +417,7 @@ describe('Text models view', () => {
     expect(within(row).getByText('available').parentElement?.getAttribute('data-status')).toBe('available');
     expect(within(section).getByText('offline').parentElement?.getAttribute('data-status')).toBe('offline');
     const toggle = within(row).getByRole('switch', { name: 'Use Kimi K3' });
-    expect(toggle.hasAttribute('disabled')).toBe(false);
+    expect(toggle.getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(toggle);
     await waitFor(() => { expect(calls.some((call) => call.method === 'PATCH' && call.url.endsWith('/models/m-kimi'))).toBe(true); });
   });
@@ -484,204 +479,134 @@ describe('admin writes refresh the admin view and the user picker', () => {
   });
 });
 
-describe('Text models tabs', () => {
-  test('an admin sees Shared setup, Your picks and Providers in order, each controlling a labelled panel', async () => {
-    renderView({ tab: null, models: LISTED });
-    const tablist = await screen.findByRole('tablist', { name: 'Text models sections' });
-    const tabs = within(tablist).getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Shared setup', 'Your picks', 'Providers']);
-    // The strip sits in the header's action slot, as in the Prompt Library.
-    expect(document.querySelector('[data-zone="head"]')?.contains(tablist)).toBe(true);
-    for (const tab of tabs) {
-      const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '');
-      expect(panel?.getAttribute('role')).toBe('tabpanel');
-      expect(panel?.getAttribute('aria-labelledby')).toBe(tab.id);
-    }
-    expect(screen.getByRole('tabpanel', { name: 'Shared setup' })).toBeTruthy();
+describe('Settings sections', () => {
+  test('an admin sees their own sections, then the ones that change text models for everyone', async () => {
+    renderView({ section: 'image-models', models: LISTED });
+    await screen.findByRole('button', { name: 'Providers' });
+    const list = screen.getByRole('navigation', { name: 'Settings sections' });
+    const own = within(list).getByRole('group', { name: 'For you' });
+    expect(within(own).getAllByRole('button').map((row) => row.textContent)).toEqual(['Image models', 'Text models', 'Appearance']);
+    const everyone = within(list).getByRole('group', { name: 'Text models for everyone' });
+    expect(within(everyone).getAllByRole('button').map((row) => row.textContent)).toEqual(['Shared setup', 'Providers']);
+    expect(isCurrent('Image models')).toBe(true);
+    expect(list.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 
-  test('arrow keys rove the tabs; only the selected tab is in the tab order', async () => {
-    renderView({ tab: null, models: LISTED });
-    const tablist = await screen.findByRole('tablist');
-    const [shared, picks, providers] = within(tablist).getAllByRole('tab');
-    if (!shared || !picks || !providers) throw new Error('missing tabs');
-    expect(shared.getAttribute('aria-selected')).toBe('true');
-    expect([shared.tabIndex, picks.tabIndex, providers.tabIndex]).toEqual([0, -1, -1]);
-    shared.focus();
-    // Focus moves once the target is reachable (runWhenReachable).
-    fireEvent.keyDown(shared, { key: 'ArrowRight' });
-    await waitFor(() => { expect(document.activeElement === picks).toBe(true); });
-    expect([shared.tabIndex, picks.tabIndex, providers.tabIndex]).toEqual([-1, 0, -1]);
-    fireEvent.keyDown(picks, { key: 'ArrowRight' });
-    await waitFor(() => { expect(document.activeElement === providers).toBe(true); });
-    fireEvent.keyDown(providers, { key: 'ArrowLeft' });
-    await waitFor(() => { expect(document.activeElement === picks).toBe(true); });
-    // Roving moves focus only; selection follows a press.
-    expect(shared.getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(picks);
-    expect(picks.getAttribute('aria-selected')).toBe('true');
-    expect(await screen.findByRole('tabpanel', { name: 'Your picks' })).toBeTruthy();
+  test('a press switches the section, keeps focus on its row and starts the column at the top', async () => {
+    const { container } = renderView({ section: 'text-models', models: LISTED });
+    expect(await screen.findByRole('region', { name: 'Your picks' })).toBeTruthy();
+    const body = container.querySelector('[data-zone="body"]');
+    const appearance = sectionButton('Appearance');
+    appearance.focus();
+    fireEvent.click(appearance);
+    expect(await screen.findByRole('radiogroup', { name: 'Theme' })).toBeTruthy();
+    expect(isCurrent('Appearance')).toBe(true);
+    expect(isCurrent('Text models')).toBe(false);
+    expect(document.activeElement === sectionButton('Appearance')).toBe(true);
+    expect(container.querySelector('[data-zone="body"]') === body).toBe(false);
+    await waitFor(() => { expect(screen.queryByRole('region', { name: 'Your picks' })).toBeNull(); });
   });
 
-  test('with no choice this session an admin lands on Providers while there is no provider, else Shared setup', async () => {
-    renderView({ tab: null, providers: [] });
-    const tab = await screen.findByRole('tab', { name: 'Providers' });
-    expect(tab.getAttribute('aria-selected')).toBe('true');
-    cleanup();
-
-    renderView({ tab: null, models: LISTED });
-    expect((await screen.findByRole('tab', { name: 'Shared setup' })).getAttribute('aria-selected')).toBe('true');
-    expect(useAtelierStore.getState().textModelsTab).toBeNull();
-  });
-
-  test('connecting the first provider keeps the admin on the Providers tab they landed on', async () => {
-    const { client } = renderView({ tab: null, providers: [] });
-    expect((await screen.findByRole('tab', { name: 'Providers' })).getAttribute('aria-selected')).toBe('true');
-
-    act(() => { client.setQueryData(textAdminKeys.providers(), { providers: PROVIDERS }); });
-    await screen.findByRole('button', { name: 'Add provider' });
-    expect(screen.getByRole('tab', { name: 'Providers' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tab', { name: 'Shared setup' }).getAttribute('aria-selected')).toBe('false');
-    // Still the view's default, not a choice the session has to remember.
-    expect(useAtelierStore.getState().textModelsTab).toBeNull();
-  });
-
-  test('the chosen tab survives leaving and re-entering the view', async () => {
-    const { unmount } = renderView({ tab: null, models: LISTED });
-    fireEvent.click(await screen.findByRole('tab', { name: 'Your picks' }));
-    expect(useAtelierStore.getState().textModelsTab).toBe('picks');
-    unmount();
-
-    render(<TextModels onBack={() => undefined} />, { wrapper: wrapper(newClient()) });
-    expect((await screen.findByRole('tab', { name: 'Your picks' })).getAttribute('aria-selected')).toBe('true');
-  });
-
-  test('"Set up text models" opens the view on the Providers tab with focus on the heading', async () => {
-    useAtelierStore.setState({ textModelsTab: 'shared' });
+  test('"Set up text models" opens Providers with focus on the heading', async () => {
     goToTextModels();
-    expect(useAtelierStore.getState().view).toEqual(APP_VIEW_TEXT_MODELS);
-    expect(useAtelierStore.getState().textModelsTab).toBe('providers');
-    installFetch({ models: LISTED });
-    render(<TextModels onBack={() => undefined} />, { wrapper: wrapper(newClient()) });
-    expect((await screen.findByRole('tab', { name: 'Providers' })).getAttribute('aria-selected')).toBe('true');
-    const heading = screen.getByRole('heading', { level: 2, name: 'Text models' });
+    expect(useAtelierStore.getState().view).toEqual(settingsView('providers'));
+    renderView({ models: LISTED });
+    await screen.findByRole('region', { name: 'CLIProxyAPI' });
+    expect(isCurrent('Providers')).toBe(true);
+    const heading = screen.getByRole('heading', { level: 2, name: 'Settings' });
     await waitFor(() => { expect(document.activeElement === heading).toBe(true); });
   });
 
-  test('a non-admin sees Your picks alone, with no tablist and no admin reads', async () => {
-    const { calls } = renderView({ tab: null, providers: 404, models: LISTED });
+  test('someone who is not a text admin sees only their own sections, unnamed, and no admin reads', async () => {
+    const { calls } = renderView({ section: 'text-models', providers: 404, models: LISTED });
     expect(await screen.findByRole('region', { name: 'Your picks' })).toBeTruthy();
-    expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByRole('tab')).toBeNull();
+    const list = screen.getByRole('navigation', { name: 'Settings sections' });
+    expect(within(list).getAllByRole('button').map((row) => row.textContent)).toEqual(['Image models', 'Text models', 'Appearance']);
+    expect(within(list).queryByText('For you')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add provider' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 2, name: 'Text models' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Back to Unsorted' })).toBeTruthy();
     expect(calls.some((call) => call.url.includes('/api/text-routing'))).toBe(false);
   });
 
-  test('a pending admin probe shows the loading state', async () => {
-    renderView({ tab: null, providers: 'pending', models: LISTED });
-    expect(await screen.findByText('Loading text models…')).toBeTruthy();
-    expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Your picks' })).toBeNull();
+  test('a pending admin probe holds back only the sections for everyone', async () => {
+    renderView({ section: 'text-models', providers: 'pending', models: LISTED });
+    expect(await screen.findByRole('region', { name: 'Your picks' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Providers' })).toBeNull();
+    cleanup();
+
+    renderView({ section: 'text-models', providers: 'pending', models: [] });
+    expect(await screen.findByText('Loading settings')).toBeTruthy();
+    expect(screen.queryByText('Ask your admin to connect a text model.')).toBeNull();
+    cleanup();
+
+    renderView({ section: 'providers', providers: 'pending', models: LISTED });
+    expect(await screen.findByText('Loading settings')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Providers' })).toBeNull();
   });
 
-  test('a failed admin probe (not a 404) shows the error state with Retry', async () => {
-    renderView({ tab: null, providers: 'error', models: LISTED });
+  test('a failed admin probe (not a 404) shows the error with Retry in the section it blocks', async () => {
+    renderView({ section: 'shared-setup', providers: 'error', models: LISTED });
     expect(await screen.findByText('Couldn’t load the text models.')).toBeTruthy();
-    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(isCurrent('Shared setup')).toBe(true);
     installFetch({ models: LISTED });
     fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
-    expect(await screen.findByRole('tablist', { name: 'Text models sections' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Features' })).toBeTruthy();
+    cleanup();
+
+    renderView({ section: 'text-models', providers: 'error', models: LISTED });
+    expect(await screen.findByRole('region', { name: 'Your picks' })).toBeTruthy();
+    expect(screen.queryByText('Couldn’t load the text models.')).toBeNull();
+    // Their own sections work; the missing ones are explained and can be asked for again.
+    expect((await screen.findByRole('status')).textContent).toContain('Couldn’t check whether you have admin settings.');
+    installFetch({ models: LISTED });
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('button', { name: 'Providers' })).toBeTruthy();
+    expect(screen.queryByText(/Couldn’t check whether/)).toBeNull();
+    cleanup();
+
+    // Without a model, nobody is told to ask an admin before that is known.
+    renderView({ section: 'text-models', providers: 'error', models: [] });
+    expect(await screen.findByText('Couldn’t load the text models.')).toBeTruthy();
+    expect(screen.queryByText('Ask your admin to connect a text model.')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
   });
 
-  test('zero listed models: a non-admin reads the ask-your-admin empty state', async () => {
-    renderView({ tab: null, providers: 404, models: [] });
+  test('zero listed models: someone who is not an admin reads whom to ask', async () => {
+    renderView({ section: 'text-models', providers: 404, models: [] });
     expect(await screen.findByRole('heading', { name: 'No text model yet' })).toBeTruthy();
     expect(screen.getByText('Ask your admin to connect a text model.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Go to Providers' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Text model for / })).toBeNull();
   });
 
-  for (const tab of ['shared', 'picks'] as const) {
-    test(`zero listed models: an admin on ${tab === 'shared' ? 'Shared setup' : 'Your picks'} is pointed to Providers`, async () => {
-      renderView({ tab, models: [] });
-      const panel = await screen.findByRole('tabpanel', { name: tab === 'shared' ? 'Shared setup' : 'Your picks' });
-      expect(await within(panel).findByRole('heading', { name: 'No text model yet' })).toBeTruthy();
-      expect(within(panel).getByText('Add a provider and its models under Providers.')).toBeTruthy();
+  for (const section of ['shared-setup', 'text-models'] as const) {
+    test(`zero listed models: an admin on ${section} is pointed to Providers`, async () => {
+      renderView({ section, models: [] });
+      expect(await screen.findByRole('heading', { name: 'No text model yet' })).toBeTruthy();
+      expect(await screen.findByText('Add a provider and its models under Providers.')).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Features' })).toBeNull();
       expect(screen.queryByRole('region', { name: 'Your picks' })).toBeNull();
-      expect(screen.getByRole('tablist')).toBeTruthy();
-      fireEvent.click(within(panel).getByRole('button', { name: 'Go to Providers' }));
-      expect(screen.getByRole('tab', { name: 'Providers' }).getAttribute('aria-selected')).toBe('true');
-      const providers = await screen.findByRole('tabpanel', { name: 'Providers' });
-      expect(await within(providers).findByRole('region', { name: 'CLIProxyAPI' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Go to Providers' }));
+      expect(isCurrent('Providers')).toBe(true);
+      expect(await screen.findByRole('region', { name: 'CLIProxyAPI' })).toBeTruthy();
     });
   }
 
   test('a failed routing read stays inside Shared setup; Providers stays usable', async () => {
-    renderView({ tab: 'shared', routing: 'error', models: LISTED });
-    const shared = await screen.findByRole('tabpanel', { name: 'Shared setup' });
-    expect(await within(shared).findByText('Couldn’t load the routing settings.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Providers' }));
-    const providers = await screen.findByRole('tabpanel', { name: 'Providers' });
-    const kimi = await within(providers).findByRole('listitem', { name: 'Kimi K3' });
-    expect(within(kimi).getByRole('switch', { name: 'Use Kimi K3' }).hasAttribute('disabled')).toBe(false);
-    expect(within(providers).getByRole('button', { name: 'Add provider' })).toBeTruthy();
+    renderView({ section: 'shared-setup', routing: 'error', models: LISTED });
+    expect(await screen.findByText('Couldn’t load the routing settings.')).toBeTruthy();
+    fireEvent.click(sectionButton('Providers'));
+    const kimi = await screen.findByRole('listitem', { name: 'Kimi K3' });
+    expect(within(kimi).getByRole('switch', { name: 'Use Kimi K3' }).getAttribute('aria-disabled')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add provider' })).toBeTruthy();
   });
 
-  test('a failed providers refetch keeps the tabs and Your picks', async () => {
-    const { client } = renderView({ tab: 'picks', models: LISTED });
-    expect(await screen.findByRole('region', { name: 'Your picks' })).toBeTruthy();
+  test('a failed providers refetch keeps the sections for everyone', async () => {
+    const { client } = renderView({ section: 'text-models', models: LISTED });
+    await screen.findByRole('button', { name: 'Providers' });
     installFetch({ providers: 'error', models: LISTED });
     await client.refetchQueries({ queryKey: textAdminKeys.providers() });
     await waitFor(() => { expect(client.getQueryState(textAdminKeys.providers())?.status).toBe('error'); });
-    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(sectionButton('Providers')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Your picks' })).toBeTruthy();
-    expect(screen.queryByText('Couldn’t load the text models.')).toBeNull();
-  });
-});
-
-describe('Text models sidebar entry', () => {
-  function entry(options: Parameters<typeof installFetch>[0], client = newClient()) {
-    installFetch(options);
-    return { ...renderHook(() => useTextModelsEntry(), { wrapper: wrapper(client) }), client };
-  }
-
-  test('an admin always sees it, even with zero listed models', async () => {
-    const { result } = entry({ models: [] });
-    await waitFor(() => { expect(result.current).toBe(true); });
-  });
-
-  test('a non-admin sees it once a model is listed', async () => {
-    const { result } = entry({ providers: 404, models: LISTED });
-    await waitFor(() => { expect(result.current).toBe(true); });
-  });
-
-  test('a non-admin with zero listed models does not', async () => {
-    const { result, client } = entry({ providers: 404, models: [] });
-    await waitFor(() => { expect(client.getQueryState(textModelKeys.all())?.status).toBe('success'); });
-    await waitFor(() => { expect(client.getQueryState(textAdminKeys.providers())?.status).toBe('error'); });
-    expect(result.current).toBe(false);
-  });
-
-  test('a non-admin does not while the read is pending or has never succeeded', async () => {
-    const pending = entry({ providers: 404, models: 'pending' });
-    await waitFor(() => { expect(pending.client.getQueryState(textAdminKeys.providers())?.status).toBe('error'); });
-    expect(pending.result.current).toBe(false);
-    pending.unmount();
-
-    const failed = entry({ providers: 404, models: 'error' });
-    await waitFor(() => { expect(failed.client.getQueryState(textModelKeys.all())?.status).toBe('error'); });
-    expect(failed.result.current).toBe(false);
-  });
-
-  test('a failed refetch keeps the last successful answer', async () => {
-    const { result, client } = entry({ providers: 404, models: LISTED });
-    await waitFor(() => { expect(result.current).toBe(true); });
-    installFetch({ providers: 404, models: 'error' });
-    await client.refetchQueries({ queryKey: textModelKeys.all() });
-    await waitFor(() => { expect(client.getQueryState(textModelKeys.all())?.status).toBe('error'); });
-    expect(result.current).toBe(true);
   });
 });

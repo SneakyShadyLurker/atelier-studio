@@ -42,7 +42,7 @@ export interface TextModelFailureBody {
 
 const FAILURES: Readonly<Record<TextResolveFailure, TextModelFailureBody>> = {
   'not-configured': {
-    error: 'No text model is set up. An admin can add one under Text models.',
+    error: 'No text model is set up. An admin can add one in Settings, under Providers.',
     code: 'TEXT_MODEL_NOT_CONFIGURED',
   },
   'no-vision-model': {
@@ -50,7 +50,7 @@ const FAILURES: Readonly<Record<TextResolveFailure, TextModelFailureBody>> = {
     code: 'TEXT_MODEL_NO_VISION',
   },
   'pin-unavailable': {
-    error: 'The text model set for this image model is turned off or unavailable. Ask an admin to check Text models.',
+    error: 'The text model set for this image model is turned off or unavailable. Ask an admin to check Shared setup in Settings.',
     code: 'TEXT_MODEL_UNAVAILABLE',
   },
 };

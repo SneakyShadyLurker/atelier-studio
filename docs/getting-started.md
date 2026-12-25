@@ -63,7 +63,7 @@ chmod 600 api/.env
 ```
 
 `PROMPT_LIBRARY_USERS` and `TEXT_PROVIDER_ADMINS` give the local user `alice`
-the Prompt Library and the Text models view. Leave CLIProxyAPI, ComfyUI and
+the Prompt Library and the admin sections of Settings. Leave CLIProxyAPI, ComfyUI and
 `STORAGE_ROOT_RECIPIENT` unset for now. Use a fresh data directory, separate
 from any production data.
 
@@ -137,8 +137,8 @@ The result is a **32 × 32 solid-colour PNG**, regardless of the prompt. That
 checks the app, API, identity forwarding, storage and download path. It is not
 an AI-generated picture. Enhance and the other text actions answer "No text
 model is set up" until you [connect a text model](connect-a-text-model.md).
-Because `alice` is a text-model admin, **Text models** appears in the sidebar
-below **Prompt Library**.
+Because `alice` is a text-model admin, **Settings** has a **Providers**
+section to do that in.
 
 Continue with [Using Atelier](user-guide.md) for the normal workflow.
 
@@ -167,7 +167,7 @@ do not need every provider.
 | Google Gemini, with your own key | A Google AI Studio key with access and quota for a supported image model | Server BYOK encryption key, then your Google key in the app |
 | GPT Image through an upstream proxy | A service supporting Atelier's GPT image adapter and model ID, plus an OpenRouter key for the GPT input check | `CLIPROXY_BASE_URL`, `CLIPROXY_TOKEN`, `OPENROUTER_API_KEY` |
 | Local ComfyUI | GPU host, required weights and the included authenticated worker | Worker URL, token, certificate and `LOCAL_MODELS_USERS` |
-| Any text model, for Enhance, AI fill, Brainstorm and the other text features | A local Ollama or LM Studio, or a key for OpenAI, Anthropic, OpenRouter or another OpenAI-compatible service | `TEXT_PROVIDER_ADMINS`, then the provider in the app's Text models view. See [Connect a text model](connect-a-text-model.md) |
+| Any text model, for Enhance, AI fill, Brainstorm and the other text features | A local Ollama or LM Studio, or a key for OpenAI, Anthropic, OpenRouter or another OpenAI-compatible service | `TEXT_PROVIDER_ADMINS`, then the provider in the app's Settings, under **Providers**. See [Connect a text model](connect-a-text-model.md) |
 
 ### Google Gemini
 
@@ -176,8 +176,8 @@ do not need every provider.
    stored provider keys; it is separate from your Google API key.
 2. Restart the API.
 3. Obtain your Google key from [Google AI Studio](https://aistudio.google.com/apikey).
-4. Open **API keys** at the bottom of Atelier's sidebar, enter the Google key
-   and save it. The server verifies it before saving.
+4. In Atelier, open **Settings → Image models**, choose **Add key**, enter the
+   Google key and save it. The server verifies it before saving.
 5. Choose a Gemini image model and generate a single image to check access.
 
 The Google key belongs to the current user. Direct Gemini image generation does

@@ -36,7 +36,7 @@ import { PromptDraftProvider } from './components/PromptManager/draftStore';
 import { LazyFallback } from './components/LazyFallback';
 import { I } from './components/icons/I';
 import { usePromptLibrary } from './hooks/usePromptLibrary';
-import { useTextModelsEntry } from './hooks/useTextModelsAccess';
+import { useTextAdminState } from './hooks/useTextAdminState';
 import { useArchiveQuery } from './hooks/useArchiveQuery';
 import { useClearAll, clearAllConfirmCopy } from './hooks/useClearAll';
 import { useCollections } from './hooks/useCollections';
@@ -77,8 +77,10 @@ import {
   APP_VIEW_UNSORTED,
   useAtelierStore,
   appViewEquals,
+  settingsView,
   type AppView,
   type Count,
+  type SettingsSection,
 } from './store/atelier';
 import styles from './App.module.css';
 
@@ -128,7 +130,7 @@ const VIEW_ENTER: Record<ViewNavDirection, string> = {
 
 const Archive = lazy(() => import('./components/Archive'));
 const PromptManager = lazy(() => import('./components/PromptManager'));
-const TextModels = lazy(() => import('./components/TextModels'));
+const Settings = lazy(() => import('./components/Settings'));
 const LazyByokDialog = lazy(() =>
   import('./components/ByokDialog').then((m) => ({ default: m.ByokDialog })),
 );
@@ -202,8 +204,7 @@ function AppContent() {
   const hamburgerRef = useRef<HTMLButtonElement | null>(null);
   const promptLibrary = usePromptLibrary();
   const promptsEnabled = promptLibrary.enabled;
-  const textModelsEnabled = useTextModelsEntry();
-  useUrlState(promptLibrary.gated);
+  useUrlState(promptLibrary.gated, useTextAdminState() === 'no');
   // Only subscribe to the low-churn Composer settings AppContent actually
   // derives from. Typing prompt / motionPrompt / storyOutline / brainstormBrief
   // or editing refImages / rollQueue never re-renders AppContent.
@@ -223,7 +224,10 @@ function AppContent() {
   // The store and URL own navigation. React defers only its rendering snapshot;
   // startTransition cannot make an external-store mutation nonblocking.
   const view = useDeferredValue(requestedView);
-  const isViewPending = view !== requestedView;
+  // A Settings section change stays inside the mounted view, which defers its
+  // own content: making the stage inert would drop focus from the pressed row.
+  const settingsSection = view.kind === 'settings' && requestedView.kind === 'settings' ? requestedView.section : null;
+  const isViewPending = view !== requestedView && settingsSection === null;
   // The deferred swap is a Transition, so the keyed <ViewTransition> around
   // the stage animates it. addTransitionType cannot reach a deferred value,
   // so the direction comes from the previous rendered stage, adjusted during
@@ -372,7 +376,7 @@ function AppContent() {
   const permanentDelete = usePermanentDelete();
   const purgeArchive = usePurgeArchive();
   const download = useDownload();
-  const { theme, toggle: toggleTheme } = useTheme();
+  const { mode: themeMode, theme, setMode: setThemeMode, toggle: toggleTheme } = useTheme();
   const { collapsed: sidebarCollapsed, toggle: toggleSidebarCollapsed } = useSidebarCollapsed();
   const isPhone = useIsPhone();
   const archiveViewActive = view.kind === 'archive';
@@ -561,6 +565,7 @@ function AppContent() {
     if (isPhone) setSidebarOpen(false);
   }, [setView, isPhone, setSidebarOpen]);
   const onManagedViewBack = useCallback(() => { selectView(APP_VIEW_UNSORTED); }, [selectView]);
+  const selectSettingsSection = useCallback((section: SettingsSection) => { selectView(settingsView(section)); }, [selectView]);
   const onArchiveRestore = useCallback((tileId: string) => restoreMutateAsync(tileId), [restoreMutateAsync]);
   const onArchivePermanentDelete = useCallback((tileId: string) => permanentDeleteMutateAsync(tileId), [permanentDeleteMutateAsync]);
   const onArchivePurgeAll = useCallback(() => { setConfirmOpen(true); }, []);
@@ -816,7 +821,6 @@ function AppContent() {
         historyQ={debouncedQ}
         archivedCount={archivedCount}
         promptsEnabled={promptsEnabled}
-        textModelsEnabled={textModelsEnabled}
         theme={theme}
         error={historyError}
         historyReadOnly={isFeedStale || isViewPending}
@@ -890,9 +894,9 @@ function AppContent() {
             <ErrorBoundary fallback={viewErrorFallback}>
                 <PromptManager onBack={onManagedViewBack} />
             </ErrorBoundary>
-          ) : view.kind === 'text-models' ? (
+          ) : view.kind === 'settings' ? (
             <ErrorBoundary fallback={viewErrorFallback}>
-              <TextModels onBack={onManagedViewBack} />
+              <Settings section={settingsSection ?? view.section} onSelectSection={selectSettingsSection} onBack={onManagedViewBack} themeMode={themeMode} onThemeMode={setThemeMode} />
             </ErrorBoundary>
           ) : (
             <>

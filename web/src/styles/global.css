@@ -151,8 +151,8 @@ html[data-input='pointer'] :focus-visible:not(input, textarea, select, [contente
   }
 }
 
-/* 14px top/bottom fade on scrolling lists (PromptPicker, PromptManager,
-   TextModels). */
+/* 14px top/bottom fade on scrolling lists (PromptPicker,
+   PromptManager). */
 :root {
   --scroll-fade-mask: linear-gradient(to bottom, transparent 0, black 14px, black calc(100% - 14px), transparent 100%);
   /* Chromium 158+ warns whenever its parser reads the old plural spelling as a

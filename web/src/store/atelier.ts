@@ -35,19 +35,33 @@ export type ArchiveScope =
   | { kind: 'pinned' }
   | { kind: 'collection'; id: string };
 
+/**
+ * Settings sections, in the order their list shows them. The last two change
+ * the text models for everyone and exist only for a text admin
+ * (`isSharedSettingsSection`).
+ */
+export const SETTINGS_SECTIONS = ['image-models', 'text-models', 'appearance', 'shared-setup', 'providers'] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+const DEFAULT_SETTINGS_SECTION: SettingsSection = 'image-models';
+
+export function isSharedSettingsSection(section: SettingsSection): boolean {
+  return section === 'shared-setup' || section === 'providers';
+}
+
 export type AppView =
   | { kind: 'archive'; scope: ArchiveScope }
   | { kind: 'pinned' }
   | { kind: 'unsorted' }
   | { kind: 'collection'; id: string }
   | { kind: 'prompts' }
-  | { kind: 'text-models' };
+  | { kind: 'settings'; section: SettingsSection };
 
 export const APP_VIEW_ARCHIVE: AppView = { kind: 'archive', scope: { kind: 'all' } };
 export const APP_VIEW_PINNED: AppView = { kind: 'pinned' };
 export const APP_VIEW_UNSORTED: AppView = { kind: 'unsorted' };
 export const APP_VIEW_PROMPTS: AppView = { kind: 'prompts' };
-export const APP_VIEW_TEXT_MODELS: AppView = { kind: 'text-models' };
+export const APP_VIEW_SETTINGS: AppView = { kind: 'settings', section: DEFAULT_SETTINGS_SECTION };
+export const settingsView = (section: SettingsSection): AppView => ({ kind: 'settings', section });
 export const collectionView = (id: string): AppView => ({ kind: 'collection', id });
 export const archiveUnsortedView: AppView = { kind: 'archive', scope: { kind: 'unsorted' } };
 export const archivePinnedView: AppView = { kind: 'archive', scope: { kind: 'pinned' } };
@@ -62,6 +76,7 @@ export function appViewEquals(a: AppView, b: AppView): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'collection') return b.kind === 'collection' && a.id === b.id;
   if (a.kind === 'archive') return b.kind === 'archive' && archiveScopeEquals(a.scope, b.scope);
+  if (a.kind === 'settings') return b.kind === 'settings' && a.section === b.section;
   return true;
 }
 
@@ -207,10 +222,7 @@ export interface ReplaceRefImageResult {
   evicted: readonly RefImageDraft[];
 }
 
-export type PromptManagerTab = 'templates' | 'lists' | 'dimensions' | 'settings';
-
-/** Text models tabs a text admin sees; everyone else sees Your picks alone. */
-export type TextModelsTab = 'shared' | 'picks' | 'providers';
+export type PromptManagerTab = 'templates' | 'lists' | 'dimensions';
 
 export interface PromptPickerDraft {
   templateId: string | null;
@@ -357,9 +369,6 @@ interface SaveTemplateSlice {
 interface PromptLibraryUiSlice {
   promptManagerTab: PromptManagerTab;
   setPromptManagerTab: (tab: PromptManagerTab) => void;
-  /** null until a tab is chosen this session; the view then picks its default. */
-  textModelsTab: TextModelsTab | null;
-  setTextModelsTab: (tab: TextModelsTab) => void;
   promptPickerDraft: PromptPickerDraft;
   setPickerTemplate: (templateId: string | null) => void;
   setPickerPin: (listId: string, optionId: string) => void;
@@ -379,6 +388,8 @@ interface PromptLibraryUiSlice {
 interface ViewSlice {
   view: AppView;
   q: string;
+  /** The section last shown this session; the rail's Settings row returns to it. */
+  settingsSection: SettingsSection;
   setView: (view: AppView) => void;
   /** URL-driven navigation: sets view and q together, resetting view-scoped
    *  state (as setView does) only when the view actually changes. */
@@ -809,8 +820,6 @@ const createSaveTemplateSlice: StateCreator<AtelierState, [], [], SaveTemplateSl
 const createPromptLibraryUiSlice: StateCreator<AtelierState, [], [], PromptLibraryUiSlice> = (set) => ({
   promptManagerTab: 'templates',
   setPromptManagerTab: (tab) => { set({ promptManagerTab: tab }); },
-  textModelsTab: null,
-  setTextModelsTab: (tab) => { set({ textModelsTab: tab }); },
   promptPickerDraft: initialPromptPickerDraft,
   setPickerTemplate: (templateId) => {
     set((state) => {
@@ -886,12 +895,14 @@ function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierSta
     composerMinimized: false,
     activeBatchId: view.kind === 'archive' ? null : state.activeBatchId,
     followAnchorId: view.kind === 'archive' ? null : state.followAnchorId,
+    settingsSection: view.kind === 'settings' ? view.section : state.settingsSection,
   };
 }
 
 const createViewSlice: StateCreator<AtelierState, [], [], ViewSlice> = (set) => ({
   view: APP_VIEW_UNSORTED,
   q: '',
+  settingsSection: DEFAULT_SETTINGS_SECTION,
   setView: (view) => {
     set((state) => ({ view, ...viewChangeReset(state, view) }));
   },

@@ -12,7 +12,7 @@ import { usePromptImageContext } from '../../hooks/usePromptImageContext';
 import { useTaskModelChoice } from '../../hooks/useTaskModelChoice';
 import { useTextModelGate } from '../../hooks/useTextModelGate';
 import { runWhenReachable } from '../../lib/focus';
-import { goToTextModels } from '../../lib/textModelsNav';
+import { goToTextModels } from '../../lib/settingsNav';
 import { I } from '../icons/I';
 import { Disclosure } from '../Disclosure';
 import { Meta } from '../Meta';

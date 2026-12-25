@@ -2,18 +2,13 @@ import type { ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import type { AdminModel, TextModelStatus, TextModelUsage } from '@atelier/shared';
 import { TEXT_REASONING_EFFORT_LABELS, TEXT_TASK_LABELS } from '@atelier/shared';
+import { joinWords } from '../../lib/joinWords';
 import { I } from '../icons/I';
 import OverflowMenu, { type OverflowMenuGroup } from '../OverflowMenu';
 import { Switch } from '../Switch';
 import styles from './index.module.css';
 
 export type ModelAction = 'edit' | 'test' | 'remove';
-
-/** "A", "A and B", "A, B, and C". */
-export function joinWords(parts: readonly string[]): string {
-  if (parts.length <= 2) return parts.join(' and ');
-  return `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1) ?? ''}`;
-}
 
 /** What depends on a model (or on several, merged), as phrases for the confirmations. */
 export function usagePhrases(usage: TextModelUsage, imageLabel: (id: string) => string): string[] {
@@ -144,7 +139,7 @@ export default function ModelRow({ model, checking, toggling, imageLabel, onTogg
           checked={model.enabled}
           ariaLabel={`Use ${model.displayName}`}
           tip={model.enabled ? 'On' : 'Off'}
-          disabled={toggling}
+          busy={toggling}
           onChange={onToggle}
         />
         <button

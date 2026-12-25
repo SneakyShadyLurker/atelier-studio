@@ -13,7 +13,7 @@ import {
   pendingStoryPollDecision,
 } from './history';
 import { ApiError } from './client';
-import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS, holdUploadsForUndo, initialAtelierState, useAtelierStore } from '../store/atelier';
+import { APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_SETTINGS, holdUploadsForUndo, initialAtelierState, useAtelierStore } from '../store/atelier';
 import { permanentDelete, purgeArchive } from './archive';
 
 // Minimal tile fixtures — only fields required by TileBase / the discriminant
@@ -510,7 +510,7 @@ describe('thread deletes send large hold sets as a JSON body', () => {
   test('archive all rejects a view without a feed before any request', () => {
     const send = mock(() => new Response(null, { status: 204 }));
     globalThis.fetch = send as unknown as typeof fetch;
-    for (const view of [APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_TEXT_MODELS]) {
+    for (const view of [APP_VIEW_ARCHIVE, APP_VIEW_PROMPTS, APP_VIEW_SETTINGS]) {
       expect(() => clearHistory(view)).toThrow(TypeError);
     }
     expect(send).not.toHaveBeenCalled();

@@ -343,7 +343,7 @@ describe('YourPicks reasoning effort', () => {
   test('a fixed-effort model shows text instead of an effort control', async () => {
     renderPanel(settings({ 'list-draft': { pick: 'scout', effectiveModelId: 'scout', pickState: 'active' } }));
 
-    expect(await screen.findByText('Effort fixed by the model')).toBeTruthy();
+    expect(await screen.findByText('Fixed effort')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Reasoning effort for List drafts/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Reasoning effort for / })).toBeNull();
     expect(document.querySelectorAll('button[aria-label^="Reasoning effort for "]')).toHaveLength(TEXT_USER_TASKS.length - 1);

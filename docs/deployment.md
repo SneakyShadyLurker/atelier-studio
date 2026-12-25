@@ -105,7 +105,7 @@ secret store, and do not paste them into an issue or commit them.
 | `TRUSTED_PROXY_KEY` | The generated base64 value; the same value goes into the proxy configuration |
 | `BYOK_ENCRYPTION_KEY` | The generated 64-character hex value; required in production even if you do not use Gemini. It also encrypts the API keys of text providers |
 | `STORAGE_ROOT_RECIPIENT` | The public recipient generated in step 5; leave its placeholder only until then |
-| `TEXT_PROVIDER_ADMINS` | Comma-separated signed-in usernames who manage text providers, models and routing in the Text models view; empty means nobody |
+| `TEXT_PROVIDER_ADMINS` | Comma-separated signed-in usernames who manage text providers, models and routing in the app's Settings; empty means nobody |
 | `CLIPROXY_BASE_URL` / `CLIPROXY_TOKEN` | Optional, and used only for GPT Image: your upstream's bare origin and an accepted API token. Set both or neither |
 | `OPENROUTER_API_KEY` | Your OpenRouter key if you use GPT Image or text models with "Screen requests first"; without it those requests are refused |
 
@@ -407,7 +407,7 @@ sqlite3 -readonly /srv/atelier/atelier.sqlite \
 and the API keys of text providers at rest with AES-256-GCM. Preserve it across
 updates and restores. Changing an existing key without re-encrypting its stored
 data makes those keys unreadable. Text-provider keys are recovered by an admin
-choosing **Replace key** under **Edit provider** in the Text models view.
+choosing **Replace key** under **Edit provider** in Settings → Providers.
 
 ### BYOK master-key loss
 
@@ -455,7 +455,7 @@ v57 is recorded, a v56 image refuses the database, so retain a forward-fix path
 instead of relying on the previous image alone.
 
 Schema v58 replaces the fixed text backends with text providers and models
-managed in the app's Text models view. **Upgrade note:** the `CLIPROXY_TEXT_MODEL_*` variables are removed in schema 58, and the migration reads them once on the first boot after upgrading. Keep your existing `CLIPROXY_*` values set for that boot so the migration can move your text models, and your users' saved picks, into a provider named CLIProxyAPI. The retired Gemini backend is not moved, and its picks are dropped. Afterwards manage them in the Text models view and delete those per-model variables, which only cause a boot warning from then on. The text reply caps were renamed too: `CLIPROXY_TEXT_MAX_RESPONSE_BYTES` is now `TEXT_MAX_RESPONSE_BYTES` and `CLIPROXY_TEXT_INFER_MAX_RESPONSE_BYTES` is now `TEXT_INFER_MAX_RESPONSE_BYTES`. The old names keep working while the new ones are unset, with a warning at boot.
+managed in the app, in Settings → Providers. **Upgrade note:** the `CLIPROXY_TEXT_MODEL_*` variables are removed in schema 58, and the migration reads them once on the first boot after upgrading. Keep your existing `CLIPROXY_*` values set for that boot so the migration can move your text models, and your users' saved picks, into a provider named CLIProxyAPI. The retired Gemini backend is not moved, and its picks are dropped. Afterwards manage them in Settings → Providers and delete those per-model variables, which only cause a boot warning from then on. The text reply caps were renamed too: `CLIPROXY_TEXT_MAX_RESPONSE_BYTES` is now `TEXT_MAX_RESPONSE_BYTES` and `CLIPROXY_TEXT_INFER_MAX_RESPONSE_BYTES` is now `TEXT_INFER_MAX_RESPONSE_BYTES`. The old names keep working while the new ones are unset, with a warning at boot.
 
 Without `CLIPROXY_BASE_URL` and `CLIPROXY_TOKEN` on that boot nothing is moved,
 and saved text-model picks are dropped. The moved provider reads its key from
@@ -475,7 +475,7 @@ Schema v61 adds the nullable `downscale` column to `user_model_resolution` for t
 
 Schema v62 adds `screen_policy` (`full` or `minors`, default `full`) to `text_models`; existing rows get `full`, so screening is unchanged until an admin picks **Block minors only**. Once v62 is recorded, a v61 image refuses the database.
 
-Schema v63 adds the nullable `effort` column to `text_defaults` and `image_model_writers`, the shared reasoning effort of the default model, feature assignments and prompt writers. Existing rows get no effort, so every call keeps its model's default effort until an admin sets one under **Text models → Shared setup**. Once v63 is recorded, a v62 image refuses the database.
+Schema v63 adds the nullable `effort` column to `text_defaults` and `image_model_writers`, the shared reasoning effort of the default model, feature assignments and prompt writers. Existing rows get no effort, so every call keeps its model's default effort until an admin sets one under **Settings → Shared setup**. Once v63 is recorded, a v62 image refuses the database.
 
 Schema v64 adds `user_preferences`. Once v64 is recorded, a v63 image refuses the database.
 

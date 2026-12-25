@@ -308,7 +308,7 @@ export async function boot(): Promise<{
   if (staleTextModelVars.length > 0) {
     logger.warn(
       { event: 'legacy_text_model_env', vars: staleTextModelVars },
-      'CLIPROXY_TEXT_MODEL_* is no longer read; manage text models in the app (Text models view)',
+      'CLIPROXY_TEXT_MODEL_* is no longer read; manage text models in the app (Settings, Providers)',
     );
   }
   for (const { from, to } of renamedEnvVarsInUse(process.env)) {

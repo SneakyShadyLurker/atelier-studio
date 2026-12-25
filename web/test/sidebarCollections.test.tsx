@@ -229,16 +229,13 @@ describe('Sidebar Library rail', () => {
     expect(within(archiveLib).queryByRole('button', { name: /New collection/i })).toBeNull();
   });
 
-  test('opens BYOK settings from the sidebar footer gear', () => {
-    useAtelierStore.setState({ byokOpen: false });
+  test('the footer holds the readout and the theme shortcut only; keys live in Settings', () => {
     renderSidebar();
-
-    const settingsButton = screen.getByRole('button', { name: 'API keys' });
-    expect(settingsButton.getAttribute('data-tip')).toBe('API keys');
-    expect(settingsButton.getAttribute('data-tip-place')).toBe('above-end');
-
-    fireEvent.click(settingsButton);
-    expect(useAtelierStore.getState().byokOpen).toBe(true);
+    const footer = document.querySelector('footer');
+    if (!footer) throw new Error('sidebar footer not found');
+    expect(within(footer).queryByRole('button', { name: 'API keys' })).toBeNull();
+    expect(within(footer).queryAllByRole('button').every((button) => button.getAttribute('aria-label')?.endsWith('theme') === true)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
   });
 
   test('creates, renames, and deletes collections inline', async () => {

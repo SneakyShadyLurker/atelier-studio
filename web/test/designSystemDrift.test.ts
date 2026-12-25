@@ -479,7 +479,7 @@ describe('design system drift guards', () => {
       'web/src/components/Lightbox/Content.tsx',
       'web/src/components/Sidebar/index.tsx',
       'web/src/components/PromptManager/index.tsx',
-      'web/src/components/TextModels/index.tsx',
+      'web/src/components/Settings/index.tsx',
       'web/src/components/TextModels/YourPicks.tsx',
       'web/src/components/TextModels/ProviderForm.tsx',
       'web/src/components/TextModels/TestReport.tsx',
@@ -608,7 +608,7 @@ describe('design system drift guards', () => {
     for (const [path, selector] of [
       ['web/src/components/Sidebar/index.module.css', '.list'],
       ['web/src/components/Canvas/index.module.css', '.canvas'],
-      ['web/src/components/TextModels/index.module.css', '.body'],
+      ['web/src/components/Settings/index.module.css', '.body'],
     ] as const) {
       const css = stripCssComments(read(path));
       const rule = cssBlocks(css).find((block) => block.trimStart().startsWith(`${selector} {`)) ?? '';
@@ -675,7 +675,7 @@ describe('design system drift guards', () => {
       ['web/src/components/PromptManager/index.module.css', '.monoArea', 'control'],
       ['web/src/components/PromptManager/index.module.css', '.parentSelect', 'control'],
       ['web/src/components/PromptManager/index.module.css', '.inlineTitleInput', 'bare'],
-      ['web/src/components/PromptManager/SettingsPanel.module.css', '.stepsInput', 'control'],
+      ['web/src/components/Settings/ImageModels.module.css', '.stepsInput', 'control'],
       ['web/src/components/Sidebar/index.module.css', '.libNameInput', 'control'],
       ['web/src/components/Sidebar/index.module.css', '.searchInput', 'bare'],
     ] as const;

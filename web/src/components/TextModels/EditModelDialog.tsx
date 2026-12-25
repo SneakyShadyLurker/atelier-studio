@@ -17,6 +17,7 @@ import {
 } from '@atelier/shared';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useDeleteModel, useTestModel, useTextProviders, useUpdateModel } from '../../hooks/useTextProviders';
+import { joinWords } from '../../lib/joinWords';
 import { describeError } from '../../lib/errorCopy';
 import { useAtelierStore } from '../../store/atelier';
 import { RelativeTime } from '../Batch/RelativeTime';
@@ -24,7 +25,7 @@ import ConfirmDialog from '../ConfirmDialog';
 import { DialogShell } from '../DialogShell';
 import btn from '../../styles/buttons.module.css';
 import dialogStyles from '../../styles/dialog.module.css';
-import { joinWords, removeModelCopy } from './ModelRow';
+import { removeModelCopy } from './ModelRow';
 import { AdvancedSection, describedBy } from './ProviderForm';
 import TestReport, {
   CAPABILITY_LABEL,

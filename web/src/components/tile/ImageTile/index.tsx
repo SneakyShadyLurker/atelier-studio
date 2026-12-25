@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { textModelKeys } from '../../../api/textModels';
 import { useCachedMedia } from '../../../hooks/useCachedMedia';
-import { goToTextModels } from '../../../lib/textModelsNav';
+import { goToTextModels } from '../../../lib/settingsNav';
 import TextModelNote from '../../TextModelNote';
 import { I } from '../../icons/I';
 import ClipFrame from '../ClipFrame';

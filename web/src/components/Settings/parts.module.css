@@ -1,0 +1,169 @@
+/* The parts every Settings section is built from (parts.tsx). Panels are
+   sheets on the ground; rows inside separate by spacing, not hairlines. The
+   `settings` container is the content column's scroller (index.module.css). */
+
+.panel {
+  flex-shrink: 0;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-1);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 6px;
+}
+
+/* A panel that is only its head: the same space below as above. */
+.head[data-alone='true'] {
+  padding-bottom: 18px;
+}
+
+.headText {
+  min-width: 0;
+}
+
+.panelLabel {
+  composes: label from '../../styles/type.module.css';
+  margin: 0;
+}
+
+.head .panelLabel {
+  color: var(--ink);
+  font-size: var(--text-base);
+}
+
+.panelNote {
+  max-width: 72ch;
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.panelBody {
+  padding: 4px 20px 16px;
+}
+
+.group {
+  margin-top: 22px;
+}
+
+.group:first-child {
+  margin-top: 10px;
+}
+
+.groupLabel {
+  composes: label from '../../styles/type.module.css';
+  margin: 0 0 2px;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+}
+
+.main {
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.label {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.description,
+.note {
+  max-width: 70ch;
+  margin: 1px 0 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.note {
+  margin-top: 6px;
+}
+
+.controls {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-height: 30px;
+}
+
+/* Inline text action ("Reset", "Use the shared model"): underlined ink, no accent. */
+.textAction {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.textAction[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.textAction:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+/* A narrow content column (an open sidebar on a tablet-width window, a phone)
+   stacks a wide control group before the label is squeezed: the container
+   decides, not the viewport. */
+@container settings (width < 640px) {
+  .row[data-stack='true'] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}
+
+/* The text stays inline; the hit area reaches 44 px. */
+@media (hover: none), (any-pointer: coarse) {
+  .textAction {
+    z-index: 1;
+  }
+
+  .textAction::before {
+    content: '';
+    position: absolute;
+    inset: -14px -4px;
+  }
+}
+
+@media (width < 768px) {
+  .head {
+    padding: 14px 14px 6px;
+  }
+
+  .head[data-alone='true'] {
+    padding-bottom: 14px;
+  }
+
+  .panelBody {
+    padding: 4px 14px 10px;
+  }
+}

@@ -16,7 +16,9 @@ import { useAtelierStore } from '../../store/atelier';
 import { usePendingTaskPicks, useSetTaskPick, useTextModels } from '../../hooks/useTextModels';
 import { useRoutingSaving, useSetRoutingDefault, useSetRoutingWriter, useTextRouting } from '../../hooks/useTextProviders';
 import ChipSelect, { type ChipSelectOption } from '../Composer/ChipSelect';
-import { ChipText, FeatureGroup, FeaturePanel, FeatureRow } from './FeatureRow';
+import { SettingsGroup, SettingsPanel } from '../Settings/parts';
+import parts from '../Settings/parts.module.css';
+import { ChipText, FeatureRow } from './FeatureRow';
 import styles from './index.module.css';
 
 // Model ids are never empty, so '' stands for "Default model" / "No default" / "No writer".
@@ -28,8 +30,8 @@ const WRITER_MODES: readonly { readonly mode: TextWriterMode; readonly label: st
   { mode: 'prefer', label: 'Unless someone picked their own' },
 ];
 
-const FEATURES_NOTE = 'What each feature writes with for everyone. People can pick their own model under Your picks.';
-const IMAGE_MODELS_NOTE = 'Give an image model its own prompt writer. It writes every prompt made for that image model.';
+const FEATURES_NOTE = 'What each feature writes with for everyone. People can pick their own under Text models.';
+const WRITERS_NOTE = 'Give an image model its own prompt writer. It writes every prompt made for that image model.';
 
 // Enabled models grouped by provider; offline ones stay assignable (routing
 // falls back while they are down) but carry the hint.
@@ -67,7 +69,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
   const data = routing.data;
   if (data === undefined) {
     return (
-      <FeaturePanel
+      <SettingsPanel
         label="Features"
         note={routing.isError ? 'Couldn’t load the routing settings.' : 'Loading routing…'}
       />
@@ -170,7 +172,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
 
   return (
     <>
-      <FeaturePanel label="Features" note={FEATURES_NOTE}>
+      <SettingsPanel label="Features" note={FEATURES_NOTE}>
         <FeatureRow
           label="Default model"
           description={defaultNote}
@@ -190,7 +192,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
           effort={effortSlot('Default model', data.defaults.default, data.efforts.default, (next) => { saveDefaultEffort('default', next); })}
         />
         {TEXT_TASK_GROUPS.map((group) => (
-          <FeatureGroup key={group.id} label={group.label}>
+          <SettingsGroup key={group.id} label={group.label}>
             {group.tasks.map((task) => {
               const label = TEXT_TASK_LABELS[task];
               const assigned = data.defaults.byTask[task];
@@ -207,11 +209,11 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
                   label={label}
                   description={TEXT_TASK_DESCRIPTIONS[task]}
                   note={pickTask === undefined || own === undefined ? undefined : (
-                    <p className={styles.featureNote}>
+                    <p className={parts.note}>
                       {`Your own pick here is ${own}. `}
                       <button
                         type="button"
-                        className={styles.textAction}
+                        className={parts.textAction}
                         aria-disabled={ownPending ? true : undefined}
                         aria-busy={ownPending ? true : undefined}
                         onClick={() => { clearOwnPick(pickTask); }}
@@ -237,11 +239,11 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
                 />
               );
             })}
-          </FeatureGroup>
+          </SettingsGroup>
         ))}
-      </FeaturePanel>
+      </SettingsPanel>
 
-      <FeaturePanel label="Image models" note={IMAGE_MODELS_NOTE}>
+      <SettingsPanel label="Prompt writers" note={WRITERS_NOTE}>
         {data.imageModels.map((image) => {
           const writer = data.writers[image.id];
           const display = nameOf(writer?.modelId, NO_WRITER_LABEL);
@@ -280,7 +282,7 @@ export default function SharedSetup({ providers }: SharedSetupProps) {
             />
           );
         })}
-      </FeaturePanel>
+      </SettingsPanel>
     </>
   );
 }

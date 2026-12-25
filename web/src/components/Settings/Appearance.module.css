@@ -1,0 +1,153 @@
+/* Appearance: the theme as three small pictures of the app on a sunk track,
+   the chosen one raised, as in the tab strip. */
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+  padding: 4px;
+  border-radius: var(--radius-panel);
+  background: var(--bg-sunk);
+}
+
+.mode {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 12px;
+  border-radius: var(--radius-tile);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
+}
+
+@media (hover: hover) {
+  .mode:hover {
+    color: var(--ink);
+  }
+}
+
+.mode:active {
+  transform: scale(var(--m-press));
+}
+
+.mode:has(input:checked) {
+  background: radial-gradient(circle at 50% calc(100% - 6px), var(--accent) 0 1.8px, transparent 2.4px) no-repeat, var(--bg-elev);
+  box-shadow: var(--lift);
+  color: var(--ink);
+}
+
+.mode:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* System shows both halves of one window. */
+.frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* The two themes side by side, whichever one is on, so these cannot read the
+   live tokens. Appearance.test.tsx holds them to tokens.css. */
+.preview {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--p-ground);
+}
+
+.preview[data-preview='light'] {
+  --p-ground: #eae7ee;
+  --p-surface: #fbf9fc;
+  --p-line: #c3bacb;
+}
+
+.preview[data-preview='dark'] {
+  --p-ground: #1a131e;
+  --p-surface: #292030;
+  --p-line: #4a3c51;
+}
+
+.frame {
+  isolation: isolate;
+}
+
+.preview + .preview {
+  clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%);
+}
+
+.rail {
+  position: absolute;
+  inset: 12% auto auto 7%;
+  width: 20%;
+  display: grid;
+  gap: 5px;
+}
+
+.rail > span {
+  height: 4px;
+  width: 78%;
+  border-radius: 2px;
+  background: var(--p-line);
+}
+
+.rail > span:first-child {
+  width: 100%;
+  background: var(--p-surface);
+}
+
+.feed {
+  position: absolute;
+  inset: 12% 7% auto 34%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+}
+
+.feed > span {
+  aspect-ratio: 1;
+  border-radius: 5px;
+  background: var(--p-line);
+}
+
+.composer {
+  position: absolute;
+  inset: auto 7% 9% 34%;
+  height: 16%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-inline: 3%;
+  border-radius: 6px;
+  background: var(--p-surface);
+}
+
+.composer > span {
+  width: 18%;
+  height: 46%;
+  border-radius: 3px;
+  background: #ffb21a;
+}
+
+@media (forced-colors: active) {
+  .mode:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode:active {
+    transform: none;
+  }
+}

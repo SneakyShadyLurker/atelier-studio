@@ -2,7 +2,7 @@
   /* Placement: the state centres in the space its container owns. Floor
      first (a short or content-sized host still gives the artwork room), then
      the fill rules: a flex host grows it into the leftover space below an
-     in-flow header (PromptManager, Text models, an empty editor panel); a
+     in-flow header (PromptManager, an empty editor panel); a
      state that is its host's only child (the Canvas scroller, whose bottom
      padding is the composer reserve, and the Archive contents) fills that
      host's content box, i.e. the area above the floating Composer. The

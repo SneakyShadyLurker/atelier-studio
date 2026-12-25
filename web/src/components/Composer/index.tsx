@@ -16,7 +16,7 @@ import { isImeComposing } from '../../lib/ime';
 import { promptPickerAvailable } from '../../lib/modelSelection';
 import { describeError } from '../../lib/errorCopy';
 import { runWhenReachable } from '../../lib/focus';
-import { goToTextModels } from '../../lib/textModelsNav';
+import { goToTextModels } from '../../lib/settingsNav';
 import { useDeleteUpload } from '../../hooks/useDeleteUpload';
 import { useAttachRefImages } from '../../hooks/useAttachRefImages';
 import { useComposerViewportInsets } from '../../hooks/useComposerViewportInsets';

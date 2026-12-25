@@ -1,0 +1,290 @@
+/* Settings: ManagedViewHeader, then the section list beside one scrolling
+   column, the Prompt Library's fixed-zone contract (list on the ground, sheets
+   beside it). The list becomes a strip above the column when the view itself
+   is narrow, whatever the window: the sidebar may take a third of a tablet. */
+
+.view {
+  composes: inset from '../ManagedViewHeader/index.module.css';
+  height: 100%;
+  box-sizing: border-box;
+  container: settings-view / inline-size;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-block: 0 24px;
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+.head {
+  flex-shrink: 0;
+}
+
+.layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 28px;
+}
+
+/* The section list. One slip lies under the active row and glides to the next,
+   as in the rail and the tab strip; without anchor positioning the row carries
+   the slip itself (railActiveBar). */
+.sections {
+  --slip: var(--bg-elev);
+  position: relative;
+  isolation: isolate;
+  align-self: start;
+  max-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  /* A short window scrolls the list by itself; the padding is room for the
+     slip's shadow inside that clip. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+  margin: -4px -10px -8px;
+  padding: 6px 10px 14px;
+}
+
+.sectionGroup {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sectionGroupLabel {
+  composes: label from '../../styles/type.module.css';
+  margin: 0 0 6px;
+  padding-inline: 10px;
+}
+
+.section {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
+}
+
+.section:active {
+  transform: scale(var(--m-press-row));
+}
+
+.section:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .section:not(.sectionActive):hover {
+    background: color-mix(in oklab, var(--bg-sunk) 70%, transparent);
+    color: var(--ink);
+  }
+}
+
+.sectionActive {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.sectionIcon {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--ink-3);
+}
+
+.sectionActive .sectionIcon {
+  color: var(--ink);
+}
+
+@supports (anchor-name: --a) and (top: anchor(top)) {
+  .sections {
+    anchor-scope: --settings-active;
+  }
+
+  .section.sectionActive {
+    anchor-name: --settings-active;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .sections::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    position-anchor: --settings-active;
+    top: anchor(top, 0px);
+    left: anchor(left, 0px);
+    width: anchor-size(width, 0px);
+    height: anchor-size(height, 36px);
+    border-radius: var(--radius-control);
+    background: var(--slip);
+    box-shadow: var(--lift);
+    transition: top var(--dur-settle) var(--ease-view), left var(--dur-settle) var(--ease-view), width var(--dur-settle) var(--ease-view), opacity var(--dur-hover) var(--ease-out);
+    pointer-events: none;
+  }
+
+  /* An admin section before the admin probe answers is not listed yet. */
+  .sections:not(:has(.sectionActive))::after {
+    opacity: 0;
+  }
+}
+
+/* The content column is the single scroller and the size container its rows
+   and cards read. */
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  /* Room for the sheets' shadow inside the clip. */
+  margin-inline: -8px;
+  padding: 2px 8px max(24px, env(safe-area-inset-bottom));
+  scroll-padding-block: 6px;
+  /* Scroll-edge fade on the scroller itself (see Sidebar .list): the first
+     sheet keeps its top edge until something scrolls under it. */
+  --scroll-fade-top: 14px;
+  mask-image: linear-gradient(to bottom, transparent 0, black var(--scroll-fade-top), black calc(100% - 14px), transparent 100%);
+  container: settings / inline-size;
+}
+
+@supports (animation-timeline: scroll()) {
+  .body {
+    animation: global(atelier-scroll-edge) linear both;
+    animation-timeline: scroll(self block);
+    animation-range: 0 28px;
+    /* A section that fits has an idle timeline: no fade over its first sheet. */
+    --scroll-fade-top: 0px;
+  }
+}
+
+.column {
+  max-width: 880px;
+  min-width: 0;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Something about the whole view, above its sheets. */
+.notice {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-panel);
+  background: var(--bg-sunk);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* A narrow view: the list is the header's tab strip (styles/tabs.module.css),
+   on the same sunk track, with the group names kept for assistive technology
+   and the groups set apart by a gap. */
+@container settings-view (width < 868px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .sections {
+    --slip: radial-gradient(circle at 50% calc(100% - 4px), var(--accent) 0 1.8px, transparent 2.4px) no-repeat, var(--bg-elev);
+    justify-self: start;
+    max-width: 100%;
+    flex-direction: row;
+    gap: 14px;
+    margin: 0;
+    padding: 3px;
+    border-radius: 13px;
+    background: var(--bg-sunk);
+    overflow: auto hidden;
+    scrollbar-width: none;
+    scroll-padding-inline: 24px;
+    mask-image: linear-gradient(to right, transparent 0, black var(--scroll-fade-left), black calc(100% - var(--scroll-fade-right)), transparent 100%);
+  }
+
+  .sectionGroup {
+    flex-direction: row;
+  }
+
+  .sectionGroupLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .section {
+    min-height: 30px;
+    padding: 0 12px;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .sectionIcon {
+    display: none;
+  }
+
+  /* An idle timeline (everything fits) leaves both stops at 0: no fade. */
+  @supports (animation-timeline: scroll()) {
+    .sections {
+      animation: global(atelier-scroll-edge-inline) linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+}
+
+@media (forced-colors: active) {
+  .sections::after {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Touch floor on capability, after the base and strip rules it raises. */
+@media (hover: none), (any-pointer: coarse) {
+  .section.section {
+    min-height: 44px;
+  }
+}
+
+@media (width < 768px) {
+  .view {
+    padding-block: 0;
+  }
+
+  .sections.sections {
+    justify-self: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section:active {
+    transform: none;
+  }
+
+  .sections::after {
+    transition: none;
+  }
+}

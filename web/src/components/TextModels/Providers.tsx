@@ -17,7 +17,7 @@ import styles from './index.module.css';
 
 const GUIDE_URL = 'https://github.com/SneakyShadyLurker/atelier-studio/blob/main/docs/connect-a-text-model.md';
 
-/** Dialogs this tab opens. 'test-model' is the model dialog with its test already running. */
+/** Dialogs this section opens. 'test-model' is the model dialog with its test already running. */
 export type TextModelsDialog =
   | { readonly kind: 'add-provider' }
   | { readonly kind: 'edit-provider'; readonly provider: AdminProvider }
@@ -25,13 +25,13 @@ export type TextModelsDialog =
   | { readonly kind: 'edit-model'; readonly provider: AdminProvider; readonly model: AdminModel }
   | { readonly kind: 'test-model'; readonly provider: AdminProvider; readonly model: AdminModel };
 
-interface ProvidersTabProps {
+interface ProvidersProps {
   /** The admin probe's last answer; a failed refetch keeps it. */
   readonly providers: readonly AdminProvider[];
 }
 
 /** The provider and model inventory with its dialogs (text admins only). */
-export default function ProvidersTab({ providers }: ProvidersTabProps) {
+export default function Providers({ providers }: ProvidersProps) {
   // Image-model labels only; a failed routing read falls back to the ids.
   const routing = useTextRouting();
   const deleteModel = useDeleteModel();
@@ -76,7 +76,7 @@ export default function ProvidersTab({ providers }: ProvidersTabProps) {
           action={{ label: 'Add provider', onClick: addProvider }}
         />
       ) : (
-        <div className={styles.column}>
+        <>
           <div className={styles.addRow}>
             <button className={btn.secondary} type="button" onClick={addProvider}>
               <I.plus aria-hidden="true" />
@@ -93,7 +93,7 @@ export default function ProvidersTab({ providers }: ProvidersTabProps) {
               onModelAction={onModelAction(provider)}
             />
           ))}
-        </div>
+        </>
       )}
       {dialog?.kind === 'add-provider' && (
         <AddProviderDialog

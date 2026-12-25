@@ -87,6 +87,12 @@ export const I = {
   settings: (props: IconProps = {}) => icon(<><path d="M2.4 5h11.2" /><path d="M2.4 11h11.2" />{grain(10.2, 5, 1.9, travel(-3, 0))}{grain(5.8, 11, 1.9, travel(3, 0))}</>, props),
   sun: (props: IconProps = {}) => icon(<><circle cx="8" cy="8" r="2.7" fill="currentColor" stroke="none" /><g data-turn="" fill="currentColor" stroke="none"><circle cx="8" cy="2.6" r=".85" /><circle cx="8" cy="13.4" r=".85" /><circle cx="2.6" cy="8" r=".85" /><circle cx="13.4" cy="8" r=".85" /><circle cx="4.2" cy="4.2" r=".85" /><circle cx="11.8" cy="11.8" r=".85" /><circle cx="4.2" cy="11.8" r=".85" /><circle cx="11.8" cy="4.2" r=".85" /></g></>, props),
   moon: (props: IconProps = {}) => icon(<><path d="M13.3 9.4A5.6 5.6 0 0 1 6.6 2.7a.4.4 0 0 0-.5-.5 6 6 0 1 0 7.7 7.7.4.4 0 0 0-.5-.5Z" />{grain(11.6, 4.4, 1.1, travel(-0.9, 0.9))}</>, props),
+  /** One disc, half in light and half in dark: the theme. */
+  contrast: (props: IconProps = {}) => icon(<><circle cx="8" cy="8" r="5.7" /><path d="M8 2.3a5.7 5.7 0 0 1 0 11.4Z" fill="currentColor" stroke="none" />{grain(5.3, 8, 1.15, travel(0, -1.4))}</>, props),
+  /** Several people: what is set for everyone. */
+  people: (props: IconProps = {}) => icon(<><circle cx="5.9" cy="5" r="2.3" /><path d="M1.9 13.2c.2-2.5 1.8-4 4-4s3.8 1.5 4 4" /><path d="M11.7 9.7c1.4.3 2.3 1.4 2.5 3" />{grain(11.5, 6, 1.55, travel(-0.6, 0))}</>, props),
+  /** A plug: where text models come from. */
+  plug: (props: IconProps = {}) => icon(<><g data-grain="" style={travel(0, 1)}><path d="M5.6 2.2v3.2" /><path d="M10.4 2.2v3.2" /></g><path d="M3.7 6.2h8.6v1.5a4.3 4.3 0 0 1-8.6 0Z" /><path d="M8 12v2" /></>, props),
   grip: (props: IconProps = {}) => icon(<g fill="currentColor" stroke="none"><circle cx="5.8" cy="3.9" r=".95" /><circle cx="10.2" cy="3.9" r=".95" /><circle cx="5.8" cy="8" r=".95" /><circle cx="10.2" cy="8" r=".95" /><circle cx="5.8" cy="12.1" r=".95" /><circle cx="10.2" cy="12.1" r=".95" /></g>, props),
   lock: (props: IconProps = {}) => icon(<><rect x="3.2" y="7" width="9.6" height="6.6" rx="2" /><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7" />{grain(8, 10.3, 1.05)}</>, props),
   plus: (props: IconProps = {}) => icon(<><path d="M8 3.2v9.6" /><path d="M3.2 8h9.6" /></>, props),

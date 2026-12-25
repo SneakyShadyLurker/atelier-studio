@@ -1,5 +1,6 @@
-/* Header tab strip shared by the managed views that sit in tabs (Prompt
-   Library, Text models). The owner renders a `role="tablist"` composing
+/* Header tab strip of a managed view that sits in tabs (the Prompt Library;
+   Settings has its own section list, which takes this look when the view is
+   narrow). The owner renders a `role="tablist"` composing
    `.strip` in ManagedViewHeader's action slot, with `.tab` / `.tabActive`
    buttons roved by `useRovingTabIndex` (horizontal). */
 

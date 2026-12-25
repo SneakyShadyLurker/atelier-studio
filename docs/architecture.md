@@ -605,7 +605,7 @@ Optional (with defaults):
   `CLIPROXY_TOKEN` at request time. Text models are otherwise configured in the
   app, not in the environment.
 - `TEXT_PROVIDER_ADMINS` (default empty) - comma-separated `Remote-User`
-  allowlist for the Text models view and the `/api/text-providers*` and
+  allowlist for the shared sections of Settings and the `/api/text-providers*` and
   `/api/text-routing*` admin routes; empty means nobody.
 - `OPENROUTER_API_KEY` (default unset) - required for GPT Image requests and for
   text models with "Screen requests first" to pass the input-moderation check,

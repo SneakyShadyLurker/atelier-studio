@@ -804,7 +804,7 @@ describe('enhance text model routing failures', () => {
     const res = await postEnhance(app, { prompt: 'a cat' });
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
-      error: 'No text model is set up. An admin can add one under Text models.',
+      error: 'No text model is set up. An admin can add one in Settings, under Providers.',
       code: 'TEXT_MODEL_NOT_CONFIGURED',
     });
   });

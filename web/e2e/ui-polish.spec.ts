@@ -522,8 +522,8 @@ test.describe('model recovery and provider guidance:', () => {
             expect(route.request().method()).toBe('POST');
             await route.fulfill({ json: calls === 1 ? pass : unsupported });
           });
-          await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-          await openTextModelsTab(page, 'Providers');
+          await page.goto('/e2e/studio/index.html?view=settings&textAdmin=1&textProvider=1');
+          await openSettingsSection(page, 'Providers');
           const opener = page.getByRole('button', { name: 'Add provider', exact: true });
           await opener.press('Enter');
           const dialog = page.getByRole('dialog', { name: 'Add a provider', exact: true });
@@ -1195,12 +1195,12 @@ const noHorizontalOverflow = (page: Page) => page.evaluate(() =>
   document.documentElement.scrollWidth <= window.innerWidth + 1,
 );
 
-// A text admin with a provider lands on Shared setup; the inventory and the
-// personal picks sit behind their own tabs in the Text models header.
-async function openTextModelsTab(page: Page, name: 'Shared setup' | 'Your picks' | 'Providers'): Promise<void> {
-  const tab = page.getByRole('tablist', { name: 'Text models sections', exact: true }).getByRole('tab', { name, exact: true });
-  await tab.click();
-  await expect(tab).toHaveAttribute('aria-selected', 'true');
+// A person's own picks are the Text models section of Settings; a text admin
+// also gets Shared setup and Providers.
+async function openSettingsSection(page: Page, name: 'Shared setup' | 'Text models' | 'Providers'): Promise<void> {
+  const section = page.getByRole('navigation', { name: 'Settings sections', exact: true }).getByRole('button', { name, exact: true });
+  await section.click();
+  await expect(section).toHaveAttribute('aria-current', 'page');
 }
 
 // Extend the public offline fixture without changing its production owners.
@@ -1308,9 +1308,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
       try {
         const page = await context.newPage();
         await withSettingsOwnership(page);
-        await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-        await openTextModelsTab(page, 'Your picks');
-        const view = page.getByRole('region', { name: 'Text models', exact: true });
+        await page.goto('/e2e/studio/index.html?view=settings&textAdmin=1&textProvider=1');
+        await openSettingsSection(page, 'Text models');
+        const view = page.getByRole('region', { name: 'Settings', exact: true });
         const panel = page.getByRole('region', { name: 'Your picks', exact: true });
         await expect(panel.getByRole('heading', { level: 3, name: 'Your picks', exact: true })).toBeVisible();
         await expect(panel.getByText('Pick a model for a feature to use it instead of the shared one. A feature you leave alone follows the shared setup, shown with ↳.', { exact: true })).toBeVisible();
@@ -1414,7 +1414,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         const offline = panel.getByRole('button', { name: /^Text model for Story planner,/ });
         await expect(offline).toHaveAccessibleName('Text model for Story planner, currently Offline writer');
         await expectSettingsInk(offline.locator('span').first().locator('span'), '--ink-3');
-        await expect(panel.getByText('Effort fixed by the model', { exact: true })).toHaveCount(1);
+        await expect(panel.getByText('Fixed effort', { exact: true })).toHaveCount(1);
         await expect(panel.locator('button[aria-label^="Reasoning effort for List drafts,"]')).toHaveCount(0);
         expect(await noHorizontalOverflow(page)).toBe(true);
         expect(await view.evaluate((element) => [...element.querySelectorAll('[data-zone="body"], [class*="featureControls"]')].every((node) => node.scrollWidth <= node.clientWidth + 1))).toBe(true);
@@ -1423,16 +1423,16 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
           { task: 'ai-fill', body: { modelId: 'override', effort: 'high' } },
           { task: 'ai-fill', body: { modelId: null } },
         ]);
-        await openTextModelsTab(page, 'Shared setup');
+        await openSettingsSection(page, 'Shared setup');
         const routing = page.getByRole('region', { name: 'Features', exact: true });
         await expect(routing.getByRole('heading', { level: 3, name: 'Features', exact: true })).toBeVisible();
-        await expect(routing.getByText('What each feature writes with for everyone. People can pick their own model under Your picks.', { exact: true })).toBeVisible();
+        await expect(routing.getByText('What each feature writes with for everyone. People can pick their own under Text models.', { exact: true })).toBeVisible();
         await expect(routing.getByText('Every feature uses it unless one is assigned below.', { exact: true })).toBeVisible();
         for (const group of ['Composer', 'Stories', 'Prompt Library']) {
           await expect(routing.getByRole('group', { name: group, exact: true })).toBeVisible();
         }
-        const writers = page.getByRole('region', { name: 'Image models', exact: true });
-        await expect(writers.getByRole('heading', { level: 3, name: 'Image models', exact: true })).toBeVisible();
+        const writers = page.getByRole('region', { name: 'Prompt writers', exact: true });
+        await expect(writers.getByRole('heading', { level: 3, name: 'Prompt writers', exact: true })).toBeVisible();
         await expect(writers.getByRole('button', { name: /^Prompt writer for / })).toHaveCount(2);
         // The admin's own picks (the offline and the fixed writer) show beside the shared rows.
         await expect(routing.getByText('Your own pick here is Offline writer.', { exact: false })).toHaveCount(1);
@@ -1441,13 +1441,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         if (touch) await expectFloor(routing.getByRole('button', { name: 'Default model, currently Atlas', exact: true }), 'everyone default');
         expect(await noHorizontalOverflow(page)).toBe(true);
         // A separate fresh document exercises the existing public zero-model
-        // fixture: a non-admin sees Your picks alone, as its empty state.
+        // fixture: someone who is not a text admin sees the Text models empty state.
         const emptyPage = await context.newPage();
-        await emptyPage.goto('/e2e/studio/index.html?view=text-models&noTextModels=1');
-        const empty = emptyPage.getByRole('region', { name: 'Text models', exact: true });
+        await emptyPage.goto('/e2e/studio/index.html?view=settings&section=text-models&noTextModels=1');
+        const empty = emptyPage.getByRole('region', { name: 'Settings', exact: true });
         await expect(empty.getByRole('heading', { level: 2, name: 'No text model yet', exact: true })).toBeVisible();
         await expect(empty.getByText('Ask your admin to connect a text model.', { exact: true })).toBeVisible();
-        await expect(empty.getByRole('tablist')).toHaveCount(0);
+        await expect(empty.getByRole('button', { name: 'Providers', exact: true })).toHaveCount(0);
         // No model, no rows: the empty state replaces the feature rows.
         await expect(empty.getByRole('button', { name: /^Text model for / })).toHaveCount(0);
         await expect(empty.getByRole('button', { name: /^Reasoning effort for / })).toHaveCount(0);
@@ -1470,9 +1470,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         (await fetch(`/settings-ownership-focus-evidence?step=${step}`)).json() as Promise<unknown>, step);
       try {
         await withSettingsOwnership(page, 'ai-fill');
-        await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-        const settingsTab = page.getByRole('tab', { name: 'Your picks', exact: true });
-        await openTextModelsTab(page, 'Your picks');
+        await page.goto('/e2e/studio/index.html?view=settings&textAdmin=1&textProvider=1');
+        const settingsTab = page.getByRole('navigation', { name: 'Settings sections', exact: true }).getByRole('button', { name: 'Text models', exact: true });
+        await openSettingsSection(page, 'Text models');
         const panel = page.getByRole('region', { name: 'Your picks', exact: true });
         const model = panel.getByRole('button', { name: /^Text model for AI fill,/ });
         const menu = page.getByRole('listbox', { name: /^Text model for AI fill,/ });
@@ -1851,8 +1851,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
         configurable: true, get: () => fetchProviders, set: (value: typeof fetch) => { inner = value; },
       });
     });
-    await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-    await openTextModelsTab(page, 'Providers');
+    await page.goto('/e2e/studio/index.html?view=settings&textAdmin=1&textProvider=1');
+    await openSettingsSection(page, 'Providers');
     const provider = page.getByRole('region', { name: 'Preview provider', exact: true });
     await expect(provider).toHaveAttribute('data-enabled', 'false');
     for (const status of ['available', 'offline', 'unknown']) {
@@ -1939,16 +1939,16 @@ for (const scenario of [
         };
         Object.defineProperty(window, 'fetch', { configurable: true, get: () => fetchProviders, set: (value: typeof fetch) => { inner = value; } });
       });
-      await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-      await openTextModelsTab(page, 'Providers');
+      await page.goto('/e2e/studio/index.html?view=settings&textAdmin=1&textProvider=1');
+      await openSettingsSection(page, 'Providers');
       const provider = page.getByRole('region', { name: 'Preview provider', exact: true });
       await expect(page.getByRole('listitem', { name: 'Preview checking', exact: true }).locator('[data-status="unknown"]')).toHaveText('checking…');
       const rowNames = ['ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMN', 'Preview JSON', 'Preview complete', 'Preview image'] as const;
       const first = provider.getByRole('listitem', { name: rowNames[0], exact: true });
       const contentWidth = () => first.evaluate((element) => {
         let container = element.parentElement;
-        while (container && getComputedStyle(container).containerName !== 'text-models') container = container.parentElement;
-        if (!container) throw new Error('missing text-models container');
+        while (container && getComputedStyle(container).containerName !== 'settings') container = container.parentElement;
+        if (!container) throw new Error('missing settings container');
         const style = getComputedStyle(container);
         return container.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
       });
@@ -2072,8 +2072,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const context = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 390, height: 844 }, reducedMotion });
     try {
       const page = await context.newPage();
-      await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-      await openTextModelsTab(page, 'Providers');
+      await page.goto('/e2e/studio/index.html?view=settings&textAdmin=1&textProvider=1');
+      await openSettingsSection(page, 'Providers');
       for (const kind of ['provider', 'model'] as const) {
         if (kind === 'provider') await page.getByRole('button', { name: 'Add provider', exact: true }).click();
         else {
@@ -2855,7 +2855,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
           await expect(page.locator('#atelier-feed-heading')).toHaveText('Unsorted');
           if (phone) await openRail();
         }
-        for (const name of ['Prompt Library', 'Text models', 'Archive']) {
+        for (const name of ['Prompt Library', 'Archive', 'Settings']) {
           const action = aside.getByRole('button', { name, exact: true });
           await action.scrollIntoViewIfNeeded();
           await expectFloor(action, name);
@@ -2865,15 +2865,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
           await expect(page.locator('#atelier-feed-heading')).toHaveText('Unsorted');
           if (phone) await openRail();
         }
-        const keys = aside.getByRole('button', { name: 'API keys', exact: true });
-        await keys.scrollIntoViewIfNeeded();
-        await expectFloor(keys, 'API keys');
-        await keys.focus();
-        await keys.press('Enter');
-        await expect(page.getByRole('dialog')).toBeVisible();
-        await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
-        await expect(keys).toBeFocused();
         const theme = aside.getByRole('button', { name: /Switch to (dark|light) theme/ });
         await theme.scrollIntoViewIfNeeded();
         await expectFloor(theme, 'theme');
@@ -3339,10 +3330,10 @@ test.describe('prerequisite readiness:', () => {
           try {
             const page = await context.newPage();
             await withPrerequisiteReadiness(page);
-            await page.goto(`/e2e/studio/index.html?view=text-models&noTextModels=1${admin ? '&textAdmin=1&textProvider=1' : ''}`);
-            // An admin with a provider lands on Shared setup, a non-admin on
-            // Your picks; with no model listed both show the empty state.
-            const panel = page.getByRole('region', { name: 'Text models', exact: true });
+            await page.goto(`/e2e/studio/index.html?view=settings&section=text-models&noTextModels=1${admin ? '&textAdmin=1&textProvider=1' : ''}`);
+            // With no model listed, the person's own Text models section is
+            // the empty state for an admin and everyone else alike.
+            const panel = page.getByRole('region', { name: 'Settings', exact: true });
             await expect(panel.getByRole('heading', { level: 2, name: 'No text model yet', exact: true })).toBeVisible();
             await expect(panel.getByText(admin
               ? 'Add a provider and its models under Providers.'
@@ -3543,7 +3534,7 @@ test.describe('touch floors on an iPad (hover: none)', () => {
     const rail = page.getByRole('navigation', { name: 'Library' });
     await expectFloor(page.getByRole('button', { name: 'Collapse sidebar' }), 'collapse');
     await expectFloor(page.getByRole('button', { name: /Switch to (dark|light) theme/ }), 'theme');
-    await expectFloor(page.getByRole('button', { name: 'API keys' }), 'settings');
+    await expectFloor(page.getByRole('button', { name: 'Settings', exact: true }), 'settings');
     await expectFloor(rail.getByRole('button').first(), 'library row');
     await expectFloor(page.getByRole('button', { name: 'Archive', exact: true }), 'archive row');
     await page.getByRole('button', { name: 'Search prompts' }).click();
@@ -4052,8 +4043,8 @@ test.describe('consistency leftovers (T13)', () => {
     };
     await page.goto('/e2e/studio/index.html?view=prompts');
     await check('Prompt Library');
-    await page.goto('/e2e/studio/index.html?view=text-models&textAdmin=1&textProvider=1');
-    await check('Text models');
+    await page.goto('/e2e/studio/index.html?view=settings&textAdmin=1&textProvider=1');
+    await check('Settings');
     await page.goto('/e2e/studio/index.html');
     await page.getByRole('button', { name: 'Open menu' }).click();
     await page.getByRole('button', { name: 'Archive', exact: true }).click();

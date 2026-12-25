@@ -17,7 +17,7 @@ import { useDraftNewList } from '../../hooks/useDraftNewList';
 import { usePromptImageContext } from '../../hooks/usePromptImageContext';
 import { useTaskModelChoice } from '../../hooks/useTaskModelChoice';
 import { useTextModelGate } from '../../hooks/useTextModelGate';
-import { goToTextModels } from '../../lib/textModelsNav';
+import { goToTextModels } from '../../lib/settingsNav';
 import { usePromptLibrary } from '../../hooks/usePromptLibrary';
 import { describeError } from '../../lib/errorCopy';
 import { LoadingState, ErrorState, StateView } from '../StateView';
@@ -41,7 +41,6 @@ import { DiagnosisCard } from './DiagnosisCard';
 import HelpPanel from './HelpPanel';
 import TextModelNote from '../TextModelNote';
 import ListEditor from './ListEditor';
-import SettingsPanel from './SettingsPanel';
 import TemplateEditor from './TemplateEditor';
 import { PromptDraftStore, usePromptDraftStore, type PromptSelection } from './draftStore';
 import styles from './index.module.css';
@@ -89,7 +88,6 @@ const TABS: readonly { readonly id: PromptManagerTab; readonly label: string }[]
   { id: 'templates', label: 'Templates' },
   { id: 'lists', label: 'Variable lists' },
   { id: 'dimensions', label: 'Dimensions' },
-  { id: 'settings', label: 'Settings' },
 ];
 
 interface PromptManagerProps {
@@ -825,10 +823,6 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
               )}
           </>
         )}
-        </div>
-
-        <div className={`${styles.body} ${styles.bodySettings}`} role="tabpanel" id="tabpanel-settings" aria-labelledby="tab-settings" tabIndex={0} hidden={tab !== 'settings'}>
-        {tab === 'settings' && <SettingsPanel />}
         </div>
 
       {deleteTarget && (

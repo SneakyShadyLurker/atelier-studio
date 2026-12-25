@@ -3,7 +3,7 @@ import {
   APP_VIEW_ARCHIVE,
   APP_VIEW_PINNED,
   APP_VIEW_PROMPTS,
-  APP_VIEW_TEXT_MODELS,
+  APP_VIEW_SETTINGS,
   APP_VIEW_UNSORTED,
   appViewEquals,
   archiveCollectionView,
@@ -11,6 +11,9 @@ import {
   archiveUnsortedView,
   collectionFallbackView,
   collectionView,
+  isSharedSettingsSection,
+  SETTINGS_SECTIONS,
+  settingsView,
   type AppView,
   useAtelierStore,
   viewCollectionId,
@@ -37,7 +40,12 @@ export function parseUrlState(params: URLSearchParams): { view: AppView; q: stri
   if (collectionId) return { view: collectionView(collectionId), q };
   if (view === 'pinned') return { view: APP_VIEW_PINNED, q };
   if (view === 'prompts') return { view: APP_VIEW_PROMPTS, q };
-  if (view === 'text-models') return { view: APP_VIEW_TEXT_MODELS, q };
+  if (view === 'settings') {
+    const section = SETTINGS_SECTIONS.find((id) => id === params.get('section'));
+    return { view: section === undefined ? APP_VIEW_SETTINGS : settingsView(section), q };
+  }
+  // Text models was its own view until Settings took it in; old links land there.
+  if (view === 'text-models') return { view: settingsView('text-models'), q };
   // ?view=history is a removed vestigial global feed — fall through to the
   // default Unsorted view rather than reviving an unscoped, no-UI variant.
   return { view: APP_VIEW_UNSORTED, q };
@@ -53,7 +61,10 @@ export function serializeUrlState(view: AppView, q: string): string {
   }
   if (view.kind === 'pinned') params.set('view', 'pinned');
   if (view.kind === 'prompts') params.set('view', 'prompts');
-  if (view.kind === 'text-models') params.set('view', 'text-models');
+  if (view.kind === 'settings') {
+    params.set('view', 'settings');
+    if (!appViewEquals(view, APP_VIEW_SETTINGS)) params.set('section', view.section);
+  }
   if (view.kind === 'collection') params.set('c', view.id);
   const normalizedQ = normalizeQ(q).trim();
   if (normalizedQ) params.set('q', normalizedQ);
@@ -82,9 +93,11 @@ function applyUrlToStore(): void {
 
 /**
  * `promptsGated`: the server answered 404 for the Prompt Library, so its URL
- * falls back to Unsorted. Text models opens for every signed-in person.
+ * falls back to Unsorted. `sharedSettingsGated`: the person is not a text
+ * admin, so a link to a section that sets things up for everyone falls back to
+ * their own Text models. Settings itself opens for every signed-in person.
  */
-export function useUrlState(promptsGated = false): void {
+export function useUrlState(promptsGated = false, sharedSettingsGated = false): void {
   const view = useAtelierStore((state) => state.view);
   const referencedCollectionId = viewCollectionId(view);
   const collectionsQuery = useCollections({ enabled: referencedCollectionId !== null });
@@ -124,6 +137,11 @@ export function useUrlState(promptsGated = false): void {
   useEffect(() => {
     if (view.kind === 'prompts' && promptsGated) replaceUrlState(APP_VIEW_UNSORTED, '');
   }, [promptsGated, view.kind]);
+
+  const sharedSection = view.kind === 'settings' && isSharedSettingsSection(view.section);
+  useEffect(() => {
+    if (sharedSection && sharedSettingsGated) replaceUrlState(settingsView('text-models'), '');
+  }, [sharedSection, sharedSettingsGated]);
 
   useEffect(() => {
     if (referencedCollectionId === null || !collectionsLoaded) return;

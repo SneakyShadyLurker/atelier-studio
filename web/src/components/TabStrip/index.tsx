@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { useRevealActive } from '../../hooks/useRevealActive';
 import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
 import tabs from '../../styles/tabs.module.css';
 
@@ -17,9 +18,9 @@ interface TabStripProps<T extends string> {
 }
 
 /**
- * Horizontal header tab strip shared by managed views (Prompt Library, Text
- * models). Provides roving arrow-key focus and keeps the active tab scrolled
- * into view when narrow phone viewports overflow sideways.
+ * Horizontal header tab strip of a managed view (the Prompt Library). Provides
+ * roving arrow-key focus and keeps the active tab scrolled into view when
+ * narrow phone viewports overflow sideways.
  */
 export function TabStrip<T extends string>({
   items,
@@ -33,27 +34,7 @@ export function TabStrip<T extends string>({
   const roving = useRovingTabIndex<HTMLButtonElement>(items.length, activeIndex, { orientation: 'horizontal' });
   const stripRef = useRef<HTMLDivElement | null>(null);
 
-  // The phone tab strip scrolls sideways: keep the active tab in view (on
-  // mount too, so a restored tab is not parked past the edge). Only the strip
-  // scrolls; scrollIntoView would also move the page.
-  useEffect(() => {
-    const strip = stripRef.current;
-    if (!strip) return;
-    const revealActive = () => {
-      const active = strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      if (!active || strip.scrollWidth <= strip.clientWidth) return;
-      const stripBox = strip.getBoundingClientRect();
-      const tabBox = active.getBoundingClientRect();
-      const edge = Number.parseFloat(getComputedStyle(strip).scrollPaddingInlineStart) || 0;
-      if (tabBox.left < stripBox.left + edge) strip.scrollBy({ left: tabBox.left - (stripBox.left + edge) });
-      else if (tabBox.right > stripBox.right - edge) strip.scrollBy({ left: tabBox.right - (stripBox.right - edge) });
-    };
-    revealActive();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(revealActive);
-    observer.observe(strip);
-    return () => { observer.disconnect(); };
-  }, [activeId]);
+  useRevealActive(stripRef, '[role="tab"][aria-selected="true"]', activeId);
 
   return (
     <div ref={stripRef} className={tabs.strip} role="tablist" aria-label={ariaLabel} onKeyDown={roving.onKeyDown}>

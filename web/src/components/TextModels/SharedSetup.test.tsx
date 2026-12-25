@@ -22,7 +22,7 @@ interface RoutingBody {
   readonly effort?: string | null;
 }
 
-const FEATURES_NOTE = 'What each feature writes with for everyone. People can pick their own model under Your picks.';
+const FEATURES_NOTE = 'What each feature writes with for everyone. People can pick their own under Text models.';
 const EMPTY_LISTING: TextModelsResponse = { models: [], tasks: [], defaults: { byTask: {} }, writers: {}, lockedWriters: [] };
 
 function urlOf(input: RequestInfo | URL): string {
@@ -267,7 +267,7 @@ describe('SharedSetup', () => {
 
   test('prompt writers: one row per registered image model, "No writer" by default, no mode until chosen', async () => {
     renderPanel();
-    const images = await screen.findByRole('region', { name: 'Image models' });
+    const images = await screen.findByRole('region', { name: 'Prompt writers' });
     expect(within(images).getByText('Give an image model its own prompt writer. It writes every prompt made for that image model.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Prompt writer for GPT Image 2.6 Sunburst, currently No writer' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Prompt writer for MOSS Base, currently No writer' })).toBeTruthy();
@@ -354,10 +354,10 @@ describe('SharedSetup effort', () => {
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Default effort', 'Low', 'High', 'Max']);
   });
 
-  test('a model without reasoning levels shows "Effort fixed by the model"', async () => {
+  test('a model without reasoning levels shows "Fixed effort"', async () => {
     renderPanel({ ...ROUTING, defaults: { ...ROUTING.defaults, byTask: { enhance: 'm-scout' } } });
     await screen.findByRole('button', { name: 'Model for Enhance, currently Llama 4 Scout' });
-    expect(screen.getAllByText('Effort fixed by the model')).toHaveLength(1);
+    expect(screen.getAllByText('Fixed effort')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /^Reasoning effort for Enhance/ })).toBeNull();
   });
 

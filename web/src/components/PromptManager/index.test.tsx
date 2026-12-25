@@ -1151,7 +1151,8 @@ describe('PromptManager', () => {
     const headerEl = section.querySelector('header');
     if (!headerEl) throw new Error('managed-view header not found');
     const tablist = within(headerEl).getByRole('tablist', { name: 'Prompt Library sections' });
-    expect(within(tablist).getAllByRole('tab')).toHaveLength(4);
+    // The library's own things only: settings live in the Settings view.
+    expect(within(tablist).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Templates', 'Variable lists', 'Dimensions']);
     expect(within(headerEl).getByRole('button', { name: 'How the Prompt Library works' })).toBeTruthy();
   });
 
@@ -1159,7 +1160,7 @@ describe('PromptManager', () => {
     renderManager();
     const tablist = screen.getByRole('tablist', { name: 'Prompt Library sections' });
     const tabs = within(tablist).getAllByRole('tab');
-    expect(tabs.map((tabButton) => tabButton.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+    expect(tabs.map((tabButton) => tabButton.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
 
     const templatesTab = screen.getByRole('tab', { name: 'Templates' });
     const templatesPanelId = templatesTab.getAttribute('aria-controls');

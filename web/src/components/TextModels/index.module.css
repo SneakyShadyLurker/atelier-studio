@@ -1,70 +1,9 @@
-/* Text models view: the Prompt Library fixed-zone contract. The head holds
-   ManagedViewHeader (and, for admins, the tab strip); the body is the single
-   scroller and the size container the provider inventory reads. Panels form
-   one centred column, capped so rows stay readable on wide windows. */
+/* The text-model sections of Settings: feature rows (Shared setup, Your picks)
+   and the provider inventory (Providers). The view, its column and the shared
+   panel parts live in components/Settings; the `settings` container is that
+   column's scroller. */
 
-.view {
-  composes: inset from '../ManagedViewHeader/index.module.css';
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding-block: 0 24px;
-  color: var(--ink);
-  font-family: var(--sans);
-}
-
-.head {
-  flex-shrink: 0;
-}
-
-.body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  overscroll-behavior: contain;
-  padding: 2px 0 max(24px, env(safe-area-inset-bottom));
-  /* Scroll-edge fade on the scroller itself (see Sidebar .list): the first
-     card keeps its top edge until something scrolls under it. */
-  --scroll-fade-top: 14px;
-  mask-image: linear-gradient(to bottom, transparent 0, black var(--scroll-fade-top), black calc(100% - 14px), transparent 100%);
-  container: text-models / inline-size;
-}
-
-@supports (animation-timeline: scroll()) {
-  .body {
-    animation: global(atelier-scroll-edge) linear both;
-    animation-timeline: scroll(self block);
-    animation-range: 0 28px;
-  }
-}
-
-/* One tab's content (or the non-admin's picks): a capped column. */
-.column {
-  width: 100%;
-  max-width: 880px;
-  margin-inline: auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.tabPanel {
-  min-width: 0;
-}
-
-.tabPanel:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-panel);
-}
-
-/* Add provider: the Providers tab's first row, end-aligned. */
+/* Add provider: the first row of Providers, end-aligned. */
 .addRow {
   display: flex;
   justify-content: flex-end;
@@ -86,15 +25,6 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   border-radius: var(--radius-control);
-}
-
-.panel {
-  flex-shrink: 0;
-  min-width: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-panel);
-  background: var(--bg-elev);
-  box-shadow: var(--shadow-1);
 }
 
 .note {
@@ -162,89 +92,6 @@
   outline-offset: 2px;
 }
 
-/* Feature panels (Shared setup, Your picks): a label head with one note,
-   then rows. Rows separate by spacing, not hairlines; a group name is a
-   sentence-case label with space above. */
-
-.featurePanel {
-  display: flex;
-  flex-direction: column;
-}
-
-.panelHead {
-  padding: 18px 20px 6px;
-}
-
-.panelLabel {
-  composes: label from '../../styles/type.module.css';
-  margin: 0;
-}
-
-.panelHead .panelLabel {
-  color: var(--ink);
-  font-size: var(--text-base);
-}
-
-.panelNote {
-  max-width: 72ch;
-  margin: 4px 0 0;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.panelBody {
-  padding: 4px 20px 16px;
-}
-
-.featureGroup {
-  margin-top: 22px;
-}
-
-.featureGroup:first-child {
-  margin-top: 10px;
-}
-
-.groupLabel {
-  composes: label from '../../styles/type.module.css';
-  margin: 0 0 2px;
-}
-
-/* Label and description left, a fixed two-slot control group right: the
-   model and effort chips line up down the column across every row. */
-.featureRow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 9px 0;
-}
-
-.featureMain {
-  min-width: 0;
-  padding-top: 4px;
-}
-
-.featureLabel {
-  margin: 0;
-  color: var(--ink);
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.featureDescription,
-.featureNote {
-  max-width: 70ch;
-  margin: 1px 0 0;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.featureNote {
-  margin-top: 6px;
-}
-
 /* The model slot is wide enough for a long display name behind the
    inherited-value arrow ("GLM 5.3 Flash Uncensored"); longer ones truncate. */
 .featureControls {
@@ -257,14 +104,8 @@
 
 /* A narrow content column (an open sidebar on a tablet-width window) stacks
    the row before the label is squeezed: the container decides, not the
-   viewport. The phone block below keeps its own geometry. */
-@container text-models (width < 720px) {
-  .featureRow {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
+   viewport. The row itself stacks in Settings/parts.module.css. */
+@container settings (width < 640px) {
   .featureControls {
     width: 100%;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -316,30 +157,6 @@
   line-height: 1.5;
 }
 
-/* Inline text action ("Use the shared model"): underlined ink, no accent. */
-.textAction {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.textAction[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.textAction:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-control);
-}
-
 /* A writer's mode choice, under its controls. */
 .modes {
   grid-column: 1 / -1;
@@ -372,7 +189,7 @@
   outline-offset: 2px;
 }
 
-/* Your picks: the writers note well above the panel. */
+/* Your picks: the writers note is a well above the panel. */
 .picks {
   display: flex;
   flex-direction: column;
@@ -399,6 +216,10 @@
 }
 
 /* Provider cards: header, notes, then a full-bleed model list. */
+
+.providerCard {
+  composes: panel from '../Settings/parts.module.css';
+}
 
 .providerHead {
   display: flex;
@@ -677,7 +498,7 @@
 
 /* Narrow inventory (stacked layout on a small window or phone): the header
    actions wrap under the title and each row puts its meta under the name. */
-@container text-models (width < 600px) {
+@container settings (width < 600px) {
   .providerHead {
     flex-direction: column;
     align-items: stretch;
@@ -724,16 +545,8 @@
     min-height: 44px;
   }
 
-  .textAction,
   .tagButton {
     z-index: 1;
-  }
-
-  /* The text stays inline; the hit area reaches 44 px. */
-  .textAction::before {
-    content: '';
-    position: absolute;
-    inset: -14px -4px;
   }
 
   .providerActions .compactButton {
@@ -749,10 +562,6 @@
 }
 
 @media (width < 768px) {
-  .view {
-    padding-block: 0;
-  }
-
   .providerHead {
     padding: 12px 14px 10px;
   }
@@ -764,25 +573,6 @@
   .modelRow,
   .providerEmpty {
     padding-inline: 14px;
-  }
-
-  .panelHead {
-    padding: 12px 14px 10px;
-  }
-
-  .panelBody {
-    padding: 4px 14px 10px;
-  }
-
-  .featureRow {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .featureControls {
-    width: 100%;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .addRow > button {

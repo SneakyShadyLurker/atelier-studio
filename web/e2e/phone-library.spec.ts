@@ -56,12 +56,12 @@ test.describe('phone prompt library editors', () => {
     await expect(more).toBeFocused();
   });
 
-  test('all four tabs sit fully inside the strip at 390px, beside the help button on the title row', async ({ page }) => {
+  test('all three tabs sit fully inside the strip at 390px, beside the help button on the title row', async ({ page }) => {
     await openLibrary(page);
     const strip = page.getByRole('tablist', { name: 'Prompt Library sections' });
     expect(await strip.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     const stripBox = await box(strip);
-    for (const name of ['Templates', 'Variable lists', 'Dimensions', 'Settings']) {
+    for (const name of ['Templates', 'Variable lists', 'Dimensions']) {
       const tab = await box(page.getByRole('tab', { name }));
       expect(tab.x, `${name} starts inside the strip`).toBeGreaterThanOrEqual(stripBox.x - 0.5);
       expect(tab.x + tab.width, `${name} ends inside the strip`).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5);
@@ -77,32 +77,20 @@ test.describe('phone prompt library editors', () => {
     expect(centreY(help)).toBeLessThan(title.y + title.height);
   });
 
-  test('a narrower phone scrolls the tab strip with an edge fade and keeps the active tab in view', async ({ page }) => {
+  test('the narrowest phone still shows every tab without scrolling or a fade', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await openLibrary(page);
     const strip = page.getByRole('tablist', { name: 'Prompt Library sections' });
-    const geometry = await strip.evaluate((el) => ({
-      overflows: el.scrollWidth > el.clientWidth,
-      mask: getComputedStyle(el).maskImage || getComputedStyle(el).getPropertyValue('-webkit-mask-image'),
-    }));
-    expect(geometry.overflows).toBe(true);
-    expect(geometry.mask).toContain('linear-gradient');
-
-    // Settings is reachable: select it and it ends up inside the strip.
-    const settings = page.getByRole('tab', { name: 'Settings' });
-    await settings.click();
-    await expect(settings).toHaveAttribute('aria-selected', 'true');
-    await page.waitForTimeout(100);
-    const [stripBox, settingsBox] = await Promise.all([box(strip), box(settings)]);
-    expect(settingsBox.x).toBeGreaterThanOrEqual(stripBox.x - 0.5);
-    expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5);
-
-    // Back to the first tab: it scrolls back into view too.
-    const templates = page.getByRole('tab', { name: 'Templates' });
-    await templates.click();
-    await page.waitForTimeout(100);
-    const [stripAgain, templatesBox] = await Promise.all([box(strip), box(templates)]);
-    expect(templatesBox.x).toBeGreaterThanOrEqual(stripAgain.x - 0.5);
+    expect(await strip.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const stripBox = await box(strip);
+    for (const name of ['Dimensions', 'Templates']) {
+      const tab = page.getByRole('tab', { name });
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      const tabBox = await box(tab);
+      expect(tabBox.x, `${name} starts inside the strip`).toBeGreaterThanOrEqual(stripBox.x - 0.5);
+      expect(tabBox.x + tabBox.width, `${name} ends inside the strip`).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5);
+    }
   });
 
   test('a variable-list option row is name, weight and More on one line', async ({ page }) => {

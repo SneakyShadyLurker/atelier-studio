@@ -45,7 +45,7 @@ export function defaultModelLabel(defaultName: string | undefined): string {
 
 export const NO_DEFAULT_LABEL = 'No default';
 export const NO_WRITER_LABEL = 'No writer';
-export const EFFORT_FIXED_LABEL = 'Effort fixed by the model';
+export const EFFORT_FIXED_LABEL = 'Fixed effort';
 
 /**
  * What a model chip shows. An inherited value is quiet and, when it names a

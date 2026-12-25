@@ -875,7 +875,7 @@ export const TEXT_TASK_LABELS = {
   caption: 'Caption writer',
 } as const satisfies Record<TextTask, string>;
 
-/** One sentence per feature, shown under its label in Text models. */
+/** One sentence per feature, shown under its label in Settings. */
 export const TEXT_TASK_DESCRIPTIONS = {
   enhance: 'Rewrites a prompt before it renders.',
   motion: 'Rewrites the motion prompt when you animate an image.',

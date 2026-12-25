@@ -1,0 +1,175 @@
+/* Image models: one entry per model. Its name and step count share the head
+   line, its sizes follow under it, and every control ends on the same edge. */
+
+.entry {
+  padding: 8px 0;
+}
+
+.entryHead {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 36px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.name:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+/* There only while something differs from the default; it grows to the left of
+   the fixed step field, so nothing beside it moves. */
+.reset {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+.default {
+  composes: numeral from '../../styles/type.module.css';
+  color: var(--ink-3);
+}
+
+.steps {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.unit {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.stepsInput {
+  composes: control from '../../styles/field.module.css';
+  width: 60px;
+  height: 34px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px;
+  text-align: center;
+  appearance: textfield;
+}
+
+.stepsInput::-webkit-inner-spin-button,
+.stepsInput::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.stepsInput[data-tuned='true'] {
+  font-weight: 600;
+}
+
+/* Tuned marks the edge at rest; focus wins while typing. */
+.stepsInput[data-tuned='true']:not(:focus-visible) {
+  border-color: var(--line-control);
+}
+
+.stepsInput[aria-busy='true'] {
+  opacity: 0.5;
+}
+
+.lines {
+  display: grid;
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 34px;
+}
+
+.lineLabel {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+/* Every size menu is one width, so a longer value moves no edge. */
+.line > button[aria-haspopup='listbox'] {
+  flex-shrink: 0;
+  min-width: 128px;
+  justify-content: space-between;
+}
+
+/* The default reads quiet, a choice of the person's own in full ink. */
+.unset {
+  color: var(--ink-3);
+}
+
+/* Google key: what is stored, then the way to change it. */
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fingerprint {
+  composes: numeral from '../../styles/type.module.css';
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.key > button {
+  white-space: nowrap;
+}
+
+/* A narrow column: Reset drops under the name, so a long model name keeps its
+   line and the step fields keep theirs. */
+@container settings (width < 480px) {
+  .entryHead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .reset {
+    grid-row: 2;
+    grid-column: 1;
+  }
+}
+
+/* Touch floors, on capability, after the base rules they raise. */
+@media (hover: none), (any-pointer: coarse) {
+  .stepsInput {
+    height: 44px;
+  }
+
+  .line {
+    min-height: 44px;
+  }
+}
+
+/* 16px fields: a smaller one makes iOS zoom the page on focus. */
+@media (width < 768px) {
+  .stepsInput {
+    font-size: var(--text-base);
+  }
+}

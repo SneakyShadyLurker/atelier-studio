@@ -58,8 +58,8 @@ and no italic. A title stands alone: no line above or below it.
 - **Pictures are the only objects.** A batch has no card: its words and pictures sit on
   the ground, and the gap above it (44px, 32px on phones) does the grouping.
 - **The rail shares the ground.** What is active is a slip lifted off it (`--lift`), in
-  the rail, the tab strip and the library list. In the rail and the tabs the one slip
-  glides to the next row through CSS anchor positioning; where an engine does not
+  the rail, the tab strip, the library list and the Settings sections. In all but the
+  library list the one slip glides to the next row through CSS anchor positioning; where an engine does not
   ease `anchor()`, it moves at once. On a tab the slip carries a grain of the accent,
   since its fill is close to the track's.
 - **Soft fills, not outlines.** Buttons and chips are a few percent of ink. Outlines are

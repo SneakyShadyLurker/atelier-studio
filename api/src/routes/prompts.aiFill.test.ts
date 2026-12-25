@@ -839,7 +839,7 @@ describe('ai-fill text model routing', () => {
       const res = await post(runtime.app, path, body);
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({
-        error: 'No text model is set up. An admin can add one under Text models.',
+        error: 'No text model is set up. An admin can add one in Settings, under Providers.',
         code: 'TEXT_MODEL_NOT_CONFIGURED',
       });
     }

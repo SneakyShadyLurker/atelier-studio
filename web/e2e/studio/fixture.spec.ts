@@ -22,10 +22,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 1040
       if (!left || !right || !row) throw new Error('Missing image pair');
       expect(left.top).toBeCloseTo(right.top, 0);
       expect(left.width).toBeCloseTo(right.width, 0);
-      expect(right.left - left.right).toBeCloseTo(16, 0); // 14px gap and two 1px frames
+      expect(right.left - left.right).toBeCloseTo(12, 0); // --grid-gap; a picture has no frame
       expect(Math.abs(left.width - left.height)).toBeLessThan(1);
       const cap = viewport.width === 820 ? viewport.height * 0.72 : Math.max(200, viewport.height / 2);
-      expect(left.width).toBeCloseTo(Math.min((row.width - 14) / 2, cap) - 2, 0);
+      expect(left.width).toBeCloseTo(Math.min((row.width - 12) / 2, cap), 0);
       await grid.getByRole('button', { name: /^Open image 1/ }).click();
       await expect(page.getByRole('button', { name: 'Close lightbox' })).toBeVisible();
     });

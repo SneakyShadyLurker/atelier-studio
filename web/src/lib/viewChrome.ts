@@ -3,7 +3,7 @@ import type { AppView } from '../store/atelier';
 
 /**
  * True for feed scopes (Unsorted, Pinned, Collection); false for management
- * views (Archive, Prompt Library, Text models). Exhaustive switch so adding a
+ * views (Archive, Prompt Library, Settings). Exhaustive switch so adding a
  * new AppView kind forces an explicit decision.
  */
 export function isFeedViewKind(kind: AppView['kind']): boolean {
@@ -14,7 +14,7 @@ export function isFeedViewKind(kind: AppView['kind']): boolean {
       return true;
     case 'archive':
     case 'prompts':
-    case 'text-models':
+    case 'settings':
       return false;
     default: {
       // Compile-time exhaustiveness: a new AppView kind fails to assign to never here.
@@ -29,7 +29,7 @@ export function isFeedView(view: AppView): boolean {
 }
 
 /**
- * Management views (Archive, Prompt Library, Text models) do not generate
+ * Management views (Archive, Prompt Library, Settings) do not generate
  * images, so the Composer is only rendered on feed views.
  */
 export function shouldShowComposer(view: AppView): boolean {
@@ -63,8 +63,8 @@ export function scopeTitle(view: AppView, collections: readonly Collection[]): s
     }
     case 'prompts':
       return 'Prompt Library';
-    case 'text-models':
-      return 'Text models';
+    case 'settings':
+      return 'Settings';
     default: {
       const _exhaustive: never = view;
       return String(_exhaustive);

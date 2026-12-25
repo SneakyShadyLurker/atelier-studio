@@ -23,7 +23,7 @@ import { buildSweepRolls } from '../../lib/buildSweepRolls';
 import { isAbortError } from '../../lib/abort';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
 import { nextSeed } from '../../lib/seed';
-import { goToTextModels } from '../../lib/textModelsNav';
+import { goToTextModels } from '../../lib/settingsNav';
 import { useAtelierStore } from '../../store/atelier';
 import { I } from '../icons/I';
 import ConfirmDialog from '../ConfirmDialog';

@@ -5,13 +5,14 @@ import { TEXT_PROVIDER_LIMITS } from '@atelier/shared';
 import { testSavedConnection } from '../../api/textProviders';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useDeleteProvider, useUpdateProvider } from '../../hooks/useTextProviders';
+import { joinWords } from '../../lib/joinWords';
 import { describeError } from '../../lib/errorCopy';
 import { useAtelierStore } from '../../store/atelier';
 import ConfirmDialog from '../ConfirmDialog';
 import { DialogShell } from '../DialogShell';
 import btn from '../../styles/buttons.module.css';
 import dialogStyles from '../../styles/dialog.module.css';
-import { joinWords, usagePhrases } from './ModelRow';
+import { usagePhrases } from './ModelRow';
 import {
   ApiKeyInput,
   BYOK_MISSING_COPY,

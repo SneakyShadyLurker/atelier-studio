@@ -1,4 +1,4 @@
-import type { AdminProvider, AiFillBatchRequest, AiFillRequest, Batch, Collection, CollectionsResponse, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, PromptLibraryResponse, TextDefaultPutRequest, TextModelTaskPutRequest, TextModelsResponse, TextReasoningEffort, TextRoutingResponse } from '@atelier/shared';
+import type { AdminProvider, AiFillBatchRequest, AiFillRequest, Batch, Collection, CollectionsResponse, GenerateRequest, LibraryCoverageResponse, LibraryDiagnosisResponse, Model, ModelResolutionSettingsResponse, ModelStepsSettingsResponse, PromptLibraryResponse, TextDefaultPutRequest, TextModelTaskPutRequest, TextModelsResponse, TextReasoningEffort, TextRoutingResponse } from '@atelier/shared';
 import { TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 
 // Local SVG stills keep the preview deterministic and completely offline.
@@ -21,6 +21,28 @@ export const models: readonly Model[] = [
 ];
 
 const videoModel: Model = { id: 'studio-i2v', name: 'Studio Motion', backend: 'local', pool: 'local', tag: 'comfyui', latency: 'slow', supportedRatios: ['16:9'], defaultRatio: '16:9', supportsI2V: true, outputsVideo: true, concurrencyCapPerUser: 1, maxCountPerBatch: 1, availability: { ok: true, checkedAt: now } };
+
+// `imageSettings=1`: models a Google key unlocks, and per-model steps and sizes.
+const keyedModels: readonly Model[] = ['Nano Banana Pro', 'Nano Banana 2'].map((name, index) => ({
+  id: `studio-keyed-${String(index + 1)}`, name, backend: 'cloud', pool: 'byok', tag: 'google', latency: 'fast', supportedRatios: ['1:1'], defaultRatio: '1:1', supportsReferenceImages: true, concurrencyCapPerUser: 1, maxCountPerBatch: 1, requiresKey: { provider: 'google' },
+}));
+const modelStepsSettings: ModelStepsSettingsResponse = {
+  models: [
+    { modelId: 'studio-ideogram', name: 'Ideogram 4.6', defaultSteps: 12, steps: null },
+    { modelId: 'studio-moss', name: 'MOSS Base', defaultSteps: 50, steps: 30 },
+    { modelId: 'studio-draft', name: 'Studio Draft', defaultSteps: 8, steps: null },
+    { modelId: 'studio-h3', name: 'MiniMax H3 Image', defaultSteps: 20, steps: null },
+  ],
+  min: 1,
+  max: 100,
+};
+const modelSizeSettings: ModelResolutionSettingsResponse = {
+  options: ['4mp', '8mp', '16mp'],
+  models: [
+    { modelId: 'studio-ideogram', name: 'Ideogram 4.6', defaultTextToImage: '4mp', textToImage: null, defaultReference: null, reference: null, outputLongEdge: null, downscale: false },
+    { modelId: 'studio-h3', name: 'MiniMax H3 Image', defaultTextToImage: '16mp', textToImage: '8mp', defaultReference: '4mp', reference: null, outputLongEdge: 2048, downscale: true },
+  ],
+};
 
 export const collections: readonly Collection[] = [
   { id: 'campaign', name: 'Campaign studies', count: 2, archivedCount: 0, createdAt: now - 200_000 },
@@ -78,7 +100,7 @@ export const promptLibrary: PromptLibraryResponse = {
   }],
 };
 
-// One provider with one model, so the Text models view renders a model row
+// One provider with one model, so Settings, Providers renders a model row
 // (and its switch) under `textAdmin=1&textProvider=1`.
 const textProvider: AdminProvider = {
   id: 'provider-preview',
@@ -128,7 +150,7 @@ const textProvider: AdminProvider = {
 
 // `textModels=1`: two enabled models (Atlas with reasoning levels, Quill with
 // a fixed effort), a default with an effort, an assignment, a locked writer
-// with an effort and one personal pick, so every Text models tab has rows.
+// with an effort and one personal pick, so every text-model section of Settings has rows.
 const previewModel = textProvider.models[0];
 if (!previewModel) throw new Error('missing preview text model');
 const textRoutingProvider: AdminProvider = {
@@ -177,6 +199,8 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   // the scroll before the page lands.
   const pageDelay = Number(motionParams.get('pageDelay') ?? 0);
   const textAdmin = motionParams.get('textAdmin') === '1';
+  // `adminDelay=<ms>` holds the admin probe's answer that long.
+  const adminDelay = Number(motionParams.get('adminDelay') ?? 0);
   // Zero configured text models: the state the AI actions' note answers.
   // Without it `/text-models` 404s, which the gate reads as unknown.
   const noTextModels = motionParams.get('noTextModels') === '1';
@@ -186,6 +210,12 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   // recorded in window.__studioTextWrites. With `textAdmin=1` the admin probe
   // lists its provider.
   const withTextModels = motionParams.get('textModels') === '1';
+  // `imageSettings=1` answers the per-model steps and sizes and MOSS fast mode
+  // from memory, with two models a Google key unlocks (`googleKey=1`: stored).
+  const withImageSettings = motionParams.get('imageSettings') === '1';
+  let imageSteps = modelStepsSettings;
+  let imageSizes = modelSizeSettings;
+  let fastMode = { available: true, enabled: false };
   let textListing: TextModelsResponse = {
     models: textRoutingModels,
     tasks: TEXT_USER_TASKS.map((task) => (task === 'storytelling'
@@ -207,7 +237,7 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
   const emptyLibrary = motionParams.get('emptyLibrary') === '1';
   // `video=1` adds an image-to-video model (the Composer's mode swap).
   const withVideo = motionParams.get('video') === '1';
-  const inventory: readonly Model[] = withVideo ? [...models, videoModel] : models;
+  const inventory: readonly Model[] = [...models, ...(withVideo ? [videoModel] : []), ...(withImageSettings ? keyedModels : [])];
   // `modelsFail=N` fails the first N model inventory requests (the query
   // retries twice, so 3 reaches the Composer's banner) and answers every
   // later one (its Retry).
@@ -394,6 +424,23 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
         return written();
       }
     }
+    if (withImageSettings && url.pathname.startsWith('/api/settings/')) {
+      const [, , , setting, modelId = ''] = url.pathname.split('/');
+      const body = method === 'PUT' ? JSON.parse(typeof init?.body === 'string' ? init.body : '') as Record<string, unknown> : null;
+      if (setting === 'moss-fast-mode') {
+        fastMode = { ...fastMode, ...body };
+        return Promise.resolve(json(fastMode));
+      }
+      if (setting === 'model-steps') {
+        imageSteps = { ...imageSteps, models: imageSteps.models.map((model) => (model.modelId === modelId ? { ...model, ...body } : model)) };
+        return Promise.resolve(json(imageSteps));
+      }
+      imageSizes = { ...imageSizes, models: imageSizes.models.map((model) => (model.modelId === modelId ? { ...model, ...body } : model)) };
+      return Promise.resolve(json(imageSizes));
+    }
+    if (withImageSettings && url.pathname === '/api/keys/google') {
+      return Promise.resolve(json(motionParams.get('googleKey') === '1' ? { present: true, fingerprint: '9f3c55d0e1a4ab12', updatedAt: 1 } : { present: false }));
+    }
     if (withTextModels && method === 'PUT') {
       const defaultRoute = /^\/api\/text-routing\/defaults\/([^/]+)$/.exec(url.pathname);
       const taskRoute = /^\/api\/text-models\/tasks\/([^/]+)$/.exec(url.pathname);
@@ -446,7 +493,10 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
     }
     if (method !== 'GET') return Promise.resolve(json({ error: 'Preview is read only' }, 405));
     if (url.pathname === '/api/session') return Promise.resolve(json({ cacheScope: '00000000-0000-4000-8000-000000000001' }));
-    if (textAdmin && url.pathname === '/api/text-providers') return Promise.resolve(json({ providers: withTextModels ? [textRoutingProvider] : withTextProvider ? [textProvider] : [] }));
+    if (textAdmin && url.pathname === '/api/text-providers') {
+      const answer = json({ providers: withTextModels ? [textRoutingProvider] : withTextProvider ? [textProvider] : [] });
+      return adminDelay > 0 ? new Promise((resolve) => { window.setTimeout(() => { resolve(answer); }, adminDelay); }) : Promise.resolve(answer);
+    }
     if (textAdmin && withTextModels && url.pathname === '/api/text-routing') return Promise.resolve(json(textRouting));
     if (withTextModels && url.pathname === '/api/text-models') return Promise.resolve(json(textListing));
     if (libraryGated && url.pathname === '/api/prompts') return Promise.resolve(json({ error: 'Not found' }, 404));

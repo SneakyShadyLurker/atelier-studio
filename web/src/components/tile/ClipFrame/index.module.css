@@ -3,9 +3,10 @@
   height: 100%;
   object-fit: cover;
   display: block;
-  /* A missing or failed poster paints the element's background: the plate
+  /* A missing or failed poster paints the element's background: the plain
      mat under the play badge, never a broken image. */
   background: var(--bg-sunk);
+  transition: scale var(--dur-reveal) var(--ease-view);
   animation: global(atelier-img-in) var(--dur-reveal) var(--ease-out) both;
 }
 
@@ -24,7 +25,7 @@
   align-items: center;
   justify-content: center;
   transform: translate(-50%, -50%);
-  border: 1px solid var(--glass-on-dark-12);
+  border: 0;
   border-radius: 50%;
   background: var(--scrim-panel);
   color: var(--glass-on-dark-85);
@@ -59,9 +60,8 @@
   line-height: 1;
   color: var(--glass-on-dark-90);
   background: var(--scrim-control);
-  border: 1px solid var(--glass-on-dark-12);
-  border-radius: var(--radius-control);
-  padding: 3px 5px;
+  border-radius: 8px;
+  padding: 5px 7px;
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   pointer-events: none;

@@ -28,8 +28,19 @@
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
   padding: 2px 0 max(24px, env(safe-area-inset-bottom));
-  mask-image: var(--scroll-fade-mask);
+  /* Scroll-edge fade on the scroller itself (see Sidebar .list): the first
+     card keeps its top edge until something scrolls under it. */
+  --scroll-fade-top: 14px;
+  mask-image: linear-gradient(to bottom, transparent 0, black var(--scroll-fade-top), black calc(100% - 14px), transparent 100%);
   container: text-models / inline-size;
+}
+
+@supports (animation-timeline: scroll()) {
+  .body {
+    animation: global(atelier-scroll-edge) linear both;
+    animation-timeline: scroll(self block);
+    animation-range: 0 28px;
+  }
 }
 
 /* One tab's content (or the non-admin's picks): a capped column. */
@@ -80,7 +91,7 @@
 .panel {
   flex-shrink: 0;
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-panel);
   background: var(--bg-elev);
   box-shadow: var(--shadow-1);
@@ -109,7 +120,7 @@
   align-items: center;
   height: 18px;
   padding: 0 6px;
-  border: 1px solid var(--line-2);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--ink-2);
   font-family: var(--sans);
@@ -161,16 +172,17 @@
 }
 
 .panelHead {
-  padding: 14px 16px 12px;
-  background: color-mix(in oklab, var(--accent-soft) 38%, var(--bg-elev));
-  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-  border-bottom: 1px solid var(--line);
+  padding: 18px 20px 6px;
 }
 
 .panelLabel {
   composes: label from '../../styles/type.module.css';
-  color: var(--accent);
   margin: 0;
+}
+
+.panelHead .panelLabel {
+  color: var(--ink);
+  font-size: var(--text-base);
 }
 
 .panelNote {
@@ -182,11 +194,11 @@
 }
 
 .panelBody {
-  padding: 4px 16px 12px;
+  padding: 4px 20px 16px;
 }
 
 .featureGroup {
-  margin-top: 16px;
+  margin-top: 22px;
 }
 
 .featureGroup:first-child {
@@ -195,18 +207,7 @@
 
 .groupLabel {
   composes: label from '../../styles/type.module.css';
-  color: var(--accent);
-  display: flex;
-  align-items: center;
-  gap: 12px;
   margin: 0 0 2px;
-}
-
-.groupLabel::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--line);
 }
 
 /* Label and description left, a fixed two-slot control group right: the
@@ -669,7 +670,7 @@
 @media (hover: hover) {
   .iconButton:hover {
     border-color: var(--line-control);
-    background: var(--bg-sunk);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
     color: var(--ink);
   }
 }
@@ -721,6 +722,11 @@
   .mode {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .textAction,
+  .tagButton {
+    z-index: 1;
   }
 
   /* The text stays inline; the hit area reaches 44 px. */

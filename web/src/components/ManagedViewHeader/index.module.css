@@ -17,10 +17,9 @@
   margin: 0 0 14px;
   padding: 8px 0;
   box-sizing: border-box;
-  border-bottom: 1px solid var(--line);
 }
 
-/* Title: the view's serif display moment. It stands alone; no scope or
+/* Title: the wide cut (type.module.css .title). It stands alone; no scope or
    count label sits beside it. */
 .titleGroup {
   display: flex;
@@ -32,15 +31,11 @@
 }
 
 .title {
+  composes: title from '../../styles/type.module.css';
   margin: 0;
   min-width: 0;
   color: var(--ink);
-  font-family: var(--serif);
   font-size: var(--text-xl);
-  font-weight: 500;
-  letter-spacing: -0.035em;
-  line-height: 1.2;
-  text-wrap: balance;
   /* User-chosen collection names can be one long token; wrap rather than clip. */
   overflow-wrap: anywhere;
 }
@@ -52,8 +47,6 @@
   flex: 0 0 auto;
   padding: 6px 12px 6px 8px;
   white-space: nowrap;
-  background: var(--bg-elev);
-  color: var(--ink-2);
 }
 
 .backIcon {

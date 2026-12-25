@@ -330,7 +330,7 @@ describe('Archive view', () => {
     );
 
     expect(screen.getByText('Nothing archived')).toBeTruthy();
-    expect(document.querySelector('[data-etching="empty-archive"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-archive"]')).not.toBeNull();
     expect(screen.getByText('Archived images stay here for 30 days before they are deleted permanently.')).toBeTruthy();
     const emptyArchive = screen.getByRole('button', { name: 'Empty archive' });
     expect(emptyArchive.hasAttribute('disabled')).toBe(true);

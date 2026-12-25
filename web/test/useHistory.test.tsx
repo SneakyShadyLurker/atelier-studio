@@ -109,7 +109,7 @@ describe('useHistory', () => {
     await waitFor(() => { expect(result.current.batches.length).toBe(1); });
     expect(result.current.isLoading).toBe(false);
 
-    // A scope switch keeps the previous rows as placeholder data, no plate.
+    // A scope switch keeps the previous rows as placeholder data, no loading state.
     rerender({ view: APP_VIEW_PINNED });
     expect(result.current.isPlaceholderData).toBe(true);
     expect(result.current.isLoading).toBe(false);

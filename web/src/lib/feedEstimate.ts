@@ -43,23 +43,21 @@ export interface FeedGeometry extends FeedChrome {
  * touch gate) while the header fits the prompt's reserve,
  * `max(240px, 50%)`, beside them; otherwise, and always on a phone, the
  * controls wrap to a second row below a 30px prompt line. The controls are
- * about 298px wide (378px with touch floors) with a typical model label.
+ * about 290px wide (370px with touch floors) with a typical model label.
  */
 const HEADER_ROW_PX = 28;
 const HEADER_ROW_TOUCH_PX = 44;
 const HEADER_PROMPT_LINE_PX = 30;
-const HEADER_CONTROLS_PX = 298;
-const HEADER_CONTROLS_TOUCH_PX = 378;
+const HEADER_CONTROLS_PX = 290;
+const HEADER_CONTROLS_TOUCH_PX = 370;
 const HEADER_GAP_PX = 14;
 const HEADER_PROMPT_RESERVE_PX = 240;
 /** The header's gap to the grid. */
-const HEADER_TO_GRID_PX = 8;
-const BATCH_PADDING_PX = 16;
-const BATCH_PADDING_PHONE_PX = 12;
-const BATCH_GAP_PX = 28;
-const BATCH_GAP_PHONE_PX = 20;
-/** `--grid-gap`: 14px, 10px below 768px (tokens.css). */
-const GRID_GAP_PX = 14;
+const HEADER_TO_GRID_PX = 12;
+const BATCH_GAP_PX = 44;
+const BATCH_GAP_PHONE_PX = 32;
+/** `--grid-gap`: 12px, 10px below 768px (tokens.css). */
+const GRID_GAP_PX = 12;
 const GRID_GAP_PHONE_PX = 10;
 /** `--tile-min: clamp(220px, 18vw, 320px)`. */
 const TILE_MIN_PX = { min: 220, vw: 0.18, max: 320 } as const;
@@ -69,12 +67,12 @@ const TILE_CAP_PHONE_VH = 0.70;
 /** Wide pairs and triples share a row capped at max(200px, 50dvh). */
 const EDITION_CAP_VH = 0.5;
 const EDITION_FLOOR_PX = 200;
-/** The lone-tile cap's fixed chrome: the title bar's 14px margin, then canvas padding, gaps, sheet padding and batch header (136px). */
+/** The lone-tile cap's fixed chrome: the title bar's 14px margin, then canvas padding, gaps and batch header (122px). */
 const LONE_TILE_TITLE_MARGIN_PX = 14;
-const LONE_TILE_CHROME_PX = 136;
+const LONE_TILE_CHROME_PX = 122;
 const LONE_TILE_FLOOR_PX = 200;
 const COMPOSER_TOP_FALLBACK_PX = 156;
-const APP_HEADER_FALLBACK_PX = 56;
+const APP_HEADER_FALLBACK_PX = 60;
 
 function headerHeight(geometry: FeedGeometry, headerWidth: number | null): number {
   const row = geometry.touch ? HEADER_ROW_TOUCH_PX : HEADER_ROW_PX;
@@ -128,18 +126,16 @@ export function feedColumns(geometry: FeedGeometry): number {
   if (width < 480) return 1;
   if (width >= 920) return 4;
   const tileMin = Math.min(TILE_MIN_PX.max, Math.max(TILE_MIN_PX.min, geometry.viewportWidth * TILE_MIN_PX.vw));
-  const gridWidth = width - 2 * (geometry.phone ? BATCH_PADDING_PHONE_PX : BATCH_PADDING_PX);
   const gridGap = geometry.phone ? GRID_GAP_PHONE_PX : GRID_GAP_PX;
-  return Math.max(1, Math.floor((gridWidth + gridGap) / (tileMin + gridGap)));
+  return Math.max(1, Math.floor((width + gridGap) / (tileMin + gridGap)));
 }
 
-/** `first`: the oldest row, whose sheet has no top margin (`data-first`). */
+/** `first`: the oldest row, which has no top margin (`data-first`). */
 export function estimateBatchHeight(batch: Pick<Batch, 'ratio' | 'tiles'> | undefined, geometry: FeedGeometry, first = false): number {
   // (status per tile matters on phones only, see below)
-  const padding = geometry.phone ? BATCH_PADDING_PHONE_PX : BATCH_PADDING_PX;
   const gap = geometry.phone ? BATCH_GAP_PHONE_PX : BATCH_GAP_PX;
   const gridGap = geometry.phone ? GRID_GAP_PHONE_PX : GRID_GAP_PX;
-  const gridWidth = geometry.containerWidth === null ? null : geometry.containerWidth - 2 * padding;
+  const gridWidth = geometry.containerWidth;
   const tiles = Math.max(1, batch?.tiles.length ?? 1);
   const capacity = feedColumns(geometry);
   const smallEdition = capacity === 4 && (tiles === 2 || tiles === 3);
@@ -169,7 +165,7 @@ export function estimateBatchHeight(batch: Pick<Batch, 'ratio' | 'tiles'> | unde
       gridHeight += Math.max(...cardHeights.slice(start, start + columns));
     }
   }
-  return headerHeight(geometry, gridWidth) + HEADER_TO_GRID_PX + 2 * padding + gridHeight + (rows - 1) * gridGap + (first ? 0 : gap);
+  return headerHeight(geometry, gridWidth) + HEADER_TO_GRID_PX + gridHeight + (rows - 1) * gridGap + (first ? 0 : gap);
 }
 
 /**

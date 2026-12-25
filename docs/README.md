@@ -35,6 +35,8 @@ access and, if you use local models, model weights.
   rules, and the per-model prompting contracts (gpt-image-2.6-sunburst,
   MOSS, MiniMax H3 Image, Ideogram 4.6) for template bodies and text-LLM
   metaprompts.
+- [`design.md`](./design.md): how Atelier looks and moves, and why: the grain,
+  colour, type, motion and the artwork.
 - [`web-conventions.md`](./web-conventions.md): Web UI conventions, canonical
   component owners and the phone breakpoint contract.
 - [Native anchors](./native-anchors.md): overlay relationships, CSS placement,
@@ -42,8 +44,8 @@ access and, if you use local models, model weights.
 
 ## Subdirectories
 
-- [`handoff/`](./handoff/README.md): pixel-faithful design tokens,
-  animations, easing, motion durations. `web/src/styles/tokens.css` mirrors
+- [`handoff/`](./handoff/README.md): the original design handoff: structure,
+  behaviour and component contracts, with tokens, easing and motion durations. `web/src/styles/tokens.css` mirrors
   the `:root` block from `handoff/design/index.html` verbatim.
 
 ## Gitignored working areas

@@ -7,7 +7,7 @@
   padding: 16px;
   border-radius: var(--radius-panel);
   background: var(--bg-elev);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   box-shadow: var(--shadow-2);
   transition: opacity var(--dur-transform) var(--ease-out);
   animation: global(atelier-rise-in) var(--dur-settle) var(--ease-out) both;

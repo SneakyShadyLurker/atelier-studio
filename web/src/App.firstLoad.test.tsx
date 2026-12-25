@@ -50,7 +50,7 @@ function feedText(): string {
   return document.querySelector('[data-testid="feed"]')?.textContent ?? '';
 }
 
-test('a reload shows the loading plate, never the invitation, while the persisted cache restores', async () => {
+test('a reload shows the loading state, never the invitation, while the persisted cache restores', async () => {
   const history = Promise.withResolvers<Response>();
   installEnvironment(() => history.promise);
   const restored = Promise.withResolvers<PersistedClient | undefined>();

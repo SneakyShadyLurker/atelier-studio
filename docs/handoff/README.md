@@ -14,7 +14,9 @@ The `design/` folder contains an HTML/JSX prototype (`index.html` + `app.js`) cr
 
 ## Fidelity
 
-**High-fidelity.** Final colors, typography, spacing, and motion are all in the prototype. Reproduce it pixel-faithfully. The animations (the plate wipe while a tile renders, tile entrance, image develop, lightbox expand, hover overlays, toast) are part of the design, not decoration — keep them. Where this document and the prototype disagree on a shipped surface, this document and `web/src` win.
+> **The look is defined in [Design: Grain](../design.md).** This document keeps the structure, behaviour and component contracts. Where the prototype still draws an older surface, the app and that document win; the prototype's tokens stay in step with the app.
+
+**High-fidelity.** Final colors, typography, spacing, and motion are all in the prototype. Reproduce it pixel-faithfully. The animations (the grain while a tile renders, tile entrance, the picture resolving, lightbox expand, hover overlays, toast) are part of the design, not decoration — keep them. Where this document and the prototype disagree on a shipped surface, this document and `web/src` win.
 
 ## Architecture
 
@@ -36,7 +38,7 @@ The UI is one page with three regions:
 - **Canvas** (main): vertically stacked **batches**. Each batch is one prompt+model+settings+timestamp + a grid of **tiles**.
 - **Composer** (floating, anchored bottom-center, max-width 920px, 24px from bottom): prompt textarea + model/ratio/count chips + Generate button.
 
-When the canvas is empty, the canvas region shows a centered empty state: an etched still life in a plate, a serif heading and a one-line hint about ⌘+Enter.
+When the canvas is empty, the canvas region shows a centered empty state: a creature drawn in grain, a wide heading and a one-line hint about ⌘+Enter.
 
 ## Backend Contract
 
@@ -65,24 +67,24 @@ There is one screen with overlay states. Below, every visible component document
 
 ### Sidebar
 
-**Container:** `border-right: 1px solid var(--line)`, `background: var(--bg-elev)`, flex column.
+**Container:** `background: var(--bg)`, flex column, no edge: the rail stands on the feed's own ground. The phone drawer is the same rail with `--radius-sheet` corners and `--shadow-3`.
 
-The sidebar is a sheet laid on the table: `var(--bg-elev)` on `var(--bg)` with a 1px `var(--line)` edge.
 
-**Header** — `min-height: var(--app-header-h)` (56px), 18px sides; flex row with gap 10; bottom border `1px solid var(--line)`.
-- **Brand mark**: the engraved capital A in its plate (`web/src/assets/atelier-mark.webp`, derived from the 128×128 `atelier-mark.png` source) shown at 30×30 with `--radius-control`. See Brand mark.
-- **Title** "Atelier": serif `--text-xl`, weight 500, letter-spacing -0.04em, margin-right auto. The brand stands alone: no version or other label beside it.
+
+**Header** — `min-height: var(--app-header-h)` (60px), 18px sides; flex row with gap 11; no rule under it.
+- **Brand mark**: `components/icons/Mark` at 32×32, an A whose left leg is grain and whose right leg is whole. Its grain falls into line once, when the app opens.
+- **Title** "Atelier": the wide cut at `--text-lg`, margin-right auto. The brand stands alone: no version or other label beside it.
 
 **Section headers** use the shared sentence-case label for "Library" or the history scope, with 14px 18px 8px padding. When batches exist, the "Archive all" icon on the right moves every live item to the archive. Users can restore them there.
 
 **History list**: flex 1, vertically scrollable, with the 14px scroll-edge fade (top edge open at rest, see Canvas). Rows drop in once per batch id (`seenBatches`), never on a virtual remount. Empty state: `--text-xs` copy in `var(--ink-3)` reading "Nothing here yet. Your generations will appear here."
 
-**History item**: 10px padding, `--radius-control`, grid `32px 1fr` with 10px gap, 1px transparent border. Hover: `background: var(--bg-sunk)`. Active (the current batch: the one last generated or chosen on the rail, not the one in view): `--accent-soft` background with the `--accent` selected bar (`railActiveBar`), `aria-current="true"` and a "Current batch" tip.
-- **Thumbnail**: 32×32, `--radius-tile`, overflow hidden. Shows the first ready image of the batch, `object-fit: cover`. With no image ready it shows the plate at rest: `var(--bg-sunk)` with `box-shadow: var(--plate-mark)`.
-- **Prompt text** uses `--text-sm`, a 1.24 line height and a two-line clamp.
+**History item**: 10px padding, 13px corners, grid `44px 1fr` with 11px gap, 1px transparent border. Hover: a soft `--bg-sunk` wash. Active (the current batch: the one last generated or chosen on the rail, not the one in view): the raised slip (`railActiveBar`: `--bg-elev` with `--lift`) and a heavier prompt, `aria-current="true"` and a "Current batch" tip.
+- **Thumbnail**: 44×44, 9px corners, overflow hidden. Shows the first ready image of the batch, `object-fit: cover`. With no image ready it shows the feed tile's grain: moving while the batch runs, at rest otherwise.
+- **Prompt text** uses `--text-sm` at 92% width, a 1.24 line height and a two-line clamp.
 - **Meta line**: a `Meta` list (`{count}×`, `{ratio}`, `{modelLabel}`): sans `--text-xs`, `var(--ink-3)`, tabular figures, fields separated by a 10px gap, no punctuation.
 
-**Footer**: top border `1px solid var(--line)`, 10px 14px padding, `var(--ink-3)`. Contains a 6×6 green dot (`var(--good)`) with a 3px ring of `--good` at 18%, then a `Meta` list "{N} models", "{M} backends", then the API keys and theme icon buttons (26×26 `buttons.iconAction`, 44px under the touch gate).
+**Footer**: no rule above it, `var(--ink-3)`. Contains a 6×6 green dot (`var(--good)`) with a 3px ring of `--good` at 18%, then a `Meta` list "{N} models", "{M} backends", then the API keys and theme icon buttons (26×26 `buttons.iconAction`, 44px under the touch gate).
 
 **Limited-height fallback**: the sidebar header stays fixed so Collapse or Close remains reachable. Everything below it, through the footer, shares one flex-column rail body with vertical overflow only when needed. The history list keeps its own scrolling and a one-row content minimum (`--rail-history-min-h: 73px`, matching its virtual row estimate), plus the unchanged host bottom padding (18px in production, 80px in the prototype); scrolling can chain to the rail body. Managed views may shrink their empty spacer to zero. When content fits, the rail body does not scroll and the footer keeps its usual position. In a short window or with many collections, navigation and footer controls scroll with the body, retaining their order, touch targets, keyboard navigation, focus restoration, reorder behavior and phone safe-area padding. Collapse and drawer motion are unchanged; no automatic scroll-follow is added. The prototype demonstrates this with its existing history and footer content.
 
@@ -93,8 +95,8 @@ A second section above the history section. Main, Archive, and Prompt Library al
 **Library search** uses a 14×14 search icon with a 1.5px stroke on the right of the section header. On desktop it toggles the inline search input below the header. Mobile keeps the full-width search row open.
 
 **Library row**: 36px tall, 44px on touch devices (HIG/MD touch target). 10px horizontal padding, `--radius-control`, 1px transparent border. Layout: leading 16×16 inbox, star or folder glyph in `var(--ink-3)`, name, trailing count as a sans tabular numeral (`--text-xs`, `var(--ink-3)`).
-- **Hover**: `background: var(--bg-sunk)`, no accent.
-- **Active**: An accent bar and a tinted background mark the selected row without moving its contents. `aria-current="page"` + `aria-pressed="true"`.
+- **Hover**: a soft `--bg-sunk` wash, no accent.
+- **Active**: one raised slip lies under the selected row and glides to the next one (CSS anchor positioning; without it the row carries the slip itself), and the words get heavier. Nothing moves in the row. `aria-current="page"` + `aria-pressed="true"`.
 
 **Conditional rows** (driven by `LibrarySummary` returned by `GET /api/collections`):
 
@@ -103,7 +105,7 @@ A second section above the history section. Main, Archive, and Prompt Library al
 | `Unsorted` | Always (main: the default scope; Archive: the archived-unsorted scope) |
 | `Pinned` | Main: `summary.pinnedCount > 0`; Archive: `summary.archivedPinnedCount > 0` |
 | `<name>` | Main: one per user collection, sorted by `sort_order, name`. Archive: only collections with `archivedCount > 0` |
-| New collection (plus glyph) | Main only (solid `--line` border and `--accent` text); omitted in Archive |
+| New collection (plus glyph) | Main only (a quiet row in `--ink-3`); omitted in Archive |
 
 **Inline create + rename + delete** (no modal, no context menu):
 - New collection row (plus glyph and label): click → swaps in place to `<input>` with visually-hidden `<label>Collection name</label>`. Enter or blur commits; Esc cancels.
@@ -143,30 +145,30 @@ At widths of 768px and above, only these two editor panels gain an overflow-only
 
 **Container (`.canvas`)**: the table (`var(--bg)`), vertical scroll with a 14px fade at both edges; where scroll-driven animations exist the top fade opens at scroll 0 and returns over the first 28px of scroll, padding `28px 36px 180px` (the bottom 180 reserves space under the floating composer).
 
-**Empty state**: `StateView` (`web/src/components/StateView`), a flex column with gap 18px. Passive Canvas states centre above a stable bottom reserve: 241px on desktop and 77px plus the safe-area inset on phone. Composer resizing and view remounts leave the artwork in place. Populated feeds and actionable history errors retain the live Composer reserve so their controls remain reachable by scrolling. When the Canvas is at least 560px wide but shorter than 440px above that reserve, an actionable etched state becomes one centred row: a 64px plate (the etching at 48px with 8px padding), the heading over the body (4px apart, start-aligned, type unchanged), then the action, with 18px between columns, starting at the top of the content box. Passive states, narrower Canvases and taller ones keep the stacked state. Without body text, the heading centres beside the plate. Long error text can grow the row and remains scrollable. The plate, heading and body fade in together over `--dur-overlay`; the navigation stage owns spatial motion.
-- **Plate**. The first canvas frames the `empty-canvas` etching in an arch with a fine inset rule. A radial highlight fades into `--accent-soft`. The two lower corners use `--radius-panel`. Other empty states use a recessed `--bg-sunk` mat. Padding is 24px on desktop and 16px on phones.
-- **Heading** "What would you like to make?": serif `--text-display`, weight 400, line-height 1.15, `text-wrap: balance`, color `var(--ink)`, max-width 520px.
-- **Body** "Write a prompt, pick a model, press ⌘ ↵.": sans `--text-md`, line-height 1.55, max-width 420px, color `var(--ink-3)`. Under exactly `(hover: none) and (pointer: coarse)`, the first-run Canvas (an empty Unsorted feed) instead shows "Write a prompt, pick a model, tap Generate.", matching Composer help. CSS selects one visible, accessible variant. The keys are `<kbd>` caps: mono `--text-2xs`, `var(--bg-elev)` background, `1px solid var(--line)` border with a 2px bottom border, `--radius-control`.
-- **Scope-aware empty states** (same plate, heading and body styles): an empty Pinned view reads "Nothing pinned yet" with "Pin a batch from its menu to keep it here."; an empty collection reads "This collection is empty" with "Move batches here from Unsorted." Neither shows the generate hint; only the empty Unsorted feed keeps the invitation above.
-- A search with no matches shows `empty-search` art, "No results found" and a one-line suggestion; a history error shows `state-error` art with a Retry secondary button; loading shows the plate at rest (`restPlate`: a 96px 3:2 empty plate breathing with `atelier-pulse`).
+**Empty state**: `StateView` (`web/src/components/StateView`), a flex column with gap 18px. Passive Canvas states centre above a stable bottom reserve: 241px on desktop and 77px plus the safe-area inset on phone. Composer resizing and view remounts leave the artwork in place. Populated feeds and actionable history errors retain the live Composer reserve so their controls remain reachable by scrolling. When the Canvas is at least 560px wide but shorter than 440px above that reserve, an actionable illustrated state becomes one centred row: the artwork at 64px, the heading over the body (4px apart, start-aligned, type unchanged), then the action, with 18px between columns, starting at the top of the content box. Passive states, narrower Canvases and taller ones keep the stacked state. Without body text, the heading centres beside the artwork. Long error text can grow the row and remains scrollable. The state fades in as one over `--dur-overlay`; the navigation stage owns spatial motion.
+- **Artwork** (`components/GrainArt`): the state's creature stands on the ground itself, with no frame. Its box is held before the dot file arrives, its grain gathers in about a second, and it parts around the pointer.
+- **Heading** "What would you like to make?": the wide cut at `--text-display`, weight 620, line-height 1.12, `text-wrap: balance`, color `var(--ink)`, max-width 560px.
+- **Body** "Write a prompt, pick a model, press ⌘ ↵.": sans `--text-md`, line-height 1.55, max-width 420px, color `var(--ink-3)`. Under exactly `(hover: none) and (pointer: coarse)`, the first-run Canvas (an empty Unsorted feed) instead shows "Write a prompt, pick a model, tap Generate.", matching Composer help. CSS selects one visible, accessible variant. The keys are `<kbd>` caps: mono `--text-2xs` on a soft fill of the ink, no border.
+- **Scope-aware empty states** (same artwork, heading and body styles): an empty Pinned view reads "Nothing pinned yet" with "Pin a batch from its menu to keep it here."; an empty collection reads "This collection is empty" with "Move batches here from Unsorted." Neither shows the generate hint; only the empty Unsorted feed keeps the invitation above.
+- A search with no matches shows `empty-search` art, "No results found" and a one-line suggestion; a history error shows `state-error` art with a Retry secondary button; loading shows grain gathering (`gathering`: the mark's leg, lit from its smallest grain up).
 
 ### Batch
 
-**Container (`.batch`)**: a sheet laid on the table: `var(--bg-elev)`, `var(--shadow-1)`, `--radius-panel`, 16px padding and a 28px top margin between batches (12px and 20px on phone; no margin on the first batch). The sheet's edge marks the break between batches; there is no divider rule. Entrance once per batch id (`seenBatches`), never replayed.
+**Container (`.batch`)**: no card. The header and the pictures sit on the ground; a 44px margin above (32px on phones, none on the first batch) is the break between batches. Entrance once per batch id (`seenBatches`), never replayed.
 
-**Header**: flex row, baseline-aligned, 14px gap, 8px bottom margin; no rule under it. Below 768px the prompt takes the first row alone and the meta line and actions share the second, centred on each other.
-- **Prompt**: the batch heading uses sans `--text-base`, weight 600, line-height 1.45, color `var(--ink)`, flex 1, single-line ellipsis. While the prompt is truncated, the batch More menu offers Show full prompt (first in its Prompt group), which opens the `BatchPrompt` prose card under the prompt (`--bg`, 1px `--line-2`, `--radius-panel`, `--shadow-photo`); hovering, focusing or tapping the prompt opens nothing.
-- **Meta cluster**: a `Meta` list with `lead` (sans `--text-xs`, `var(--ink-3)`, tabular figures, 10px gaps, no separators): model name (first field in `--ink`, weight 600), ratio, an optional sequence or story chip (`Part 2 of 3, 0:10`, `Part 2 of 3, stitching…`, `Story failed`; 1px `--line`, `--radius-control`, `var(--ink-2)`), the queue state while queued (`Queued, 3 ahead`, `Queued, next`), relative time ("just now", "5m ago", "2h ago", or locale date), then, when `batch.collectionId` is set, a borderless folder-glyph + collection-name button that opens the Move popover, and the template provenance (sparkle + template name, seed in its tooltip). The relative-time field is hidden below 768px to prevent meta wrap on phones.
-- **Actions**: 28×28 `buttons.iconAction` buttons (44×44 under the touch gate; transparent at rest in `var(--ink-3)`; hover `var(--bg-sunk)` fill and `var(--ink)`), 4px apart, in order: a filled pin star only while pinned (`aria-pressed`, "Unpin batch"), Play master on a sequence tail with a ready master, Copy prompt (below 768px it moves into More), Re-roll, Move to collection (folder-plus, filled while the batch is in a collection; opens the Move popover anchored to itself), Archive batch, and More (⋯) with the remaining actions, omitted when empty. None uses `--accent`. At viewport widths at least 768px, the one-line prompt reserves `max(240px, 50% of the header)` before meta and actions wrap below, with actions end-aligned. The intrinsic flex layout keeps one row when the cluster fits; below 768px the meta list keeps 96px before the actions wrap. Re-roll and Move honor read-only actions; Copy stays enabled. More retains Reopen in picker, sequence/story actions, Save to templates and Pin with their existing availability. The archive button uses the archive (box-with-slot) icon; main-feed removals are soft deletes that move tiles to the Archive view for 30 days before permanent deletion.
+**Header**: flex row, baseline-aligned, 14px gap, 12px bottom margin; no rule under it. Below 768px the prompt takes the first row alone and the meta line and actions share the second, centred on each other.
+- **Prompt**: the batch heading uses sans `--text-base`, weight 550, line-height 1.45, color `var(--ink)`, flex 1, single-line ellipsis. While the prompt is truncated, the batch More menu offers Show full prompt (first in its Prompt group), which opens the `BatchPrompt` prose card under the prompt (`--bg-elev`, `--radius-panel`, `--shadow-3`); hovering, focusing or tapping the prompt opens nothing.
+- **Meta cluster**: a `Meta` list with `lead` (the narrow cut at `--text-xs`, `var(--ink-3)`, tabular figures, 10px gaps, no separators): model name (first field in `--ink`, weight 600), ratio, an optional sequence or story chip (`Part 2 of 3, 0:10`, `Part 2 of 3, stitching…`, `Story failed`; a `--bg-sunk` fill, `var(--ink-2)`), the queue state while queued (`Queued, 3 ahead`, `Queued, next`), relative time ("just now", "5m ago", "2h ago", or locale date), then, when `batch.collectionId` is set, a borderless folder-glyph + collection-name button that opens the Move popover, and the template provenance (gathering-grain icon + template name, seed in its tooltip). The relative-time field is hidden below 768px to prevent meta wrap on phones.
+- **Actions**: 28×28 `buttons.iconAction` buttons (44×44 under the touch gate; transparent at rest in `var(--ink-3)`; hover a soft ink fill and `var(--ink)`), 2px apart, in order: a filled pin star only while pinned (`aria-pressed`, "Unpin batch"), Play master on a sequence tail with a ready master, Copy prompt (below 768px it moves into More), Re-roll, Move to collection (folder-plus, filled while the batch is in a collection; opens the Move popover anchored to itself), Archive batch, and More (⋯) with the remaining actions, omitted when empty. None uses `--accent`. At viewport widths at least 768px, the one-line prompt reserves `max(240px, 50% of the header)` before meta and actions wrap below, with actions end-aligned. The intrinsic flex layout keeps one row when the cluster fits; below 768px the meta list keeps 96px before the actions wrap. Re-roll and Move honor read-only actions; Copy stays enabled. More retains Reopen in picker, sequence/story actions, Save to templates and Pin with their existing availability. The archive button uses the archive (box-with-slot) icon; main-feed removals are soft deletes that move tiles to the Archive view for 30 days before permanent deletion.
 
-**Grid (`.grid`)**: At a feed width of 920px or more, pairs and triples fill their own row with a 14px gap and a height cap of `max(200px, 50dvh)`. Larger batches use four columns. On tablets, pairs drop unused tracks. Keep [the height estimate](../../web/src/lib/feedEstimate.ts) in sync with [the grid](../../web/src/components/Batch/index.module.css).
+**Grid (`.grid`)**: At a feed width of 920px or more, pairs and triples fill their own row with a 12px gap and a height cap of `max(200px, 50dvh)`. Larger batches use four columns. On tablets, pairs drop unused tracks. Keep [the height estimate](../../web/src/lib/feedEstimate.ts) in sync with [the grid](../../web/src/components/Batch/index.module.css).
 
 ### Move popover
 
 Anchored to the batch-header Move icon. Opens on Move-icon click or collection-meta-token click; each anchors to the trigger that opened it.
 
 **Desktop (≥768px)** — popover layer:
-- The shared menu panel (`styles/menuShell.module.css`): 220px wide, `--radius-panel`, `var(--bg-elev)` background, `1px solid var(--line)`, `--shadow-2`, 6px padding; rows `--radius-control`, 36px, `var(--accent-soft)` on hover and focus. Destructive actions use `--danger` on `--danger-soft` in those states.
+- The shared menu panel (`styles/menuShell.module.css`): 220px wide, `--radius-panel`, `var(--bg-elev)` background, no border (`--shadow-2` draws its edge), 6px padding; rows `--radius-control`, 36px, `var(--accent-soft)` on hover and focus. Destructive actions use `--danger` on `--danger-soft` in those states.
 - Placed by native anchor positioning (`hooks/useNativeAnchor.ts`, `styles/anchors.module.css`; see [Native anchors](../native-anchors.md)): below the trigger by default, flipping above when there isn't enough room.
 - Enter: opacity and `translateY(var(--m-shift))` → 0 over `--dur-overlay` `--ease-out`; leave: fades and settles 2px over `--dur-overlay` `--ease-exit`.
 - `--z-popover: 50` (between canvas content and the lightbox layer at 100).
@@ -200,46 +202,47 @@ Anchored to the batch-header Move icon. Opens on Move-icon click or collection-m
 
 ### Tile (Image)
 
-**Container**: the shared tile shell (`web/src/components/tile/shell.module.css`, also composed by loading, failed and Archive tiles): `var(--bg-elev)` bg, `1px solid var(--line)`, `--radius-tile`, overflow hidden, `cursor: zoom-in`.
+**Container**: the shared tile shell (`web/src/components/tile/shell.module.css`, also composed by loading, failed and Archive tiles): `--radius-tile`, overflow hidden, no border, `cursor: zoom-in`. Its shadow is `--picture-light`, the picture's own colour (`lib/pictureLight`), neutral until it is known. A failed tile casts none. In the Archive the media box carries the shadow and the words sit on the ground below it.
 - **Entrance**: `atelier-tile-in` over `--dur-entrance` `--ease-out` — opacity 0→1, `translateY(var(--m-shift))` → 0. Once per batch (`data-seen`).
-- **Hover** (and keyboard focus on the frame): `border-color: var(--line-2)`, `transform: translateY(-2px)`, `--shadow-2`; focus adds the 2px `--focus-ring` outline.
+- **Hover** (and keyboard focus on the frame): `transform: translateY(-2px)`, a deeper shadow in the same colour, and the picture leans in by `--m-zoom` inside its frame; focus adds the 2px `--focus-ring` outline.
 
 **Frame**: aspect-ratio set to `{w} / {h}` from the ratio definition (e.g. `1024/1024` for 1:1). Background `var(--bg-sunk)`.
 
-**Image**: object-fit cover. Pixels stay transparent until native load/decode readiness. Fresh, unseen images transition from `grayscale(1) blur(var(--m-blur))` and opacity 0 to an unfiltered image at opacity 1 over `--dur-reveal` `--ease-out`, without scaling. Other newly loaded images fade over `--dur-hover`; completed cache hits appear without replaying the reveal.
+**Image**: object-fit cover. Pixels stay transparent until native load/decode readiness. History, cached and remounted pictures fade over `--dur-hover` (a cache hit appears at once).
 
-**Readiness mat (`.reveal`)**: every still-image tile keeps a sibling mat (absolute fill, `pointer-events: none`, `background-color: var(--bg-sunk)`) at opacity 0.8 until pixels are ready, then dissolves it over `--dur-reveal` `--ease-out`. This matches the LoadingTile veil for a continuous loading-to-done handoff. The wipe stops when generation finishes. `completedAt` freshness (`Date.now() - tile.completedAt < 2000` at mount), together with the batch's seen state, gates the developing filter. Cached remounts skip both transitions, so history navigation does not replay the reveal.
+**Mat**: every still-image tile keeps a sibling layer until its pixels are ready. History gets a plain `--bg-sunk` mat that fades. A picture that was being made on this very tile (`entered`, decided once at mount) keeps its loading tile's grain, on the same clock (`lib/grainPhase`). When the picture has decoded it stands at full strength under that grain at once and sharpens from `blur(var(--m-blur))`, while the grain breaks up through fourteen blue-noise steps over `--dur-reveal`; the layer then leaves. A tile that streamed a partial preview cross-fades that preview instead. Nothing is decided by timestamps, so navigation never replays an arrival.
 
 **Hover overlay**: absolute fill, gradient `linear-gradient(180deg, transparent 60%, var(--scrim-tile) 100%)`, opacity 0 → 1 on hover and focus-within over `--dur-overlay`.
-- **Bottom row**: on the left a `Meta` list of the tile number and ratio (`1`, `1:1`; sans `--text-2xs` 500 in `--glass-on-dark-85`, text shadow), with a film glyph on video; on the right the `buttons.tileAction` glass buttons (`--scrim-control`, 1px `--glass-on-dark-15`, `--radius-tile` or `--radius-control` on touch, blur 8px, hover `--scrim-strong`). Icons: download, archive, expand, plus the optional edit, animate and extend actions. (The archive icon — box-with-slot — replaces the conventional trash because main-feed removals soft-delete to the Archive view; reserve the trash icon for the Archive view's "Delete permanently" action.)
+- **Bottom row**: on the left a `Meta` list of the tile number and ratio (`1`, `1:1`; sans `--text-2xs` 500 in `--glass-on-dark-85`, text shadow), with a film glyph on video; on the right the `buttons.tileAction` buttons in one glass tray (`--scrim-control`, blur 16px) that rises 4px with the overlay; under the touch gate they are separate 44px buttons. Icons: download, archive, expand, plus the optional edit, animate and extend actions. (The archive icon — box-with-slot — replaces the conventional trash because main-feed removals soft-delete to the Archive view; reserve the trash icon for the Archive view's "Delete permanently" action.)
 
 ### Tile (Loading)
 
 Replaces the image while `status === 'loading'`. Aspect ratio matches the requested ratio.
 
-**The plate wipe** inside the frame (`web/src/components/tile/LoadingTile`), monochrome until the image arrives:
-1. **Plate** (`.loading`): `var(--bg-sunk)` with `box-shadow: var(--plate-mark)`.
-2. **Wipe** (`.loading::after`): an oversized layer tilted 20° carrying one `var(--scrim-scan)` band (42% → 50% → 58%), crossing the plate diagonally with `atelier-sweep` every `--cadence-loop` (1.6s), linear. Under reduced motion it holds still and swaps to `atelier-pulse`.
-3. **Status line** (`.text`): bottom-left on a triple `--scrim-on-image` backing, `--radius-control`, 4px 6px padding, sans `--text-2xs` 500 in white with `--shadow-text-on-image`. Content: a 60×1px progress bar with a sweeping `--accent` fill, then a `Meta` list `{modelName}`, `{elapsed}s`. Elapsed updates once a second (sub-second updates churn React state with no UX gain).
+**The grain** inside the frame (`web/src/components/tile/LoadingTile`, `styles/grain.module.css`):
+1. **Light** (`.field::before`): marigold, rose, violet and teal light turning slowly (nine `--cadence-loop`), at a different angle in neighbouring tiles.
+2. **Grain** (`.field::after`): round coloured dots that jump between eight offsets, so the eye reads new grain and not a sliding texture. Both layers move on the compositor only.
+3. **Progress**: the sampler's real progress arrives as `--develop` (0 to 1); the grain thins and the light comes up. Under reduced motion the grain stands still and the layer breathes with `atelier-pulse`.
+4. **Status line** (`.text`): bottom-left on a `--scrim-panel` glass pill, sans `--text-2xs` 500 in white: a 56×3px marigold progress bar, then a `Meta` list `{modelName}`, `{elapsed}s`. Elapsed updates once a second (sub-second updates churn React state with no UX gain).
 
-**Queued tile**: the plate at rest (the same mat and plate mark, no wipe) with the queue state bottom-left (`Queued, 3 ahead` or `Queued, next`) on the same backing.
+**Queued tile**: the same grain at rest, without the light, with the queue state bottom-left (`Queued, 3 ahead` or `Queued, next`) on the same pill.
 
 **Veiled mode (preview present)** — When the upstream emits partial previews mid-generation (e.g. cliproxy `image_generation.partial_image` SSE frames), the developing image is rendered **behind** the placeholder, not in place of it:
 
 1. **Preview** (`.preview`): absolute fill, `object-fit: cover`, `transform: scale(1.06)` (overscan to hide blur halo), `z-index: 0`. Heavy initial blur sharpens with each new partial — a CSS variable `--pass-blur` keyed off `data-pass="1..5"` maps the upstream `partial_image_index` to `12 → 8 → 4 → 2 px`; index `0` (or absent) uses the default `16px`. Filter transitions over `600ms cubic-bezier(.2,.8,.2,1)` so each new pass reads as "sharpening into focus" rather than a hard repaint. Entrance `preview-in` 320ms ease-out (opacity 0→1).
-2. **Veil** (`.loading.veiled`): the placeholder layer drops its opaque `var(--bg-sunk)` fill to transparent and reduces overall opacity to **0.8**, so the developing image is visible through the continuing wipe and progress bar. Background-color and opacity transition over `--dur-reveal` `--ease-out`.
-3. **Status line** stays at full opacity — it's pulled out of the veil's stacking context so the model and elapsed fields remain legible over bright partials; the progress fill turns white so it keeps 3:1 over any preview.
+2. **Veil** (`.loading.veiled`): the light goes and a thinning grain stays over the picture, as it does in the sampler.
+3. **Status line** stays at full opacity on its own pill, so the model and elapsed fields remain legible over bright partials.
 
-The veil persists through the loading→done handoff (see "Fresh-completion reveal" under Tile (Image) above): same mat, same easing, same starting opacity. Visually continuous; nothing flashes or swaps.
+At the handoff the last partial holds until the final image has decoded, then cross-fades into it.
 
 ### Tile (Failed)
 
 **Frame**: the tile ratio is the preferred size and the content the floor (the automatic minimum of an aspect-ratio box that is not a scroll container), so a shallow tile (16:9 in a narrow column) grows to its message and actions instead of clipping them.
-**Body**: in flow, filling the frame, 18px padding, on the plate the queued and loading tiles share (`var(--bg-sunk)` mat, `--plate-mark`, `--radius-tile`); no etching. A failure that replaces its loading plate in place fades its body in over `--dur-overlay` `--ease-out` without a second shell entrance.
+**Body**: in flow, filling the frame, 18px padding, on a flat fill tinted towards `--danger-soft`; no artwork. A failure that replaces its loading tile in place fades its body in over `--dur-overlay` `--ease-out` without a second shell entrance.
 - **Icon**: alert-triangle, color `var(--danger)`.
 - **Title** "Generation failed": the sentence-case label in `var(--danger)`.
 - **Message**: sans `--text-xs`, `var(--ink-2)`, line-height 1.5. Categorized copy chosen from the failure category (content safety, rejected, connection, server, unavailable), never the raw provider or backend text.
-- **Actions**: two compact buttons (Retry, Dismiss) — sans `--text-xs` 500 with an icon, `1px solid var(--line-control)`, `--radius-control`, 5px 9px padding (44px tall on touch devices). Hover: invert to `var(--ink)` bg, `var(--bg)` text.
+- **Actions**: two compact buttons (Retry, Dismiss) — sans `--text-xs` 500 with an icon, raised (`--bg-elev`, `--lift`), `--radius-control`, 5px 9px padding (44px tall on touch devices). Hover: invert to `var(--ink)` bg, `var(--bg)` text.
 - **Phone** (`width < 768px`): no image footprint; the tile is as tall as its content: icon and title on one line, the message, then the actions in one row.
 
 **Behavior**: Retry calls generate again with a new random seed (preserves prompt/model/ratio); Dismiss removes that single tile. If all tiles in a batch are dismissed, the batch is removed.
@@ -278,7 +281,7 @@ Longer videos are built by extending: a done video tile grows a clip-chain, one 
 
 **Chip row (`.composer-row`)**: flex row, 8px gap, wraps.
 
-**Chip (`.chip`)**: `1px solid var(--line)` border, `--radius-control`, `var(--bg)` bg, padding 6px 9px, sans `--text-sm` 500 in sentence case with tabular lining figures, `var(--ink-2)`; the value span in `var(--ink)`. Press scales; hover and selection change colour over `--dur-hover`. The chip wraps a hidden absolute-positioned `<select>` (opacity 0, fills the chip) so the native dropdown appears on click. Hover: `var(--bg-sunk)` bg, `var(--line-2)` border, `var(--ink)` text.
+**Chip (`.chip`)**: no visible edge, `--radius-control`, a 7% ink fill, padding 6px 9px, sans `--text-sm` 500 in sentence case with tabular lining figures, `var(--ink-2)`; the value span in `var(--ink)`. Press scales; hover and selection change colour over `--dur-hover`. The chip wraps a hidden absolute-positioned `<select>` (opacity 0, fills the chip) so the native dropdown appears on click. Hover: a 12% ink fill, `var(--ink)` text. While its menu is open the chip is filled with `--ink`.
 
 Three chips: Model (grouped by `<optgroup>` for Local/Cloud), Ratio (1:1, 4:5, 3:4, 16:9, 9:16), Count (1–4).
 
@@ -286,11 +289,11 @@ Three chips: Model (grouped by `<optgroup>` for Local/Cloud), Ratio (1:1, 4:5, 3
 
 **Help line**: under the footer, a `Meta` list (`--text-xs`, `var(--ink-3)`): "⌘ ↵ to generate" with the keys as `.kbd` caps (mono `--text-2xs` 500 on `var(--bg)`, 1px `--line-2`, `calc(var(--radius-control) / 2)`), then the polite status message. The shortcut field is hidden on touch-only devices (`hover: none` and `pointer: coarse`).
 
-**Generate button (`.go`)**: `var(--accent)` bg, `var(--bg-elev)` text, `--radius-control`, padding `8px 14px 8px 16px`, fixed 11.75em width (sized to its label when the desktop composer is narrower than 560px, so the toolbar beside the open rail at 820px keeps two rows), sans `--text-sm`; the label is the plain verb "Generate" ("Animate", "Extend" in video modes), never an arrow. Hover uses `--accent-hover`. With no prompt or model inventory, the disabled button uses `--ink-3` on `--accent-soft`. A failed background inventory refresh retains cached models. On phone it fills the dock in `--text-md`; on touch devices it is 44px tall. Stays *enabled* while generations are in flight: multi-flight is the rule, and a batch submitted at capacity queues (see § Concurrency cap).
+**Generate button (`.go`)**: `var(--glow)` bg, `var(--on-glow)` text, 12px corners, 9px 14px padding, the grain glyph (`GenerateGlyph`) before the label, fixed 11.75em width (sized to its label when the desktop composer is narrower than 560px, so the toolbar beside the open rail at 820px keeps two rows), sans `--text-sm`; the label is the plain verb "Generate" ("Animate", "Extend" in video modes), never an arrow. Hover uses `--glow-hover`; letting go of a press releases a ring of `--glow` that spreads over the pane and fades in `--dur-reveal`. With no prompt or model inventory, the disabled button uses `--ink-3` on a 7% ink fill. A failed background inventory refresh retains cached models. On phone it fills the dock in `--text-md`; on touch devices it is 44px tall. Stays *enabled* while generations are in flight: multi-flight is the rule, and a batch submitted at capacity queues (see § Concurrency cap).
 
 **Composer command dock (project-side extension)**
 
-Enhance is a post-launch addition never present in the prototype. The shipped footer is a two-zone command bar, not the prototype's single chip row: a `.controls` zone (Templates, Model, Ratio, Count) that may wrap internally, and a fixed-width `.dock` sibling (Clear, Stop while draining, Enhance, Generate) separated by a hairline `var(--line)` divider. Generate is bottom-anchored inside the dock and is spatially invariant across every state — if the controls wrap, the card grows upward, away from it. Enhance is one flat accent button (sparkle + `Enhance`, named "Enhance and generate") immediately left of Generate, so a button meant for repeated presses never moves; each press generates from a rewrite and the prompt is never changed, so there is no Undo. It is never natively disabled and stays pressable while working (a ring spinner in the sparkle's footprint, `aria-busy`), and the collapsed bar carries it too (sparkle only on phones). The prompt-library chip shows icon + `Templates`; the Model chip shows a short family token (`GPT` / `Banana` / `Local`) with the full name in the dropdown, batch header, and hover title. Ref/local hints render on one reserved-height `.statusline` in the help line below the footer, with the in-flight pill at its right. All other Composer tokens are unchanged from the spec above.
+Enhance is a post-launch addition never present in the prototype. The shipped footer is a two-zone command bar, not the prototype's single chip row: a `.controls` zone (Templates, Model, Ratio, Count) that may wrap internally, and a fixed-width `.dock` sibling (Clear, Stop while draining, Enhance, Generate) separated by a hairline `var(--line)` divider. Generate is bottom-anchored inside the dock and is spatially invariant across every state — if the controls wrap, the card grows upward, away from it. Enhance is one flat button tinted with `--glow-soft` (gathering-grain icon + `Enhance`, named "Enhance and generate") immediately left of Generate, so a button meant for repeated presses never moves; each press generates from a rewrite and the prompt is never changed, so there is no Undo. It is never natively disabled and stays pressable while working (a spinner in the icon's footprint, `aria-busy`), and the collapsed bar carries it too (icon only on phones). The prompt-library chip shows icon + `Templates`; the Model chip shows a short family token (`GPT` / `Banana` / `Local`) with the full name in the dropdown, batch header, and hover title. Ref/local hints render on one reserved-height `.statusline` in the help line below the footer, with the in-flight pill at its right. All other Composer tokens are unchanged from the spec above.
 
 **Submit shortcut**: ⌘+Enter / Ctrl+Enter from anywhere in the textarea.
 
@@ -356,7 +359,7 @@ Trigger toasts on: download success ("Downloaded"), main-feed soft-delete ("Arch
 7. Failed tiles can be retried (new seed, same prompt/model/ratio) or dismissed.
 
 ### Concurrency cap
-Each pool runs a bounded number of tiles at once (per user, `MAX_CONCURRENT_TILES_PER_USER`). A batch that cannot start at once is not rejected: `POST /api/generate` persists it as `queued` and reports `queueLengthAhead`, and the batch starts by itself when earlier work frees slots. Queued tiles show the plate at rest with "Queued, N ahead" (or "Queued, next"); the Composer's in-flight badge counts running slots plus waiting batches. Roll-queue submissions that meet capacity raise a soft "queued, will generate automatically" toast. Server-side queue order, local-model affinity and recovery: [Architecture](../architecture.md).
+Each pool runs a bounded number of tiles at once (per user, `MAX_CONCURRENT_TILES_PER_USER`). A batch that cannot start at once is not rejected: `POST /api/generate` persists it as `queued` and reports `queueLengthAhead`, and the batch starts by itself when earlier work frees slots. Queued tiles show the grain at rest with "Queued, N ahead" (or "Queued, next"); the Composer's in-flight badge counts running slots plus waiting batches. Roll-queue submissions that meet capacity raise a soft "queued, will generate automatically" toast. Server-side queue order, local-model affinity and recovery: [Architecture](../architecture.md).
 
 ### Re-roll
 The re-roll button on a batch header repopulates the composer with that batch's prompt/model/ratio/count and immediately submits — useful for one-click variations. Subject to the concurrency cap above.
@@ -384,7 +387,7 @@ All "remove" actions in the main feed UI are soft deletes — the affected tiles
 - **Lightbox** in history view: shows an **Archive** button with the archive icon — same soft-delete semantics. In archive view the same slot shows **Delete** with the trash icon (see Archive view below).
 
 ### Archive view
-A separate view (entered from the persistent sidebar Archive button) lists archived tiles. Each tile carries an identity block below the image — a truncated one-line prompt (full text via the shared `BatchPrompt` prose reveal, hover/focus/touch) plus a `Meta` list of the model label and "Archived {date}" — and the same prompt feeds the tile's `aria-label`/`alt` and the archive lightbox. Each tile has two actions: **Restore** (move back to history; uses the re-roll icon) and **Delete permanently** (hard delete from disk; uses the trash icon). A header **Empty archive** button (`.danger` vocabulary — it is an irreversible purge) clears everything via a `ConfirmDialog`; it stays rendered and disabled while the archive is empty. The view opens under `ManagedViewHeader` (secondary "Back to Unsorted" button, the arrow alone below 768px, serif `--text-xl` title standing alone, no count beside it); archive tiles compose the feed tile shell. The empty state is `StateView` with the `empty-archive` etching in a plate.
+A separate view (entered from the persistent sidebar Archive button) lists archived tiles. Each tile carries an identity block below the image — a truncated one-line prompt (full text via the shared `BatchPrompt` prose reveal, hover/focus/touch) plus a `Meta` list of the model label and "Archived {date}" — and the same prompt feeds the tile's `aria-label`/`alt` and the archive lightbox. Each tile has two actions: **Restore** (move back to history; uses the re-roll icon) and **Delete permanently** (hard delete from disk; uses the trash icon). A header **Empty archive** button (`.danger` vocabulary — it is an irreversible purge) clears everything via a `ConfirmDialog`; it stays rendered and disabled while the archive is empty. The view opens under `ManagedViewHeader` (secondary "Back to Unsorted" button, the arrow alone below 768px, wide `--text-xl` title standing alone, no count beside it); archive tiles compose the feed tile shell. The empty state is `StateView` with the `empty-archive` artwork.
 
 ### Keyboard
 - `⌘/Ctrl + Enter` (anywhere in textarea): submit
@@ -443,37 +446,36 @@ type AppState = {
 
 ## Design Tokens
 
-[The shared tokens](../../web/src/styles/tokens.css) define the print studio palette, type scale, radii, shadows and motion. The prototype mirrors the main `:root` byte for byte. [The parity test](../../web/test/tokens.test.ts) checks this on every web test run.
+[The shared tokens](../../web/src/styles/tokens.css) define the palette, type scale, radii, shadows and motion. The prototype mirrors the main `:root` byte for byte. [The parity test](../../web/test/tokens.test.ts) checks this on every web test run.
 
-Light mode pairs ivory paper with petrol ink. Dark mode lifts the text against blue-black. Use `--accent` for creation, selection and keyboard focus. Selected rows also carry an edge marker on `--accent-soft`. Keep counts aligned as plain tabular figures.
+Plum tints the ground and the ink; marigold (`--glow`) means that something is being made and nothing else. Use `--accent` for readable emphasis and keyboard focus. A selected row sits on a raised slip (`--lift`). Keep counts aligned as plain tabular figures.
 
 **Focus.** Buttons, chips, links, menu rows, tiles and other non-text controls take the 2px `--focus-ring` outline at a 2px offset. Text-entry controls (text and number inputs, textareas, selects) never do: focus is one crisp edge that hugs the field, its 1px border turning `--focus-ring` with a flush 1px `--focus-ring` outline at offset 0, so the two read as a single 2px edge on the field's own radius. A wrapper that frames a borderless field (the dialog well) draws that edge itself and the field inside draws none; a borderless inline field with no frame (the editor's inline title, the rail search) shows a 2px `--focus-ring` underline instead. Invalid and tuned fields keep their edge colour at rest, and focus wins while typing. Under `prefers-contrast: more` the outline is 2px; under forced colours the edge is `Highlight`. The rules live once in `web/src/styles/field.module.css`, and every field composes them. The Composer prompt is the one exception: its card edge turns `--focus-ring` and the textarea draws no edge.
 
-**Materials**
+**Surfaces**
 
-Every surface token names what the surface is in a print room. Pick by material, not by shade.
+| Token | Used for |
+|---|---|
+| `--bg` | the ground: page, rail and feed are one surface |
+| `--bg-elev` | what is lifted off it: composer, dialogs, menus, panels, the selected slip |
+| `--bg-sunk` | wells, hover washes, empty thumbnails, a tile waiting for its pixels |
+| `--ink`, `--ink-2`, `--ink-3` | text at three strengths; soft button and chip fills are a few percent of `--ink`; also the toast and tooltip surface |
+| `--glow`, `--glow-hover`, `--glow-soft`, `--on-glow` | Generate, creation actions, progress, a switch that is on, the mark |
+| `--picture-light` | a picture's own colour, thrown as its shadow |
+| `--glass-surface`, `--glass-blur` | the floating composer plane only (see Frosted floating chrome) |
 
-| Material | Token | Used for |
-|---|---|---|
-| Table | `--bg` | the page the app sits on; the canvas scrolls over it |
-| Sheet | `--bg-elev` | paper laid on the table: sidebar, batch frames, tiles, dialogs, menus, panels |
-| Mat | `--bg-sunk` | under a sheet: input wells, hover rows, icon-button fill, the plate |
-| Ink | `--ink`, `--ink-2`, `--ink-3` | petrol ink at three strengths; also the toast and tooltip sheets |
-| Plate | `--bg-sunk` + `--plate-mark` | the debossed frame for etched art, the loading and queued tiles, empty thumbnails |
-| Ground glass | `--glass-surface`, `--glass-blur` | the two floating Composer-plane surfaces only (see Frosted floating chrome) |
-
-Shadows are contact shadows: a sheet at rest casts `--shadow-1`, a lifted surface (hover, popover) `--shadow-2`, the floating planes (composer, dialog) `--shadow-3`. Rows separate by spacing and the mat on hover, not by hairlines between every row.
+A lifted slip casts `--lift`, a surface at rest `--shadow-1`, menus and toasts `--shadow-2`, the floating planes (composer, dialog) `--shadow-3`. Rows separate by spacing and a wash on hover, not by hairlines between every row.
 
 **Dark theme deltas (project-side extension)**
 
-Use the dark overrides in `tokens.css` for surfaces, type, boundaries, status colours and shadows. Both themes tint the same mask through `--etch-ink`. The dark scan sweep uses `--glass-on-dark-6` to stay visible on the plate.
+Use the dark overrides in `tokens.css` for surfaces, type, boundaries, status colours and shadows. Marigold and `--on-glow` are the same in both themes; `--accent` turns from plum to marigold.
 
 **Frosted floating chrome (project-side extension)**
 
-The Composer card and the desktop Prompt Picker popover are ground glass: they diffuse and desaturate the canvas behind them. Two main-`:root` tokens carry it (mirrored in the prototype `:root`, unused by `app.js`):
+The Composer card and the desktop Prompt Picker popover are glass: the pictures behind them colour the pane. Two main-`:root` tokens carry it (mirrored in the prototype `:root`, unused by `app.js`):
 
-- `--glass-surface: color-mix(in oklab, var(--bg-elev) 96%, transparent)` leaves the image beneath the panel just visible. Derived from `--bg-elev`, so it follows the dark theme without a separate value.
-- `--glass-blur: blur(28px) saturate(0.6)`: desaturates so a saturated tile behind the panel reads as grey, not a colour bleed.
+- `--glass-surface: color-mix(in oklab, var(--bg-elev) 88%, transparent)` (90% in dark) lets the pictures beneath through as colour while text on it keeps 4.5:1 over a black or a white one (`web/test/contrast.test.ts`). Derived from `--bg-elev`, so it follows the dark theme without a separate value.
+- `--glass-blur: blur(32px) saturate(1.5)`.
 
 Applied to `.composer` (incl. the mobile fixed-bottom variant), `.collapsedBar`, the desktop picker `.popover` and the Prompt Library `.helpPopover`, each behind `@supports (backdrop-filter | -webkit-backdrop-filter)` with an opaque fallback and opaque again under `@media (prefers-reduced-transparency: reduce)`.
 
@@ -501,58 +503,56 @@ Same byte-parity contract as the glass tokens: these live in both `tokens.css :r
 - `--good-on-ink`: green for the Toast check glyph on the `--ink` surface.
 - `--line-control`: resting boundary for interactive controls (`buttons.secondary`, `buttons.icon`, the prototype's `.btn-mini`). `--line` / `--line-2` are decorative dividers and exempt from WCAG 1.4.11; a control's own boundary is not.
 - Use `--scrim` for the base overlay. The `--scrim-*` variants control legibility on images and the loading sweep.
-- `--plate-mark`, `--etch-ink`: the plate frame and the art-mask tint.
 - Motion: `--dur-*`, `--ease-*` and `--m-*` (see Easing).
-- `--serif`: display face for the wordmark, template name, StateView heading, ManagedViewHeader title, dialog title, PromptPicker header ("Templates", the selected template's name in the refine phase, "Brainstorm"; the refine and Brainstorm titles carry a back icon button beside them, never a line under them).
+- `--wide`, `--narrow`: the two width cuts of the one family. Wide for the wordmark, template name, StateView heading, ManagedViewHeader title, dialog title and PromptPicker header ("Templates", the selected template's name in the refine phase, "Brainstorm"; the refine and Brainstorm titles carry a back icon button beside them, never a line under them). Narrow for readouts: meta lists, counts, timers.
 
 **Typography**
 
-One superfamily, self-hosted variable WOFF2 (see Assets):
+One family for everything that is read, one for code, both self-hosted variable WOFF2 (see Assets):
 
-- Sans (UI, labels, meta, numerals): `'Atelier Sans', -apple-system, 'Helvetica Neue', Arial, sans-serif`
-- Serif (wordmark and display type): `'Atelier Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif`, optical size pinned at 20
+- Sans (`--sans`, all interface text): `'Atelier Grotesk', -apple-system, 'Helvetica Neue', Arial, sans-serif`, weight 400 to 700, width 75% to 125%
 - Mono (kbd, template tokens, resolved-prompt body): `'Atelier Code', ui-monospace, SFMono-Regular, Menlo, monospace`
 
 Ramp (`--text-*`, every `font-size` uses one; `web/test/typeScale.test.ts`): `2xs` 0.6875rem, `xs` 0.75, `sm` 0.8125, `md` 0.9375 (body), `base` 1 (phone inputs), `lg` 1.125 (dialog title, picker header), `xl` 1.5 (managed-view title), `display` 2 (StateView heading).
 
-Shared section labels use sentence case in sans `--text-sm` 600 with `--ink-3`. No subtitles: a title or heading stands alone, with no small-caps or muted fragment, identifier, count or instruction under or beside it; field labels, dialog and empty-state body copy and one-sentence panel notes are not subtitles. Meta is a list (`<Meta items>`, `web/src/components/Meta`), not a `·`-joined string. Shared primitives: `web/src/styles/type.module.css` (`.label`, `.meta`, `.numeral`, `.kbd`).
+Shared section labels use sentence case in sans `--text-sm` 600 with `--ink-3`. No subtitles: a title or heading stands alone, with no small-caps or muted fragment, identifier, count or instruction under or beside it; field labels, dialog and empty-state body copy and one-sentence panel notes are not subtitles. Meta is a list (`<Meta items>`, `web/src/components/Meta`), not a `·`-joined string. Shared primitives: `web/src/styles/type.module.css` (`.title`, `.label`, `.meta`, `.numeral`, `.kbd`).
 
 **Corners and shadows**
 
 | Token | Size | Uses |
 | --- | --- | --- |
-| `--radius-control` | 8px, 5px on touch devices | Buttons, chips, keycaps, fields and menu rows |
-| `--radius-tile` | 11px | Tiles, thumbnails and toasts |
-| `--radius-panel` | 16px | Content panels, popovers and illustration frames |
-| `--radius-sheet` | 22px | Composer, dialogs and the top corners of phone sheets |
+| `--radius-control` | 10px | Buttons, chips, keycaps, fields and menu rows |
+| `--radius-tile` | 14px | Tiles and toasts |
+| `--radius-panel` | 18px | Content panels and popovers |
+| `--radius-sheet` | 26px | Composer, dialogs, the phone drawer and the top corners of phone sheets |
 
-Use `--shadow-1` for sheets at rest and toasts. Popovers use `--shadow-2`. The floating composer and dialogs use `--shadow-3`. On phones, `--shadow-2-up` separates the composer from the content above it. The shared tokens supply the colour and blur for each theme.
+Use `--shadow-1` at rest, `--shadow-2` for popovers and toasts, `--shadow-3` for the floating composer and dialogs. On phones, `--shadow-2-up` separates the composer from the content above it. The shared tokens supply the colour and blur for each theme.
 
 **Spacing**: Generally 4 / 6 / 8 / 10 / 14 / 18 / 24 / 36 px. Canvas padding 28×36×180. Sidebar 18px sides. Composer 14px sides.
 
 **Easing**
 
 - Curves: `--ease-out` `cubic-bezier(.2,.8,.2,1)` (enter, colour), `--ease-exit` `cubic-bezier(.4,0,1,1)` (exits accelerate away), `--ease-tactile` `cubic-bezier(.2,.8,.2,1)` (monotonic small-control transforms and toast landing, without overshoot), `--ease-view` `cubic-bezier(.22,1,.36,1)` (view transitions).
-- Durations: `--dur-hover` 120ms, `--dur-overlay` 160ms (popover enter, every overlay exit), `--dur-transform` 200ms, `--dur-view` 220ms, `--dur-sheet` 240ms, `--dur-dialog` 240ms, `--dur-settle` 280ms, `--dur-entrance` 380ms (tile entrance, once), `--dur-rise` 420ms, `--dur-reveal` 500ms, `--dur-reduced` 80ms (every animation under reduced motion).
-- Amplitudes: `--m-shift` 6px, `--m-scale` 0.97, `--m-blur` 6px; press scales `--m-press` 0.98, `--m-press-icon` 0.94, `--m-press-row` 0.985.
-- Loop cadences: `--cadence-loop` 1600ms (plate wipe, sweeps, pulses, scans), `--cadence-loop-fast` 700ms (spinners, the finishing sheen). Every `infinite` animation reads one of them; two loops that run together and must not phase-lock use `calc(var(--cadence-loop) * 1.25)`, a slower scan `* 1.5`. They sit outside `--dur-*` because reduced motion does not shorten a loop: its owner stops it or swaps it to `atelier-pulse`.
+- Durations: `--dur-hover` 140ms, `--dur-overlay` 160ms (popover enter, every overlay exit), `--dur-transform` 200ms, `--dur-view` 260ms, `--dur-sheet` 300ms, `--dur-dialog` 260ms, `--dur-settle` 280ms, `--dur-entrance` 420ms (tile entrance, once), `--dur-rise` 420ms, `--dur-reveal` 820ms (the picture resolving, Generate's light), `--dur-reduced` 80ms (every animation under reduced motion).
+- Amplitudes: `--m-shift` 8px, `--m-scale` 0.97, `--m-blur` 6px, `--m-zoom` 1.025 (a picture leaning in under the pointer), `--m-turn` 50deg (an icon's grain); press scales `--m-press` 0.98, `--m-press-icon` 0.94, `--m-press-row` 0.985.
+- Loop cadences: `--cadence-loop` 1600ms (grain, sweeps, pulses, scans), `--cadence-loop-fast` 700ms (spinners, the finishing sheen). Every `infinite` animation reads one of them; two loops that run together and must not phase-lock use `calc(var(--cadence-loop) * 1.25)`, a slower scan `* 1.5`. They sit outside `--dur-*` because reduced motion does not shorten a loop: its owner stops it or swaps it to `atelier-pulse`.
 
 ## Motion
 
 One system, read from tokens (see Easing). Shared keyframes live in `web/src/styles/motion.css` and take their amplitude from `--m-shift`, `--m-scale` and `--m-blur`, never from literals. Exits accelerate away on `--ease-exit`; `useExitTransition` stamps `data-closing` and unmounts after `--dur-overlay` (read by `web/src/lib/overlayDuration.ts`), because the CSS `overlay` transition is Chromium-only.
 
-Overlay surfaces share native CSS transitions and `@starting-style` in `styles/surface.module.css`, so closing during entry and reopening during exit continue from the current pose. An owner tunes its surface only by declaring `--surface-from`, `--surface-to` or `--surface-duration` on the element itself; the shared file declares its defaults and its resting pose (`opacity: 1; transform: none`) at zero specificity and registers the three as non-inherited, so an override, or an owner's own resting opacity or transform, holds whatever order the composed stylesheets load in. The batch prompt card is an overlay too: it composes `fade` and fades out through `useExitTransition` on every close. The sidebar animates its grid allocation alongside its transform. Composer keeps both forms mounted in an intrinsic grid reveal; the hidden form is inert and aria-hidden. Image tiles keep their mat until native load/decode readiness, and cached remounts skip developing. Historical Archive cards have no mount entrance. The Lightbox reserves its fitted batch-ratio frame before media arrives and contains differing image ratios inside that frame. Toast keeps one portal mount across modal hosts, using native `moveBefore` when available and retaining CSS animation progress and focus across the fallback move.
+Overlay surfaces share native CSS transitions and `@starting-style` in `styles/surface.module.css`, so closing during entry and reopening during exit continue from the current pose. An owner tunes its surface only by declaring `--surface-from`, `--surface-to` or `--surface-duration` on the element itself; the shared file declares its defaults and its resting pose (`opacity: 1; transform: none`) at zero specificity and registers the three as non-inherited, so an override, or an owner's own resting opacity or transform, holds whatever order the composed stylesheets load in. The batch prompt card is an overlay too: it composes `fade` and fades out through `useExitTransition` on every close. The sidebar animates its grid allocation alongside its transform. Composer keeps both forms mounted in an intrinsic grid reveal; the hidden form is inert and aria-hidden. Image tiles keep their mat until native load/decode readiness, and cached remounts skip the arrival. Historical Archive cards have no mount entrance. The Lightbox reserves its fitted batch-ratio frame before media arrives and contains differing image ratios inside that frame. Toast keeps one portal mount across modal hosts, using native `moveBefore` when available and retaining CSS animation progress and focus across the fallback move.
 
 | Surface | Enter | Exit | Owner |
 |---|---|---|---|
 | Popover (OverflowMenu, MovePopover, AxisDropdown, ChipSelect, TextModelNote) | opacity and `translateY(var(--m-shift))` → 0, `--dur-overlay` `--ease-out` | fades, settling 2px, `--dur-overlay` `--ease-exit` | `styles/menuShell.module.css` |
 | Sheet (phone form of an overlay; the phone chip menu; the phone drawer) | `translateY(100%)` → 0 (the drawer `translateX(-100%)` → 0), `--dur-sheet` `--ease-out`; backdrop fade on the same beat | slides back out, `--dur-overlay` `--ease-exit`; the backdrop fades on the same beat | `styles/sheet.module.css`; drawer `components/Sidebar` with the scrim in `App` |
 | Dialog (`DialogShell`) | card `scale(var(--m-scale))` and opacity → 1, `--dur-dialog` `--ease-out`; scrim fade `--dur-overlay` | card scales to 0.985 and fades, `--dur-overlay` `--ease-exit` | `styles/dialog.module.css` |
-| Viewer (Lightbox) | backdrop fade `--dur-sheet`; frame `scale(var(--m-scale))` → 1, `--dur-entrance` | frame fades and scales to `var(--m-scale)`, `--dur-overlay` `--ease-exit` | `components/Lightbox` |
+| Viewer (Lightbox) | backdrop fade `--dur-sheet`; the frame grows out of the tile it was opened from (`lib/openFromTile`, WAAPI), else `scale(var(--m-scale))` → 1, `--dur-entrance` | frame fades and scales to `var(--m-scale)`, `--dur-overlay` `--ease-exit` | `components/Lightbox` |
 | Toast | rises `var(--m-shift)`, `--dur-settle` `--ease-tactile` | fades 2px down, `--dur-overlay` `--ease-exit`, after its timer or a user action (Undo calls the store's `dismissToast`, which clears the live timer and unmounts once; `removeToast` is instant programmatic teardown). An actionable toast's timer holds while it is hovered, focused or covered by the phone drawer, and resumes once every reason is released | `components/Toast`, toast slice in `store/atelier.ts` |
 | Tile | once per batch: opacity and `translateY(var(--m-shift))`, `--dur-entrance` | | `components/tile/shell.module.css` |
-| Image develop | fresh, unseen image: decoded pixels fade in from `grayscale(1) blur(var(--m-blur))`, `--dur-reveal`; cached and historical images use readiness without developing | | `components/tile/ImageTile` |
-| State view | plate, heading and body fade in together, `--dur-overlay` | | `components/StateView` |
+| Picture arrival | a picture made on this tile: it stands under the tile's own grain and sharpens from `blur(var(--m-blur))` while the grain breaks up, `--dur-reveal`; cached and historical images use readiness only | | `components/tile/ImageTile`, `styles/grain.module.css` |
+| State view | the state fades in as one while its artwork gathers, `--dur-overlay` | | `components/StateView`, `components/GrainArt` |
 | Composer navigation | opacity only, `--dur-overlay` `--ease-out` | opacity only, `--dur-overlay` `--ease-exit` | independent React `<ViewTransition>` in `App.tsx` |
 | Tile exit (feed and Archive) | | the leaving tile's snapshot runs `atelier-shrink-out`, `--dur-overlay` `--ease-exit`; an Undo-restored tile in a seen batch (or a tile a failed Archive action brings back) fades in on `atelier-tile-in`, `--dur-overlay` `--ease-out` | React `<ViewTransition>` in `components/Batch`, `components/Archive`; classes in `styles/motion.css` |
 | Grid reflow | survivors and tiles moving to another virtual row interpolate position and size over `--dur-view` `--ease-view`; the picture is the live element, so a tile completing in the same commit shows its own entrance | | `.tile-move` group in `styles/motion.css` |
@@ -563,41 +563,41 @@ Overlay surfaces share native CSS transitions and `@starting-style` in `styles/s
 
 Press: `scale(var(--m-press))` (0.98) on buttons, `--m-press-icon` (0.94) on icon actions, `--m-press-row` (0.985) on role-button rows, over `--dur-transform` `--ease-tactile`. Every control's transform channel is declared at rest, never only under `:active`, so the release eases back as well as the press. Hover changes colour and border over `--dur-hover`; buttons do not lift. Disabled: hover rules skip `:disabled`, and one shared rule in `styles/buttons.module.css` gives every disabled (or `aria-busy`) icon, star and tile action `opacity: 0.4` and the `not-allowed` cursor, with no hover change and no press.
 
-**View transitions.** The view stage in `web/src/App.tsx` is one keyed React `<ViewTransition>` (`default="none"`, `exit="view-exit"`). Its enter class comes from `viewNavDirection()` in `web/src/lib/viewNav.ts`: Canvas into Archive, Prompt Library or Text models is `deeper` (fades in from `translateX(var(--m-shift))`), a managed view back to Canvas is `back` (from the opposite side), everything else is `lateral` (opacity only); the old view fades out in place. All run over `--dur-view` `--ease-view`. Composer has an independent boundary that fades its fixed frame when entering or leaving a managed view and interpolates its footprint when a part enters or leaves or the mode body swaps (Composer footprint above); draft edits, expansion and feed-scope changes leave that boundary live. Conditional parts are unnamed `part-enter` / `part-exit` boundaries fed by their surface's deferred snapshot (Conditional part above). The toast stack anchors to the live frame, so it re-anchors at the final geometry. Canvas batch rows, feed tiles and Archive tiles each have a boundary too (`tile-move` / `tile-exit` / `tile-enter`, see Tile exit, Grid reflow and Batch removal above), fed by one snapshot per surface; those and the conditional parts are the only other captures. Only a change that reshapes the feed is captured (a batch or tile leaving or coming back, an older page above the reader, a scope swap, a pin). Work arriving in the background commits outside a Transition (`web/src/lib/feedMotion.ts`): a new batch at the newest end plays its CSS entrance while the rows it pushes up ease over `--dur-view` `--ease-view` (`web/src/lib/feedFollow.ts`, a transform on the list), a finished tile develops in place, and a batch's queue badge and Play master appear and leave without the part animation, so results landing while the reader types never capture the page. A transition that is still being prepared when the reader types, presses or moves focus is skipped and committed at once (`web/src/lib/viewTransitionGuard.ts`): input wins over motion. Feed boundaries are unnamed, so a batch shown in two scopes travels with the stage on a view swap; Archive tiles are named `tile-<id>` and shared, so a tile that changes virtual row moves as one group. React waits for a running view transition and batches the Transitions committed meanwhile into the next one (a burst of removals plays as one step after the first). `:root { view-transition-name: none; }` keeps the sidebar, toasts and top-layer overlays out of every capture (only their listed parts are captured, and only while they enter or leave), and `::view-transition { pointer-events: none; }` keeps the pseudo tree itself from taking input during the swap. That tree paints above the top layer, so while a modal dialog is open nothing outside it is captured (`motion.css` sets `view-transition-name: none !important` on everything outside `dialog:modal`), and `DialogShell`, on opening, ends a transition that is already running: it skips it as soon as its `ready` promise has resolved, and engines without `document.activeViewTransition` finish its pseudo-element animations instead; a dialog's own parts still animate. Input is not fully live during a transition: a captured element is not hit-testable until its animation ends, and React runs no event handler while the browser prepares one (both rules, with the affected surfaces, in [web conventions](../web-conventions.md)). Feed entrances do not replay (`seenBatches`), and placeholder rows from the previous scope are replaced by a keyed remount of the row list, not by row exits and entrances.
+**View transitions.** The view stage in `web/src/App.tsx` is one keyed React `<ViewTransition>` (`default="none"`, `exit="view-exit"`). Its enter class comes from `viewNavDirection()` in `web/src/lib/viewNav.ts`: Canvas into Archive, Prompt Library or Text models is `deeper` (fades in from `translateX(var(--m-shift))`), a managed view back to Canvas is `back` (from the opposite side), everything else is `lateral` (opacity only); the old view fades out in place. All run over `--dur-view` `--ease-view`. Composer has an independent boundary that fades its fixed frame when entering or leaving a managed view and interpolates its footprint when a part enters or leaves or the mode body swaps (Composer footprint above); draft edits, expansion and feed-scope changes leave that boundary live. Conditional parts are unnamed `part-enter` / `part-exit` boundaries fed by their surface's deferred snapshot (Conditional part above). The toast stack anchors to the live frame, so it re-anchors at the final geometry. Canvas batch rows, feed tiles and Archive tiles each have a boundary too (`tile-move` / `tile-exit` / `tile-enter`, see Tile exit, Grid reflow and Batch removal above), fed by one snapshot per surface; those and the conditional parts are the only other captures. Only a change that reshapes the feed is captured (a batch or tile leaving or coming back, an older page above the reader, a scope swap, a pin). Work arriving in the background commits outside a Transition (`web/src/lib/feedMotion.ts`): a new batch at the newest end plays its CSS entrance while the rows it pushes up ease over `--dur-view` `--ease-view` (`web/src/lib/feedFollow.ts`, a transform on the list), a finished tile resolves in place, and a batch's queue badge and Play master appear and leave without the part animation, so results landing while the reader types never capture the page. A transition that is still being prepared when the reader types, presses or moves focus is skipped and committed at once (`web/src/lib/viewTransitionGuard.ts`): input wins over motion. Feed boundaries are unnamed, so a batch shown in two scopes travels with the stage on a view swap; Archive tiles are named `tile-<id>` and shared, so a tile that changes virtual row moves as one group. React waits for a running view transition and batches the Transitions committed meanwhile into the next one (a burst of removals plays as one step after the first). `:root { view-transition-name: none; }` keeps the sidebar, toasts and top-layer overlays out of every capture (only their listed parts are captured, and only while they enter or leave), and `::view-transition { pointer-events: none; }` keeps the pseudo tree itself from taking input during the swap. That tree paints above the top layer, so while a modal dialog is open nothing outside it is captured (`motion.css` sets `view-transition-name: none !important` on everything outside `dialog:modal`), and `DialogShell`, on opening, ends a transition that is already running: it skips it as soon as its `ready` promise has resolved, and engines without `document.activeViewTransition` finish its pseudo-element animations instead; a dialog's own parts still animate. Input is not fully live during a transition: a captured element is not hit-testable until its animation ends, and React runs no event handler while the browser prepares one (both rules, with the affected surfaces, in [web conventions](../web-conventions.md)). Feed entrances do not replay (`seenBatches`), and placeholder rows from the previous scope are replaced by a keyed remount of the row list, not by row exits and entrances.
 
-**Reduced motion.** One rule set at the end of `motion.css`: under `prefers-reduced-motion: reduce` every `--m-*` amplitude collapses (`0px` or `1`), every `--dur-*` becomes `--dur-reduced` (80ms; `--dur-transform` 0ms), every `--ease-*` becomes `linear`, the `::view-transition-old/new(*)` pseudos shorten to match, and `::view-transition-group(*)` takes `animation: none` so no captured geometry interpolates (React does not honour reduced motion itself). The `--cadence-*` loop tokens are deliberately left alone. Each animation above becomes a short linear opacity change and presses hold still, with no per-surface rule. Owners handle only what a token cannot reach: sheets swap the slide for a fade, and looping loaders (the plate wipe, spinners) swap to `atelier-pulse` or stop.
+**Reduced motion.** One rule set at the end of `motion.css`: under `prefers-reduced-motion: reduce` every `--m-*` amplitude collapses (`0px` or `1`), every `--dur-*` becomes `--dur-reduced` (80ms; `--dur-transform` 0ms), every `--ease-*` becomes `linear`, the `::view-transition-old/new(*)` pseudos shorten to match, and `::view-transition-group(*)` takes `animation: none` so no captured geometry interpolates (React does not honour reduced motion itself). The `--cadence-*` loop tokens are deliberately left alone. Each animation above becomes a short linear opacity change and presses hold still, with no per-surface rule. Owners handle only what a token cannot reach: sheets swap the slide for a fade, and looping loaders (the grain, spinners) swap to `atelier-pulse` or stop.
 
 ## Assets
 
 No external image, icon, or font assets beyond:
-- **Atelier Sans** (roman + italic), **Atelier Serif** (roman) and **Atelier Code** (roman): subset variable WOFF2 builds of Adobe's Source Sans 3, Source Serif 4 and Source Code Pro (OFL 1.1), renamed because the OFL reserves "Source" for modified versions. Files in `web/public/fonts/`, declared in `tokens.css` with `font-display: swap`; only the sans roman is preloaded. Release tags, build script and license text: `web/public/fonts/LICENSE-fonts.txt`. No font CDN (the CSP allows `font-src 'self'` only).
-- **Inline SVG icons**. Use the shared [icon set](../../web/src/components/icons/I.tsx) in the app. Its default is a 14×14 view box with a 1.5px stroke in `currentColor`. The prototype uses its own `I` object with a 24×24 view box. In the feed and viewer, the archive box moves work to the Archive. The trash icon there means **Delete permanently**.
+- **Atelier Grotesk** and **Atelier Code**: subset variable WOFF2 builds of GitHub's Mona Sans and Adobe's Source Code Pro (OFL 1.1), renamed because the OFL reserves the original names for unmodified versions. Files in `web/public/fonts/`, declared in `tokens.css` with `font-display: swap`; only the grotesk is preloaded. Upstream commits, build script and license text: `web/public/fonts/LICENSE-fonts.txt`. No font CDN (the CSP allows `font-src 'self'` only).
+- **Inline SVG icons**. Use the shared [icon set](../../web/src/components/icons/I.tsx) in the app: a 16×16 box, 1.4px round strokes in `currentColor`, one solid grain per icon (`data-grain`) that travels on hover. The prototype uses its own `I` object with a 24×24 view box. In the feed and viewer, the archive box moves work to the Archive. The trash icon there means **Delete permanently**.
 
-### The plate and etched art
+### Grain artwork
 
-Every empty, error and crash surface shows an etched still life in a plate; nothing else carries art (not the Lightbox, toasts, tooltips, loaders, failed tiles or the moderation notice).
+Every empty, error and crash surface shows its own creature drawn in coloured grain; nothing else carries art (not the Lightbox, toasts, tooltips, loaders, failed tiles or the moderation notice).
 
-- **Medium**: copperplate-style line art of studio instruments, black line on transparent, no figures, no lettering, no frame. Each asset is a lossy WebP alpha mask at 2x its largest display width in `web/src/assets/etch/`, imported through Vite so the hash busts the cache.
-- **Owner**: `web/src/components/Etching` is the only component that sets an artwork mask: `<Etching id>` maps an `EtchingId` to its URL, aspect ratio and desktop/phone widths. The element is `aria-hidden`, filled with `var(--etch-ink)` and masked by the asset (`mask: url(…) center / contain no-repeat`, `mask-mode: alpha`), so one file serves both themes; under `forced-colors` the fill is `CanvasText`.
-- **Plate**: `StateView`'s `art` prop puts the etching in `.plate`. It uses the arched first-run frame described above for `empty-canvas` and a recessed mat with `--radius-panel` corners for other illustrations. The short actionable row reduces padding to 8px. `restPlate` is the empty plate at rest for loading states and `LazyFallback`.
+- **Medium**: a painted master in `web/art/`, turned into a few thousand coloured dots (`web/src/assets/grain/*.bin`, 12 to 22 kB each) by `web/scripts/build-grain.sh`. Commands and the painting style: [web/art](../../web/art/README.md).
+- **Owner**: `web/src/components/GrainArt` is the only component that draws it: `<GrainArt id>` maps a `GrainArtId` to its dot file, aspect ratio and desktop/phone widths, and paints a canvas. The element is `aria-hidden`; its box is held before the file arrives. Dots gather once, part around the pointer, and the canvas stops drawing when they rest or leave the screen. Under reduced motion the finished drawing appears; under `forced-colors` the dots are `CanvasText`.
 
-| id | Surface | Width desktop / phone |
-|---|---|---|
-| `empty-canvas` | Canvas first run, empty Pinned and empty collection | 360 / 240 |
-| `empty-search` | Canvas search with no matches | 200 / 160 |
-| `empty-archive` | Archive empty | 320 / 220 |
-| `empty-templates` | Prompt Library, no templates | 320 / 220 |
-| `empty-lists` | Prompt Library, no variable lists | 320 / 220 |
-| `empty-dimensions` | Prompt Library, no dimensions | 320 / 220 |
-| `empty-picker` | Prompt Picker with no templates | 120 |
-| `empty-brainstorm` | Brainstorm, before any ideas | 280 |
-| `empty-text-models` | Text models, no provider or no model | 220 / 160 |
-| `state-error` | `ErrorState` (history and library errors) | 160 / 120 (48 in the short actionable row) |
-| `crash` | ErrorBoundary crash card | 320 / 220 |
+| id | Creature | Surface | Width desktop / phone |
+|---|---|---|---|
+| `empty-canvas` | hummingbird | Canvas first run, empty Pinned and empty collection | 380 / 280 |
+| `empty-search` | barn owl | Canvas search with no matches | 170 / 140 |
+| `empty-archive` | dormouse | Archive empty | 290 / 220 |
+| `empty-templates` | honeybee | Prompt Library, no templates | 300 / 230 |
+| `empty-lists` | swallows | Prompt Library, no variable lists | 350 / 260 |
+| `empty-dimensions` | chameleon | Prompt Library, no dimensions | 350 / 260 |
+| `empty-settings` | tortoise | Prompt Library, no settings | 290 / 220 |
+| `empty-picker` | ladybird | Prompt Picker with no templates | 170 / 140 |
+| `empty-brainstorm` | octopus | Brainstorm, before any ideas | 230 / 190 |
+| `empty-text-models` | macaw | Text models, no provider or no model | 250 / 190 |
+| `state-error` | hedgehog | `ErrorState` (history and library errors) | 210 / 160 (64 in the short actionable row) |
+| `crash` | beetle | ErrorBoundary crash card | 320 / 230 |
 
 ### Brand mark
 
-The mark is a capital A engraved in a small plate, the one letterform in the art set. The sidebar shows `web/src/assets/atelier-mark.webp` (derived from `web/src/assets/atelier-mark.png`, retained for README and handoff references) at 30×30. The favicons (`web/public/favicon-16.png`, `web/public/favicon-32.png`) and the iOS icon (`web/public/apple-touch-icon.png`, 180×180) carry the same mark; `web/index.html` links them with a `?v=` cache-busting query.
+A capital A: its left leg is grain in marigold, its right leg is whole. `web/src/components/icons/Mark` draws it at 32×32 in the sidebar; `web/art/mark.svg` and `web/art/mark.webp` serve documents. The favicons (`web/public/favicon-16.png`, `web/public/favicon-32.png`) and the iOS icon (`web/public/apple-touch-icon.png`, 180×180) carry the same mark; `web/index.html` links them with a `?v=` cache-busting query.
 
 The placeholder images shown in the prototype are deterministic SVG gradients generated client-side by `generateMockImage()`. Delete that function — production will receive real image URLs from the backend.
 

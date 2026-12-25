@@ -1,6 +1,6 @@
 import { isVideoMime, type DoneTile, type TextModelsResponse } from '@atelier/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { textModelKeys } from '../../../api/textModels';
 import { useCachedMedia } from '../../../hooks/useCachedMedia';
 import { goToTextModels } from '../../../lib/textModelsNav';
@@ -9,14 +9,11 @@ import { I } from '../../icons/I';
 import ClipFrame from '../ClipFrame';
 import { Meta } from '../../Meta';
 import { focusSuccessor, lastTileSuccessor } from '../../../lib/focusSuccessor';
+import { grainPhase } from '../../../lib/grainPhase';
+import { lightFrom } from '../../../lib/pictureLight';
 import buttons from '../../../styles/buttons.module.css';
 import styles from './index.module.css';
 
-// Reveal is the loading→done handoff polish — only meaningful on the SSE-driven
-// transition. History remounts (initial page load, fetchNextPage) re-mount
-// ImageTile with completedAt many seconds in the past; suppressing the reveal
-// there avoids blurring and desaturating every historical image.
-const REVEAL_FRESHNESS_MS = 2000;
 const HIGH_PRIORITY_IMAGE_PROPS = { fetchPriority: 'high' } as const;
 
 interface ImageTileProps {
@@ -26,12 +23,12 @@ interface ImageTileProps {
   ratio: string;
   aspectRatio: string;
   seen?: boolean;
-  /** The tile already stood here as a loading plate: no shell entrance, the develop alone marks completion. */
+  /** The tile already stood here as a loading tile: no shell entrance, and its grain resolves into the picture. */
   entered?: boolean;
   disabled?: boolean;
   promptPreview?: string;
   /**
-   * The last partial preview of a tile that streamed here as a loading plate.
+   * The last partial preview of a tile that streamed here as a loading tile.
    * It stays over the mat until the final image is ready, then fades out.
    */
   preview?: string | undefined;
@@ -149,8 +146,6 @@ function TellStoryAction({ label, disabled, onTellStory }: { label: string; disa
 }
 
 function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen = false, entered = false, disabled = false, promptPreview, preview, onPreviewDone, videoSrc, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false, canCreateCard = false, creatingCard = false, onOpen, onDownload, onDelete, onEdit, onAnimate, onTellStory, onExtend, onCreateCard }: ImageTileProps) {
-  // Lazy initializer freezes the decision at mount — no re-evaluation per render.
-  const [showReveal] = useState(() => Date.now() - tile.completedAt < REVEAL_FRESHNESS_MS);
   // Give SR users the prompt context the Lightbox already provides instead of
   // an index-only "Generated image 3".
   const promptContext = promptPreview ? `: ${promptPreview.slice(0, 80)}` : '';
@@ -182,6 +177,8 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
     setReadyImage((current) => current?.source === source && current.attempt === mediaAttempt
       ? current
       : { source, attempt: mediaAttempt, cached });
+    const host = image.closest<HTMLElement>('[data-feed-tile]');
+    if (host) lightFrom(host, image, tile.id);
   };
   const mediaFailed = media === 'failed';
   const retryMedia = () => {
@@ -189,6 +186,12 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
     setMediaAttempt((attempt) => attempt + 1);
   };
   const showPreview = preview !== undefined && !isVideo && !mediaFailed;
+  // Only a picture that was being made on this very tile resolves out of its
+  // grain, decided once at mount: history, remounts and a tile that streamed a
+  // partial preview (which cross-fades instead) never play it.
+  const [resolves] = useState(entered && preview === undefined && !isVideo);
+  const [phase] = useState(grainPhase);
+  const [resolved, setResolved] = useState(false);
 
   return (
     <div className={styles.tile} data-feed-tile={tile.id} data-seen={seen || entered ? 'true' : undefined}>
@@ -204,7 +207,7 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
         data-media-failed={mediaFailed ? 'true' : undefined}
         data-media-ready={!mediaFailed && (isVideo || ready) ? 'true' : undefined}
         data-cached={repaint || (ready && readyImage.cached) ? 'true' : undefined}
-        data-develop={showReveal && !seen ? 'true' : undefined}
+        data-develop={resolves ? 'true' : undefined}
         style={{ aspectRatio }}
       >
         {mediaFailed ? (
@@ -253,7 +256,18 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
             draggable={false}
           />
         ) : null}
-        {!isVideo && !mediaFailed && <div className={styles.reveal} aria-hidden="true" />}
+        {!isVideo && !mediaFailed && !resolved && (
+          <div
+            className={!resolves ? styles.reveal : ready ? styles.resolving : styles.develop}
+            aria-hidden="true"
+            data-mat={resolves ? 'grain' : 'plain'}
+            style={resolves ? { '--field-phase': phase, '--develop': 1 } as CSSProperties : undefined}
+            onAnimationEnd={(event) => {
+              // The light's own loop never ends; the layer's break-up does.
+              if (event.target === event.currentTarget && ready && resolves) setResolved(true);
+            }}
+          />
+        )}
         {showPreview && (
           // Above the mat: the stream's last frame holds until the final
           // image has decoded, then cross-fades into it.

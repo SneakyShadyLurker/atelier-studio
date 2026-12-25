@@ -12,13 +12,12 @@
   max-width: 480px;
   width: 100%;
   padding: 36px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-sheet);
   background: var(--bg-elev);
   box-shadow: var(--shadow-3);
 }
 
-/* The crash card holds the StateView plate; the card sizes and pads it,
+/* The crash card holds the StateView; the card sizes and pads it,
    and the StateView's own rise is the card's one entrance. */
 .panel > .crash {
   min-height: 0;
@@ -31,7 +30,6 @@
   font-size: var(--text-xs);
   color: var(--ink-3);
   background: var(--bg-sunk);
-  border: 1px solid var(--line);
   border-radius: var(--radius-control);
   padding: 10px 12px;
   margin: 20px 0 0;

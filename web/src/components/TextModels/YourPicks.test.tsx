@@ -80,7 +80,7 @@ describe('YourPicks', () => {
       const copy = admin ? 'Add a provider and its models under Providers.' : 'Ask your admin to connect a text model.';
       const other = admin ? 'Ask your admin to connect a text model.' : 'Add a provider and its models under Providers.';
       expect(await screen.findByRole('heading', { name: 'No text model yet' })).toBeTruthy();
-      expect(document.querySelector('[data-etching="empty-text-models"]')).not.toBeNull();
+      expect(document.querySelector('[data-grain-art="empty-text-models"]')).not.toBeNull();
       expect(screen.getByText(copy)).toBeTruthy();
       expect(screen.queryByText(other)).toBeNull();
       expect(screen.queryByRole('button', { name: /^Text model for / })).toBeNull();

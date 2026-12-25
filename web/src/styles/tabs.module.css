@@ -3,14 +3,24 @@
    `.strip` in ManagedViewHeader's action slot, with `.tab` / `.tabActive`
    buttons roved by `useRovingTabIndex` (horizontal). */
 
+/* A sunk track with one raised slip that glides to the active tab (the
+   Sidebar rail does the same). The slip carries a grain of the accent, because
+   its fill alone is close to the track's. Without anchor positioning the
+   active tab carries the slip itself. */
 .strip {
+  --slip: radial-gradient(circle at 50% calc(100% - 4px), var(--accent) 0 1.8px, transparent 2.4px) no-repeat, var(--bg-elev);
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  position: relative;
+  isolation: isolate;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--bg-sunk);
 }
 
 .tab,
 .tabActive {
-  padding: 8px 9px;
+  padding: 7px 12px;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -30,14 +40,41 @@
 }
 
 .tabActive {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 0 -2px var(--accent);
+  background: var(--slip);
+  color: var(--ink);
+  box-shadow: var(--lift);
+}
+
+@supports (anchor-name: --a) and (left: anchor(left)) {
+  .strip {
+    anchor-scope: --tab-active;
+  }
+
+  .tabActive {
+    anchor-name: --tab-active;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .strip::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    position-anchor: --tab-active;
+    top: anchor(top, 3px);
+    left: anchor(left, 3px);
+    width: anchor-size(width, 0px);
+    height: anchor-size(height, 30px);
+    border-radius: var(--radius-control);
+    background: var(--slip);
+    box-shadow: var(--lift);
+    transition: left var(--dur-settle) var(--ease-view), width var(--dur-settle) var(--ease-view);
+    pointer-events: none;
+  }
 }
 
 @media (hover: hover) {
   .tab:hover {
-    background: var(--bg-elev);
     color: var(--ink);
   }
 }
@@ -49,25 +86,31 @@
 }
 
 @media (width < 768px) {
-  /* 6px keeps four tabs inside a 390px strip; narrower phones scroll
-     behind the edge fade. */
+  /* 7px keeps four tabs inside a 390px strip; narrower phones scroll. */
   .tab,
   .tabActive {
-    padding: 6px;
+    padding: 6px 7px;
   }
 
-  /* The strip scrolls sideways; the edges fade so a tab past the edge reads
-     as more to come, and the owner scrolls the active tab into view. Inline
-     padding keeps the end tabs clear of the fade when scrolled fully. */
+  /* The strip scrolls sideways inside its track; the owner scrolls the active
+     tab into view. */
   .strip {
     flex: 1;
     min-width: 0;
     overflow-x: auto;
     flex-wrap: nowrap;
     scrollbar-width: none;
-    padding-inline: 12px;
+    padding-inline: 3px;
     scroll-padding-inline: 24px;
-    mask-image: linear-gradient(to right, transparent 0, black 14px, black calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, black var(--scroll-fade-left), black calc(100% - var(--scroll-fade-right)), transparent 100%);
+  }
+
+  /* An idle timeline (everything fits) leaves both stops at 0: no fade. */
+  @supports (animation-timeline: scroll()) {
+    .strip {
+      animation: global(atelier-scroll-edge-inline) linear both;
+      animation-timeline: scroll(self inline);
+    }
   }
 
   .strip::-webkit-scrollbar {
@@ -99,5 +142,9 @@
   .tab:active,
   .tabActive:active {
     transform: none;
+  }
+
+  .strip::after {
+    transition: none;
   }
 }

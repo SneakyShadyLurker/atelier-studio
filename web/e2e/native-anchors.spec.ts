@@ -5,6 +5,7 @@ import type * as ReactApi from 'react';
 import type * as ReactDomApi from 'react-dom/client';
 import type * as QueryApi from '@tanstack/react-query';
 import type * as CanvasApi from '../src/components/Canvas';
+import { viewTransitionDone } from './harness/viewTransition';
 import { batches as studioBatches, models as studioModels } from './studio/fixture';
 /*
  * Native CSS anchor positioning and the native popovers behind it, asserted
@@ -128,6 +129,8 @@ async function box(locator: Locator): Promise<Box> {
 // geometry is read once they, and those of the surface's descendants (a
 // toast's slot track opening), have finished.
 async function settle(locator: Locator): Promise<void> {
+  // An entrance starts on the frame after the surface is inserted.
+  await frames(locator.page());
   await locator.evaluate((element) => Promise.all(
     element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)),
   ));
@@ -521,6 +524,8 @@ for (const [name, viewport] of Object.entries({ desktop: VIEWPORTS.desktop, tabl
         }
       }
       await scrollFeedBy(page, (await box(trigger)).bottom - (height - 40));
+      // A row that has just scrolled in may still be rising into place.
+      await settle(trigger.locator('xpath=ancestor::section'));
       const anchor = await box(trigger);
       expect(anchor.bottom).toBeGreaterThan(height - 80);
       await trigger.click();
@@ -1361,6 +1366,7 @@ for (const [name, viewport] of Object.entries({ desktop: VIEWPORTS.desktop, tabl
       const axis = page.getByRole('dialog', { name: 'mood' });
       await expect(axis).toBeVisible();
       await expect(axis.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+      await viewTransitionDone(page);
       expect(await topmostAt(undoButton(page))).toBe(true);
       let reached = false;
       for (let i = 0; i < 20 && !reached; i += 1) {
@@ -1583,6 +1589,7 @@ for (const theme of ['light', 'dark'] as const) {
 
       test('labels in a scrolled list stay on their own row', async ({ page }) => {
         await page.locator('#scroller').evaluate((element) => { element.scrollTop = 50; });
+        await frames(page);
         const { anchor, shown } = await revealLabel(page, page.getByRole('button', { name: 'Row 4' }));
         if (await labelsAnchored(page)) expectPlaced('default', shown, anchor);
       });
@@ -1698,7 +1705,8 @@ test.describe('virtualized list labels · desktop', () => {
     const row = page.locator('[data-testid="sidebar-virtual-list"] > [data-index="25"]');
     await expect(row).toBeVisible();
     await row.evaluate((element) => { element.scrollIntoView({ block: 'center' }); });
-    await frames(page);
+    // The row rises into place the first time it is shown.
+    await settle(row);
 
     for (const host of [
       row.locator('[data-tip="Current batch"]'),

@@ -95,8 +95,8 @@ describe('Toast glyph semantics', () => {
       expect(toast.querySelectorAll(':scope > svg')).toHaveLength(tone === 'soft' ? 0 : 1);
       expect(toast.children.length).toBe(tone === 'soft' ? 2 : 3);
       const glyph = toast.querySelector('svg path');
-      if (tone === 'error') expect(glyph?.getAttribute('d')).toContain('M6.1 2.2');
-      else if (tone !== 'soft') expect(glyph?.getAttribute('d')).toBe('M11.5 3.5 5.7 9.3 2.5 6.2');
+      if (tone === 'error') expect(glyph?.getAttribute('d')).toContain('M6.7 3.1');
+      else if (tone !== 'soft') expect(glyph?.getAttribute('d')).toBe('M3.2 8.6 6.5 12 12.9 4.6');
       expect(Array.from(document.querySelectorAll('[aria-live]')).every((region) => !region.textContent.includes('Public fixture notice'))).toBe(true);
       fireEvent.click(undo);
       expect(onClick).toHaveBeenCalledTimes(1);

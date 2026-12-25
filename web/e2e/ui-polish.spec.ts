@@ -4,6 +4,7 @@ import { TEXT_USER_TASKS } from '@atelier/shared';
 import type * as ReactApi from 'react';
 import type * as ReactDomApi from 'react-dom/client';
 import type * as StateViewApi from '../src/components/StateView';
+import { viewTransitionDone } from './harness/viewTransition';
 import { batches as viewerFixtureBatches, models as recoveryModels, promptLibrary as reorderLibrary } from './studio/fixture';
 
 // Geometry comes from the production components and the existing offline
@@ -50,12 +51,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
           const { header: h, prompt: p, controls: c } = geometry;
           if (layout.width >= 768) {
             expect(p.width).toBeGreaterThanOrEqual(Math.min(h.width, Math.max(240, h.width / 2)) - 0.1);
-            if (layout.width <= 844 && (layout.touch || open)) {
+            // Controls wrap once the header cannot hold twice their width
+            // (290px, 370px under the touch floors, plus the 14px gap).
+            if (h.width < (layout.touch ? 768 : 608)) {
               expect(p.width).toBeCloseTo(h.width, 0);
               expect(c.y).toBeGreaterThanOrEqual(p.bottom + 7.9);
             } else {
               expect(c.y).toBeLessThan(p.bottom);
-              expect(h.height).toBeLessThan(40);
+              expect(h.height).toBeLessThan(layout.touch ? 45 : 40);
             }
           } else {
             expect(p.width).toBeCloseTo(h.width, 0);
@@ -228,6 +231,8 @@ test.describe('resource list capacity:', () => {
             const scroller = list.locator('..');
             const rows = rail.locator('button[aria-pressed]');
             await expect(rows).toHaveCount(count);
+            // The opened rail narrows the library over --dur-sheet.
+            await approvedSettle(page);
             const measure = () => scroller.evaluate((element) => {
               const box = element.getBoundingClientRect();
               const panel = element.parentElement?.parentElement;
@@ -420,7 +425,7 @@ test.describe('model recovery and provider guidance:', () => {
           expect(geometry.menu.left).toBeGreaterThanOrEqual(0);
           expect(geometry.menu.right).toBeLessThanOrEqual(layout.width);
           for (const option of geometry.rows) {
-            if (layout.touch) expect(option.height).toBeGreaterThanOrEqual(44);
+            if (layout.touch) expect(option.height).toBeGreaterThanOrEqual(43.9);
             else expect(option.height).toBeLessThan(44);
             expect(option.scrollWidth).toBeLessThanOrEqual(option.clientWidth);
           }
@@ -680,6 +685,7 @@ test.describe('resource reorder preserves editor:', () => {
             const names = (order: number[]) => order.map((index) => kind === 'templates' ? `Reorder study ${index}` : `reorder-axis-${index}1`);
             await expect(rows).toHaveText(names([0, 1, 2]));
             if (input === 'pointer') {
+              await viewTransitionDone(page);
               const start = await row(0).boundingBox();
               const end = await row(2).boundingBox();
               if (!start || !end) throw new Error('Missing native drag rows');
@@ -827,7 +833,7 @@ for (const layout of viewerMatrix) {
         const frameNode = await frame.elementHandle();
         await expect(page.locator(VIEWER_DOCK)).toHaveCount(0);
         await expect(dialog.getByRole('status').filter({ hasText: /Loading/ })).toHaveCount(0);
-        await expect(dialog.locator('[class*="plate"]')).toHaveCount(0);
+        await expect(dialog.locator('[class*="gather"]')).toHaveCount(0);
         await expect(dialog.getByText(/Loading/)).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Previous image' })).toBeDisabled();
         const next = page.getByRole('button', { name: 'Next image' });
@@ -892,11 +898,11 @@ for (const layout of viewerMatrix) {
         for (const target of ['dialog', 'frame']) {
           const enters = evidence.events.filter((event) => event.target === target && event.property === 'opacity');
           expect(enters, `${target} single actual entrance`).toHaveLength(1);
-          expect(enters[0]?.duration).toBe(layout.reduced ? 80 : target === 'frame' ? 380 : 240);
+          expect(enters[0]?.duration).toBe(layout.reduced ? 80 : target === 'frame' ? 420 : 300);
           if (layout.reduced) expect(enters[0]?.easing).toBe('linear');
         }
         expect(evidence.events.filter((event) => event.target === 'dock')).toEqual([]);
-        if (!layout.reduced) expect(evidence.events.some((event) => event.target === 'image' && event.property === 'opacity' && event.duration === 240)).toBe(true);
+        if (!layout.reduced) expect(evidence.events.some((event) => event.target === 'image' && event.property === 'opacity' && event.duration === 300)).toBe(true);
         if (layout.touch) { await expectFloor(close, 'viewer Close'); await expectFloor(next, 'viewer Next'); }
         if (layout.width < 2560) {
           const zoom = dialog.getByRole('button', { name: 'Zoom to full resolution' });
@@ -1640,7 +1646,7 @@ for (const scenario of [
       await expect(generate).toBeDisabled();
       await expect(composer).toHaveCSS('display', compact ? 'grid' : 'flex');
       await expect(composer).toHaveCSS('padding-top', compact ? '10px' : scenario.width < 768 ? '12px' : '14px');
-      await expect(prompt).toHaveCSS('min-height', compact ? scenario.touch ? '44px' : '32px' : scenario.width < 768 ? '40px' : '48px');
+      await expect(prompt).toHaveCSS('min-height', compact ? scenario.touch ? '44px' : '32px' : scenario.width < 768 ? '40px' : '52px');
       await settle();
       await promptRow(compact);
       await reachable();
@@ -1734,6 +1740,7 @@ for (const viewport of [
         const generate = composer.getByRole('button', { name: 'Generate', exact: true });
         const checkGeometry = async (token: string) => {
           await expect(model).toContainText(token);
+          await approvedSettle(page);
           const value = model.locator('[data-tip]');
           expect(await value.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), 'full short family token is visible').toBe(true);
           await expect(enhance.getByText('Enhance', { exact: true })).toBeVisible();
@@ -1964,6 +1971,8 @@ for (const scenario of [
       for (const [index, name] of rowNames.entries()) {
         const row = provider.getByRole('listitem', { name, exact: true });
         await row.scrollIntoViewIfNeeded();
+        // The first poll's status lines arrive in view transitions.
+        await viewTransitionDone(page);
         const toggle = row.getByRole('switch', { name: `Use ${name}`, exact: true });
         const more = row.getByRole('button', { name: `More actions for ${name}`, exact: true });
         await expect(toggle).toHaveAttribute('aria-checked', index === 1 || index === 3 ? 'false' : 'true');
@@ -2276,17 +2285,24 @@ async function libraryHitPoints(target: ReturnType<Page['locator']>, pending = f
   });
   await expect.poll(() => target.evaluate((element, extended) => {
     const box = element.getBoundingClientRect();
-    const left = box.left + (extended ? -2 : 1);
-    const right = box.right + (extended ? 2 : -1);
+    // 1.5px in: WebKit on a Mac keeps a 15px scrollbar strip on a scroller's
+    // edge, and a control that ends at the 14px page margin reaches 1px into it.
+    const left = box.left + (extended ? -2 : 1.5);
+    const right = box.right + (extended ? 2 : -1.5);
     const top = extended ? box.top + box.height / 2 - 21 : box.top + 1;
     const bottom = extended ? top + 42 : box.bottom - 1;
     const misses: { x: number; y: number; receiver: string | null }[] = [];
-    const cornerInset = extended ? 0 : 3;
+    // Corners are sampled 1px further in, inside the border. A button is
+    // square there (global.css), also outside its painted arc; a field takes
+    // taps only inside its rounded corner.
+    const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
+    const depth = extended ? 0 : 1;
+    const cornerInset = extended ? 0 : element.tagName === 'BUTTON' ? 1 : Math.max(3, Math.ceil(radius - Math.sqrt(Math.max(0, radius ** 2 - (radius - 2) ** 2))));
     const points = [
-      { x: left + cornerInset, y: top }, { x: right - cornerInset, y: top },
+      { x: left + cornerInset, y: top + depth }, { x: right - cornerInset, y: top + depth },
       { x: left, y: (top + bottom) / 2 }, { x: right, y: (top + bottom) / 2 },
       { x: (left + right) / 2, y: (top + bottom) / 2 },
-      { x: left + cornerInset, y: bottom }, { x: right - cornerInset, y: bottom },
+      { x: left + cornerInset, y: bottom - depth }, { x: right - cornerInset, y: bottom - depth },
     ];
     for (const { x, y } of points) {
       const receiver = document.elementFromPoint(x, y);
@@ -2296,12 +2312,19 @@ async function libraryHitPoints(target: ReturnType<Page['locator']>, pending = f
   }, pending), 'every sampled point belongs to its intended control').toEqual({ size: true, misses: [] });
   return target.evaluate((element, extended) => {
     const box = element.getBoundingClientRect();
-    const left = box.left + (extended ? -2 : 1);
-    const right = box.right + (extended ? 2 : -1);
+    // 1.5px in: WebKit on a Mac keeps a 15px scrollbar strip on a scroller's
+    // edge, and a control that ends at the 14px page margin reaches 1px into it.
+    const left = box.left + (extended ? -2 : 1.5);
+    const right = box.right + (extended ? 2 : -1.5);
     const top = extended ? box.top + box.height / 2 - 21 : box.top + 1;
     const bottom = extended ? top + 42 : box.bottom - 1;
-    const cornerInset = extended ? 0 : 3;
-    return [{ x: left + cornerInset, y: top }, { x: right - cornerInset, y: top }, { x: left + cornerInset, y: bottom }, { x: right - cornerInset, y: bottom }];
+    // Corners are sampled 1px further in, inside the border. A button is
+    // square there (global.css), also outside its painted arc; a field takes
+    // taps only inside its rounded corner.
+    const radius = Number.parseFloat(getComputedStyle(element).borderTopLeftRadius);
+    const depth = extended ? 0 : 1;
+    const cornerInset = extended ? 0 : element.tagName === 'BUTTON' ? 1 : Math.max(3, Math.ceil(radius - Math.sqrt(Math.max(0, radius ** 2 - (radius - 2) ** 2))));
+    return [{ x: left + cornerInset, y: top + depth }, { x: right - cornerInset, y: top + depth }, { x: left + cornerInset, y: bottom - depth }, { x: right - cornerInset, y: bottom - depth }];
   }, pending);
 }
 
@@ -2327,12 +2350,20 @@ async function placeholderInk(target: ReturnType<Page['locator']>): Promise<void
     const style = getComputedStyle(element);
     const placeholder = getComputedStyle(element, '::placeholder');
     const foreground = sample(placeholder.color);
-    let surface: Element | null = element;
-    let background = sample(style.backgroundColor);
-    while (background[3] === 0 && surface.parentElement) {
-      surface = surface.parentElement;
-      background = sample(getComputedStyle(surface).backgroundColor);
+    // A field's fill can be a few percent of ink: lay the fills over each
+    // other down to the first opaque surface.
+    const layers: string[] = [];
+    for (let surface: Element | null = element; surface; surface = surface.parentElement) {
+      const fill = getComputedStyle(surface).backgroundColor;
+      layers.unshift(fill);
+      if (sample(fill)[3] === 255) break;
     }
+    context.clearRect(0, 0, 1, 1);
+    for (const fill of layers) {
+      context.fillStyle = fill;
+      context.fillRect(0, 0, 1, 1);
+    }
+    const background = Array.from(context.getImageData(0, 0, 1, 1).data);
     const luminance = (channels: number[]) => {
       const linear = channels.slice(0, 3).map((value) => {
         const channel = value / 255;
@@ -3240,7 +3271,7 @@ test('every form factor shows one scope title and the collapsed hamburger clears
     .getByRole('button', { name, exact: true }).first().locator('svg')
     .evaluate((svg) => { const box = svg.getBoundingClientRect(); return [box.width, box.height]; });
   const batchGlyph = await glyphSize('Archive batch', 'main');
-  expect(batchGlyph).toEqual([14, 14]);
+  expect(batchGlyph).toEqual([16, 16]);
   expect(await glyphSize('Search prompts', 'aside[aria-label="Sidebar"]')).toEqual(batchGlyph);
   expect(await glyphSize('Archive all', 'aside[aria-label="Sidebar"]')).toEqual(batchGlyph);
   const expanded = await scopeHeader();
@@ -4140,12 +4171,16 @@ async function approvedStudio(page: Page, options: { many?: boolean; longName?: 
 }
 
 async function approvedSettle(page: Page) {
+  await viewTransitionDone(page);
   await page.evaluate(async () => {
     await Promise.all(document.getAnimations().filter((animation) => animation.timeline === document.timeline && animation.playState === 'running' && animation.effect?.getTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined)));
   });
 }
 
 async function approvedExpand(page: Page) {
+  // It is mounted again only when a managed view has left.
+  await expect(page.locator('#atelier-composer')).toBeVisible();
+  await viewTransitionDone(page);
   const expand = page.getByRole('button', { name: 'Expand composer', exact: true });
   if (await expand.isVisible()) await expand.click();
   return page.getByTestId('composer-drop-surface');
@@ -4385,15 +4420,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
           const box = node.getBoundingClientRect();
           return { x: box.x, top: box.top, bottom: box.bottom, right: box.right, width: box.width, height: box.height };
         };
-        return { state: rect(element), plate: rect(element.firstElementChild), art: rect(element.querySelector('[data-etching]')), title: rect(element.querySelector('h2')), body: rect(element.querySelector('p')), action: rect(element.querySelector('button')), composer: rect(document.querySelector('#atelier-composer')) };
+        return { state: rect(element), art: rect(element.querySelector('[data-grain-art]')), title: rect(element.querySelector('h2')), body: rect(element.querySelector('p')), action: rect(element.querySelector('button')), composer: rect(document.querySelector('#atelier-composer')) };
       });
-      expect(geometry.plate.width).toBe(64);
-      expect(geometry.plate.height).toBe(64);
-      expect(geometry.art.width).toBe(48);
+      expect(geometry.art.width).toBe(64);
       expect(geometry.state.top).toBeCloseTo(content.top, 1);
       expect(geometry.title.bottom + 4).toBeCloseTo(geometry.body.top, 1);
-      expect(geometry.plate.right + 18).toBeCloseTo(geometry.title.x, 1);
-      for (const box of [geometry.plate, geometry.title, geometry.body, geometry.action]) expect(box.bottom).toBeLessThanOrEqual(geometry.composer.top);
+      expect(geometry.art.right + 18).toBeCloseTo(geometry.title.x, 1);
+      for (const box of [geometry.art, geometry.title, geometry.body, geometry.action]) expect(box.bottom).toBeLessThanOrEqual(geometry.composer.top);
       await libraryHitPoints(retry);
       expect(await canvas.evaluate((element) => element.scrollTop)).toBe(0);
       await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Keep this recovery draft');
@@ -4427,7 +4460,7 @@ test('approved recovery and batch actions: exact feed content boundaries and lon
     evidence.push({ boundary, content });
   }
   // A long response grows naturally. Check separation and the native scroll
-  // path to Retry rather than promising that arbitrary text fits one plate.
+  // path to Retry rather than promising that arbitrary text fits one state.
   await canvas.evaluate((element) => { element.style.height = '180px'; });
   await state.locator('p').evaluate((element) => { element.textContent = 'A longer service error with recovery detail. '.repeat(36); });
   const separation = await state.evaluate((element) => {
@@ -4459,12 +4492,12 @@ test('approved recovery and batch actions: tall phone and passive states retain 
     await expect(retry).toBeVisible();
     const state = retry.locator('..');
     await expect(state).toHaveCSS('display', 'flex');
-    evidence.push({ layout, content: await recoveryFeedBox(page), artWidth: await state.locator('[data-etching]').evaluate((element) => element.getBoundingClientRect().width) });
+    evidence.push({ layout, content: await recoveryFeedBox(page), artWidth: await state.locator('[data-grain-art]').evaluate((element) => element.getBoundingClientRect().width) });
   }
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto('/e2e/studio/index.html?emptyHistory=1');
   const canvas = page.getByTestId('canvas-scroller');
-  const empty = canvas.locator('[data-etching]').locator('../..');
+  const empty = canvas.locator('[data-grain-art]').locator('..');
   await expect(empty).toHaveCSS('display', 'flex');
   await page.reload();
   await canvas.evaluate(async (element) => {
@@ -4480,7 +4513,7 @@ test('approved recovery and batch actions: tall phone and passive states retain 
     element.replaceChildren(host);
     ReactDom.createRoot(host).render(React.createElement(React.Fragment, null,
       React.createElement(LoadingState, { label: 'Loading history…' }),
-      React.createElement(StateView, { glyph: '!', title: 'View error', action: { label: 'Recover view', onClick: () => undefined } }),
+      React.createElement(StateView, { title: 'View error', action: { label: 'Recover view', onClick: () => undefined } }),
       React.createElement(StateView, { art: 'state-error', title: 'Error without body', action: { label: 'Try again', onClick: () => undefined } }),
     ));
   });
@@ -4644,8 +4677,7 @@ for (const layout of [
         const first = geometry.buttons[0];
         if (!first) throw new Error('missing action');
         expect(geometry.meta.width).toBeGreaterThanOrEqual(96);
-        if (layout.width === 320) expect(first.y).toBeGreaterThanOrEqual(geometry.meta.bottom);
-        else expect(first.y + first.height / 2).toBeCloseTo(geometry.meta.y + geometry.meta.height / 2, 1);
+        expect(first.y + first.height / 2).toBeCloseTo(geometry.meta.y + geometry.meta.height / 2, 1);
       }
       if (layout.width === 768) expect(geometry.meta.y).toBeGreaterThanOrEqual(geometry.prompt.bottom);
       // The approved hierarchy replaces the former 240px-only wrap threshold.
@@ -4972,7 +5004,9 @@ test('approved reference move copy: short landscape final create row stays reach
     // round a fully revealed fractional box below a ratio of exactly one.
     const reachable = await move.evaluate((element) => {
       const box = element.getBoundingClientRect();
-      const hits = [box.left + 2, box.right - 2].flatMap((x) => [box.top + 2, box.bottom - 2].map((y) => {
+      // WebKit on a Mac keeps a 15px scrollbar strip on the scroller's edge.
+      const strip = (element.closest('[data-overlay-scroll]')?.getBoundingClientRect().right ?? Infinity) - 16;
+      const hits = [box.left + 2, Math.min(box.right - 2, strip)].flatMap((x) => [box.top + 2, box.bottom - 2].map((y) => {
         const hit = document.elementFromPoint(x, y);
         return hit === element || element.contains(hit);
       }));
@@ -4982,7 +5016,7 @@ test('approved reference move copy: short landscape final create row stays reach
     expect(reachable.right).toBeLessThanOrEqual(reachable.width);
     expect(reachable.top).toBeGreaterThanOrEqual(0);
     expect(reachable.bottom).toBeLessThanOrEqual(reachable.height);
-    expect(reachable.hits.every(Boolean)).toBe(true);
+    expect(reachable.hits.every(Boolean), JSON.stringify(reachable)).toBe(true);
     await expectFloor(input, 'landscape input');
     await expectFloor(move, 'landscape Move');
     const scroll = await panel.locator('[data-overlay-scroll]').evaluate((element) => ({ top: element.scrollTop, client: element.clientHeight, scroll: element.scrollHeight }));

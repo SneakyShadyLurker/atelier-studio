@@ -9,9 +9,15 @@
    acknowledgement; a press on a tile action scales the action, not the tile. */
 @media (hover: hover) {
   .tile:hover {
-    border-color: var(--line-2);
-    box-shadow: var(--shadow-2);
+    box-shadow: 0 2px 4px color-mix(in oklab, var(--picture-light) 34%, transparent),
+      0 30px 56px -22px var(--picture-light);
     transform: translateY(-2px);
+  }
+
+  /* The picture leans in; its frame does not move with it. */
+  .tile:hover .frame > img,
+  .tile:hover .frame video {
+    scale: var(--m-zoom);
   }
 
   .tile:hover .overlay {
@@ -32,7 +38,7 @@
 }
 
 /* Keyboard focus echoes hover so the keyboard user gets the same affordance:
-   border darkens + shadow lifts. Plus an explicit outline for unambiguous
+   the shadow lifts. Plus an explicit outline for unambiguous
    focus indication — the overlay-gradient by itself doesn't satisfy 2.4.7
    because the icon-buttons inside the overlay then steal focus on the next
    tab and the surrounding frame loses signal. The ring is drawn on the tile,
@@ -45,11 +51,10 @@
 /* WebKit can label focus restored after a tap as visible. The ring lives
    on the parent, outside global.css's pointer suppression on the frame. */
 :global(:where(html:not([data-input='pointer']))) .tile:has(.frame:focus-visible) {
-  border-color: var(--line-2);
-  box-shadow: var(--shadow-2);
+  box-shadow: 0 30px 56px -22px var(--picture-light);
   transform: translateY(-2px);
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 
 .frame {
@@ -95,12 +100,18 @@
   object-fit: cover;
   display: block;
   opacity: 0;
-  transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-overlay) var(--ease-out);
+  transition: opacity var(--dur-hover) var(--ease-out), filter var(--dur-overlay) var(--ease-out), scale var(--dur-reveal) var(--ease-view);
 }
 
+.frame video {
+  transition: scale var(--dur-reveal) var(--ease-view);
+}
+
+/* A picture that was being made on this very tile resolves: it stands at full
+   strength under the grain at once and sharpens while the grain breaks up. */
 .frame[data-develop='true'] img {
-  filter: grayscale(1) blur(var(--m-blur));
-  transition-duration: var(--dur-overlay);
+  filter: blur(var(--m-blur));
+  transition-duration: 0ms, var(--dur-reveal), var(--dur-reveal);
 }
 
 .frame[data-media-ready='true'] img {
@@ -117,10 +128,9 @@
   transition: none;
 }
 
-/* Mirrors the LoadingTile veil's mat fill at 0.8 and fades to 0 on mount,
-   matching the loading→veiled transition's easing. The plate wipe
-   intentionally does NOT carry through — once the image is final, the
-   developing vocabulary stops; stillness is the payoff. */
+/* What covers a picture until it has decoded. History, cached and remounted
+   pictures get the plain mat, which fades. A tile that was being made here
+   keeps its loading tile's grain (.field), which dissolves into the picture. */
 .reveal {
   position: absolute;
   inset: 0;
@@ -134,13 +144,23 @@
   opacity: 0;
 }
 
+.develop {
+  composes: field from '../../../styles/grain.module.css';
+  pointer-events: none;
+}
+
+.resolving {
+  composes: develop;
+  composes: dissolve from '../../../styles/grain.module.css';
+}
+
 .overlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--dur-overlay) var(--ease-out);
-  background: linear-gradient(180deg, transparent 60%, var(--scrim-tile) 100%);
+  background: linear-gradient(180deg, transparent 62%, var(--scrim-tile) 100%);
 }
 
 .tile:focus-within .overlay {
@@ -169,6 +189,7 @@
 .num {
   display: inline-flex;
   align-items: center;
+  padding-inline-start: 4px;
   font-family: var(--sans);
   font-size: var(--text-2xs);
   font-weight: 500;
@@ -200,12 +221,46 @@
 
 .buttons {
   display: flex;
-  flex: 1 1 160px;
   min-width: 0;
   max-width: 100%;
+  margin-inline-start: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 4px;
+}
+
+/* The actions share one tray of glass instead of a box each; it rises with
+   the overlay. Under the touch gate below they are separate 44px targets. */
+.buttons {
+  flex: 0 1 auto;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--scrim-control);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  transform: translateY(calc(var(--m-shift) / 2));
+  transition: transform var(--dur-transform) var(--ease-out);
+}
+
+.tile:focus-within .buttons {
+  transform: none;
+}
+
+.buttons > button {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (hover: hover) {
+  .tile:hover .buttons {
+    transform: none;
+  }
+
+  /* A light wash over the tray's backdrop. */
+  .buttons > button:hover:where(:not(:disabled, [aria-busy='true'])) {
+    background: var(--glass-on-dark-15);
+  }
 }
 
 /* On-glass pending ring while an edit/animate source is fetched + uploaded.
@@ -224,9 +279,50 @@
      tile clips the top one. Owning the full row fits four per row from the
      grid's narrowest column (~220px), keeping the cluster to two rows. */
   .buttons {
-    flex-basis: 100%;
+    flex: 1 1 100%;
+    gap: 4px;
+    padding: 0;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transform: none;
   }
 
+  .buttons > button {
+    background: var(--scrim-control);
+    -webkit-backdrop-filter: blur(16px) saturate(1.6);
+    backdrop-filter: blur(16px) saturate(1.6);
+  }
+
+  /* No tray here, so a pointer (a touch laptop's mouse) darkens the button's
+     own backdrop instead of washing it light. */
+  @media (hover: hover) {
+    .buttons > button:hover:where(:not(:disabled, [aria-busy='true'])) {
+      background: var(--scrim-strong);
+    }
+  }
+
+}
+
+/* Solid instead of glass: whichever element paints the actions' backdrop. */
+@media (prefers-reduced-transparency: reduce) {
+  .buttons {
+    background: var(--scrim-strong);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  @media (hover: none), (any-pointer: coarse) {
+    .buttons {
+      background: none;
+    }
+
+    .buttons > button {
+      background: var(--scrim-strong);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
 }
 
 /* Reduced motion: the tokens already collapse every duration here (the lift

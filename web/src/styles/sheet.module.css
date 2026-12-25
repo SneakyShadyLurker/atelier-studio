@@ -3,10 +3,9 @@
      --sheet-max-h       ceiling (default 60dvh)
      --sheet-pad         top and side padding (default 0)
      --sheet-pad-bottom  bottom padding above the safe-area inset (default 0)
-     --sheet-border      top border colour (default --line)
    The safe-area bottom padding (docs/web-conventions.md) and the --keyboard-inset lift live
-   here once. Owners keep their full border on the popover form only, so it
-   never overrides this top-only border. Dismissal (backdrop click, not
+   here once. The sheet has no border: the scrim behind it draws its edge.
+   Dismissal (backdrop click, not
    useOutsidePointer) stays with the components. */
 
 .sheet {
@@ -20,7 +19,6 @@
   bottom: var(--keyboard-inset, 0);
   --sheet-height-limit: min(var(--sheet-max-h, 60dvh), var(--keyboard-available-height, 100dvh));
   max-height: var(--sheet-height-limit);
-  border-top: 1px solid var(--sheet-border, var(--line));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   padding: var(--sheet-pad, 0px) var(--sheet-pad, 0px) calc(var(--sheet-pad-bottom, 0px) + env(safe-area-inset-bottom));
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Etching, type EtchingId } from '../Etching';
+import { GrainArt, type GrainArtId } from '../GrainArt';
 import buttons from '../../styles/buttons.module.css';
 import styles from './index.module.css';
 
@@ -9,12 +9,10 @@ export interface StateViewAction {
 }
 
 interface StateViewProps {
-  // Art surfaces show their etching in the plate; `restPlate` shows the
-  // empty plate at rest (loading); `glyph` stays for the few icon-only
-  // states (the scoped view error fallbacks).
-  art?: EtchingId;
-  restPlate?: boolean;
-  glyph?: ReactNode;
+  // Every full state shows its creature; `gathering` is the wait for a view.
+  // The rail's small states carry neither.
+  art?: GrainArtId;
+  gathering?: boolean;
   title: ReactNode;
   body?: ReactNode;
   action?: StateViewAction;
@@ -30,17 +28,13 @@ interface StateViewProps {
 // live here; per-screen copy and the (contextual) art stay as props.
 // Loading and error states are baked into the wrappers below so those two
 // states are pixel-identical on every screen.
-export function StateView({ art, restPlate = false, glyph, title, body, action, role, className }: StateViewProps) {
+export function StateView({ art, gathering = false, title, body, action, role, className }: StateViewProps) {
   return (
     <div className={className ? `${styles.state} ${className}` : styles.state} {...(role ? { role } : {})}>
       {art !== undefined ? (
-        <div className={styles.plate}>
-          <Etching id={art} />
-        </div>
-      ) : restPlate ? (
-        <div className={styles.restPlate} aria-hidden="true" />
-      ) : glyph != null ? (
-        <div className={styles.glyph}>{glyph}</div>
+        <GrainArt id={art} className={styles.art} />
+      ) : gathering ? (
+        <div className={styles.gather} aria-hidden="true" />
       ) : null}
       <h2>{title}</h2>
       {body != null ? <p>{body}</p> : null}
@@ -53,10 +47,10 @@ export function StateView({ art, restPlate = false, glyph, title, body, action, 
   );
 }
 
-// Loading shows the plate at rest, the same mat LazyFallback shows: loading,
-// empty and error speak one language (design 5, State views).
+// Loading shows grain gathering, the same as LazyFallback: loading, empty and
+// error speak one language.
 export function LoadingState({ label }: { label: string }) {
-  return <StateView restPlate title={label} role="status" />;
+  return <StateView gathering title={label} role="status" />;
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {

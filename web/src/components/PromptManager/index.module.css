@@ -110,13 +110,22 @@
   composes: editor;
   grid-column: 1 / -1;
   min-width: 0;
-  /* The state's copy keeps clear of the card's edge on a narrow card. */
   padding-inline: 16px;
 }
 
+.emptySpan.emptySpan {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The editor is a sheet on the ground; the list it belongs to stands beside
+   it on the ground itself, like the rail. An empty tab has no sheet at all. */
 .resourcePane,
 .editor {
   min-height: 0;
+}
+
+.editor {
   border-radius: var(--radius-panel);
   background: var(--bg-elev);
   box-shadow: var(--shadow-1);
@@ -126,7 +135,9 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 14px;
+  /* Room for the lifted row's shadow inside the clip. */
+  margin: -4px -8px -4px -10px;
+  padding: 4px 8px 4px 10px;
 }
 
 .paneNew {
@@ -167,7 +178,7 @@
   right: 0;
   top: 0;
   height: 2px;
-  background: var(--ink);
+  background: var(--accent);
   border-radius: 1px;
   pointer-events: none;
   list-style: none;
@@ -182,7 +193,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--ink);
+  background: var(--accent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -224,8 +235,8 @@
 }
 
 .resourceBtnActive {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--bg-elev);
+  box-shadow: var(--lift);
   font-weight: 600;
 }
 
@@ -280,7 +291,7 @@
 
 @media (hover: hover) {
   .resourceBtn:hover {
-    background: var(--bg-sunk);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
     color: var(--ink);
   }
 }
@@ -307,8 +318,6 @@
   gap: 12px;
   padding-block: 16px;
   padding-inline: var(--editor-inline);
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in oklab, var(--accent-soft) 38%, var(--bg-elev));
 }
 
 .listToolbar {
@@ -319,7 +328,6 @@
   gap: 10px;
   padding-block: 8px;
   padding-inline: var(--editor-inline);
-  border-bottom: 1px solid var(--line);
 }
 
 .listToolbarTitle {
@@ -372,8 +380,10 @@
   caret-color: var(--accent);
 }
 
+/* The sheet itself is the writing surface: the edge shows with the caret. */
 .editorBody textarea.monoArea:not(:focus-visible) {
-  border-color: var(--line-control);
+  border-color: transparent;
+  background: color-mix(in oklab, var(--ink) 4%, transparent);
 }
 
 .field.editorBodyField {
@@ -417,8 +427,6 @@
   flex: 0 0 auto;
   padding-block: 12px;
   padding-inline: var(--editor-inline);
-  border-top: 1px solid var(--line);
-  background: color-mix(in oklab, var(--bg) 55%, var(--bg-elev));
 }
 
 .gripBtn {
@@ -451,9 +459,9 @@
   align-self: center;
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   font: inherit;
   padding: 0 10px;
@@ -470,9 +478,9 @@
   height: 36px;
   align-self: center;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -488,7 +496,7 @@
 
 /* Tuned marks the edge at rest; focus wins while typing. */
 .weightInput[data-tuned='true']:not(:focus-visible) {
-  border-color: var(--ink);
+  border-color: var(--line-control);
 }
 
 .weightInput[data-flash-clamp='true'] {
@@ -520,9 +528,9 @@
 .inlineInput {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   font: inherit;
 }
@@ -562,9 +570,9 @@
 .tagPanel {
   display: grid;
   gap: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
   padding: 10px;
 }
 
@@ -603,7 +611,7 @@
 .chipButton,
 .chipSelected,
 .chipExcluded {
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--bg-elev);
   color: var(--ink);
@@ -638,9 +646,13 @@
 }
 
 .chipSelected {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--ink);
+  color: var(--bg-elev);
+}
+
+.field select,
+.tagParent select {
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
 }
 
 /* Exclusion is a different kind of statement from selection, not a stronger one,
@@ -656,8 +668,7 @@
 
 @media (hover: hover) {
   .chipButton:hover:not(:disabled) {
-    border-color: var(--line-2);
-    background: var(--bg-sunk);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
   }
 }
 
@@ -711,9 +722,9 @@
   min-height: 34px;
   max-width: 190px;
   padding: 0 8px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-elev);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink-2);
   font-size: var(--text-xs);
 }
@@ -997,10 +1008,11 @@
   border-bottom: 1px solid transparent;
   background: transparent;
   color: var(--ink);
-  font-family: var(--serif);
+  font-family: var(--sans);
   font-size: var(--text-lg);
-  font-weight: 500;
-  letter-spacing: -0.025em;
+  font-stretch: var(--wide);
+  font-weight: 620;
+  letter-spacing: -0.022em;
   text-overflow: ellipsis;
   transition: border-color var(--dur-hover) var(--ease-out);
 }
@@ -1070,7 +1082,7 @@
   right: 36px;
   width: 380px;
   max-height: min(560px, calc(100dvh - 96px));
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   /* An opaque --bg-elev panel (from the shared panel rule above): glass is
      reserved for the Composer, collapsed bar and desktop picker popover. */
   border-radius: var(--radius-panel);
@@ -1284,8 +1296,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: var(--bg-sunk);
-  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 3px 8px;
   cursor: pointer;
@@ -1298,13 +1310,11 @@
 
 @media (hover: hover) {
   .coverageBadgePending:hover {
-    border-color: var(--line-2);
     color: var(--ink);
   }
 }
 
 .coverageBadgePending:focus-visible {
-  border-color: var(--line-2);
   color: var(--ink);
 }
 
@@ -1321,6 +1331,7 @@
 
   .coverageBadgePending {
     position: relative;
+    z-index: 1;
   }
 
   .coverageBadgePending::before {
@@ -1333,6 +1344,8 @@
 
   .dimPaneHeader {
     min-height: 44px;
+    /* The badge's hit area overhangs it by 4px and stays on the pane. */
+    padding-inline-end: 4px;
     /* Reserve the same content slot for either badge, plus the existing gap. */
     box-sizing: content-box;
   }

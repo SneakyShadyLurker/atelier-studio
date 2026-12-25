@@ -7,7 +7,7 @@
   width: min(560px, 92vw);
   max-height: min(80dvh, 720px);
   background: var(--bg-elev);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-2);
   overflow: hidden;
@@ -82,8 +82,8 @@
   gap: 8px;
   width: 100%;
   padding: 8px 10px;
-  background: var(--bg-sunk);
-  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   cursor: pointer;
   font: inherit;

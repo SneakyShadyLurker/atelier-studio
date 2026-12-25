@@ -1,7 +1,7 @@
 import { isVideoMime } from '@atelier/shared';
 import type { ArchivedTile, Batch, Collection, DoneTile, GenerateRequest, Ratio, Tile, VideoDurationFrames } from '@atelier/shared';
 import { resolveDuration } from './lib/durations';
-import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import { flushSync } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useShallow } from 'zustand/react/shallow';
@@ -391,6 +391,13 @@ function AppContent() {
   // global total — never archiveQuery.total, which is scope-filtered.
   const emptyArchiveCount = archivedCount;
   const effectiveSidebarOpen = isPhone && sidebarOpen;
+  // The drawer is a live element: while it is out, nothing in the feed behind
+  // it may be captured into the view-transition layer above (motion.css).
+  useLayoutEffect(() => {
+    if (!effectiveSidebarOpen) return undefined;
+    document.documentElement.dataset.drawerOpen = 'true';
+    return () => { delete document.documentElement.dataset.drawerOpen; };
+  }, [effectiveSidebarOpen]);
   useSidebarFocusChoreography({ effectiveSidebarOpen, sidebarCollapsed, isPhone });
   useFocusTrap(sidebarRef, {
     active: effectiveSidebarOpen,
@@ -735,7 +742,7 @@ function AppContent() {
   const viewErrorFallback = (
     <StateView
       role="status"
-      glyph={<I.alert width={22} height={22} />}
+      art="state-error"
       title="This view hit an error"
       body="The rest of Atelier is unaffected — go back to Unsorted."
       action={{ label: 'Back to Unsorted', onClick: () => { selectView(APP_VIEW_UNSORTED); } }}
@@ -746,18 +753,20 @@ function AppContent() {
     setCanvasResetKey((key) => key + 1);
   }, [debouncedQ, queryClient, view]);
   const canvasErrorFallback = (
-    <StateView
-      role="status"
-      glyph={<I.alert width={22} height={22} />}
-      title="Images unavailable"
-      body="The image list hit an error — reload it."
-      action={{ label: 'Reload images', onClick: handleCanvasReset }}
-    />
+    <div className={styles.canvasFallback} data-feed-fallback="">
+      <StateView
+        role="status"
+        art="state-error"
+        title="Images unavailable"
+        body="The image list hit an error — reload it."
+        action={{ label: 'Reload images', onClick: handleCanvasReset }}
+      />
+    </div>
   );
   const composerErrorFallback = (
     <StateView
       role="status"
-      glyph={<I.alert width={22} height={22} />}
+      art="state-error"
       title="Composer unavailable"
       body="Composer hit an error — click to reload the composer area."
       action={{ label: 'Reload composer', onClick: () => { setComposerResetKey((key) => key + 1); } }}
@@ -772,7 +781,7 @@ function AppContent() {
   const lightboxErrorFallback = (
     <StateView
       role="status"
-      glyph={<I.alert width={22} height={22} />}
+      art="state-error"
       title="Image view unavailable"
       body="The viewer hit an error — the rest of Atelier is unaffected."
       action={{ label: `Back to ${scopeTitle(view, collectionsQuery.data?.items ?? EMPTY_COLLECTIONS)}`, onClick: () => { setLightboxPermanentDeleteTileId(null); closeLightbox(); } }}

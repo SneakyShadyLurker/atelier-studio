@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="web/src/assets/atelier-mark.png" width="96" height="96" alt="Atelier">
+  <img src="web/art/mark.webp" width="96" height="96" alt="Atelier">
 </p>
 
 <h1 align="center">Atelier</h1>

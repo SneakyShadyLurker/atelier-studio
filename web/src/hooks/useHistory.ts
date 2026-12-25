@@ -71,7 +71,7 @@ export function useHistory(view: AppView = { kind: 'unsorted' }, q = '') {
     // isLoading is true only while no data or error exists yet: a cold
     // load, a persisted-cache restore, or a collection scope awaiting its
     // list. With keepPreviousData a scope/search switch keeps the prior
-    // results visible (isPlaceholderData), so it never shows the plate.
+    // results visible (isPlaceholderData), so it never shows the loading state.
     isLoading,
     isPlaceholderData: query.isPlaceholderData,
     // `isFetching` is deliberately not exposed: TanStack tracks the result

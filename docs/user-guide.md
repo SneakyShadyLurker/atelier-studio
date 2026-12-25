@@ -304,7 +304,7 @@ choose a reasoning effort if the model offers levels: the chip reads
 by the model". A model that is offline right now cannot be picked, and if
 your pick goes offline, the feature uses the shared setup until it is back.
 
-<img src="assets/your-picks.webp" alt="The Your picks page of Text models: a note naming image models with their own prompt writer, then the Composer and Stories features, one with its own model and effort and the rest showing the inherited model after a ↳" width="900">
+<img src="assets/your-picks.webp" alt="The Your picks page of Text models: a note naming image models with their own prompt writer, then the features by area, one with its own model and effort and the rest showing the inherited model after a ↳" width="900">
 
 An admin can also choose a text model to write the prompts for a particular
 image model. A note above your picks names each one. If it is always used,

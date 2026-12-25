@@ -2,6 +2,7 @@ import { ViewTransition, type KeyboardEvent, type Ref } from 'react';
 import { isImeComposing } from '../../lib/ime';
 import { I } from '../icons/I';
 import EnhanceControl from './EnhanceControl';
+import { GenerateGlyph } from './GenerateGlyph';
 import styles from './index.module.css';
 
 interface CollapsedBarProps {
@@ -129,6 +130,7 @@ export function CollapsedBar({
       ) : null}
       {canSubmit && (
         <button ref={generateRef} type="button" className={styles.go} onClick={onSubmit}>
+          <GenerateGlyph />
           Generate
         </button>
       )}

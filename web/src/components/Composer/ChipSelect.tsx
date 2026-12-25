@@ -14,6 +14,8 @@ export interface ChipSelectOption<TValue extends string | number> {
   mossLayout?: boolean;
   value: TValue;
   label: string;
+  /** Decorative drawing of the value, before its label. */
+  glyph?: ReactNode;
   hint?: string;
   hintAction?: string;
   // Decorative glyph drawn before the hint text (e.g. the lock on a
@@ -339,6 +341,7 @@ export default function ChipSelect<TValue extends string | number>({
                     }}
                     onClick={() => { selectOption(opt); }}
                   >
+                    {opt.glyph}
                     <span className={styles.menuOptionLabel}>{opt.label}</span>
                     {opt.hint && <span className={styles.menuOptionHint}>{opt.hintIcon}{opt.hint}</span>}
                     {opt.hintAction && <span className={styles.menuOptionAction}><I.reroll aria-hidden="true" />{opt.hintAction}</span>}

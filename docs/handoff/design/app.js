@@ -195,8 +195,8 @@ const css = `
        The prototype records production-only reference/create/delete behavior
        without adding those surfaces. Soft informational toasts omit their glyph.
        Actionable states under 440px tall above the Composer reserve, in a
-       Canvas at least 560px wide, become one row: a 64px plate (48px etching,
-       8px padding), heading over body (4px), then the action (18px columns).
+       Canvas at least 560px wide, become one row: the artwork at 64px,
+       heading over body (4px), then the action (18px columns).
        Batch headers keep Copy prompt, Re-roll and Move inline before Archive
        and More (Copy folds into More below 768px); at width >=768px, prompt
        space reserves max(240px, 50% of the header) before meta/actions wrap.
@@ -254,13 +254,12 @@ const css = `
   flex-shrink: 0;
   padding: 18px 18px 14px;
   display: flex; align-items: center; gap: 10px;
-  border-bottom: 1px solid var(--line);
 }
 .sb-mark {
-  width: 30px; height: 30px;
-  background: url('../../../web/src/assets/atelier-mark.png') center / contain no-repeat;
+  width: 32px; height: 32px;
+  background: url('../../../web/art/mark.webp') center / contain no-repeat;
 }
-.sb-title { font-family: var(--serif); font-weight: 500; letter-spacing: -0.04em; font-size: var(--text-xl); }
+.sb-title { font-family: var(--sans); font-stretch: var(--wide); font-weight: 620; letter-spacing: -0.022em; font-size: var(--text-lg); }
 .sb-sub {
   font-family: var(--sans);
   font-size: var(--text-xs);
@@ -291,7 +290,7 @@ const css = `
   border: 1px solid transparent;
 }
 .hist-item:hover { background: var(--bg-sunk); }
-.hist-item.active { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+.hist-item.active { background: var(--bg-elev); box-shadow: var(--lift); }
 .hist-thumb {
   width: 32px; height: 32px;
   background: var(--bg-sunk);
@@ -357,25 +356,13 @@ const css = `
   color: var(--ink-3);
   text-align: center;
 }
-.canvas-empty .plate {
-  background: var(--bg-sunk);
-  box-shadow: var(--plate-mark);
-  border-radius: var(--radius-tile);
-  padding: 24px;
-}
-.canvas-empty .etching {
-  width: 360px;
-  max-width: 100%;
-  aspect-ratio: 3 / 2;
-  background: var(--etch-ink);
-  -webkit-mask: url('../../../web/src/assets/etch/empty-canvas.webp') center / contain no-repeat;
-  mask: url('../../../web/src/assets/etch/empty-canvas.webp') center / contain no-repeat;
-}
+.canvas-empty .art { width: 380px; max-width: 100%; }
 .canvas-empty h2 {
-  font-family: var(--serif);
-  font-weight: 400;
+  font-family: var(--sans);
+  font-stretch: var(--wide);
+  font-weight: 620;
   font-size: var(--text-display);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.022em;
   color: var(--ink);
   margin: 0;
 }
@@ -565,11 +552,10 @@ const css = `
   to { opacity: 1; filter: blur(0); transform: scale(1); }
 }
 
-/* Loading state: the plate, with one ink band wiping across it. */
+/* Loading state. The app shows moving grain here (styles/grain.module.css). */
 .loading {
   position: absolute; inset: 0;
   background: var(--bg-sunk);
-  box-shadow: var(--plate-mark);
   overflow: hidden;
 }
 .loading::after {
@@ -613,7 +599,7 @@ const css = `
 .loading-bar::after {
   content: '';
   position: absolute; inset: 0;
-  background: var(--accent);
+  background: var(--glow);
   animation: progress 1.8s cubic-bezier(.4,0,.2,1) infinite;
   transform-origin: left;
 }
@@ -662,9 +648,7 @@ const css = `
   position: absolute; inset: 0;
   display: flex; flex-direction: column;
   padding: 18px;
-  /* The plate: the same mat and plate mark as the queued and loading tiles. */
   background: var(--bg-sunk);
-  box-shadow: var(--plate-mark);
   border-radius: var(--radius-tile);
 }
 .failed-icon {
@@ -848,11 +832,11 @@ const css = `
   color: var(--ink-2);
 }
 .btn-go {
-  background: var(--accent);
-  color: var(--bg-elev);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-control);
-  padding: 8px 16px;
+  background: var(--glow);
+  color: var(--on-glow);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 9px 16px;
   font-family: var(--sans);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -860,9 +844,9 @@ const css = `
   transition: all 140ms ease;
 }
 @media (hover: hover) {
-  .btn-go:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-go:hover:not(:disabled) { background: var(--glow-hover); }
 }
-.btn-go:disabled { background: var(--accent-soft); color: var(--ink-3); border-color: transparent; cursor: not-allowed; }
+.btn-go:disabled { background: var(--bg-sunk); color: var(--ink-3); border-color: transparent; cursor: not-allowed; }
 
 /* Lightbox */
 .lb-backdrop {
@@ -1396,7 +1380,7 @@ function MovePopoverMock({ batch, position, onClose, onMove }) {
 function EmptyCanvas() {
   return (
     <div className="canvas-empty">
-      <div className="plate"><div className="etching" aria-hidden="true" /></div>
+      <img className="art" src="../../../web/art/hummingbird.webp" alt="" />
       <h2>What would you like to make?</h2>
       <p><span className="canvas-keyboard-hint">Write a prompt, pick a model, press <kbd>⌘</kbd> <kbd>↵</kbd>.</span><span className="canvas-touch-hint">Write a prompt, pick a model, tap Generate.</span></p>
     </div>

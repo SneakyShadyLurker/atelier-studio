@@ -1,0 +1,46 @@
+/* Hosts are buttons: the grain settles on their hover and focus. */
+.glyph {
+  flex: none;
+  overflow: visible;
+}
+
+.glyph circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  translate: var(--stray);
+  scale: var(--size);
+  transition: translate var(--dur-settle) var(--ease-view), scale var(--dur-settle) var(--ease-view);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:focus-visible .glyph circle,
+  .glyph[data-working='true'] circle {
+    translate: none;
+    scale: 1;
+  }
+
+  @media (hover: hover) {
+    button:hover:not(:disabled, [aria-disabled='true']) .glyph circle {
+      translate: none;
+      scale: 1;
+    }
+  }
+}
+
+.glyph[data-working='true'] circle {
+  animation: ripple var(--cadence-loop-fast) var(--ease-loop) calc(var(--beat) * 90ms) infinite alternate;
+}
+
+@keyframes ripple {
+  to { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glyph[data-working='true'] circle {
+    animation: none;
+  }
+
+  .glyph[data-working='true'] {
+    animation: global(atelier-pulse) var(--cadence-loop) ease-in-out infinite;
+  }
+}

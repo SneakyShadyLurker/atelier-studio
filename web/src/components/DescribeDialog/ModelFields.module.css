@@ -37,9 +37,9 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0 28px 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   font: inherit;
   font-size: var(--text-sm);

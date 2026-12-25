@@ -41,7 +41,7 @@
 }
 
 .row[data-current='true'] {
-  background: var(--bg-sunk);
+  font-weight: 600;
 }
 
 .check {

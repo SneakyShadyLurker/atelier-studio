@@ -1,0 +1,53 @@
+.mark {
+  display: block;
+  flex: none;
+}
+
+.ground {
+  fill: var(--on-glow);
+}
+
+:global(:root[data-theme='dark']) .ground {
+  fill: var(--bg-elev);
+}
+
+.whole {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 9.4;
+  stroke-linecap: round;
+}
+
+.grains {
+  fill: var(--glow);
+}
+
+/* Once, when the app opens: the grain falls into line, smallest last. */
+.grains circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mark-gather var(--dur-reveal) var(--ease-view) backwards;
+}
+
+.grains circle:nth-child(1) { --mark-x: -34px; --mark-y: -12px; }
+.grains circle:nth-child(2) { --mark-x: -30px; --mark-y: 10px; animation-delay: var(--mark-step); }
+.grains circle:nth-child(3) { --mark-x: -22px; --mark-y: 22px; animation-delay: calc(var(--mark-step) * 2); }
+.grains circle:nth-child(4) { --mark-x: -10px; --mark-y: 26px; animation-delay: calc(var(--mark-step) * 3); }
+.grains circle:nth-child(5) { --mark-x: 6px; --mark-y: 30px; animation-delay: calc(var(--mark-step) * 4); }
+
+.grains {
+  --mark-step: 60ms;
+}
+
+@keyframes mark-gather {
+  from {
+    opacity: 0;
+    transform: translate(var(--mark-x), var(--mark-y));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grains circle {
+    animation: none;
+  }
+}

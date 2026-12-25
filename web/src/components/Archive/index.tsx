@@ -2,6 +2,7 @@ import { isVideoMime, type ArchivedTile } from '@atelier/shared';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 import { useCachedMedia, useCachedThumb } from '../../hooks/useCachedMedia';
+import { lightFrom } from '../../lib/pictureLight';
 import { getRatioDefinition } from '../../lib/ratios';
 import { fallbackVirtualRows, virtualizedHeight } from '../../lib/virtualWindow';
 import { InfiniteStatus } from '../InfiniteStatus';
@@ -55,7 +56,7 @@ const ArchiveTileCard = memo(function ArchiveTileCard({ tile, onOpen, onRestore,
   const archivedDate = archiveDateFormatter.format(tile.archivedAt);
   return (
     <div className={styles.tile}>
-      <div className={styles.media}>
+      <div className={styles.media} data-archive-tile={tile.id} data-picture-host="">
         <button
           className={styles.frame}
           type="button"
@@ -170,9 +171,14 @@ function ArchiveImage({ tile }: { tile: ArchivedTile }) {
   // Read through the session media cache: a virtualized remount repaints
   // from memory instead of downloading the thumbnail again.
   const thumbSrc = useCachedThumb(tile.thumbUrl, tile.url);
+  const shown = useCallback((image: HTMLImageElement) => {
+    setLoaded(true);
+    const host = image.closest<HTMLElement>('[data-picture-host]');
+    if (host) lightFrom(host, image, tile.id);
+  }, [tile.id]);
   const imgRef = useCallback((image: HTMLImageElement | null) => {
-    if (image?.complete && image.naturalWidth > 0) setLoaded(true);
-  }, []);
+    if (image?.complete && image.naturalWidth > 0) shown(image);
+  }, [shown]);
   return (
     <>
       <span className={`${styles.skeleton} ${loaded ? styles.skeletonHidden : ''}`} aria-hidden="true" />
@@ -186,7 +192,7 @@ function ArchiveImage({ tile }: { tile: ArchivedTile }) {
         loading="lazy"
         decoding="async"
         draggable={false}
-        onLoad={() => { setLoaded(true); }}
+        onLoad={(event) => { shown(event.currentTarget); }}
         onError={(event) => {
           if (event.currentTarget.getAttribute('src') !== tile.url) {
             setLoaded(false);

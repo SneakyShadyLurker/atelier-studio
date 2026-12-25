@@ -39,6 +39,8 @@ import { elementContainsPoint, useRootClickRescue } from './useRootClickRescue';
 import { IdeogramComposition } from '../Moss/IdeogramComposition';
 import { Composition } from '../Moss/Composition';
 import EnhanceControl from './EnhanceControl';
+import { CountGlyph } from './FrameGlyph';
+import { GenerateGlyph } from './GenerateGlyph';
 import InFlightIndicator from './InFlightIndicator';
 import { hostLabel, shortModelToken } from './modelToken';
 import PromptPicker from '../PromptPicker';
@@ -95,7 +97,7 @@ const counts: readonly ChipSelectOption<Count>[] = Array.from(
     // index+1 is bounded 1..MAX_TILE_COUNT; the _countMaxLock in the store
     // guarantees that range is a subset of Count.
     const value = (index + 1) as Count;
-    return { value, label: `${value} image${value === 1 ? '' : 's'}` };
+    return { value, label: `${value} image${value === 1 ? '' : 's'}`, glyph: <CountGlyph count={value} /> };
   },
 );
 
@@ -1465,6 +1467,8 @@ function Composer({
                 working={enhanceWorking}
                 disabled={!canEnhanceNow}
                 needsTextModel={textModelGate.availability === 'none'}
+                // Stop takes the room of its label on a phone.
+                iconOnly={isPhone && canStop}
                 onEnhance={() => { enhanceFrom(enhanceButtonRef); }}
                 enhanceRef={enhanceButtonRef}
               />
@@ -1480,9 +1484,9 @@ function Composer({
                 data-tip={selectedModelOffline ? `${selectedModel.name} is offline` : undefined}
                 onClick={submit}
               >
+                <GenerateGlyph working={generateWorking} />
                 {generateBaseLabel}
                 {showRollCount ? <>{' '}<span className={styles.goCount}>{totalToFire}</span></> : null}
-                {generateWorking ? <span className={styles.spinner} aria-hidden="true" /> : null}
               </button>
             )}
           </div>

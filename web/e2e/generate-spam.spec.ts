@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { devices, expect, test, type Page } from '@playwright/test';
 import type { useAtelierStore as AtelierStore } from '../src/store/atelier';
 
 // Spamming Generate queues one generation per click. Each accepted press
@@ -7,17 +7,36 @@ import type { useAtelierStore as AtelierStore } from '../src/store/atelier';
 // view transition runs, so the Composer must stay out of transitions it does
 // not own: a press during a batch's entrance has to reach Generate.
 
-const batchEntering = (page: Page, batchNumber: number) => page.evaluate(async (number) => {
-  // A batch's CSS entrance can start in the native transition's update
-  // callback, before capture preparation releases document-wide hit testing.
-  // Wait only for readiness, never for the animation to finish. A skipped
-  // native transition can still leave the batch's CSS entrance playing.
-  await document.activeViewTransition?.ready.catch(() => undefined);
-  return document.getAnimations().some((animation) => {
-    if (!(animation instanceof CSSAnimation) || animation.animationName !== 'atelier-rise-in' || animation.playState !== 'running') return false;
-    const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
-    return target instanceof Element && target.closest(`section[data-batch-id="studio-generated-${String(number)}"]`) !== null;
+// A batch's CSS entrance starts in the native transition's update callback,
+// before capture preparation releases document-wide hit testing. Wait only
+// for readiness, never for the animation to finish. The start is recorded as it
+// happens: a call into the page can take longer than the entrance itself while
+// a trace is being written, so sampling running animations would miss it.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const entered: string[] = [];
+    (window as Window & { __enteredBatches?: string[] }).__enteredBatches = entered;
+    // Which batches were still entering as each press landed.
+    const pressed: string[][] = [];
+    (window as Window & { __pressedDuring?: string[][] }).__pressedDuring = pressed;
+    document.addEventListener('pointerdown', () => {
+      pressed.push(document.getAnimations().flatMap((animation) => {
+        if (!(animation instanceof CSSAnimation) || animation.animationName !== 'atelier-rise-in' || animation.playState !== 'running') return [];
+        const target = animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+        return target?.closest<HTMLElement>('section[data-batch-id]')?.dataset.batchId ?? [];
+      }));
+    }, true);
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName !== 'atelier-rise-in' || !(event.target instanceof HTMLElement)) return;
+      const batch = event.target.closest<HTMLElement>('section[data-batch-id]')?.dataset.batchId;
+      if (batch) entered.push(batch);
+    });
   });
+});
+
+const batchEntering = (page: Page, batchNumber: number) => page.evaluate(async (number) => {
+  await document.activeViewTransition?.ready.catch(() => undefined);
+  return (window as Window & { __enteredBatches?: string[] }).__enteredBatches?.includes(`studio-generated-${String(number)}`) ?? false;
 }, batchNumber);
 
 const generated = (page: Page) => page.evaluate(() => (window as Window & { __studioGenerated?: number }).__studioGenerated ?? 0);
@@ -44,6 +63,8 @@ test('every Generate press queues a generation, including presses while a batch 
   await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('a lighthouse at dusk');
   const generate = await centre(page, 'Generate');
   const prompt = await centre(page, 'Prompt');
+  // A long entrance, so a slow driver still presses during it.
+  await page.addStyleTag({ content: 'section[data-batch-id], section[data-batch-id] * { animation-duration: 4s !important; }' });
 
   const presses = 6;
   await page.mouse.click(generate.x, generate.y);
@@ -56,6 +77,10 @@ test('every Generate press queues a generation, including presses while a batch 
     await page.mouse.click(generate.x, generate.y);
   }
   await expect.poll(() => generated(page)).toBe(presses);
+  const during = await page.evaluate(() => (window as Window & { __pressedDuring?: string[][] }).__pressedDuring ?? []);
+  for (let press = 2; press <= presses; press += 1) {
+    expect(during.at(press - 1 - presses), `press ${String(press)} landed while the previous batch entered`).toContain(`studio-generated-${String(press - 1)}`);
+  }
   // Accepted running batches must survive the same history reads the real
   // app performs, rather than disappearing until their streams finish.
   const acceptedIds = Array.from({ length: presses }, (_, index) => `studio-generated-${String(index + 1)}`);
@@ -164,4 +189,74 @@ test('Generate keeps queueing presses while the server is at capacity', async ({
     });
   }));
   expect(await retry.evaluate((state) => state.finish()), 'a drain retry must not start an empty native transition').toBe(0);
+});
+
+for (const width of [320, 360]) {
+  test(`Stop, Enhance and Generate share a ${String(width)}px phone while the queue drains`, async ({ browser }) => {
+    const context = await browser.newContext({ ...devices['iPhone 13'], viewport: { width, height: 740 } });
+    try {
+      const page = await context.newPage();
+      await page.goto('/e2e/studio/index.html?generate=1&generateCap=1&generateDelay=50');
+      const expand = page.getByRole('button', { name: 'Expand composer', exact: true });
+      const stop = page.getByRole('button', { name: 'Stop working through the queue', exact: true });
+      await expand.tap();
+      await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('a lighthouse at dusk');
+      await expect(async () => {
+        if (await expand.isVisible()) await expand.tap();
+        await page.getByRole('button', { name: /^Generate/ }).tap();
+        await expect(stop).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 15_000 });
+      if (await expand.isVisible()) await expand.tap();
+      for (const button of [stop, page.getByRole('button', { name: 'Enhance and generate', exact: true }), page.getByRole('button', { name: /^Generate/ })]) {
+        await expect.poll(async () => {
+          const box = await button.boundingBox();
+          return box !== null && box.x >= 0 && box.x + box.width <= width && box.width >= 43.9 && box.height >= 43.9;
+        }).toBe(true);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+// A crashed Canvas leaves the floating Composer in place, so its recovery
+// must keep the same room above it, also in a short window.
+const crashCanvas = (page: Page) => page.route('**/src/components/Canvas/index.tsx*', (route) => route.fulfill({
+  contentType: 'text/javascript',
+  body: "export default function Canvas() { window.__canvasCrashes = (window.__canvasCrashes ?? 0) + 1; throw new Error('image list crashed'); }",
+}));
+
+test('Reload images stays clear of the Composer when the image list crashes in a short window', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await crashCanvas(page);
+  await page.goto('/e2e/studio/index.html');
+  const reload = page.getByRole('button', { name: 'Reload images', exact: true });
+  await expect(reload).toBeVisible();
+  await expect.poll(async () => {
+    const box = await reload.boundingBox();
+    return box === null ? null : hitAt(page, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  }).toBe('Reload images');
+});
+
+// The press minimizes the empty Composer, which gives the fallback more room;
+// the button must not move before the release.
+test('a slow press on Reload images still reloads while the Composer minimizes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await crashCanvas(page);
+  await page.goto('/e2e/studio/index.html');
+  const expand = page.getByRole('button', { name: 'Expand composer', exact: true });
+  if (await expand.isVisible()) await expand.click();
+  await expect(page.getByRole('textbox', { name: 'Prompt', exact: true })).toBeVisible();
+  const reload = page.getByRole('button', { name: 'Reload images', exact: true });
+  const box = await reload.boundingBox();
+  if (!box) throw new Error('Missing Reload images');
+  const crashes = () => page.evaluate(() => (window as Window & { __canvasCrashes?: number }).__canvasCrashes ?? 0);
+  const before = await crashes();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(expand).toBeVisible();
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  await expect.poll(crashes).toBeGreaterThan(before);
 });

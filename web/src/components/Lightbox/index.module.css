@@ -18,6 +18,7 @@
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
   z-index: var(--z-lightbox);
+  --picture-light: rgba(0, 0, 0, 0);
   /* One column: the stage takes the height the chrome leaves and the dock
      follows it in flow, so the media is fitted to the space above the toolbar
      and the reference strip, never to the whole screen underneath them. The
@@ -39,6 +40,16 @@
 
 .backdrop::backdrop {
   background: transparent;
+}
+
+/* The picture's own colour on the dark room around it. Registered as a colour
+   (styles/tokens.css), so stepping to the next picture shifts the light. */
+.light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(90% 85% at 50% 42%, color-mix(in oklab, var(--picture-light) 62%, transparent), transparent 72%);
+  transition: --picture-light var(--dur-reveal) var(--ease-out);
 }
 
 /* The dock arrives with the lazy viewer body. Until then its usual footprint
@@ -202,7 +213,6 @@
   background: var(--scrim-panel);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
-  border: 1px solid var(--glass-on-dark-8);
   border-radius: var(--radius-panel);
   /* A long reference strip scrolls inside the column instead of running
      past both edges. */
@@ -217,8 +227,8 @@
   height: 32px;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--glass-on-dark-12);
-  border-radius: var(--radius-tile);
+  border: 2px solid transparent;
+  border-radius: 11px;
   background: var(--glass-on-dark-6);
   transition: background-color var(--dur-hover) var(--ease-out),
     border-color var(--dur-hover) var(--ease-out),
@@ -230,7 +240,7 @@
 }
 
 .refThumbActive {
-  border-color: var(--glass-on-dark-34);
+  border-color: var(--glass-on-dark-90);
   background: var(--glass-on-dark-12);
 }
 
@@ -289,11 +299,10 @@
   align-items: center;
   gap: 6px;
   padding: 6px;
-  background: var(--scrim-strong);
-  box-shadow: var(--shadow-3);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--glass-on-dark-15);
+  background: var(--scrim-panel);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  border: 1px solid transparent;
   border-radius: var(--radius-panel);
   max-width: 100%;
 }
@@ -306,7 +315,6 @@
      themes, so it takes the on-dark meta ink. */
   --meta-ink: var(--glass-on-dark-75);
   --meta-ink-strong: var(--glass-on-dark-100);
-  border-right: 1px solid var(--glass-on-dark-10);
   height: 28px;
   display: flex;
   align-items: center;
@@ -325,11 +333,12 @@
   white-space: nowrap;
 }
 
-/* The decoded size: a tabular slot wide enough for {w}×{h}, empty until the
-   full image loads. */
+/* The decoded size: a tabular slot wide enough for {w}×{h} (ch is the
+   proportional zero, a little narrower than a tabular figure), empty until
+   the full image loads. */
 .dims {
   display: inline-block;
-  min-width: 9ch;
+  min-width: 10ch;
   font-variant-numeric: tabular-nums;
 }
 
@@ -461,10 +470,10 @@
   right: 24px;
   width: 40px;
   height: 40px;
-  background: var(--glass-on-dark-8);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-on-dark-10);
+  background: var(--glass-on-dark-10);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid transparent;
   border-radius: 50%;
   color: var(--glass-on-dark-100);
   display: inline-flex;
@@ -484,10 +493,10 @@
   transform: translateY(-50%);
   width: 44px;
   height: 44px;
-  background: var(--glass-on-dark-6);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--glass-on-dark-8);
+  background: var(--glass-on-dark-10);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid transparent;
   border-radius: 50%;
   color: var(--glass-on-dark-100);
   display: inline-flex;
@@ -554,10 +563,8 @@
   }
 
   .info {
-    border-right: none;
     padding: 4px 10px;
     flex: 0 0 100%;
-    border-bottom: 1px solid var(--glass-on-dark-10);
   }
 
 }

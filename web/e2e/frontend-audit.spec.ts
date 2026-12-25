@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
+import { viewTransitionDone } from './harness/viewTransition';
 
 /*
  * Real-browser evidence for the frontend audit fixes that happy-dom cannot see:
@@ -13,6 +14,8 @@ async function openRefine(page: Page): Promise<void> {
   await page.goto('/e2e/harness/index.html?case=picker');
   await page.getByRole('button', { name: 'Harness template' }).click();
   await expect(page.getByRole('button', { name: 'Lock seed' })).toBeVisible();
+  // The phase swap is a view transition.
+  await viewTransitionDone(page);
 }
 
 test.describe('harness production styles', () => {
@@ -96,8 +99,9 @@ test.describe('queue-clear Undo inside the open picker', () => {
     // One copy only, and not in the inert app root.
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(1);
     expect(await undo.evaluate((element) => element.closest('[inert], [aria-hidden="true"]') === null)).toBe(true);
-    // Visible on screen and the topmost thing at its own centre.
-    expect(await undo.evaluate((element) => {
+    // Visible on screen and the topmost thing at its own centre, once its toast
+    // has opened.
+    await expect.poll(() => undo.evaluate((element) => {
       const box = element.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
       return hit === element || element.contains(hit);

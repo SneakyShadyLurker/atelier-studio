@@ -40,7 +40,7 @@
   position: absolute;
   inset: 0;
   box-sizing: border-box;
-  border: 1px solid var(--line-2);
+  border: 1px solid color-mix(in oklab, var(--ink) 9%, transparent);
   border-radius: inherit;
   pointer-events: none;
   z-index: 1;
@@ -49,7 +49,6 @@
 
 .wrap:has(.composer:focus-within)::before {
   border-color: var(--focus-ring);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus-ring) 14%, transparent);
 }
 
 .wrap[data-tone='danger']::before {
@@ -97,7 +96,7 @@
 }
 
 .inventoryState {
-  min-height: 193px;
+  min-height: 200px;
   box-sizing: border-box;
   justify-content: center;
 }
@@ -121,7 +120,7 @@
 .composer {
   position: relative;
   border: 1px solid transparent;
-  padding: 14px 14px 10px;
+  padding: 14px 16px 10px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -147,8 +146,8 @@
 
 .minimize {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 10px;
+  right: 10px;
 }
 
 /* Collapsed bar stays mounted alongside the expanded form. Shared at
@@ -218,10 +217,9 @@
   font-family: var(--sans);
   font-variant-numeric: tabular-nums lining-nums;
   font-size: var(--text-xs);
-  background: var(--bg-sunk);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  padding: 2px 6px;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  border-radius: 7px;
+  padding: 3px 7px;
   color: var(--ink-2);
 }
 
@@ -266,12 +264,13 @@
   flex-wrap: wrap;
 }
 
+/* Quiet at rest: the prompt leads the pane, references are an option beside it. */
 .attach {
   width: 32px;
   min-height: 32px;
-  border: 1px solid var(--line-control);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-elev);
+  background: transparent;
   color: var(--ink-2);
   display: inline-flex;
   align-items: center;
@@ -293,7 +292,8 @@
   .refRow .attach:has(.attachLabel) {
     width: auto;
     max-width: 100%;
-    padding: 6px 10px;
+    padding: 6px 10px 6px 7px;
+    margin-inline-start: -5px;
     gap: 7px;
     font-weight: 500;
     font-size: var(--text-sm);
@@ -310,8 +310,7 @@
 
 @media (hover: hover) {
   .attach:hover:not(:disabled) {
-    background: var(--bg-sunk);
-    border-color: var(--accent);
+    background: color-mix(in oklab, var(--ink) 8%, transparent);
     color: var(--ink);
   }
 }
@@ -333,9 +332,9 @@
 .refChip {
   width: 32px;
   height: 32px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--bg);
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--bg-sunk);
   position: relative;
   overflow: hidden;
   transition: background-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
@@ -343,8 +342,7 @@
 
 @media (hover: hover) {
   .refChip:hover {
-    background: var(--bg-sunk);
-    border-color: var(--line-2);
+    transform: scale(var(--m-zoom));
   }
 }
 
@@ -377,10 +375,10 @@
   right: 2px;
   width: 16px;
   height: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border: 0;
+  border-radius: 6px;
   background: var(--bg-elev);
-  color: var(--ink-3);
+  color: var(--ink-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -419,10 +417,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  padding: 12px;
+  border-radius: var(--radius-panel);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
   animation: global(atelier-rise-in) var(--dur-sheet) var(--ease-out) both;
 }
 
@@ -452,7 +449,6 @@
   width: 64px;
   height: 64px;
   border-radius: var(--radius-tile);
-  border: 1px solid var(--line-2);
   overflow: hidden;
   background: var(--bg);
   box-shadow: var(--shadow-1);
@@ -684,9 +680,9 @@
 .motionTextarea {
   composes: control from '../../styles/field.module.css';
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-control);
   border-radius: var(--radius-control);
-  background: var(--bg);
+  background: var(--bg-elev);
   color: var(--ink);
   resize: vertical;
   min-height: 54px;
@@ -713,17 +709,16 @@
   background: transparent;
   color: var(--ink);
   resize: none;
-  font-size: var(--text-base);
-  line-height: 1.5;
-  min-height: 48px;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  min-height: 52px;
   max-height: 180px;
   font-family: var(--sans);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.014em;
 }
 
 .textarea::placeholder {
   color: var(--ink-3);
-  font-style: italic;
   opacity: 1;
 }
 
@@ -744,23 +739,11 @@
 .footer {
   display: flex;
   position: relative;
-  /* Stretch the divider when controls wrap; dock actions align with the last row. */
+  /* The dock's actions align with the last row of controls when they wrap. */
   align-items: stretch;
   gap: 14px;
   /* When the controls need more room, the dock drops below them. */
   flex-wrap: wrap;
-}
-
-/* Divide the writing area from its instruments without changing the
-   measured height of the footer or its loading reserve. */
-.footer::before {
-  content: '';
-  position: absolute;
-  top: -6px;
-  inset-inline: 0;
-  height: 1px;
-  background: var(--line);
-  pointer-events: none;
 }
 
 .controls {
@@ -768,7 +751,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -778,8 +761,6 @@
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding-left: 14px;
-  border-left: 1px solid var(--line);
 }
 
 .statusRail {
@@ -850,11 +831,10 @@
 }
 
 .banner {
-  border: 1px solid var(--danger);
   background: var(--danger-soft);
   color: var(--danger);
-  border-radius: var(--radius-control);
-  padding: 8px 10px;
+  border-radius: var(--radius-tile);
+  padding: 9px 12px;
   font-size: var(--text-xs);
   display: flex;
   align-items: center;
@@ -902,8 +882,7 @@
   .refRemove::before {
     content: '';
     position: absolute;
-    top: 50%;
-    left: 50%;
+    inset: 50% auto auto 50%;
     width: 44px;
     height: 44px;
     transform: translate(-50%, -50%);
@@ -914,11 +893,11 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 6px 9px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
   font-family: var(--sans);
   font-variant-numeric: tabular-nums lining-nums;
   font-size: var(--text-sm);
@@ -935,8 +914,7 @@
 
 @media (hover: hover) {
   .chip:hover:not(:disabled, [aria-disabled='true'], [aria-expanded='true']) {
-    background: var(--bg-sunk);
-    border-color: var(--line-2);
+    background: color-mix(in oklab, var(--ink) 12%, transparent);
     color: var(--ink);
   }
 }
@@ -957,9 +935,8 @@
 }
 
 .chip[aria-expanded='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: var(--ink);
+  color: var(--bg-elev);
 }
 
 .chipVal {
@@ -971,7 +948,7 @@
 }
 
 .chip[aria-expanded='true'] :is(svg, .chipVal) {
-  color: var(--accent);
+  color: inherit;
 }
 
 /* Locked-value indicator: the value display gets a small lock glyph next to
@@ -992,8 +969,8 @@
 }
 
 .chipCaret {
-  margin-left: 2px;
-  opacity: 0.7;
+  margin-inline: -1px -3px;
+  opacity: 0.6;
   transition: transform var(--dur-overlay) var(--ease-out);
 }
 
@@ -1028,10 +1005,9 @@
   position: fixed;
   z-index: calc(var(--z-popover) + 10);
   background: var(--bg-elev);
-  border: 1px solid var(--line-2);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-3);
-  padding: 4px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1054,8 +1030,8 @@
 }
 
 .menuGroup + .menuGroup {
-  margin-top: 4px;
-  padding-top: 4px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 1px solid var(--line);
 }
 
@@ -1067,9 +1043,9 @@
 .menuOption {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: var(--radius-control);
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
   font-size: var(--text-sm);
   color: var(--ink);
   cursor: pointer;
@@ -1084,8 +1060,8 @@
 }
 
 .menuOptionActive {
-  background: var(--bg-sunk);
-  /* Keyboard active-descendant ring. --bg-sunk over --bg-elev is ~1.1:1 — far
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  /* Keyboard active-descendant ring. That fill over --bg-elev is ~1.2:1 — far
      below the 3:1 non-text minimum — so the background alone is not a usable
      focus signal for sighted keyboard users. Inset so it stays within padding. */
   outline: 2px solid var(--focus-ring);
@@ -1098,14 +1074,9 @@
   outline: none;
 }
 
+/* The check says it; the words only get heavier. */
 .menuOptionSelected {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-
-.menuOptionSelected.menuOptionActive {
-  background: var(--bg-sunk);
+  font-weight: 600;
 }
 
 .menuOptionDisabled {
@@ -1132,6 +1103,10 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+.menuOption .menuOptionHint {
+  font-weight: 450;
 }
 
 .menuOptionCheck {
@@ -1235,12 +1210,12 @@
   font-size: var(--text-2xs);
   font-weight: 500;
   line-height: 1;
-  /* Neutral ink badge: --accent is reserved for AI actions. */
+  /* Neutral ink badge: marigold is kept for the tiles themselves. */
   color: var(--ink-2);
-  background: var(--bg-sunk);
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-control);
-  padding: 3px 6px;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 3px 7px;
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
@@ -1270,14 +1245,17 @@
   color: inherit;
 }
 
+/* The one lit thing on the page. A press releases a flash of its own light
+   that spreads over the pane and is gone. */
 .go {
   box-sizing: border-box;
+  position: relative;
   width: 11.75em;
-  background: var(--accent);
-  color: var(--bg-elev);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-control);
-  padding: 8px 14px 8px 16px;
+  background: var(--glow);
+  color: var(--on-glow);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 9px 14px 9px 14px;
   font-family: var(--sans);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -1292,6 +1270,24 @@
 
 .go:active:not(:disabled):not([aria-disabled='true']) {
   transform: scale(var(--m-press));
+}
+
+.go:not([data-stop])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 var(--glow), 0 0 0 0 var(--glow-soft);
+  opacity: 0;
+  pointer-events: none;
+  transition: box-shadow var(--dur-reveal) var(--ease-view), opacity var(--dur-reveal) var(--ease-out);
+}
+
+/* Held: the light is gathered at the edge, with no delay. Released: the
+   resting rule above lets it go, and it spreads as it fades. */
+.go:not([data-stop]):active:not(:disabled, [aria-disabled='true'])::after {
+  box-shadow: 0 0 0 2px var(--glow), 0 0 34px 10px var(--glow-soft);
+  opacity: 1;
 }
 
 /* Keep a two-digit count inside the fixed primary-action width. */
@@ -1310,28 +1306,24 @@
 .go[data-stop] {
   flex: 0 0 auto;
   width: auto;
-  background: transparent;
-  border-color: var(--ink);
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
   color: var(--ink);
 }
 
 @media (hover: hover) {
   .go:hover:not(:disabled, [aria-disabled='true']) {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
+    background: var(--glow-hover);
   }
 
   .go[data-stop]:hover:not(:disabled, [aria-disabled='true']) {
     background: var(--ink);
     color: var(--bg);
-    border-color: var(--ink);
   }
 }
 
 .go:disabled,
 .go[aria-disabled='true'] {
-  background: var(--accent-soft);
-  border-color: transparent;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
   color: var(--ink-3);
   cursor: not-allowed;
 }
@@ -1473,8 +1465,6 @@
 
   .dock {
     margin-left: 0;
-    padding-left: 0;
-    border-left: 0;
     justify-content: flex-end;
   }
 
@@ -1512,8 +1502,8 @@
     /* A flex item of the menu: without this a list taller than the sheet
        shrinks the handle to nothing. */
     flex: none;
-    width: 32px;
-    height: 3px;
+    width: 36px;
+    height: 4px;
     background: var(--line-2);
     border-radius: var(--radius-control);
     margin: 8px auto 6px;
@@ -1529,6 +1519,10 @@
 @media (prefers-reduced-motion: reduce) {
   .menu {
     --sheet-shift: 0px;
+  }
+
+  .go:not([data-stop])::after {
+    display: none;
   }
 
   .chip:active:not(:disabled),
@@ -1558,9 +1552,9 @@
   gap: 6px;
   min-height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
   color: var(--ink-2);
   font: inherit;
   font-size: var(--text-xs);
@@ -1581,22 +1575,14 @@
 
 @media (hover: hover) {
   .queueChip:hover {
-    background: var(--bg-sunk);
-    border-color: var(--line-2);
+    background: color-mix(in oklab, var(--ink) 12%, transparent);
     color: var(--ink);
   }
 }
 
-.queueChip:focus-visible {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
-  color: var(--ink);
-}
-
 .queueChip[aria-expanded='true'] {
-  border-color: var(--ink);
-  background: var(--bg-sunk);
-  color: var(--ink);
+  background: var(--ink);
+  color: var(--bg-elev);
 }
 
 .queueChip:focus-visible {
@@ -1622,7 +1608,7 @@
 .selectGroup {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
   max-width: 100%;
 }
@@ -1646,12 +1632,21 @@
 }
 
 /* A narrow desktop composer (the open 240px rail at 820px) cannot fit the
-   template and Enhance chips on one row beside a fixed-width Generate, and
-   the toolbar falls to three rows. There Generate sizes to its label so the
-   toolbar holds two. Wider composers keep the fixed width (no shift as the
-   roll count or spinner comes and goes); phones stack the dock and fill it
-   instead. */
+   settings and the actions side by side: the settings take the first row, the
+   actions the second. Generate sizes to its label there; wider composers keep
+   its fixed width (no shift as the roll count or spinner comes and goes), and
+   phones stack the dock and fill it instead. */
 @media (width >= 768px) {
+  @container composer (width < 620px) {
+    .footer {
+      row-gap: 8px;
+    }
+
+    .controls {
+      flex-basis: 100%;
+    }
+  }
+
   @container composer (width < 560px) {
     .go {
       width: auto;
@@ -1759,8 +1754,7 @@
   .sourceClear::before {
     content: '';
     position: absolute;
-    top: -3px;
-    right: -3px;
+    inset: -3px -3px auto auto;
     width: 44px;
     height: 44px;
   }

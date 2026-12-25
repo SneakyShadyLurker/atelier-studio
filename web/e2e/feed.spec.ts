@@ -374,30 +374,37 @@ test('offscreen rows measured before a column change do not jump the reader when
   await page.setViewportSize({ width: 1100, height: 900 });
   await page.waitForTimeout(400);
   await page.mouse.move(800, 400);
-  const samples: { fraction: number; batch: string; maxMove: number; frames: number }[] = [];
+  const samples: { fraction: number; batch: string; maxMove: number }[] = [];
   for (const fraction of [0.6, 0.45, 0.3, 0.15]) {
-    const delta = await scroller(page).evaluate((el, f) => Math.round((el.scrollHeight - el.clientHeight) * f) - el.scrollTop, fraction);
-    // A reader's wheel scroll; sampling starts on the first frame after it lands.
+    const { from, delta } = await scroller(page).evaluate((el, f) => ({ from: el.scrollTop, delta: Math.round((el.scrollHeight - el.clientHeight) * f) - el.scrollTop }), fraction);
+    // A reader's wheel scroll. Sampling starts on the first frame that shows a
+    // row there: a busy machine lands the scroll, and then renders its rows,
+    // some frames after the wheel event was sent.
     await page.mouse.wheel(0, delta);
-    const sample = await page.evaluate(() => new Promise<{ batch: string; maxMove: number; frames: number }>((resolve) => {
+    const sample = await page.evaluate(async (before) => {
       const el = document.querySelector<HTMLElement>('[data-testid="canvas-scroller"]');
       if (!el) throw new Error('no scroller');
-      const middle = () => el.getBoundingClientRect().top + el.clientHeight / 2;
-      const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-index][data-batch-id]'));
-      const row = rows.find((candidate) => candidate.getBoundingClientRect().bottom > middle()) ?? rows[0];
-      const id = row?.dataset.batchId ?? '';
+      const frame = () => new Promise((next) => { requestAnimationFrame(next); });
+      const rowInView = () => {
+        const middle = el.getBoundingClientRect().top + el.clientHeight / 2;
+        return Array.from(document.querySelectorAll<HTMLElement>('[data-index][data-batch-id]')).find((candidate) => {
+          const box = candidate.getBoundingClientRect();
+          return box.top <= middle && box.bottom > middle;
+        });
+      };
+      while (el.scrollTop === before) await frame();
+      let row = rowInView();
+      while (!row) { await frame(); row = rowInView(); }
+      const id = row.dataset.batchId ?? '';
       const top = () => document.querySelector<HTMLElement>(`[data-index][data-batch-id="${id}"]`)?.getBoundingClientRect().top ?? Number.NaN;
       const start = top();
       let maxMove = 0;
-      let frames = 0;
-      const tick = () => {
-        frames += 1;
+      for (let frames = 0; frames < 40; frames += 1) {
+        await frame();
         maxMove = Math.max(maxMove, Math.abs(top() - start));
-        if (frames < 40) requestAnimationFrame(tick);
-        else resolve({ batch: id, maxMove, frames });
-      };
-      requestAnimationFrame(tick);
-    }));
+      }
+      return { batch: id, maxMove };
+    }, from);
     samples.push({ fraction, ...sample });
   }
   await testInfo.attach('column-change-corrections', { body: JSON.stringify(samples, null, 2), contentType: 'application/json' });
@@ -412,7 +419,7 @@ test.describe('scope-aware empty states', () => {
     { view: 'collection', title: 'This collection is empty', body: 'Move batches here from Unsorted.' },
   ] as const) {
     test(`an empty ${scope.view} scope`, async ({ page }) => {
-      await page.goto(`/e2e/harness/index.html?case=plate&view=${scope.view}`);
+      await page.goto(`/e2e/harness/index.html?case=grain&view=${scope.view}`);
       await expect(page.getByRole('heading', { name: scope.title })).toBeVisible();
       await expect(page.getByText(scope.body, { exact: true })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'What would you like to make?' })).toHaveCount(0);
@@ -420,7 +427,7 @@ test.describe('scope-aware empty states', () => {
   }
 
   test('an empty Unsorted scope keeps the invitation', async ({ page }) => {
-    await page.goto('/e2e/harness/index.html?case=plate');
+    await page.goto('/e2e/harness/index.html?case=grain');
     await expect(page.getByRole('heading', { name: 'What would you like to make?' })).toBeVisible();
   });
 });
@@ -605,4 +612,19 @@ test('a last-moment return to the bottom survives an older page', async ({ page 
     expect(grew).toBe(true);
     expect(Math.abs(fromEnd)).toBeLessThanOrEqual(1);
   }
+});
+
+// Collections that load after the history make the rail's list shorter; it has
+// to stay on its newest row, like the feed.
+test('the rail rests on its newest batch when collections load after the history', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.goto('/e2e/studio/index.html?batches=16&collectionsDelay=1200');
+  const rail = page.getByTestId('sidebar-feed');
+  const state = () => rail.evaluate((element) => ({ height: element.clientHeight, left: Math.round(element.scrollHeight - element.clientHeight - element.scrollTop), scrolls: element.scrollHeight > element.clientHeight }));
+  await expect(rail.locator('[data-index]').first()).toBeAttached();
+  await expect.poll(async () => (await state()).left).toBe(0);
+  const before = await state();
+  expect(before.scrolls).toBe(true);
+  await expect.poll(async () => (await state()).height).toBeLessThan(before.height);
+  await expect.poll(async () => (await state()).left).toBe(0);
 });

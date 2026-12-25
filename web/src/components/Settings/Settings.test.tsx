@@ -288,7 +288,6 @@ describe('Providers', () => {
   test('routing sits in Shared setup, the inventory in Providers', async () => {
     const { container } = renderView({ section: 'shared-setup', models: LISTED });
     const routing = await screen.findByRole('region', { name: 'Features' });
-    expect(within(routing).getByText('What each feature writes with for everyone. People can pick their own under Text models.')).toBeTruthy();
     // Not "Image models": that names the section of a person's own settings.
     expect(screen.getByRole('region', { name: 'Prompt writers' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'CLIProxyAPI' })).toBeNull();
@@ -582,7 +581,7 @@ describe('Settings sections', () => {
     test(`zero listed models: an admin on ${section} is pointed to Providers`, async () => {
       renderView({ section, models: [] });
       expect(await screen.findByRole('heading', { name: 'No text model yet' })).toBeTruthy();
-      expect(await screen.findByText('Add a provider and its models under Providers.')).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Go to Providers' })).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Features' })).toBeNull();
       expect(screen.queryByRole('region', { name: 'Your picks' })).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Go to Providers' }));

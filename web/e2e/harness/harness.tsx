@@ -155,7 +155,7 @@ function TileActionsCase() {
   const [ratioW = '1', ratioH = '1'] = (params.get('aspect') ?? '1:1').split(':');
   return (
     <main style={{ width, margin: '24px auto' }}>
-      <ImageTile
+      <ImageTile batchId="b1"
         tile={tile}
         index={0}
         ratio={`${ratioW}:${ratioH}`}
@@ -232,7 +232,7 @@ function EditActionsCase() {
   return (
     <>
       <main style={{ width: 'min(420px, calc(100vw - 32px))', margin: '32px auto' }}>
-        <ImageTile
+        <ImageTile batchId="b1"
           tile={tile}
           index={0}
           ratio="1:1"
@@ -461,7 +461,7 @@ function FeedLightboxCase() {
 
 /* The grain (grain.spec.ts): the first-run canvas with no batches, or with
    `tiles=loading` one running batch holding a rendering tile beside a queued
-   batch, so the moving grain and the grain at rest can be read in a browser. */
+   batch, so moving silk and silk at rest can be read in a browser (silk.spec.ts). */
 const GRAIN_NOW = Date.now();
 
 function GrainCase() {

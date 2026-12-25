@@ -2616,15 +2616,17 @@ test.describe('feed micro-interactions', () => {
       const underlay = await preview.evaluate((layer, deliver) => new Promise((resolve) => {
         layer.addEventListener('transitionrun', () => {
           const image = layer.parentElement?.querySelector('img:not([data-preview])');
-          const mat = layer.previousElementSibling;
-          if (!image || !mat) throw new Error('Missing decoded image or mat');
+          const silk = layer.nextElementSibling;
+          if (!image || !(silk instanceof HTMLElement)) throw new Error('Missing decoded image or silk');
           const style = getComputedStyle(image);
-          resolve([style.opacity, style.filter, style.transitionDuration, getComputedStyle(mat).opacity]);
+          // Only the sheen of the silk lies over the preview, and it goes with it.
+          resolve([style.opacity, style.filter, style.transitionDuration, silk.dataset.silk, layer.parentElement?.querySelectorAll('[data-mat]').length]);
         }, { once: true });
         deliver();
       }), release);
-      expect(underlay).toEqual(['1', 'none', '0s', '0']);
+      expect(underlay).toEqual(['1', 'none', '0s', 'opening', 0]);
       await expect(preview).toHaveCount(0);
+      await expect(batch.locator('[data-silk]')).toHaveCount(0);
       await expect(final).toHaveJSProperty('naturalWidth', 64);
       await expect(final).toHaveCSS('opacity', '1');
       await expect(final).toHaveCSS('filter', 'none');
@@ -2654,7 +2656,7 @@ test.describe('feed micro-interactions', () => {
     // tile's shell carries data-seen and plays no entrance of its own.
     expect(await page.locator('body').getAttribute('data-tile-entrances')).toBe('0');
     await expect(generated.locator('[data-feed-tile]')).toHaveAttribute('data-seen', 'true');
-    // The done image resolves out of the tile's own grain (grain.spec).
+    // The silk is drawn off the done image (silk.spec).
     expect(await generated.locator('[data-feed-tile] button').first().getAttribute('data-develop')).toBe('true');
   });
 });

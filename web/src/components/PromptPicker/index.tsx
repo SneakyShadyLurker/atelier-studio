@@ -641,10 +641,6 @@ export default function PromptPicker({
 
             {axes.length > 0 ? (
               <AdvancedSection key={selectedTemplate.id} count={axes.length}>
-                <p className={styles.hint}>
-                  <I.dice /> rolls each axis within the constraints, click a value to pin it, greyed options show why
-                  they&rsquo;re excluded. The resolved prompt above updates as you change these — edit it before Generate.
-                </p>
                 <ul className={styles.axes}>
                   {buildAxisListItems(axes).map((item) =>
                     item.kind === 'divider' ? (

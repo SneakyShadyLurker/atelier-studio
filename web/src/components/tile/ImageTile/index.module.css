@@ -66,6 +66,8 @@
   cursor: zoom-in;
   display: block;
   position: relative;
+  /* The silk's own level stays in here, under the actions beside the frame. */
+  isolation: isolate;
   overflow: hidden;
   text-align: inherit;
 }
@@ -107,11 +109,11 @@
   transition: scale var(--dur-reveal) var(--ease-view);
 }
 
-/* A picture that was being made on this very tile resolves: it stands at full
-   strength under the grain at once and sharpens while the grain breaks up. */
+/* A picture that was being made on this very tile is unveiled: it stands at full
+   strength under the silk at once and sharpens while the silk is drawn off. */
 .frame[data-develop='true'] img {
   filter: blur(var(--m-blur));
-  transition-duration: 0ms, var(--dur-reveal), var(--dur-reveal);
+  transition-duration: 0ms, var(--dur-unveil), var(--dur-reveal);
 }
 
 .frame[data-media-ready='true'] img {
@@ -130,7 +132,7 @@
 
 /* What covers a picture until it has decoded. History, cached and remounted
    pictures get the plain mat, which fades. A tile that was being made here
-   keeps its loading tile's grain (.field), which dissolves into the picture. */
+   keeps its loading tile's silk (components/Silk) instead. */
 .reveal {
   position: absolute;
   inset: 0;
@@ -142,16 +144,6 @@
 
 .frame[data-media-ready='true'] .reveal {
   opacity: 0;
-}
-
-.develop {
-  composes: field from '../../../styles/grain.module.css';
-  pointer-events: none;
-}
-
-.resolving {
-  composes: develop;
-  composes: dissolve from '../../../styles/grain.module.css';
 }
 
 .overlay {

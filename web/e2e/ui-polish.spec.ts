@@ -1174,7 +1174,6 @@ for (const failure of ['abort', 'module error'] as const) {
       await expect(page.getByRole('button', { name: 'Close lightbox' })).toBeVisible();
       expect(await page.locator(VIEWER_FRAME).evaluate((element, node) => element === node, frame)).toBe(true);
       expect(await page.getByRole('dialog').evaluate((element, node) => element === node, dialog)).toBe(true);
-      await expect(page.getByText('The viewer hit an error — the rest of Atelier is unaffected.')).toBeVisible();
       await page.getByRole('button', { name: 'Next image' }).click();
       await expect(page.getByRole('dialog')).toHaveAccessibleName(/preview, 2 of 2/);
       await back.click();
@@ -1313,7 +1312,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         const view = page.getByRole('region', { name: 'Settings', exact: true });
         const panel = page.getByRole('region', { name: 'Your picks', exact: true });
         await expect(panel.getByRole('heading', { level: 3, name: 'Your picks', exact: true })).toBeVisible();
-        await expect(panel.getByText('Pick a model for a feature to use it instead of the shared one. A feature you leave alone follows the shared setup, shown with ↳.', { exact: true })).toBeVisible();
         const model = panel.getByRole('button', { name: /^Text model for AI fill,/ });
         const effort = panel.locator('button[aria-label^="Reasoning effort for AI fill,"]');
         const slot = effort.locator('..');
@@ -1426,8 +1424,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
         await openSettingsSection(page, 'Shared setup');
         const routing = page.getByRole('region', { name: 'Features', exact: true });
         await expect(routing.getByRole('heading', { level: 3, name: 'Features', exact: true })).toBeVisible();
-        await expect(routing.getByText('What each feature writes with for everyone. People can pick their own under Text models.', { exact: true })).toBeVisible();
-        await expect(routing.getByText('Every feature uses it unless one is assigned below.', { exact: true })).toBeVisible();
         for (const group of ['Composer', 'Stories', 'Prompt Library']) {
           await expect(routing.getByRole('group', { name: group, exact: true })).toBeVisible();
         }
@@ -2481,9 +2477,7 @@ for (const viewport of [
     managedTest('managed variable controls and local reorder', async (page, writes) => {
       await page.getByRole('tab', { name: 'Variable lists', exact: true }).click();
       const list = page.getByRole('form', { name: 'Edit variable list lighting', exact: true });
-      await expect(list.locator('[data-zone="body"] > p').first()).toHaveText(phone
-        ? 'The number beside each option is its weight: how often it is rolled (0 pin only, 1 default). Tags are under ⋯.'
-        : 'The number beside each option is its weight: how often it is rolled. 0 means pin only; 1 is the default.');
+      await expect(list.locator('[data-zone="body"] > p')).toHaveCount(0);
       const option = list.getByRole('textbox', { name: 'Option 1: soft window light', exact: true });
       await expect(list.getByRole('spinbutton').first()).toHaveAttribute('aria-describedby', /weight-help-/);
       if (touch) {
@@ -3335,9 +3329,7 @@ test.describe('prerequisite readiness:', () => {
             // the empty state for an admin and everyone else alike.
             const panel = page.getByRole('region', { name: 'Settings', exact: true });
             await expect(panel.getByRole('heading', { level: 2, name: 'No text model yet', exact: true })).toBeVisible();
-            await expect(panel.getByText(admin
-              ? 'Add a provider and its models under Providers.'
-              : 'Ask your admin to connect a text model.', { exact: true })).toBeVisible();
+            await expect(panel.getByText('Ask your admin to connect a text model.', { exact: true })).toHaveCount(admin ? 0 : 1);
             if (admin) await expect(panel.getByRole('button', { name: 'Go to Providers', exact: true })).toBeVisible();
             else await expect(panel.getByRole('button', { name: 'Go to Providers', exact: true })).toHaveCount(0);
             await expect(panel.getByRole('button', { name: /^Text model for / })).toHaveCount(0);
@@ -3652,12 +3644,12 @@ test('the composer toolbar beside the open rail wraps to at most two rows at 820
 });
 
 // Fully loaded history has no sentinel and no Retry, so its "Start" divider
-// keeps only the hairline and its label. Reserving the hidden Retry row there
+// keeps only the hairline. Reserving the hidden Retry row there
 // left ~45px (~60px on touch) of empty band above the feed's first batch.
 const startDividerHeights = (page: Page) => Promise.all(
   [page.getByTestId('canvas-scroller'), page.getByTestId('sidebar-feed')].map(async (scope) => {
     const label = scope.getByRole('status').filter({ hasText: /^Start, \d+ batch/ });
-    await expect(label).toBeVisible();
+    await expect(label).toBeAttached();
     return label.evaluate((element) => element.parentElement?.getBoundingClientRect().height ?? Infinity);
   }),
 );
@@ -3750,7 +3742,7 @@ test('the last history page lands without moving the reader in either feed', asy
       return rows.map(({ samples, missing }) => ({ missing, spread: Math.max(...samples) - Math.min(...samples) }));
     }));
   }
-  await expect(done).toBeVisible();
+  await expect(done).toBeAttached();
   await expect(rail.getByRole('status').filter({ hasText: /^Start, \d+ batches$/ })).toBeAttached();
   expect(passes.length).toBeGreaterThan(0);
   for (const pass of passes) {
@@ -5034,14 +5026,9 @@ for (const scenario of [
       await approvedStudio(page, longName ? { longName } : {});
       await page.goto('/e2e/studio/index.html?emptyHistory=1');
       expect(await page.evaluate(() => matchMedia('(hover: none) and (pointer: coarse)').matches)).toBe(scenario.touch);
-      const body = scenario.touch ? 'Write a prompt, pick a model, tap Generate.' : 'Write a prompt, pick a model, press ⌘ ↵.';
-      const hidden = scenario.touch ? 'Write a prompt, pick a model, press ⌘ ↵.' : 'Write a prompt, pick a model, tap Generate.';
       const canvas = page.getByTestId('canvas-scroller');
-      await expect(canvas.getByText(body, { exact: true })).toBeVisible();
-      await expect(canvas.getByText(hidden, { exact: true })).toBeHidden();
-      const accessibility = await canvas.ariaSnapshot();
-      expect(accessibility).toContain(body);
-      expect(accessibility).not.toContain(hidden);
+      await expect(canvas.getByRole('heading', { name: 'What would you like to make?', exact: true })).toBeVisible();
+      await expect(canvas.getByRole('paragraph')).toHaveCount(0);
       const expand = page.getByRole('button', { name: scenario.width < 768 ? 'Open menu' : 'Expand sidebar', exact: true });
       if (scenario.width < 768 || await expand.isVisible()) await expand.click();
       const sidebar = page.getByRole('complementary');
@@ -5049,11 +5036,9 @@ for (const scenario of [
       const destination = sidebar.getByRole('button', { name: new RegExp(`^${name}`) }).filter({ has: page.getByText(name, { exact: true }) }).first();
       await destination.click();
       await expect(page.getByRole('main').getByRole('heading', { name, exact: true })).toBeVisible();
-      // An empty collection has its own empty state; the generate hint belongs
-      // to the first-run (empty Unsorted) Canvas only.
+      // An empty collection has its own empty state, and says how to fill it.
       await expect(canvas.getByRole('heading', { name: 'This collection is empty', exact: true })).toBeVisible();
       await expect(canvas.getByText('Move batches here from Unsorted.', { exact: true })).toBeVisible();
-      await expect(canvas.getByText(body, { exact: true })).toHaveCount(0);
       if (await expand.isVisible()) await expand.click();
       const remove = sidebar.getByRole('button', { name: `Delete collection ${name}`, exact: true });
       await remove.focus();
@@ -5077,7 +5062,7 @@ for (const scenario of [
       await remove.press('Enter');
       await dialog.getByRole('button', { name: 'Delete collection', exact: true }).click();
       await expect.poll(() => page.evaluate(() => window.__approved?.deletes)).toBe(1);
-      await testInfo.attach('approved-copy.json', { body: JSON.stringify({ scenario, accessibility, wrap }), contentType: 'application/json' });
+      await testInfo.attach('approved-copy.json', { body: JSON.stringify({ scenario, wrap }), contentType: 'application/json' });
     } finally { await context.close(); }
   });
 }

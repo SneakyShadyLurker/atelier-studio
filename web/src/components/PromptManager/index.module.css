@@ -15,11 +15,6 @@
   letter-spacing: 0;
 }
 
-.kicker {
-  composes: label from '../../styles/type.module.css';
-  margin: 0 0 6px;
-}
-
 .microcopy code {
   padding: 1px 5px;
   border-radius: var(--radius-control);
@@ -825,13 +820,6 @@
   margin: 0;
   color: var(--ink-2);
   font-size: var(--text-sm);
-}
-
-.bodyNote {
-  composes: microcopy;
-  font-size: var(--text-xs);
-  color: var(--ink-3);
-  margin: 0 0 10px;
 }
 
 @media (width < 768px) {

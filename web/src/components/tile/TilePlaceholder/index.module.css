@@ -3,6 +3,8 @@
 .layer {
   position: absolute;
   inset: 0;
+  /* Over the silk both states share. */
+  z-index: 2;
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur-overlay) var(--ease-out);

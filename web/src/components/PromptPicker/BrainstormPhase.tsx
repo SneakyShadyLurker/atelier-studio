@@ -13,7 +13,6 @@ import { useAtelierStore } from '../../store/atelier';
 import { I } from '../icons/I';
 import buttons from '../../styles/buttons.module.css';
 // The grain is the only loader material; the loading tile owns it.
-import plateWipe from '../tile/LoadingTile/index.module.css';
 import styles from './index.module.css';
 
 export interface BrainstormPhaseProps {
@@ -187,15 +186,12 @@ export default function BrainstormPhase({
             className={styles.pickerEmpty}
             art="empty-brainstorm"
             title="No characters yet"
-            body="Set a brief and generate."
           />
         ) : null}
         {running ? (
           <ul className={styles.placeholderList} aria-hidden="true" data-testid="brainstorm-skeletons">
             {Array.from({ length: Math.max(0, count - generated) }, (_, i) => (
-              <li key={i} className={styles.placeholderRow}>
-                <span className={plateWipe.loading} />
-              </li>
+              <li key={i} className={styles.placeholderRow} />
             ))}
           </ul>
         ) : null}

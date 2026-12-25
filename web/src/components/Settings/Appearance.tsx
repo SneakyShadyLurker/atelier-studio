@@ -29,7 +29,7 @@ interface AppearanceProps {
 export default function Appearance({ mode, onMode }: AppearanceProps) {
   const name = useId();
   return (
-    <SettingsPanel label="Theme" note="System follows your device. The choice is kept in this browser.">
+    <SettingsPanel label="Theme">
       <div className={styles.modes} role="radiogroup" aria-label="Theme">
         {MODES.map((option) => (
           <label key={option.mode} className={styles.mode}>

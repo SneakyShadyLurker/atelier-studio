@@ -388,12 +388,12 @@ describe('Composer I2V mode', () => {
     expect(document.querySelector('[data-composing="true"]')).not.toBeNull();
   });
 
-  test('shows the normal source hint (no composing scan) when idle', () => {
+  test('says nothing under the source still when idle', () => {
     useAtelierStore.getState().setDraft({ i2vSourceUploadId: 'upload-source-1' });
 
     renderComposer();
 
-    expect(screen.getByText('The frame to animate')).toBeTruthy();
+    expect(screen.getByText('Source still').nextElementSibling?.textContent).toBe('');
     expect(document.querySelector('[data-composing="true"]')).toBeNull();
   });
 

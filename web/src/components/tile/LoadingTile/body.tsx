@@ -1,13 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { CSSProperties } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { findTileInCache } from '../../../hooks/historyCache';
 import { liveActiveScopeKey } from '../../../hooks/scopedHistoryMutation';
 import { useAtelierStore, type TileProgress, type TileProgressSteps } from '../../../store/atelier';
 import { useNowTick } from '../../../hooks/useNowTick';
-import { useCachedMedia } from '../../../hooks/useCachedMedia';
 import { formatClock } from '../../../lib/clock';
-import { grainPhase } from '../../../lib/grainPhase';
 import { I2V_ESTIMATED_RENDER_MS } from '../../../lib/i2v';
 import { describeEta, formatEta, isFinishing, remainingMs, stepDurationMs } from '../../../lib/stepEta';
 import { Meta } from '../../Meta';
@@ -19,7 +17,6 @@ interface LoadingTileBodyProps {
   modelName: string;
   startedAt: number;
   isVideo?: boolean;
-  sourceStillUrl?: string | undefined;
 }
 
 const I2V_ESTIMATE_CLOCK = formatClock(I2V_ESTIMATED_RENDER_MS / 1000);
@@ -102,19 +99,16 @@ function hasSteps(entry: TileProgress | undefined): entry is TileProgress & Tile
   return entry?.step !== undefined && entry.totalSteps !== undefined && entry.pass !== undefined && entry.passCount !== undefined;
 }
 
-function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = false, sourceStillUrl }: LoadingTileBodyProps) {
-  const previewState = useAtelierStore((state) => state.previews.get(tileId));
-  const preview = previewState?.url;
-  const previewIndex = previewState?.index;
+/** The status pill of a tile being made; its picture side is LoadingTileMedia. */
+function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = false }: LoadingTileBodyProps) {
   const clearTilePreview = useAtelierStore((state) => state.clearTilePreview);
   const clearTileProgress = useAtelierStore((state) => state.clearTileProgress);
   const progress = useAtelierStore((state) => state.tileProgress[tileId]);
   const queryClient = useQueryClient();
-  const [phase] = useState(grainPhase);
 
   // Unmount-time preview sweep, GUARDED: virtualized Canvas rows unmount when
   // scrolled out of the window, and dropping a still-loading tile's partial
-  // frame would show bare grain until the next partial event when
+  // frame would show bare silk until the next partial event when
   // it scrolls back. Only clear when the cache says the tile is definitively
   // not loading anymore (or gone) — the stream-owned sweeps (useGenerate's
   // finally, terminal events, delete/cancel paths) remain the primary owners.
@@ -125,59 +119,32 @@ function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = fals
     clearTileProgress(tileId);
   }, [batchId, tileId, clearTilePreview, clearTileProgress, queryClient]);
 
-  const pass = preview !== undefined ? Math.min(previewIndex ?? 0, 5) : undefined;
-  // A live partial preview (cloud image gen) wins; otherwise, for a video
-  // render, veil the uploaded source still so the user watches the frame being
-  // animated through the multi-minute wait instead of bare grain.
-  // The source still is an authenticated no-store thumbnail: read it through
-  // the session media cache so a virtualized remount does not download again.
-  const sourceStill = useCachedMedia(isVideo ? sourceStillUrl : undefined);
-  const sourceBackdrop = preview === undefined && isVideo ? sourceStill.src : undefined;
-  const backdrop = preview ?? sourceBackdrop;
-
   return (
-    <>
-      {backdrop !== undefined && (
-        <img
-          className={styles.preview}
-          src={backdrop}
-          alt=""
-          aria-hidden="true"
-          decoding="async"
-          data-pass={pass}
-          data-source={sourceBackdrop !== undefined ? 'true' : undefined}
-        />
+    <div className={styles.text}>
+      {hasSteps(progress) ? (
+        <StepProgress entry={progress} modelName={modelName} startedAt={startedAt} isVideo={isVideo} />
+      ) : (
+        <>
+          {progress === undefined ? (
+            <div className={styles.bar} data-video={isVideo ? 'true' : undefined} aria-hidden="true" />
+          ) : (
+            <div
+              className={styles.bar}
+              role="progressbar"
+              aria-label="Generation progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress.progress * 100)}
+              aria-valuetext={`${String(Math.round(progress.progress * 100))}%`}
+              data-progress="true"
+              data-video={isVideo ? 'true' : undefined}
+              style={{ '--tile-progress': progress.progress } as CSSProperties}
+            />
+          )}
+          <ElapsedTime modelName={modelName} startedAt={startedAt} isVideo={isVideo} />
+        </>
       )}
-      <div
-        className={`${styles.loading} ${backdrop !== undefined ? styles.veiled : ''}`}
-        style={{ '--field-phase': phase, '--develop': progress?.progress ?? 0 } as CSSProperties}
-      />
-      <div className={styles.text}>
-        {hasSteps(progress) ? (
-          <StepProgress entry={progress} modelName={modelName} startedAt={startedAt} isVideo={isVideo} />
-        ) : (
-          <>
-            {progress === undefined ? (
-              <div className={styles.bar} data-video={isVideo ? 'true' : undefined} aria-hidden="true" />
-            ) : (
-              <div
-                className={styles.bar}
-                role="progressbar"
-                aria-label="Generation progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(progress.progress * 100)}
-                aria-valuetext={`${String(Math.round(progress.progress * 100))}%`}
-                data-progress="true"
-                data-video={isVideo ? 'true' : undefined}
-                style={{ '--tile-progress': progress.progress } as CSSProperties}
-              />
-            )}
-            <ElapsedTime modelName={modelName} startedAt={startedAt} isVideo={isVideo} />
-          </>
-        )}
-      </div>
-    </>
+    </div>
   );
 }
 

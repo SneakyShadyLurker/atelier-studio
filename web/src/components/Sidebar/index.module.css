@@ -489,13 +489,6 @@
   background: transparent;
 }
 
-.libMicrocopy {
-  padding: 4px 18px 12px;
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-  line-height: 1.35;
-}
-
 /* Bottom padding is 18px, NOT the prototype's 80px: the rail body is its own
    flex column with a footer below `.list`; the floating composer
    clears the canvas (which keeps its 180px), not this rail. Do not "fidelity
@@ -655,15 +648,6 @@
 
 .thumb img[data-loaded='true'] {
   opacity: 1;
-}
-
-/* No picture yet: the feed tile's grain, moving while one is being made. */
-.thumbStill {
-  composes: still from '../../styles/grain.module.css';
-}
-
-.thumbMaking {
-  composes: field from '../../styles/grain.module.css';
 }
 
 .text {

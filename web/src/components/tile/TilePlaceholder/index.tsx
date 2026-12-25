@@ -7,6 +7,7 @@ import { findTileInCache } from '../../../hooks/historyCache';
 import { liveActiveScopeKey } from '../../../hooks/scopedHistoryMutation';
 import { I } from '../../icons/I';
 import LoadingTileBody from '../LoadingTile/body';
+import { LoadingTileMedia } from '../LoadingTile/media';
 import loadingStyles from '../LoadingTile/index.module.css';
 import QueuedTile from '../QueuedTile';
 import { focusSuccessor, lastTileSuccessor } from '../../../lib/focusSuccessor';
@@ -89,13 +90,14 @@ function TilePlaceholder({
         <I.close />
       </button>
       <div className={loadingStyles.frame} style={{ aspectRatio }}>
+        <LoadingTileMedia tileId={tileId} batchId={batchId} queued={isQueued} isVideo={isVideo} sourceStillUrl={sourceStillUrl} />
         <div className={styles.layer} data-visible={isQueued ? 'true' : 'false'} aria-hidden={isQueued ? undefined : 'true'}>
           <QueuedTile queueLengthAhead={queueLengthAhead} />
         </div>
         <div className={styles.layer} data-visible={isQueued ? 'false' : 'true'} aria-hidden={isQueued ? 'true' : undefined}>
           {/* Mounted only once running: a queued tile has no progress to show,
               and its elapsed clock would tick invisibly behind the queued layer. */}
-          {!isQueued && <LoadingTileBody tileId={tileId} batchId={batchId} modelName={modelName} startedAt={startedAt} isVideo={isVideo} sourceStillUrl={sourceStillUrl} />}
+          {!isQueued && <LoadingTileBody tileId={tileId} batchId={batchId} modelName={modelName} startedAt={startedAt} isVideo={isVideo} />}
         </div>
       </div>
     </div>

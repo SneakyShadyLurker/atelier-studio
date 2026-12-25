@@ -14,16 +14,15 @@ import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
 //
 // No tooltip: the field shows its own value, so a label would only echo what
 // is being typed, and its Escape dismissal would take the key from the
-// field's blur. The visually hidden <label> is the accessible name.
+// field's blur. The visually hidden <label> is the accessible name; the
+// open tab already says which kind of thing is being named.
 
 type InlineFieldChromeProps = Omit<ComponentPropsWithoutRef<'input'>, 'aria-label'> & {
-  kicker: string;
   ariaLabel: string;
   ref?: Ref<HTMLInputElement>;
 };
 
 function InlineFieldChrome({
-  kicker,
   ariaLabel,
   id,
   ref,
@@ -34,7 +33,6 @@ function InlineFieldChrome({
   const inputId = id ?? generatedId;
   return (
     <div className={styles.inlineTitle}>
-      <span className={styles.kicker}>{kicker}</span>
       <span className={styles.inlineTitleField}>
         <label className="srOnly" htmlFor={inputId}>{ariaLabel}</label>
         <input

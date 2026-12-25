@@ -91,11 +91,11 @@ afterEach(() => {
 });
 
 describe('Canvas passive keyboard access', () => {
-  test('shares the approved hint alternatives in an empty Unsorted canvas', () => {
+  test('an empty Unsorted canvas asks its question and nothing more', () => {
     render(<Canvas {...canvasProps} activeView={APP_VIEW_UNSORTED} />);
-    expect(screen.getByText(/Write a prompt, pick a model, press/).textContent).toBe('Write a prompt, pick a model, press ⌘ ↵.');
-    expect(screen.getByText('Write a prompt, pick a model, tap Generate.').tagName).toBe('SPAN');
-    expect(screen.getAllByRole('heading', { name: 'What would you like to make?' })).toHaveLength(1);
+    const headings = screen.getAllByRole('heading', { name: 'What would you like to make?' });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]?.nextElementSibling).toBeNull();
   });
 
   test.each([

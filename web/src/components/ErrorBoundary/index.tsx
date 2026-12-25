@@ -84,7 +84,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               className={styles.crash}
               art="crash"
               title="Something went wrong"
-              body="The page hit an unexpected error and stopped responding."
               action={{ label: 'Reload', onClick: this.reload }}
             />
             {import.meta.env.DEV && this.state.error?.message ? (

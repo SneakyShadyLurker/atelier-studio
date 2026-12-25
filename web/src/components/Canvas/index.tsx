@@ -191,28 +191,11 @@ function EmptyCanvas({ view }: { view: AppView }) {
   if (view.kind === 'collection') {
     return <StateView art="empty-canvas" title="This collection is empty" body="Move batches here from Unsorted." />;
   }
-  return (
-    <StateView
-      art="empty-canvas"
-      title="What would you like to make?"
-      body={
-        <>
-          <span className={styles.keyboardHint}>Write a prompt, pick a model, press <kbd>⌘</kbd> <kbd>↵</kbd>.</span>
-          <span className={styles.touchHint}>Write a prompt, pick a model, tap Generate.</span>
-        </>
-      }
-    />
-  );
+  return <StateView art="empty-canvas" title="What would you like to make?" />;
 }
 
-function SearchEmptyCanvas({ q }: { q: string }) {
-  return (
-    <StateView
-      art="empty-search"
-      title="No results found"
-      body={`No generations match “${q.trim()}”. Try a broader search.`}
-    />
-  );
+function SearchEmptyCanvas() {
+  return <StateView art="empty-search" title="No results found" />;
 }
 
 function HistoryErrorCanvas({ error, scopeTitle, onRetry }: { error: string; scopeTitle: string; onRetry?: () => void }) {
@@ -848,7 +831,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
       ) : isLoading ? (
         <LoadingCanvas />
       ) : batches.length === 0 && trimmedQ ? (
-        <SearchEmptyCanvas q={trimmedQ} />
+        <SearchEmptyCanvas />
       ) : batches.length === 0 ? (
         // Keyed sibling of the feed column's boundary (unkeyed, React would
         // update one boundary in place): removing the last batch

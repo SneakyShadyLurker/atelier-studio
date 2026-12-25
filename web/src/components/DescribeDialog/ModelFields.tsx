@@ -54,7 +54,7 @@ export function ModelFields({ choice, disabled }: ModelFieldsProps) {
           <I.caret className={styles.caret} />
         </span>
       </div>
-      <div className={`${styles.cell} ${styles.effortCell}`}>
+      <div className={styles.cell}>
         <label htmlFor={`${id}-effort`} className={styles.label}>Reasoning</label>
         <span className={styles.selectWrap}>
           <select

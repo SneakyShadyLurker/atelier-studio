@@ -69,8 +69,6 @@ describe('BrainstormPhase', () => {
     expect(skeletons?.getAttribute('aria-hidden')).toBe('true');
     const rows = skeletons?.querySelectorAll('li') ?? [];
     expect(rows.length).toBe(10);
-    // Each slot is the loading tile's grain, not a shimmer bar.
-    for (const row of rows) expect(row.children).toHaveLength(1);
   });
 
   test('brief survives unmount/remount (persisted in the composer draft)', async () => {

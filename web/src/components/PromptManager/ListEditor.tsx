@@ -448,7 +448,6 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
       <div className={styles.editorHead} data-zone="head">
         <InlineFieldChrome
           id={nameId}
-          kicker="Variable list"
           value={name}
           ariaLabel="Variable list name"
           disabled={busy}
@@ -525,13 +524,6 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
             shortcutsEnabled={draftList.dialogMode === null}
           />
         ) : (<>
-        {drafts.length > 0 && (
-          <p className={styles.bodyNote}>
-            {isPhone
-              ? 'The number beside each option is its weight: how often it is rolled (0 pin only, 1 default). Tags are under ⋯.'
-              : 'The number beside each option is its weight: how often it is rolled. 0 means pin only; 1 is the default.'}
-          </p>
-        )}
         {drafts.length === 0 ? (
           <p className={styles.listEmpty}>Add options to make this list usable in templates.</p>
         ) : (
@@ -594,6 +586,8 @@ export default function ListEditor({ list, dimensions, onDelete }: ListEditorPro
                   step={1}
                   inputMode="numeric"
                   className={styles.weightInput}
+                  data-tip="Weight: how often it is rolled. 0 is pin only."
+                  data-tip-place="above-end"
                   value={draft.weightInput}
                   aria-label="How often this option appears when picked randomly. 0 means it is never picked randomly and can only be chosen by pinning. 1 is the default, and higher numbers appear proportionally more often. Range 0 to 100."
                   aria-describedby={`weight-help-${draft.key}`}

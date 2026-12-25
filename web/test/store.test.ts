@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, describe, expect, jest, mock, test } from 'bun:test';
 import { canSubmitDraft, toGenerateRequest, useAtelierStore, type QueuedRoll } from '../src/store/atelier';
 import { composerPrefsFromDraft } from '../src/lib/composerPrefs';
 import { refImageThumbUrl } from '../src/api/uploads';
@@ -257,27 +257,32 @@ describe('atelier UI store', () => {
     expect(useAtelierStore.getState().toasts.find((toast) => toast.id === id)?.leaving).toBe(true);
   });
 
-  test('dismissToast plays the exit once: the live auto-dismiss timer is cleared', async () => {
-    const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
-    const onDismiss = mock();
-    const store = useAtelierStore.getState();
-    const id = store.addToast('Archived', 'success', 40, { label: 'Undo', onClick: () => undefined }, onDismiss);
-    store.dismissToast(id);
-    expect(useAtelierStore.getState().toasts.find((toast) => toast.id === id)?.leaving).toBe(true);
-    expect(onDismiss).toHaveBeenCalledTimes(1);
-    // The original 40ms timer must not re-run the dismiss mid-fade.
-    let changes = 0;
-    const unsubscribe = useAtelierStore.subscribe((next, prev) => {
-      // Count only this toast's transitions; an earlier test's fade may still unmount.
-      if (next.toasts.find((toast) => toast.id === id) !== prev.toasts.find((toast) => toast.id === id)) changes += 1;
-    });
-    await sleep(90);
-    expect(changes).toBe(0);
-    await sleep(200);
-    unsubscribe();
-    expect(useAtelierStore.getState().toasts).toHaveLength(0);
-    expect(changes).toBe(1);
-    expect(onDismiss).toHaveBeenCalledTimes(1);
+  test('dismissToast plays the exit once: the live auto-dismiss timer is cleared', () => {
+    // Real sleeps overran the fade on a busy machine.
+    jest.useFakeTimers();
+    try {
+      const onDismiss = mock();
+      const store = useAtelierStore.getState();
+      const id = store.addToast('Archived', 'success', 40, { label: 'Undo', onClick: () => undefined }, onDismiss);
+      store.dismissToast(id);
+      expect(useAtelierStore.getState().toasts.find((toast) => toast.id === id)?.leaving).toBe(true);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      // The original 40ms timer must not re-run the dismiss mid-fade.
+      let changes = 0;
+      const unsubscribe = useAtelierStore.subscribe((next, prev) => {
+        // Count only this toast's transitions; an earlier test's fade may still unmount.
+        if (next.toasts.find((toast) => toast.id === id) !== prev.toasts.find((toast) => toast.id === id)) changes += 1;
+      });
+      jest.advanceTimersByTime(90);
+      expect(changes).toBe(0);
+      jest.advanceTimersByTime(200);
+      unsubscribe();
+      expect(useAtelierStore.getState().toasts).toHaveLength(0);
+      expect(changes).toBe(1);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('dismissToast is idempotent while the toast is leaving', async () => {

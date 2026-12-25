@@ -16,7 +16,7 @@ The `design/` folder contains an HTML/JSX prototype (`index.html` + `app.js`) cr
 
 > **The look is defined in [Design: Grain](../design.md).** This document keeps the structure, behaviour and component contracts. Where the prototype still draws an older surface, the app and that document win; the prototype's tokens stay in step with the app.
 
-**High-fidelity.** Final colors, typography, spacing, and motion are all in the prototype. Reproduce it pixel-faithfully. The animations (the grain while a tile renders, tile entrance, the picture resolving, lightbox expand, hover overlays, toast) are part of the design, not decoration — keep them. Where this document and the prototype disagree on a shipped surface, this document and `web/src` win.
+**High-fidelity.** Final colors, typography, spacing, and motion are all in the prototype. Reproduce it pixel-faithfully. The animations (the silk while a tile renders, tile entrance, the picture resolving, lightbox expand, hover overlays, toast) are part of the design, not decoration — keep them. Where this document and the prototype disagree on a shipped surface, this document and `web/src` win.
 
 ## Architecture
 
@@ -38,7 +38,7 @@ The UI is one page with three regions:
 - **Canvas** (main): vertically stacked **batches**. Each batch is one prompt+model+settings+timestamp + a grid of **tiles**.
 - **Composer** (floating, anchored bottom-center, max-width 920px, 24px from bottom): prompt textarea + model/ratio/count chips + Generate button.
 
-When the canvas is empty, the canvas region shows a centered empty state: a creature drawn in grain, a wide heading and a one-line hint about ⌘+Enter.
+When the canvas is empty, the canvas region shows a centered empty state: a creature drawn in grain and a wide heading.
 
 ## Backend Contract
 
@@ -77,10 +77,10 @@ There is one screen with overlay states. Below, every visible component document
 
 **Section headers** use the shared sentence-case label for "Library" or the history scope, with 14px 18px 8px padding. When batches exist, the "Archive all" icon on the right moves every live item to the archive. Users can restore them there.
 
-**History list**: flex 1, vertically scrollable, with the 14px scroll-edge fade (top edge open at rest, see Canvas). Rows drop in once per batch id (`seenBatches`), never on a virtual remount. Empty state: `--text-xs` copy in `var(--ink-3)` reading "Nothing here yet. Your generations will appear here."
+**History list**: flex 1, vertically scrollable, with the 14px scroll-edge fade (top edge open at rest, see Canvas). Rows drop in once per batch id (`seenBatches`), never on a virtual remount. Empty state: `--text-xs` copy in `var(--ink-3)` reading "Nothing here yet."
 
 **History item**: 10px padding, 13px corners, grid `44px 1fr` with 11px gap, 1px transparent border. Hover: a soft `--bg-sunk` wash. Active (the current batch: the one last generated or chosen on the rail, not the one in view): the raised slip (`railActiveBar`: `--bg-elev` with `--lift`) and a heavier prompt, `aria-current="true"` and a "Current batch" tip.
-- **Thumbnail**: 44×44, 9px corners, overflow hidden. Shows the first ready image of the batch, `object-fit: cover`. With no image ready it shows the feed tile's grain: moving while the batch runs, at rest otherwise.
+- **Thumbnail**: 44×44, 9px corners, overflow hidden. Shows the first ready image of the batch, `object-fit: cover`. With no image ready it shows the batch's silk (`components/Silk`): moving while the batch runs, at rest otherwise, and drawn off once its first picture has loaded.
 - **Prompt text** uses `--text-sm` at 92% width, a 1.24 line height and a two-line clamp.
 - **Meta line**: a `Meta` list (`{count}×`, `{ratio}`, `{modelLabel}`): sans `--text-xs`, `var(--ink-3)`, tabular figures, fields separated by a 10px gap, no punctuation.
 
@@ -118,12 +118,12 @@ Labels use sentence case.
 
 | view | Section label | Empty-state copy |
 |---|---|---|
-| `unsorted` | `Unsorted` | "Nothing here yet. Your generations will appear here." with no batches at all, otherwise "No unsorted batches." |
+| `unsorted` | `Unsorted` | "Nothing here yet." with no batches at all, otherwise "No unsorted batches." |
 | `pinned` | `Pinned` | "No pinned batches yet. Click the star on any generation to pin it." |
 | `collection: <name>` | `<Name>` | "No generations in `<Name>` yet. Move batches here from the Move menu." |
 | any + `q !== ''` and no matches | (unchanged) | `"No prompts match \"<q>\"."` |
 
-When `useCollections()` returns `items: []`, the rail renders only `Unsorted` + New collection plus a one-line microcopy in `var(--ink-3)`, sans `--text-xs`: *"Group related batches into collections."*
+When `useCollections()` returns `items: []`, the rail renders only `Unsorted` + New collection.
 
 **Pin star on history items**: A 14×14 lucide `star` button in the top-right of each history item card. Hover-revealed when unpinned (opacity 0 default; 1 on item-card hover or star focus); always visible when pinned (filled via `data-pinned="true"` → CSS `fill: currentColor`). Click stops propagation and toggles `pinned` server-side.
 
@@ -148,9 +148,9 @@ At widths of 768px and above, only these two editor panels gain an overflow-only
 **Empty state**: `StateView` (`web/src/components/StateView`), a flex column with gap 18px. Passive Canvas states centre above a stable bottom reserve: 241px on desktop and 77px plus the safe-area inset on phone. Composer resizing and view remounts leave the artwork in place. Populated feeds and actionable history errors retain the live Composer reserve so their controls remain reachable by scrolling. When the Canvas is at least 560px wide but shorter than 440px above that reserve, an actionable illustrated state becomes one centred row: the artwork at 64px, the heading over the body (4px apart, start-aligned, type unchanged), then the action, with 18px between columns, starting at the top of the content box. Passive states, narrower Canvases and taller ones keep the stacked state. Without body text, the heading centres beside the artwork. Long error text can grow the row and remains scrollable. The state fades in as one over `--dur-overlay`; the navigation stage owns spatial motion.
 - **Artwork** (`components/GrainArt`): the state's creature stands on the ground itself, with no frame. Its box is held before the dot file arrives, its grain gathers in about a second, and it parts around the pointer.
 - **Heading** "What would you like to make?": the wide cut at `--text-display`, weight 620, line-height 1.12, `text-wrap: balance`, color `var(--ink)`, max-width 560px.
-- **Body** "Write a prompt, pick a model, press ⌘ ↵.": sans `--text-md`, line-height 1.55, max-width 420px, color `var(--ink-3)`. Under exactly `(hover: none) and (pointer: coarse)`, the first-run Canvas (an empty Unsorted feed) instead shows "Write a prompt, pick a model, tap Generate.", matching Composer help. CSS selects one visible, accessible variant. The keys are `<kbd>` caps: mono `--text-2xs` on a soft fill of the ink, no border.
+- **No body** on the first run: the Composer below shows the rest. Other states have one (sans `--text-md`, line-height 1.55, max-width 420px, `var(--ink-3)`) only when it says how to fill the place or what follows.
 - **Scope-aware empty states** (same artwork, heading and body styles): an empty Pinned view reads "Nothing pinned yet" with "Pin a batch from its menu to keep it here."; an empty collection reads "This collection is empty" with "Move batches here from Unsorted." Neither shows the generate hint; only the empty Unsorted feed keeps the invitation above.
-- A search with no matches shows `empty-search` art, "No results found" and a one-line suggestion; a history error shows `state-error` art with a Retry secondary button; loading shows grain gathering (`gathering`: the mark's leg, lit from its smallest grain up).
+- A search with no matches shows `empty-search` art, "No results found"; a history error shows `state-error` art with a Retry secondary button; loading shows grain gathering (`gathering`: the mark's leg, lit from its smallest grain up).
 
 ### Batch
 
@@ -210,7 +210,7 @@ Anchored to the batch-header Move icon. Opens on Move-icon click or collection-m
 
 **Image**: object-fit cover. Pixels stay transparent until native load/decode readiness. History, cached and remounted pictures fade over `--dur-hover` (a cache hit appears at once).
 
-**Mat**: every still-image tile keeps a sibling layer until its pixels are ready. History gets a plain `--bg-sunk` mat that fades. A picture that was being made on this very tile (`entered`, decided once at mount) keeps its loading tile's grain, on the same clock (`lib/grainPhase`). When the picture has decoded it stands at full strength under that grain at once and sharpens from `blur(var(--m-blur))`, while the grain breaks up through fourteen blue-noise steps over `--dur-reveal`; the layer then leaves. A tile that streamed a partial preview cross-fades that preview instead. Nothing is decided by timestamps, so navigation never replays an arrival.
+**Mat**: every still-image tile keeps a sibling layer until its pixels are ready. History gets a plain `--bg-sunk` mat that fades. A picture that was being made on this very tile (`entered`, decided once at mount) keeps its loading tile's silk, in the same pose. When the picture has decoded it stands at full strength under the silk at once and sharpens from `blur(var(--m-blur))`, while the silk is drawn off over `--dur-unveil`; the canvas then leaves. A tile that streamed a partial preview cross-fades that preview, and only the sheen of the silk is drawn off it. Nothing is decided by timestamps, so navigation never replays an arrival.
 
 **Hover overlay**: absolute fill, gradient `linear-gradient(180deg, transparent 60%, var(--scrim-tile) 100%)`, opacity 0 → 1 on hover and focus-within over `--dur-overlay`.
 - **Bottom row**: on the left a `Meta` list of the tile number and ratio (`1`, `1:1`; sans `--text-2xs` 500 in `--glass-on-dark-85`, text shadow), with a film glyph on video; on the right the `buttons.tileAction` buttons in one glass tray (`--scrim-control`, blur 16px) that rises 4px with the overlay; under the touch gate they are separate 44px buttons. Icons: download, archive, expand, plus the optional edit, animate and extend actions. (The archive icon — box-with-slot — replaces the conventional trash because main-feed removals soft-delete to the Archive view; reserve the trash icon for the Archive view's "Delete permanently" action.)
@@ -219,18 +219,18 @@ Anchored to the batch-header Move icon. Opens on Move-icon click or collection-m
 
 Replaces the image while `status === 'loading'`. Aspect ratio matches the requested ratio.
 
-**The grain** inside the frame (`web/src/components/tile/LoadingTile`, `styles/grain.module.css`):
-1. **Light** (`.field::before`): marigold, rose, violet and teal light turning slowly (nine `--cadence-loop`), at a different angle in neighbouring tiles.
-2. **Grain** (`.field::after`): round coloured dots that jump between eight offsets, so the eye reads new grain and not a sliding texture. Both layers move on the compositor only.
-3. **Progress**: the sampler's real progress arrives as `--develop` (0 to 1); the grain thins and the light comes up. Under reduced motion the grain stands still and the layer breathes with `atelier-pulse`.
+**The silk** inside the frame (`web/src/components/Silk`, placed by `tile/LoadingTile/media.tsx`):
+1. **Cloth**: broad folds that drift slowly. The batch id seeds the sheet and each tile shows its own part of it.
+2. **Light**: a lamp behind the cloth, rose at its edge, amber, then pale gold; folds that lie double stay dark.
+3. **Progress**: the sampler's real progress widens and brightens the lamp. Under reduced motion the cloth hangs still and only the light changes.
 4. **Status line** (`.text`): bottom-left on a `--scrim-panel` glass pill, sans `--text-2xs` 500 in white: a 56×3px marigold progress bar, then a `Meta` list `{modelName}`, `{elapsed}s`. Elapsed updates once a second (sub-second updates churn React state with no UX gain).
 
-**Queued tile**: the same grain at rest, without the light, with the queue state bottom-left (`Queued, 3 ahead` or `Queued, next`) on the same pill.
+**Queued tile**: the same silk hanging still, without the light, with the queue state bottom-left (`Queued, 3 ahead` or `Queued, next`) on the same pill.
 
 **Veiled mode (preview present)** — When the upstream emits partial previews mid-generation (e.g. cliproxy `image_generation.partial_image` SSE frames), the developing image is rendered **behind** the placeholder, not in place of it:
 
 1. **Preview** (`.preview`): absolute fill, `object-fit: cover`, `transform: scale(1.06)` (overscan to hide blur halo), `z-index: 0`. Heavy initial blur sharpens with each new partial — a CSS variable `--pass-blur` keyed off `data-pass="1..5"` maps the upstream `partial_image_index` to `12 → 8 → 4 → 2 px`; index `0` (or absent) uses the default `16px`. Filter transitions over `600ms cubic-bezier(.2,.8,.2,1)` so each new pass reads as "sharpening into focus" rather than a hard repaint. Entrance `preview-in` 320ms ease-out (opacity 0→1).
-2. **Veil** (`.loading.veiled`): the light goes and a thinning grain stays over the picture, as it does in the sampler.
+2. **Silk**: turns sheer, so only its sheen passes over the picture.
 3. **Status line** stays at full opacity on its own pill, so the model and elapsed fields remain legible over bright partials.
 
 At the handoff the last partial holds until the final image has decoded, then cross-fades into it.
@@ -515,7 +515,7 @@ One family for everything that is read, one for code, both self-hosted variable 
 
 Ramp (`--text-*`, every `font-size` uses one; `web/test/typeScale.test.ts`): `2xs` 0.6875rem, `xs` 0.75, `sm` 0.8125, `md` 0.9375 (body), `base` 1 (phone inputs), `lg` 1.125 (dialog title, picker header), `xl` 1.5 (managed-view title), `display` 2 (StateView heading).
 
-Shared section labels use sentence case in sans `--text-sm` 600 with `--ink-3`. No subtitles: a title or heading stands alone, with no small-caps or muted fragment, identifier, count or instruction under or beside it; field labels, dialog and empty-state body copy and one-sentence panel notes are not subtitles. Meta is a list (`<Meta items>`, `web/src/components/Meta`), not a `·`-joined string. Shared primitives: `web/src/styles/type.module.css` (`.title`, `.label`, `.meta`, `.numeral`, `.kbd`).
+Shared section labels use sentence case in sans `--text-sm` 600 with `--ink-3`. No subtitles: a title or heading stands alone, with no small-caps or muted fragment, identifier, count or instruction under or beside it; field labels, a dialog's question or warning and an empty state's instruction are not subtitles. Meta is a list (`<Meta items>`, `web/src/components/Meta`), not a `·`-joined string. Shared primitives: `web/src/styles/type.module.css` (`.title`, `.label`, `.meta`, `.numeral`, `.kbd`).
 
 **Corners and shadows**
 
@@ -533,9 +533,9 @@ Use `--shadow-1` at rest, `--shadow-2` for popovers and toasts, `--shadow-3` for
 **Easing**
 
 - Curves: `--ease-out` `cubic-bezier(.2,.8,.2,1)` (enter, colour), `--ease-exit` `cubic-bezier(.4,0,1,1)` (exits accelerate away), `--ease-tactile` `cubic-bezier(.2,.8,.2,1)` (monotonic small-control transforms and toast landing, without overshoot), `--ease-view` `cubic-bezier(.22,1,.36,1)` (view transitions).
-- Durations: `--dur-hover` 140ms, `--dur-overlay` 160ms (popover enter, every overlay exit), `--dur-transform` 200ms, `--dur-view` 260ms, `--dur-sheet` 300ms, `--dur-dialog` 260ms, `--dur-settle` 280ms, `--dur-entrance` 420ms (tile entrance, once), `--dur-rise` 420ms, `--dur-reveal` 820ms (the picture resolving, Generate's light), `--dur-reduced` 80ms (every animation under reduced motion).
+- Durations: `--dur-hover` 140ms, `--dur-overlay` 160ms (popover enter, every overlay exit), `--dur-transform` 200ms, `--dur-view` 260ms, `--dur-sheet` 300ms, `--dur-dialog` 260ms, `--dur-settle` 280ms, `--dur-entrance` 420ms (tile entrance, once), `--dur-rise` 420ms, `--dur-reveal` 820ms (Generate's light), `--dur-unveil` 1400ms (the silk drawn off a finished picture), `--dur-reduced` 80ms (every animation under reduced motion).
 - Amplitudes: `--m-shift` 8px, `--m-scale` 0.97, `--m-blur` 6px, `--m-zoom` 1.025 (a picture leaning in under the pointer), `--m-turn` 50deg (an icon's grain); press scales `--m-press` 0.98, `--m-press-icon` 0.94, `--m-press-row` 0.985.
-- Loop cadences: `--cadence-loop` 1600ms (grain, sweeps, pulses, scans), `--cadence-loop-fast` 700ms (spinners, the finishing sheen). Every `infinite` animation reads one of them; two loops that run together and must not phase-lock use `calc(var(--cadence-loop) * 1.25)`, a slower scan `* 1.5`. They sit outside `--dur-*` because reduced motion does not shorten a loop: its owner stops it or swaps it to `atelier-pulse`.
+- Loop cadences: `--cadence-loop` 1600ms (sweeps, pulses, scans), `--cadence-loop-fast` 700ms (spinners, the finishing sheen). Every `infinite` animation reads one of them; two loops that run together and must not phase-lock use `calc(var(--cadence-loop) * 1.25)`, a slower scan `* 1.5`. They sit outside `--dur-*` because reduced motion does not shorten a loop: its owner stops it or swaps it to `atelier-pulse`.
 
 ## Motion
 
@@ -551,7 +551,7 @@ Overlay surfaces share native CSS transitions and `@starting-style` in `styles/s
 | Viewer (Lightbox) | backdrop fade `--dur-sheet`; the frame grows out of the tile it was opened from (`lib/openFromTile`, WAAPI), else `scale(var(--m-scale))` → 1, `--dur-entrance` | frame fades and scales to `var(--m-scale)`, `--dur-overlay` `--ease-exit` | `components/Lightbox` |
 | Toast | rises `var(--m-shift)`, `--dur-settle` `--ease-tactile` | fades 2px down, `--dur-overlay` `--ease-exit`, after its timer or a user action (Undo calls the store's `dismissToast`, which clears the live timer and unmounts once; `removeToast` is instant programmatic teardown). An actionable toast's timer holds while it is hovered, focused or covered by the phone drawer, and resumes once every reason is released | `components/Toast`, toast slice in `store/atelier.ts` |
 | Tile | once per batch: opacity and `translateY(var(--m-shift))`, `--dur-entrance` | | `components/tile/shell.module.css` |
-| Picture arrival | a picture made on this tile: it stands under the tile's own grain and sharpens from `blur(var(--m-blur))` while the grain breaks up, `--dur-reveal`; cached and historical images use readiness only | | `components/tile/ImageTile`, `styles/grain.module.css` |
+| Picture arrival | a picture made on this tile: it stands under the tile's own silk and sharpens from `blur(var(--m-blur))` while the silk is drawn off, `--dur-unveil`; cached and historical images use readiness only | | `components/tile/ImageTile`, `components/Silk` |
 | State view | the state fades in as one while its artwork gathers, `--dur-overlay` | | `components/StateView`, `components/GrainArt` |
 | Composer navigation | opacity only, `--dur-overlay` `--ease-out` | opacity only, `--dur-overlay` `--ease-exit` | independent React `<ViewTransition>` in `App.tsx` |
 | Tile exit (feed and Archive) | | the leaving tile's snapshot runs `atelier-shrink-out`, `--dur-overlay` `--ease-exit`; an Undo-restored tile in a seen batch (or a tile a failed Archive action brings back) fades in on `atelier-tile-in`, `--dur-overlay` `--ease-out` | React `<ViewTransition>` in `components/Batch`, `components/Archive`; classes in `styles/motion.css` |
@@ -565,7 +565,7 @@ Press: `scale(var(--m-press))` (0.98) on buttons, `--m-press-icon` (0.94) on ico
 
 **View transitions.** The view stage in `web/src/App.tsx` is one keyed React `<ViewTransition>` (`default="none"`, `exit="view-exit"`). Its enter class comes from `viewNavDirection()` in `web/src/lib/viewNav.ts`: Canvas into Archive, Prompt Library or Settings is `deeper` (fades in from `translateX(var(--m-shift))`), a managed view back to Canvas is `back` (from the opposite side), everything else is `lateral` (opacity only); the old view fades out in place. All run over `--dur-view` `--ease-view`. Composer has an independent boundary that fades its fixed frame when entering or leaving a managed view and interpolates its footprint when a part enters or leaves or the mode body swaps (Composer footprint above); draft edits, expansion and feed-scope changes leave that boundary live. Conditional parts are unnamed `part-enter` / `part-exit` boundaries fed by their surface's deferred snapshot (Conditional part above). The toast stack anchors to the live frame, so it re-anchors at the final geometry. Canvas batch rows, feed tiles and Archive tiles each have a boundary too (`tile-move` / `tile-exit` / `tile-enter`, see Tile exit, Grid reflow and Batch removal above), fed by one snapshot per surface; those and the conditional parts are the only other captures. Only a change that reshapes the feed is captured (a batch or tile leaving or coming back, an older page above the reader, a scope swap, a pin). Work arriving in the background commits outside a Transition (`web/src/lib/feedMotion.ts`): a new batch at the newest end plays its CSS entrance while the rows it pushes up ease over `--dur-view` `--ease-view` (`web/src/lib/feedFollow.ts`, a transform on the list), a finished tile resolves in place, and a batch's queue badge and Play master appear and leave without the part animation, so results landing while the reader types never capture the page. A transition that is still being prepared when the reader types, presses or moves focus is skipped and committed at once (`web/src/lib/viewTransitionGuard.ts`): input wins over motion. Feed boundaries are unnamed, so a batch shown in two scopes travels with the stage on a view swap; Archive tiles are named `tile-<id>` and shared, so a tile that changes virtual row moves as one group. React waits for a running view transition and batches the Transitions committed meanwhile into the next one (a burst of removals plays as one step after the first). `:root { view-transition-name: none; }` keeps the sidebar, toasts and top-layer overlays out of every capture (only their listed parts are captured, and only while they enter or leave), and `::view-transition { pointer-events: none; }` keeps the pseudo tree itself from taking input during the swap. That tree paints above the top layer, so while a modal dialog is open nothing outside it is captured (`motion.css` sets `view-transition-name: none !important` on everything outside `dialog:modal`), and `DialogShell`, on opening, ends a transition that is already running: it skips it as soon as its `ready` promise has resolved, and engines without `document.activeViewTransition` finish its pseudo-element animations instead; a dialog's own parts still animate. Input is not fully live during a transition: a captured element is not hit-testable until its animation ends, and React runs no event handler while the browser prepares one (both rules, with the affected surfaces, in [web conventions](../web-conventions.md)). Feed entrances do not replay (`seenBatches`), and placeholder rows from the previous scope are replaced by a keyed remount of the row list, not by row exits and entrances.
 
-**Reduced motion.** One rule set at the end of `motion.css`: under `prefers-reduced-motion: reduce` every `--m-*` amplitude collapses (`0px` or `1`), every `--dur-*` becomes `--dur-reduced` (80ms; `--dur-transform` 0ms), every `--ease-*` becomes `linear`, the `::view-transition-old/new(*)` pseudos shorten to match, and `::view-transition-group(*)` takes `animation: none` so no captured geometry interpolates (React does not honour reduced motion itself). The `--cadence-*` loop tokens are deliberately left alone. Each animation above becomes a short linear opacity change and presses hold still, with no per-surface rule. Owners handle only what a token cannot reach: sheets swap the slide for a fade, and looping loaders (the grain, spinners) swap to `atelier-pulse` or stop.
+**Reduced motion.** One rule set at the end of `motion.css`: under `prefers-reduced-motion: reduce` every `--m-*` amplitude collapses (`0px` or `1`), every `--dur-*` becomes `--dur-reduced` (80ms; `--dur-transform` 0ms), every `--ease-*` becomes `linear`, the `::view-transition-old/new(*)` pseudos shorten to match, and `::view-transition-group(*)` takes `animation: none` so no captured geometry interpolates (React does not honour reduced motion itself). The `--cadence-*` loop tokens are deliberately left alone. Each animation above becomes a short linear opacity change and presses hold still, with no per-surface rule. Owners handle only what a token cannot reach: sheets swap the slide for a fade, and looping loaders (the silk, spinners) swap to `atelier-pulse` or stop.
 
 ## Assets
 

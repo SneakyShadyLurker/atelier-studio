@@ -297,7 +297,6 @@ export default function DimensionEditor({ dimension, onRename, renamePending = f
       <div className={styles.editorHead} data-zone="head">
         <InlineFieldChrome
           id={nameId}
-          kicker="Dimension"
           value={name}
           ariaLabel="Dimension name"
           disabled={tagsPending || metadataPending}
@@ -349,11 +348,6 @@ export default function DimensionEditor({ dimension, onRename, renamePending = f
       </div>
 
       <div className={styles.listScroll} data-zone="body">
-        {drafts.length > 0 && (
-          <p className={styles.bodyNote}>
-            Tags are the values of this dimension. Options tagged on the same dimension that share no tag cannot be rolled or picked together.
-          </p>
-        )}
         {drafts.length === 0 ? (
           <p className={styles.listEmpty}>Add mutually-exclusive tags to make this dimension usable.</p>
         ) : (

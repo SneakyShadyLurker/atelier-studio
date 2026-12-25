@@ -10,7 +10,9 @@ import local from './index.module.css';
 
 export interface DescribeDialogProps {
   title: string;
-  body: string;
+  /** The clarify question, or what a submit sends out of the app. A title is
+   *  never explained under itself. */
+  body?: string;
   fieldLabel: string;
   placeholder: string;
   maxLength: number;
@@ -25,9 +27,9 @@ export interface DescribeDialogProps {
   /** Text the field starts with (on mount only). */
   initialText?: string;
   /** The field clears and refocuses when this changes; defaults to `body`.
-   *  A stable key lets the body copy change without clearing typed text. */
+   *  A stable key keeps typed text through any change. */
   resetKey?: string;
-  /** Extra controls rendered between the body copy and the field. */
+  /** Extra controls rendered above the field. */
   children?: ReactNode;
   onSubmit: (description: string) => void;
   onCancel: () => void;
@@ -65,8 +67,8 @@ export function DescribeDialog({
   const hintId = useId();
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
   const [text, setText] = useState(initialText);
-  // Reset the field when the reset key (by default `body`: the seed copy or the
-  // clarify question) changes to a NEW value: the dialog stays mounted across
+  // Reset the field when the reset key (by default `body`, the clarify
+  // question) changes to a NEW value: the dialog stays mounted across
   // submits (so its inline error shows), so without this the previous answer
   // would linger under the next clarify question. A submit FAILURE leaves the
   // key unchanged, so the user's answer is preserved for retry. Render-time
@@ -95,11 +97,11 @@ export function DescribeDialog({
   };
 
   return (
-    <DialogShell open onCancel={() => { if (!busy) requestClose(); }} closing={closing} busy={busy} labelledBy={titleId} describedBy={bodyId}>
+    <DialogShell open onCancel={() => { if (!busy) requestClose(); }} closing={closing} busy={busy} labelledBy={titleId} {...(body === undefined ? {} : { describedBy: bodyId })}>
       <div className={styles.dialog}>
         <div className={styles.handle} aria-hidden="true" />
         <h2 id={titleId} className={styles.title}>{title}</h2>
-        <p id={bodyId} className={styles.body}>{body}</p>
+        {body !== undefined && <p id={bodyId} className={styles.body}>{body}</p>}
 
         {children}
 

@@ -280,14 +280,22 @@
   gap: 8px;
 }
 
-/* Pending brainstorm slots: one per slot, filled with the loading tile's
-   own grain (BrainstormPhase composes LoadingTile's .loading), so its motion
-   and reduced-motion pulse come from that one owner. */
+/* Pending brainstorm slots: one quiet row per slot, breathing one after the
+   other. atelier-pulse is also what reduced motion allows (motion.css). */
 .placeholderRow {
-  position: relative;
   height: 44px;
   border-radius: var(--radius-control);
-  overflow: hidden;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  animation: global(atelier-pulse) calc(var(--cadence-loop) * 1.5) ease-in-out infinite;
+}
+
+.placeholderRow:nth-child(3n + 2) { animation-delay: -1600ms; }
+.placeholderRow:nth-child(3n + 3) { animation-delay: -800ms; }
+
+@media (forced-colors: active) {
+  .placeholderRow {
+    border: 1px solid CanvasText;
+  }
 }
 
 .searchInput {
@@ -375,13 +383,6 @@
   color: var(--ink-2);
   font-size: var(--text-xs);
   line-height: 1.5;
-}
-
-.hint svg {
-  display: inline-block;
-  vertical-align: -0.2em;
-  margin-inline-end: 4px;
-  color: var(--ink-3);
 }
 
 /* StateView inside the picker panel and the brainstorm body: sized to the

@@ -21,6 +21,7 @@
 
 /* A panel that is only its head: the same space below as above. */
 .head[data-alone='true'] {
+  align-items: center;
   padding-bottom: 18px;
 }
 

@@ -543,8 +543,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                   body={(
                     <>
                       A template is a reusable prompt with slots: write <code>{'{{var::name}}'}</code> to pull from a
-                      Variable list, or <code>{'{{random::a::b}}'}</code> for an inline one‑off choice. Start one and it
-                      opens here.
+                      Variable list, or <code>{'{{random::a::b}}'}</code> for an inline one‑off choice.
                     </>
                   )}
                   action={{ label: 'New template', onClick: () => { startCreate('templates'); } }}
@@ -643,8 +642,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                   body={(
                     <>
                       A list is one axis a template can roll from, like <em>era</em> or <em>wardrobe</em>, pulled in
-                      with <code>{'{{var::name}}'}</code>; edit it once and every template using it updates. Start one
-                      and it opens here.
+                      with <code>{'{{var::name}}'}</code>; edit it once and every template using it updates.
                     </>
                   )}
                   action={{ label: 'New list', onClick: () => { startCreate('lists'); } }}

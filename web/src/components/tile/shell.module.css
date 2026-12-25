@@ -27,9 +27,3 @@
 :global([data-entering='true']) .shell {
   animation: none;
 }
-
-/* Neighbours start their grain's light from different angles; the finished
-   tile takes the same place in the grid, so it keeps the same angle. */
-.shell:nth-child(4n + 2) { --field-turn: 110deg; }
-.shell:nth-child(4n + 3) { --field-turn: 215deg; }
-.shell:nth-child(4n + 4) { --field-turn: 300deg; }

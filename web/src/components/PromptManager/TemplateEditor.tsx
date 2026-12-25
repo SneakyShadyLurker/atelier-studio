@@ -278,7 +278,6 @@ export default function TemplateEditor({ template, initialName = '', variableLis
       <div className={styles.editorHead} data-zone="head">
         <InlineFieldChrome
           id={nameId}
-          kicker="Template"
           value={name}
           ariaLabel="Template name"
           placeholder="New template"

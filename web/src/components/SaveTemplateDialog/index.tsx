@@ -36,7 +36,6 @@ function SaveTemplateDialogInner({ prompt }: { prompt: string }) {
   const create = useCreateTemplate();
   const labelId = useId();
   const titleId = useId();
-  const bodyId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [name, setName] = useState(() => deriveTemplateName(prompt));
@@ -70,13 +69,10 @@ function SaveTemplateDialogInner({ prompt }: { prompt: string }) {
   };
 
   return (
-    <DialogShell open onCancel={() => { if (!busy) requestClose(); }} closing={closing} busy={busy} labelledBy={titleId} describedBy={bodyId}>
+    <DialogShell open onCancel={() => { if (!busy) requestClose(); }} closing={closing} busy={busy} labelledBy={titleId}>
       <div className={styles.dialog}>
         <div className={styles.handle} aria-hidden="true" />
         <h2 id={titleId} className={styles.title}>Save prompt as template</h2>
-        <p id={bodyId} className={styles.body}>
-          Adds this prompt to your Templates library so you can reuse it anytime.
-        </p>
 
         <div className={`${styles.field} ${styles.fieldWell}`}>
           <label className="srOnly" id={labelId} htmlFor={`${labelId}-input`}>

@@ -17,7 +17,6 @@ import { describeError } from '../../lib/errorCopy';
 import { batchPromptLabel } from '../../lib/queueLabel';
 import { scopeTitle } from '../../lib/viewChrome';
 import type { Theme } from '../../hooks/useTheme';
-import { useCachedThumb } from '../../hooks/useCachedMedia';
 import { useCollections } from '../../hooks/useCollections';
 import { useCreateCollection } from '../../hooks/useCreateCollection';
 import { useDeleteCollection } from '../../hooks/useDeleteCollection';
@@ -38,6 +37,7 @@ import { StateView } from '../StateView';
 import { I } from '../icons/I';
 import { Mark } from '../icons/Mark';
 import buttons from '../../styles/buttons.module.css';
+import { RailThumb } from './RailThumb';
 import styles from './index.module.css';
 import { buildLibraryRows, type LibraryRow } from './rows';
 
@@ -110,12 +110,12 @@ function emptyCopy(view: AppView, collections: readonly Collection[], q: string,
   }
   if (view.kind === 'pinned') return 'No pinned batches yet. Click the star on any generation to pin it.';
   if (view.kind === 'unsorted') {
-    if (totalCount === 0) return 'Nothing here yet. Your generations will appear here.';
+    if (totalCount === 0) return 'Nothing here yet.';
     return 'No unsorted batches.';
   }
   const name = collectionLabel(collections, view);
   if (name) return `No generations in ${name} yet. Move batches here from the Move menu.`;
-  return 'Nothing here yet. Your generations will appear here.';
+  return 'Nothing here yet.';
 }
 
 
@@ -130,10 +130,6 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 
 function isInlineCancelTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.dataset.cancelInline === 'true';
-}
-
-function markThumbLoaded(image: HTMLImageElement | null): void {
-  if (image?.complete && image.naturalWidth > 0) image.dataset.loaded = 'true';
 }
 
 function railScopeKey(view: AppView, q: string): string {
@@ -170,12 +166,6 @@ const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, showThumb
   // row with seen=true, and flipping `data-seen` then would cut a playing
   // entrance short. A virtual remount of a seen row replays nothing.
   const [seenAtMount] = useState(seen);
-  // Keep the rail's layout and scroll position while the phone drawer is
-  // closed, without retaining media or decoding an offscreen original.
-  const firstReady = showThumbnail ? batch.tiles.find((tile) => tile.status === 'done') : undefined;
-  // The same thumbnail the feed tile shows, from the session media cache: the
-  // rail and the feed share one download.
-  const thumbSrc = useCachedThumb(firstReady?.thumbUrl, firstReady?.url);
   const pinLabel = batch.pinned ? 'Unpin batch' : 'Pin batch';
   return (
     <div className={styles.itemShell}>
@@ -203,24 +193,9 @@ const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, showThumb
         }}
       >
         <div className={styles.thumb}>
-          {!firstReady && <span className={batch.status === 'running' ? styles.thumbMaking : styles.thumbStill} aria-hidden="true" />}
-          {firstReady?.status === 'done' && (
-            <img
-              src={thumbSrc}
-              alt=""
-              width={44}
-              height={44}
-              loading="lazy"
-              decoding="async"
-              // The thumb fades in once decoded (CSS on data-loaded); a cached
-              // image is already complete when it mounts and shows at once.
-              ref={markThumbLoaded}
-              onLoad={(event) => { event.currentTarget.dataset.loaded = 'true'; }}
-              onError={(event) => {
-                if (event.currentTarget.getAttribute('src') !== firstReady.url) event.currentTarget.src = firstReady.url;
-              }}
-            />
-          )}
+          {/* Keep the rail's layout and scroll position while the phone drawer
+              is closed, without media, decoding or drawing behind it. */}
+          {showThumbnail && <RailThumb batch={batch} />}
         </div>
         <div className={styles.text}>
           <div className={styles.prompt}>{batchPromptLabel(batch)}</div>
@@ -1027,9 +1002,6 @@ function Sidebar({
               />
             )}
           </ul>
-          {collections.length === 0 && (
-            <div className={styles.libMicrocopy}>Group related batches into collections.</div>
-          )}
           <div className="srOnly" aria-live="polite" aria-atomic="true">{liveAnnouncement}</div>
       </nav>
 

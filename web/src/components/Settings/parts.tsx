@@ -6,14 +6,14 @@ import styles from './parts.module.css';
 
 interface SettingsPanelProps {
   readonly label: string;
-  /** One or two sentences under the label. */
+  /** What is wrong or still loading. A label is never explained under itself. */
   readonly note?: ReactNode;
   /** A control for the panel as a whole, across from its label. */
   readonly action?: ReactNode;
   readonly children?: ReactNode;
 }
 
-/** A `--bg-elev` sheet: a sentence-case label head with one note, then the rows. */
+/** A `--bg-elev` sheet: a sentence-case label head, then the rows. */
 export function SettingsPanel({ label, note, action, children }: SettingsPanelProps) {
   const headingId = useId();
   return (
@@ -48,6 +48,7 @@ export function SettingsGroup({ label, children }: SettingsGroupProps) {
 
 interface SettingsRowProps {
   readonly label: string;
+  /** A consequence the control does not show; most rows have none. */
   readonly description?: ReactNode;
   /** A line under the description (offline pick, own pick). */
   readonly note?: ReactNode;

@@ -8,6 +8,7 @@ export interface InfiniteStatusProps {
   isFetchNextPageError?: boolean;
   fetchNextPage: () => void;
   itemCount: number;
+  /** Announced, not shown: the hairline alone closes the list. */
   endLabel: string;
   /** The scroll container holding this row; the prefetch margin is measured against it. */
   scrollRoot?: React.RefObject<HTMLElement | null>;
@@ -67,7 +68,7 @@ export function InfiniteStatus({
     <div className={styles.root} data-footprint={footprint} data-error={isFetchNextPageError ? 'true' : undefined}>
       <div className={styles.hairline} data-state={state} aria-hidden="true" />
       <div role="status" aria-live="polite" className={styles.status}>
-        {state === 'loading' ? 'Loading more' : isFetchNextPageError ? 'Could not load more' : state === 'end' ? endLabel : ''}
+        {state === 'loading' ? 'Loading more' : isFetchNextPageError ? 'Could not load more' : state === 'end' ? <span className="srOnly">{endLabel}</span> : ''}
       </div>
       {hasNextPage ? (
         <>

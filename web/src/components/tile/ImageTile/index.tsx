@@ -1,6 +1,6 @@
 import { isVideoMime, type DoneTile, type TextModelsResponse } from '@atelier/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { textModelKeys } from '../../../api/textModels';
 import { useCachedMedia } from '../../../hooks/useCachedMedia';
 import { goToTextModels } from '../../../lib/settingsNav';
@@ -8,8 +8,8 @@ import TextModelNote from '../../TextModelNote';
 import { I } from '../../icons/I';
 import ClipFrame from '../ClipFrame';
 import { Meta } from '../../Meta';
+import { Silk } from '../../Silk';
 import { focusSuccessor, lastTileSuccessor } from '../../../lib/focusSuccessor';
-import { grainPhase } from '../../../lib/grainPhase';
 import { lightFrom } from '../../../lib/pictureLight';
 import buttons from '../../../styles/buttons.module.css';
 import styles from './index.module.css';
@@ -18,12 +18,14 @@ const HIGH_PRIORITY_IMAGE_PROPS = { fetchPriority: 'high' } as const;
 
 interface ImageTileProps {
   tile: DoneTile;
+  /** The batch whose silk this tile's picture was made under. */
+  batchId: string;
   index: number;
   isAboveFold?: boolean;
   ratio: string;
   aspectRatio: string;
   seen?: boolean;
-  /** The tile already stood here as a loading tile: no shell entrance, and its grain resolves into the picture. */
+  /** The tile already stood here as a loading tile: no shell entrance, and its silk is drawn off the picture. */
   entered?: boolean;
   disabled?: boolean;
   promptPreview?: string;
@@ -145,7 +147,7 @@ function TellStoryAction({ label, disabled, onTellStory }: { label: string; disa
   );
 }
 
-function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen = false, entered = false, disabled = false, promptPreview, preview, onPreviewDone, videoSrc, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false, canCreateCard = false, creatingCard = false, onOpen, onDownload, onDelete, onEdit, onAnimate, onTellStory, onExtend, onCreateCard }: ImageTileProps) {
+function ImageTile({ tile, batchId, index, isAboveFold = false, ratio, aspectRatio, seen = false, entered = false, disabled = false, promptPreview, preview, onPreviewDone, videoSrc, canAnimate = false, canTellStory = false, canExtend = false, extending = false, canEdit = false, canCreateCard = false, creatingCard = false, onOpen, onDownload, onDelete, onEdit, onAnimate, onTellStory, onExtend, onCreateCard }: ImageTileProps) {
   // Give SR users the prompt context the Lightbox already provides instead of
   // an index-only "Generated image 3".
   const promptContext = promptPreview ? `: ${promptPreview.slice(0, 80)}` : '';
@@ -186,12 +188,12 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
     setMediaAttempt((attempt) => attempt + 1);
   };
   const showPreview = preview !== undefined && !isVideo && !mediaFailed;
-  // Only a picture that was being made on this very tile resolves out of its
-  // grain, decided once at mount: history, remounts and a tile that streamed a
-  // partial preview (which cross-fades instead) never play it.
-  const [resolves] = useState(entered && preview === undefined && !isVideo);
-  const [phase] = useState(grainPhase);
-  const [resolved, setResolved] = useState(false);
+  // Only a picture that was being made on this very tile is unveiled, decided
+  // once at mount: history and remounts never play it. One that streamed a
+  // partial preview has only the sheen left to lose.
+  const [unveils] = useState(entered && !isVideo);
+  const [sheer] = useState(preview !== undefined);
+  const [unveiled, setUnveiled] = useState(false);
 
   return (
     <div className={styles.tile} data-feed-tile={tile.id} data-seen={seen || entered ? 'true' : undefined}>
@@ -207,7 +209,7 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
         data-media-failed={mediaFailed ? 'true' : undefined}
         data-media-ready={!mediaFailed && (isVideo || ready) ? 'true' : undefined}
         data-cached={repaint || (ready && readyImage.cached) ? 'true' : undefined}
-        data-develop={resolves ? 'true' : undefined}
+        data-develop={unveils && !sheer ? 'true' : undefined}
         style={{ aspectRatio }}
       >
         {mediaFailed ? (
@@ -256,18 +258,7 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
             draggable={false}
           />
         ) : null}
-        {!isVideo && !mediaFailed && !resolved && (
-          <div
-            className={!resolves ? styles.reveal : ready ? styles.resolving : styles.develop}
-            aria-hidden="true"
-            data-mat={resolves ? 'grain' : 'plain'}
-            style={resolves ? { '--field-phase': phase, '--develop': 1 } as CSSProperties : undefined}
-            onAnimationEnd={(event) => {
-              // The light's own loop never ends; the layer's break-up does.
-              if (event.target === event.currentTarget && ready && resolves) setResolved(true);
-            }}
-          />
-        )}
+        {!isVideo && !mediaFailed && !unveils && <div className={styles.reveal} aria-hidden="true" data-mat="plain" />}
         {showPreview && (
           // Above the mat: the stream's last frame holds until the final
           // image has decoded, then cross-fades into it.
@@ -283,6 +274,9 @@ function ImageTile({ tile, index, isAboveFold = false, ratio, aspectRatio, seen 
               if (event.target === event.currentTarget && event.propertyName === 'opacity' && ready) onPreviewDone?.();
             }}
           />
+        )}
+        {unveils && !mediaFailed && !unveiled && (
+          <Silk sheet={batchId} tile={tile.id} awake done sheer={sheer} open={ready} onOpened={() => { setUnveiled(true); }} />
         )}
       </button>
       <div className={styles.overlay}>

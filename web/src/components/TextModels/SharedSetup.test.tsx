@@ -3,7 +3,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import type { AdminProvider, TextModelsResponse, TextRoutingResponse } from '@atelier/shared';
-import { TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
+import { TEXT_TASK_GROUPS, TEXT_TASK_LABELS, TEXT_TASKS, TEXT_USER_TASKS } from '@atelier/shared';
 import { textAdminKeys } from '../../api/textProviders';
 import { textModelKeys } from '../../api/textModels';
 import { useAtelierStore } from '../../store/atelier';
@@ -22,7 +22,6 @@ interface RoutingBody {
   readonly effort?: string | null;
 }
 
-const FEATURES_NOTE = 'What each feature writes with for everyone. People can pick their own under Text models.';
 const EMPTY_LISTING: TextModelsResponse = { models: [], tasks: [], defaults: { byTask: {} }, writers: {}, lockedWriters: [] };
 
 function urlOf(input: RequestInfo | URL): string {
@@ -96,20 +95,19 @@ describe('SharedSetup', () => {
     render(<QueryClientProvider client={client}><SharedSetup providers={PROVIDERS} /></QueryClientProvider>);
     expect(screen.getByText('Loading routing…')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Features' })).toBeTruthy();
-    expect(screen.queryByText(FEATURES_NOTE)).toBeNull();
     expect(screen.queryByText('Turn on a model to choose a default.')).toBeNull();
   });
 
   test.each([
-    { state: 'ordinary default', id: 'm-kimi', note: 'Every feature uses it unless one is assigned below.' },
-    { state: 'unknown status', id: 'm-scout', note: 'Every feature uses it unless one is assigned below.' },
+    { state: 'ordinary default', id: 'm-kimi', note: null },
+    { state: 'unknown status', id: 'm-scout', note: null },
     { state: 'offline default', id: 'm-glm', note: 'GLM 5.3 is offline right now.' },
     { state: 'removed default', id: 'removed', note: 'This default model is no longer listed. Choose another.' },
   ])('$state reports current facts without a write', ({ id, note }) => {
     const { calls } = renderPanel({ ...ROUTING, defaults: { ...ROUTING.defaults, default: id } });
-    expect(screen.getByText(note)).toBeTruthy();
     expect(screen.getByRole('heading', { level: 3, name: 'Features' })).toBeTruthy();
-    expect(screen.getByText(FEATURES_NOTE)).toBeTruthy();
+    // A default that works says nothing under its name.
+    expect(screen.getByText('Default model', { selector: 'p' }).nextElementSibling?.textContent ?? null).toBe(note);
     // The count line is gone; the chips show one assignment, inherited rows and the caption writer following Enhance.
     expect(screen.queryByText(/assigned, \d+ use the default/)).toBeNull();
     expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.includes('currently Default model'))).toHaveLength(TEXT_USER_TASKS.length - 1);
@@ -132,7 +130,7 @@ describe('SharedSetup', () => {
     cleanup();
     const disabledProviders = PROVIDERS.map((provider) => ({ ...provider, enabled: false }));
     const second = renderPanel(ROUTING, undefined, disabledProviders);
-    expect(screen.getByText('Every feature uses it unless one is assigned below.')).toBeTruthy();
+    expect(screen.getByText('Default model', { selector: 'p' }).nextElementSibling).toBeNull();
     expect([...puts(calls), ...puts(second.calls)]).toEqual([]);
   });
 
@@ -146,7 +144,7 @@ describe('SharedSetup', () => {
     expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.endsWith('currently Kimi K3'))).toHaveLength(assigned);
     expect(featureChips().filter((chip) => chip.getAttribute('aria-label')?.endsWith('currently Default model'))).toHaveLength(unassigned);
     expect(screen.getByRole('button', { name: 'Model for Caption writer, currently Same as Enhance' })).toBeTruthy();
-    expect(screen.getByText(unassigned === 0 ? 'All features have assignments.' : `No default yet. Choose one for the ${unassigned} unassigned ${unassigned === 1 ? 'feature' : 'features'}.`)).toBeTruthy();
+    expect(screen.getByText('Default model', { selector: 'p' }).nextElementSibling?.textContent ?? null).toBe(unassigned === 0 ? null : `No default yet. Choose one for the ${unassigned} unassigned ${unassigned === 1 ? 'feature' : 'features'}.`);
     expect(puts(calls)).toEqual([]);
   });
 
@@ -193,7 +191,7 @@ describe('SharedSetup', () => {
     expect(screen.getAllByRole('option')[0]?.textContent).toBe('Default model (Kimi K3)');
   });
 
-  test('feature rows sit under Composer, Stories, Prompt Library and Prompt formatting, in order, each with its description', async () => {
+  test('feature rows sit under Composer, Stories, Prompt Library and Prompt formatting, in order, and only the locked one says more than its name', async () => {
     renderPanel();
     const features = await screen.findByRole('region', { name: 'Features' });
     const groups = within(features).getAllByRole('group');
@@ -204,7 +202,8 @@ describe('SharedSetup', () => {
       expect(chips.map((chip) => chip.getAttribute('aria-label')?.replace(/^Model for (.+), currently .*$/, '$1')))
         .toEqual((TEXT_TASK_GROUPS[index]?.tasks ?? []).map((task) => TEXT_TASK_LABELS[task]));
     });
-    for (const task of TEXT_TASKS) expect(within(features).getByText(TEXT_TASK_DESCRIPTIONS[task])).toBeTruthy();
+    const extra = TEXT_TASKS.filter((task) => within(features).getByText(TEXT_TASK_LABELS[task], { selector: 'p' }).nextElementSibling !== null);
+    expect(extra).toEqual(['caption']);
     // The Default model row comes first, outside the groups.
     expect(within(features).getAllByRole('button')[0]?.getAttribute('aria-label')).toBe('Default model, currently Kimi K3');
   });
@@ -268,7 +267,6 @@ describe('SharedSetup', () => {
   test('prompt writers: one row per registered image model, "No writer" by default, no mode until chosen', async () => {
     renderPanel();
     const images = await screen.findByRole('region', { name: 'Prompt writers' });
-    expect(within(images).getByText('Give an image model its own prompt writer. It writes every prompt made for that image model.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Prompt writer for GPT Image 2.6 Sunburst, currently No writer' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Prompt writer for MOSS Base, currently No writer' })).toBeTruthy();
     expect(screen.queryByRole('radio')).toBeNull();

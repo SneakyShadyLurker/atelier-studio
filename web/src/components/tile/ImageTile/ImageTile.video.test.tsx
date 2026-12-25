@@ -60,7 +60,7 @@ const imageTile: Extract<Tile, { status: 'done' }> = {
 
 function renderTile(tile: Extract<Tile, { status: 'done' }>) {
   return render(
-    <ImageTile
+    <ImageTile batchId="b1"
       tile={tile}
       index={0}
       ratio="16:9"
@@ -119,7 +119,7 @@ describe('ImageTile video rendering', () => {
   test('a clip whose media errors shows the failed state, and Retry reloads the clip', () => {
     const onOpen = mock();
     const { container } = render(
-      <ImageTile tile={videoTile} index={0} ratio="16:9" aspectRatio="16 / 9" onOpen={onOpen} onDownload={mock()} onDelete={mock()} />,
+      <ImageTile batchId="b1" tile={videoTile} index={0} ratio="16:9" aspectRatio="16 / 9" onOpen={onOpen} onDownload={mock()} onDelete={mock()} />,
     );
     const video = container.querySelector('video');
     if (!video) throw new Error('expected video');

@@ -1,5 +1,5 @@
 import type { Model, PublicTextModel, TaskRow, TextModelsResponse, TextUserTask } from '@atelier/shared';
-import { isTextUserTask, TEXT_TASK_DESCRIPTIONS, TEXT_TASK_GROUPS, TEXT_TASK_LABELS } from '@atelier/shared';
+import { isTextUserTask, TEXT_TASK_GROUPS, TEXT_TASK_LABELS } from '@atelier/shared';
 import { useDeferredValue, useMemo, ViewTransition } from 'react';
 import { describeError } from '../../lib/errorCopy';
 import { useAtelierStore } from '../../store/atelier';
@@ -38,7 +38,6 @@ export function NoTextModelState({ admin, onGoToProviders }: NoTextModelStatePro
       <StateView
         art="empty-text-models"
         title="No text model yet"
-        body="Add a provider and its models under Providers."
         action={{ label: 'Go to Providers', onClick: onGoToProviders }}
       />
     );
@@ -207,7 +206,6 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
       <FeatureRow
         key={task}
         label={label}
-        description={TEXT_TASK_DESCRIPTIONS[task]}
         note={offlinePick && picked !== undefined ? (
           <p className={parts.note}>
             {`${picked.displayName} is offline right now; ${label} is using the shared setup.`}
@@ -235,10 +233,7 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
     <ViewTransition key="loaded" default="none" enter="part-enter" exit="part-exit">
       <div className={styles.picks}>
         <WritersNote data={data} imageModels={snapshot.imageModels} />
-        <SettingsPanel
-          label="Your picks"
-          note="Pick a model for a feature to use it instead of the shared one. A feature you leave alone follows the shared setup, shown with ↳."
-        >
+        <SettingsPanel label="Your picks">
           {groups.map((group) => (
             <SettingsGroup key={group.id} label={group.label}>
               {group.tasks.map(renderRow)}

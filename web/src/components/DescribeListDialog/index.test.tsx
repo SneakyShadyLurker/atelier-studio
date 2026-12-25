@@ -43,7 +43,6 @@ describe('DescribeListDialog', () => {
     render(<DescribeListDialog mode="seed" busy={false} modelChoice={choice()} onSubmit={onSubmit} onCancel={noop} />);
     expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBe('true');
     expect(screen.getByRole('heading', { name: 'Describe the list' })).toBeTruthy();
-    expect(screen.getByText('Say what this list should hold. The options fill the list for you to edit, reorder or delete, and nothing is saved until you press Save list.')).toBeTruthy();
     const field = screen.getByLabelText('List description');
     expect(field.getAttribute('placeholder')).toBe('e.g. cat breeds for a portrait template');
     expect(field.getAttribute('maxlength')).toBe(String(LIST_DESCRIPTION_MAX_CHARS));
@@ -59,7 +58,6 @@ describe('DescribeListDialog', () => {
   test('create: its copy and the model fields', () => {
     render(<DescribeListDialog mode="create" busy={false} modelChoice={choice()} onSubmit={noop} onCancel={noop} />);
     expect(screen.getByRole('heading', { name: 'Describe the new list' })).toBeTruthy();
-    expect(screen.getByText('Say what the list should vary and how many options you want. The AI names the list and writes its options, which stay unsaved until you press Save list.')).toBeTruthy();
     expect(screen.getByLabelText('List description').getAttribute('placeholder')).toBe('e.g. twenty weather conditions, from clear to stormy');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Draft list' }).disabled).toBe(true);
     expect(screen.getByLabelText('Model')).toBeTruthy();
@@ -82,8 +80,7 @@ describe('DescribeListDialog', () => {
     const rework = screen.getByRole<HTMLInputElement>('radio', { name: 'Rework' });
     expect(add.checked).toBe(true);
     expect(screen.getByRole('heading', { name: 'Add to the list' })).toBeTruthy();
-    expect(screen.getByText('The AI adds options in the vein of the ones you have. Say what to add, or leave this blank for more of the same. You review each one before it is applied.')).toBeTruthy();
-    expect(screen.getByLabelText('What to add').getAttribute('placeholder')).toBe('e.g. 15 more, leaning toward winter');
+    expect(screen.getByLabelText('What to add').getAttribute('placeholder')).toBe('Optional, e.g. 15 more, leaning toward winter');
     expect(screen.getByLabelText('Model')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Add options' }));
     expect(onSubmit).toHaveBeenLastCalledWith('');
@@ -92,7 +89,6 @@ describe('DescribeListDialog', () => {
     fireEvent.click(rework);
     expect(rework.checked).toBe(true);
     expect(screen.getByRole('heading', { name: 'Rework the list' })).toBeTruthy();
-    expect(screen.getByText("Say what should change: rewrite, remove, reweight or add options. You review each change before it is applied, and options you don't mention stay as they are.")).toBeTruthy();
     const area = screen.getByLabelText<HTMLTextAreaElement>('Change instructions');
     expect(area.value).toBe('warmer ones');
     expect(area.getAttribute('placeholder')).toBe('e.g. shorten every option and drop the near-duplicates');

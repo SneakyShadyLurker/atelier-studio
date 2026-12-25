@@ -90,6 +90,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A title that opens straight onto the controls keeps the body's distance. */
+.title:not(:has(+ .body)) {
+  margin-bottom: 14px;
+}
+
 .body {
   max-width: 360px;
   margin: 0 0 14px;

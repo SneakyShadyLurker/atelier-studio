@@ -35,7 +35,7 @@ access and, if you use local models, model weights.
   rules, and the per-model prompting contracts (gpt-image-2.6-sunburst,
   MOSS, MiniMax H3 Image, Ideogram 4.6) for template bodies and text-LLM
   metaprompts.
-- [`design.md`](./design.md): how Atelier looks and moves, and why: the grain,
+- [`design.md`](./design.md): how Atelier looks and moves, and why: the grain and the silk,
   colour, type, motion and the artwork.
 - [`web-conventions.md`](./web-conventions.md): Web UI conventions, canonical
   component owners and the phone breakpoint contract.

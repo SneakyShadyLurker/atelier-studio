@@ -9,15 +9,18 @@
     "bun": "1.5.0"
   },
   "scripts": {
-    "typecheck": "bun run --filter '*' typecheck && bun check --project infra/docker/tsconfig.json",
+    "typecheck": "bun run --filter '*' typecheck && bun check --project infra/docker/tsconfig.json && bun check --project scripts/tsconfig.json",
     "lint": "bun lint --allow-unsupported",
     "lint:eslint": "eslint . --concurrency auto",
-    "test": "bun run --sequential --filter '*' test && bun run test:infra && bun run test:comfyui",
+    "test": "bun run --sequential --filter '*' test && bun run test:infra && bun run test:scripts && bun run test:comfyui",
     "test:infra": "bun test --parallel infra/docker",
+    "test:scripts": "bun test --parallel ./scripts/dev.test.ts",
     "test:comfyui": "python3 -B infra/comfyui/test_store.py && python3 -B infra/comfyui/test_supervisor.py && python3 -B infra/comfyui/test_provision.py",
     "inventory:comfyui": "bun run api/scripts/comfyui-inventory.ts",
+    "dev": "bun run scripts/dev.ts",
+    "dev:proxy": "bun run scripts/dev-proxy.ts",
     "dev:web": "bun run --cwd web dev",
-    "dev:api": "bun run --cwd api dev",
+    "dev:api": "bun run scripts/dev.ts --api-only",
     "verify:csp": "bun run --filter '@atelier/web' build && bun run web/scripts/verify-csp-hash.ts"
   },
   "devDependencies": {

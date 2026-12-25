@@ -317,7 +317,7 @@ The socket lives on a container tmpfs, so every container start needs a new unse
 
 **Not protected:** a live attacker with access to the secret store, the Docker socket or container memory; upstream cloud-provider retention; prompt text and metadata in SQLite (protected only by the volume's own encryption).
 
-**Development.** Without `STORAGE_ROOT_RECIPIENT` outside production, the api creates a persistent dev root at `DATA_DIR/.storage-root.dev.txt` (0600), unseals itself at boot, and still serves legacy plaintext files with a warning. Production rejects plaintext files as integrity errors.
+**Development.** Without `STORAGE_ROOT_RECIPIENT` outside production, the api creates a persistent dev root at `DATA_DIR/.storage-root.dev.txt` (0600), unseals itself at boot, and still reads legacy plaintext files. Production rejects plaintext files as integrity errors.
 
 ### Creating the data volume
 
@@ -425,8 +425,9 @@ docker compose up -d --force-recreate atelier-api
 ```
 Unseal again after the API starts. The 409 path is logged at WARN as
 `event=byok_put_under_rotation` without key material.
-`user_provider_keys.key_version` is reserved and always `1`; it is not a rotation
-mechanism.
+`user_provider_keys.key_version` tracks the envelope format (`2` for current
+AES-GCM AAD rows; legacy `1` rows upgrade to `2` on read), not master-key
+rotation. `keystore_proof.key_version` stays `1`.
 
 ## Ephemera character cards (optional)
 
@@ -496,6 +497,11 @@ editable boxes and the prepared model input. Existing batches retain their
 prompts. A v70 image refuses a v71 database. Rolling back to v70 also
 requires the matching pre-upgrade database snapshot.
 
+Schema v72 adds nullable `batches.ideogram_json` for Ideogram 4.6 composition
+settings, scene plans, and the structured caption sent to the model. Existing
+batches keep their original prompts. A v71 image refuses a v72 database; rolling
+back to v71 requires the matching pre-upgrade database snapshot.
+
 Follow these steps for a release:
 
 1. **Lock.** Hold one deploy lock per compose directory so a deploy and host maintenance never overlap. `infra/docker/deploy-lock.sh` is a bash 3.2 lock library (BSD and Linux) for this: an owner record in `infra/docker/.deploy.lock`, stale-lock recovery under a kernel flock on `infra/docker/.deploy-reclaim.flock`, and a refusal while a live owner or child holds it. Never delete `.deploy-reclaim.flock`; keep both paths gitignored.
@@ -515,7 +521,7 @@ Never run two `atelier-api` instances against the same `DATA_DIR`; some migratio
 
 ### Pre-deploy migration rehearsal
 
-`infra/docker/rehearse-migrations.ts` runs the candidate image's real `migrate()` against a consistent snapshot of the live database, without starting the server. It needs only `DATA_DIR`; do not pass `--env-file .env`, because `docker run` cannot parse the multiline `COMFYUI_ATELIER_CA` value that Compose accepts. Production keeps running during the rehearsal:
+`infra/docker/rehearse-migrations.ts` runs the candidate image's real `migrate()` against a consistent snapshot of the live database, without starting the server. It needs only `DATA_DIR`; do not pass `--env-file .env`, because `docker run --env-file` does not parse the quoted escaped-newline or multiline `COMFYUI_ATELIER_CA` formats that Compose accepts. Production keeps running during the rehearsal:
 
 ```bash
 (
@@ -562,9 +568,9 @@ From a clean browser session:
 1. Open the site; confirm that the proxy requires login and returns you to
    Atelier after successful authentication.
 2. Generate a batch with a configured **real provider**: Gemini BYOK, GPT Image
-   or a verified local model. For Gemini, save the user's key through **API
-   keys** first. Confirm the generation finishes; Mock Fast does not establish
-   upstream access.
+   or a verified local model. For Gemini, open **Settings → Image models**,
+   click **Add key**, save your Google key, and pick a Gemini model. Confirm
+   the generation finishes; Mock Fast does not prove upstream access.
 3. Open the result in the lightbox and download it. Archive a test result,
    refresh, and confirm it appears in Archive. Restore it and check it returns
    to the active history.
@@ -696,7 +702,7 @@ Docker Desktop's VirtioFS bind mounts have known data-loss bugs under sustained 
 
 - **Boot gate** (`logDbIntegrity`): `PRAGMA integrity_check(20)` after `migrate()`. Non-fatal for serving, because damage confined to a derived index should not become a full outage. A check that cannot run logs `db_integrity_check_failed` instead.
 - **Artifact-deletion gate** (`startup-reconcile.ts`): a failed check **refuses to unlink artifacts**, because a damaged database can under-return the keep-set. `RECONCILE_FORCE=true` overrides once the mount is verified.
-- **`runDbMaintenance`**, `app.onError`, and the catch-alls in `routes/generate.ts`, `orchestrator/startDetached.ts` and `orchestrator/dequeue.ts` tag corruption before their generic handling.
+- **`runDbMaintenance`**, `app.onError`, and the route, orchestrator, sequence, and thumbnail error handlers tag corruption before their generic handling.
 
 **Repair.** Identify the damaged objects with `PRAGMA integrity_check(200)`, then work on a copy, never the live file:
 
@@ -733,17 +739,19 @@ CREATE VIRTUAL TABLE batch_prompt_fts USING fts5(
 );
 INSERT INTO batch_prompt_fts(rowid, user_id, batch_id, prompt)
 SELECT rowid, user_id, id, prompt FROM batches WHERE archived_at IS NULL;
-DROP TABLE lost_and_found;
+DROP TABLE IF EXISTS lost_and_found;
 SQL
 
 # 6. Verify: per-table row counts match, schema identical, FTS rowids align
 #    (SELECT count(*) FROM batch_prompt_fts f JOIN batches b ON b.rowid=f.rowid
 #    WHERE b.id <> f.batch_id; must be 0), and an archive + delete cycle works.
 
-# 7. Swap in (stale -wal/-shm must not survive) and restart
+# 7. Swap in (stale -wal/-shm must not survive), restore 1000:1000 ownership,
+#    and start the API. Unseal again after startup.
 mv "$D/atelier.sqlite" "$D/atelier.sqlite.corrupt-$(date +%Y%m%d-%H%M%S)"
 rm -f "$D/atelier.sqlite-wal" "$D/atelier.sqlite-shm"
 cp "$W/recovered.db" "$D/atelier.sqlite"
+chown 1000:1000 "$D/atelier.sqlite"
 docker compose start atelier-api
 )
 ```
@@ -784,13 +792,13 @@ Check for a desync with `SELECT count(*) FROM batch_prompt_fts_content c JOIN ba
   has `proxy_buffering off`, `proxy_set_header X-Accel-Buffering no` and
   `proxy_read_timeout 600s`. Final-only providers do not emit previews.
 - Authenticated requests return 401: the proxy's `X-Atelier-Proxy-Key` must match `TRUSTED_PROXY_KEY` exactly.
-- `GET /api/img/:tileId` returns 404 for another user: expected; image reads are scoped by `Remote-User`.
-- `GET /api/img/:tileId` returns 500: a row likely points at a missing artifact. Restart the api to run startup reconciliation, then search the logs for the `tileId`.
+- `GET /api/img/:tileId` returns 404 for another user (expected; reads are scoped by `Remote-User`) or when the artifact file is missing on disk.
+- `GET /api/img/:tileId` returns 500: the artifact failed decryption/integrity verification (check logs for `artifact_integrity_error`, missing user key, or unencrypted legacy bytes) or hit an unhandled error. A missing source artifact returns 500 on `/api/img/:tileId/thumb`; restart the API to run startup reconciliation and search the logs for the `tileId`.
 - Container logs grow: both services cap json-file logs at 10 MB × 5 files.
 
 ## Thumbnail cache
 
-Thumbnails at `${DATA_DIR}/thumbs/<userId>/<tileId>.webp` are derived data, regenerated on the next `GET /api/img/:tileId/thumb`. Clear them with `docker exec atelier-api sh -c 'rm -rf /app/data/thumbs/*'`; no restart is needed. A `503` with `Retry-After: 5` from the thumb route means the per-process generation queue is saturated; the web client falls back to the full image.
+Thumbnails at `${DATA_DIR}/thumbs/<userId>/<tileId>.webp` (and upload thumbnails `u-<uploadId>.webp`) are derived data, regenerated on the next thumbnail request. Clear them with `docker exec atelier-api sh -c 'rm -rf /app/data/thumbs/*'`; no restart is needed. A `503` with `Retry-After: 5` from a thumbnail route means either storage is still sealed or the per-process generation queue is saturated (for queue saturation, the web client falls back to the full image).
 
 ## Client cache reset
 
@@ -802,26 +810,28 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 
 | Var | Default | Range | What it does |
 |---|---:|---|---|
-| `INFER_TOTAL_BUDGET_MS` | 500000 | 120000-580000 | Hard cap for the whole `/infer` SSE call. Must leave at least 60 s under `SWAG_PROXY_READ_TIMEOUT_MS`. |
-| `RESILIENT_PER_ATTEMPT_TIMEOUT_MS` | 70000 | 15000-180000 | Per-attempt timeout for list-draft, template-draft and infer calls. |
+| `INFER_TOTAL_BUDGET_MS` | 500000 | 120000-580000 | Hard cap for the whole `POST /api/prompts/dimensions/infer` SSE call. Must leave at least 60 s under `SWAG_PROXY_READ_TIMEOUT_MS`. |
+| `RESILIENT_PER_ATTEMPT_TIMEOUT_MS` | 70000 | 15000-180000 | Per-attempt timeout for list-draft, template-draft, infer, and dimension-rescue calls. Models marked Slow model raise list-draft, template-draft, and rescue attempts to at least 360000. |
 | `RESILIENT_MAX_ATTEMPTS` | 2 | 1-5 | Sizes text route deadlines and sets the initial Brainstorm failover threshold. Text generation allows up to five retries within the available time. |
 | `RESILIENT_INITIAL_BACKOFF_MS` | 800 | 100-10000 | Backoff base, with decorrelated jitter. |
 | `RESILIENT_MAX_BACKOFF_MS` | 8000 | 500-60000 | Backoff ceiling. |
-| `RESILIENT_BREAKER_THRESHOLD` | 8 | 3-32 | Consecutive transient failures before the breaker opens, per capability. |
+| `RESILIENT_BREAKER_THRESHOLD` | 8 | 3-32 | Consecutive transient failures before the breaker opens, per text-model row and capability. |
 | `RESILIENT_HALF_OPEN_AFTER_MS` | 30000 | 5000-120000 | Cooldown before the breaker tries half-open. |
-| `ENHANCE_OPEN_TIMEOUT_MS` | 15000 | 5000-60000 | Per-attempt cap for the `/enhance` open phase. The stream drain stays outside the policy. The bundled `infra/docker/docker-compose.yml` defaults it to 60000; setting it in `.env` overrides that. |
+| `ENHANCE_OPEN_TIMEOUT_MS` | 15000 | 5000-60000 | Per-attempt cap for the `POST /api/enhance-prompt` open phase. The stream drain stays outside the policy. The bundled `infra/docker/docker-compose.yml` defaults it to 60000; setting it in `.env` overrides that. |
 | `BRAINSTORM_OPEN_TIMEOUT_MS` | 45000 | 5000-120000 | Per-attempt open-phase cap for character brainstorming. A transient failure before any prompt was emitted fails over once to the next model in routing order (`brainstorm_backend_fallback`). |
-| `BRAINSTORM_MAX_RESPONSE_BYTES` | 4194304 | positive | Raw stream cap for character brainstorming, larger than the enhance cap and sized for the largest count. A MOSS image model, whose concepts run longer, gets 11/6 of it. A pinned reasoning effort above `low` raises it to at least 16 MiB. |
+| `BRAINSTORM_MAX_COUNT` | 30 | 1+ (clamped to 30) | Upper bound on character prompts per Brainstorm request. Values above 30 are clamped to 30. |
+| `BRAINSTORM_MAX_RESPONSE_BYTES` | 4194304 | positive | Raw stream cap for character brainstorming, larger than the enhance cap and sized for the largest count. A MOSS image model, whose concepts run longer, gets 11/6 of it. Slow models get at least 4 MiB, and any effective reasoning effort above `low` raises it to at least 16 MiB. |
 | `AI_FILL_PER_ATTEMPT_TIMEOUT_MS` | 120000 | 30000-180000 | Per-attempt timeout for ai-fill. Models marked Slow model use at least 360000. |
 | `H3_IMAGE_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on expanding a MiniMax H3 Image prompt under 60 words. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
 | `H3_IMAGE_AUTO_EXPAND` | true | true/false | Kill-switch for that expansion. Off: short MiniMax H3 Image prompts are not prepared at all and render as submitted. |
 | `MOSS_EXPAND_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call limit for MOSS expansion, planning or one image review. Slow models use at least 420000. |
 | `MOSS_AUTO_EXPAND` | true | true/false | Enables expansion of sparse short prompts and the Enhance composition mode. Layout planning runs independently. |
 | `MOSS_AUTO_LAYOUT` | true | true/false | Enables automatic placement for groups, panels and lettering and requests for new boxes. Existing plans still render when disabled. |
-| `IDEOGRAM_CAPTION_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap on converting an Ideogram 4.6 prompt into the model's structured caption. On timeout the original prompt is used. Models marked Slow model use at least 420000. |
-| `IDEOGRAM_AUTO_CAPTION` | true | true/false | Kill-switch for that conversion. Off: Ideogram 4.6 prompts are not prepared at all and render as submitted. |
+| `IDEOGRAM_CAPTION_TIMEOUT_MS` | 120000 | 1000-300000 | Per-call cap for Ideogram 4.6 caption conversion, scene planning, detail enhancement, and image review (`POST /api/ideogram/curate`). Captioning falls back to the original prompt on timeout; after stream admission, an image-review timeout emits an SSE `error` event on the HTTP 200 stream. Models marked Slow model use at least 420000. |
+| `IDEOGRAM_AUTO_CAPTION` | true | true/false | Enables automatic Ideogram 4.6 captioning and planning. Setting it to `false` disables automatic preparation; explicit **Enhance** still rewrites prompts, and applied scene plans or captions still render. |
 | `TEXT_STREAM_IDLE_TIMEOUT_MS` | 120000 | positive | Silence on the upstream body before a streamed text call is cut as a transient failure. Models marked Slow model use at least 600000. |
 | `TEXT_STREAM_INCLUDE_USAGE` | true | true/false | Asks OpenAI-compatible streams for token usage (`stream_options.include_usage`), which the `text_call` log event reports. Set false for a server that rejects `stream_options`. |
+| `TEXT_ENHANCE_BUDGET_MODEL_ROW_ID` / `TEXT_ENHANCE_THINKING_BUDGET` | unset | row ID + positive int | Optional pair that sends `thinking_budget` on low-effort Enhance calls for a specific text-model row (see [Providers](providers.md#models-and-per-model-settings)). |
 | `QUOTA_MIN_RETRY_AFTER_MS` | 300000 | 30000-3600000 | A `429` counts as budget exhaustion (non-retriable, breaker-exempt) only when its `Retry-After` is at least this floor or the body names a token budget. |
 | `SWAG_PROXY_READ_TIMEOUT_MS` | 600000 | 60000-3600000 | Mirrors the proxy's `proxy_read_timeout`. |
 | `INFER_DIMENSIONS_BATCH_CONCURRENCY` | 12 | 1-16 | Concurrent per-list calls during two-pass infer. |
@@ -836,4 +846,4 @@ The text-call resilience layer wraps every upstream call in Cockatiel retry, cir
 | `IMAGE_BREAKER_MAX_PAUSE_MS` | 300000 | 30000-1800000 | Longest a pool's queue stays paused behind an open image breaker; then its queued batches fail as service unavailable. |
 | `SEQUENCE_STITCH_TIMEOUT_MS` | 120000 | positive | Time limit for stitching a video sequence's master file, for a 124-frame master; it scales linearly with longer masters. |
 
-`loadConfig` cross-validates the infer waves, retry backoff and headroom against `INFER_TOTAL_BUDGET_MS`, and enforces `total_budget + 60 s <= SWAG_PROXY_READ_TIMEOUT_MS`; startup fails with a precise message if either is violated. Breakers are per capability and per container. Telemetry events: `infer_dimensions_upstream`, `infer_dimensions_failed_after_retry`, `infer_dimensions_breaker_skipped_wave2`.
+`loadConfig` cross-validates the infer waves, retry backoff and headroom against `INFER_TOTAL_BUDGET_MS`, and enforces `total_budget + 60 s <= SWAG_PROXY_READ_TIMEOUT_MS`; startup fails with a precise message if either is violated. Text breakers are per text-model row, per capability, and per container. Telemetry events: `infer_dimensions_upstream`, `infer_dimensions_failed_after_retry`, `infer_dimensions_breaker_skipped_wave2`.

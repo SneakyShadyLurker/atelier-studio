@@ -1,223 +1,147 @@
 # Admin guide
 
-Atelier has one admin role: managing the **text models** that power Enhance,
-AI fill, Brainstorm, story planning and the other features that write words.
-This guide shows how to become an admin, where the admin panel is, and what
-you must set up so every feature works.
+Atelier has one in-app admin role: managing the text models that power Enhance, AI fill, Brainstorm, story planning, prompt expansion, caption writing, and Prompt Library draft helpers.
 
-Image generation does not need an admin. Server settings such as image
-backends, encryption and who may use what live in the server's environment
-file, which the person running the server (the operator) edits. On a small
-installation that is usually you as well. Those settings are summarised in
-[Server settings outside the app](#server-settings-outside-the-app).
+Image generation does not need an in-app admin. Image backends, encryption keys, and user allowlists live in the server's environment file (`api/.env` locally or `infra/docker/.env` in Docker), managed by the server operator. On a personal install, that is also you. See [Server settings outside the app](#server-settings-outside-the-app).
 
-## At a glance
+## Overview
 
-| Step | Where | Needed for |
+| Step | Where | Required? |
 |---|---|---|
-| [Make yourself an admin](#1-make-yourself-an-admin) | Environment file | Seeing the admin panel at all |
-| [Open the admin panel](#2-open-the-admin-panel) | Sidebar, **Settings** | Everything below |
-| [Connect a provider and add models](#3-connect-a-text-model) | **Settings → Providers** | Every text feature |
-| [Set a default model](#4-set-a-default-model) | **Settings → Shared setup** | Every text feature. Adding models alone does not choose one |
-| [Fine-tune](#5-optional-fine-tuning) | **Settings → Shared setup** and **Edit model** | Optional |
+| [1. Make yourself an admin](#1-make-yourself-an-admin) | Server `.env` file | Required to see admin sections |
+| [2. Open the admin panel](#2-open-the-admin-panel) | Sidebar → Settings | Required for everything below |
+| [3. Connect a text model](#3-connect-a-text-model) | Settings → Providers | Required for text features |
+| [4. Set a default model](#4-set-a-default-model) | Settings → Shared setup | Required for shared text features |
+| [5. Optional fine-tuning](#5-optional-fine-tuning) | Settings → Shared setup and Edit model | Optional |
 
 ## 1. Make yourself an admin
 
-Admins are listed by username in the API's environment file: `api/.env` for a
-local install, `infra/docker/.env` for Docker.
+List admin usernames in `api/.env` (local) or `infra/docker/.env` (Docker):
 
 ```dotenv
 TEXT_PROVIDER_ADMINS=alice,bob
 ```
 
-- Use the exact usernames your sign-in proxy sends. Matching is
-  case-sensitive, so `Alice` and `alice` are different people.
-- Separate several admins with commas. Spaces around names are ignored.
-- Empty or unset means nobody is an admin. There is no wildcard.
-- Restart the API after any change. For Docker, recreate the container so it
-  reads the new file.
+- Usernames must match what your authentication proxy sends in `Remote-User`, and matching is case-sensitive (`Alice` and `alice` differ).
+- Separate multiple names with commas (spaces around commas are trimmed).
+- Leave empty for no admins. There is no wildcard.
+- Restart the API after editing `.env` (in Docker, recreate the container with `docker compose up -d --force-recreate atelier-api`).
 
-To store API keys for cloud providers, the server also needs
-`BYOK_ENCRYPTION_KEY`. Production installs already require it. Generate it
-once with `openssl rand -hex 32` and keep it safe: if it changes, saved keys
-can no longer be read. Local providers such as Ollama and LM Studio work
-without it.
+If any text provider requires an API key, also set `BYOK_ENCRYPTION_KEY` (already required in production). Generate it once with `openssl rand -hex 32` and back it up: changing it makes stored keys unreadable. Keyless local servers like Ollama and LM Studio work without it.
 
 ## 2. Open the admin panel
 
-Sign in as one of the admins and click **Settings**, the last row near the
-bottom of the left sidebar.
+Sign in as an admin and click **Settings** near the bottom of the left sidebar.
 
-<img src="assets/admin-open-panel.webp" alt="Atelier's main screen with the Settings row highlighted in the lower-left sidebar, below Prompt Library and Archive" width="900">
+<img src="assets/admin-open-panel.webp" alt="Atelier's main screen with the Settings row selected in the lower-left sidebar, below Prompt Library and Archive" width="900">
 
-- **Sidebar collapsed?** Click **Expand sidebar** at the top left first.
-- **On a phone**, tap the menu button at the top left (**Open menu**), then
-  **Settings**.
+If the sidebar is collapsed, click Expand sidebar at the top left first. On a phone, tap Open menu at the top left, then Settings.
 
-The sections on the left are in two groups. **For you** is what everyone has:
-their own image models, text models and appearance. **Text models for
-everyone** is the admin panel:
+Settings has two groups on the left. **For you** is visible to every user (Image models for personal Gemini keys and local steps/sizes, Text models for personal per-feature picks, and Appearance). **Text models for everyone** is the admin panel: Shared setup assigns models across features and image models, and Providers manages the connected servers and models.
 
-- **Shared setup**: which model each feature uses for everyone, and the
-  prompt writer of each image model.
-- **Providers**: the providers and their models. **Add provider** is the
-  first row.
+If Text models for everyone is missing, check that your exact username is in `TEXT_PROVIDER_ADMINS` and that the API was restarted. Non-admins never see these sections, and admin API routes return 404 to them.
 
-**Group missing?** Your username is not in `TEXT_PROVIDER_ADMINS` exactly as
-written, or the API was not restarted. People who are not admins never see
-these two sections, and the server answers their requests with "not found".
-
-The Google API key under **Image models** is each person's own key for Gemini,
-not an admin setting.
-
-On a fresh installation, open **Providers** first: it is empty and offers
-**Add provider**.
+On a fresh install, open **Providers** first. While empty, it displays "No text model yet" and an **Add provider** button (once you add a provider, Add provider sits at the top of the page).
 
 <img src="assets/admin-panel.webp" alt="Settings on a fresh installation: the sections For you and Text models for everyone on the left, and the empty Providers section showing 'No text model yet' and an Add provider button" width="900">
 
-Click **Back to Unsorted** at the top to return to your images.
+Click Back to Unsorted at the top to return to your images.
 
 ## 3. Connect a text model
 
-A **provider** is the server that runs the models: Ollama or LM Studio on
-your own hardware, or a cloud service such as OpenAI, Anthropic or
-OpenRouter. A **model** is one model on that provider. You can connect as
-many of each as you like.
+A provider is a text-model server (local Ollama or LM Studio, or a cloud API like OpenAI, Anthropic, or OpenRouter). A model is one model exposed by that server. You can connect as many providers and models as you need.
 
-1. Click **Add provider** and choose a preset. Atelier fills in the address
-   for you.
-2. For a cloud provider, paste its API key. Atelier encrypts it and never
-   shows it again. The four characters shown next to the provider afterwards
-   are a fingerprint for telling keys apart, not the end of the key.
+1. Click **Add provider** and pick a preset. Atelier fills in the base URL and protocol automatically.
+2. For a cloud provider, paste its API key. Atelier encrypts the key and never sends it back to the browser. The four characters shown afterwards (`••••xxxx`) are the end of an HMAC fingerprint for telling keys apart, never characters from the key itself.
 3. Click **Test connection**, then **Save provider**.
-4. In the dialog that opens next, tick the models you want and click
-   **Add** (the button counts them, for example **Add 2 models**).
-5. Click **Untested** on a new model's row to run the four quick checks
-   (plain reply, JSON output, image input, reasoning). Then click
-   **Apply findings** and **Save**.
+4. In the Add models dialog that opens, tick the models you want and click **Add N models**.
+5. Click **Untested** on a model row to run the four capability checks (plain reply, JSON output, image input, reasoning), then click **Apply findings** and **Save**.
 
-If Atelier runs in Docker and the model runs on the same computer, replace
-`localhost` in the address with `host.docker.internal` or the computer's LAN
-address. [Connect a text model](connect-a-text-model.md) walks through every
-preset, the Docker networking rules and each model setting.
+If Atelier runs in Docker and Ollama or LM Studio runs on the Docker host, replace `localhost` in the URL with `host.docker.internal` or the host's LAN IP. See [Connect a text model](connect-a-text-model.md) for every preset, Docker networking, and every model option.
 
 ## 4. Set a default model
 
-This is the step people most often miss. Adding models does not choose one
-for anybody. Until you set a default, text features work only for people who
-pick their own model under **Text models**.
+Adding models does not activate text features on its own. Until you set a default, text features work only for users who explicitly choose a model under Settings → Text models.
 
-Open **Shared setup** and pick the **Default model** at the top of
-the **Features** panel. That one choice switches on every text feature for
-everyone. The default is the fallback: Atelier uses it whenever nothing more
-specific applies, such as a feature assignment or a person's own pick. The
-chip beside it sets the reasoning effort the default runs with; **Default
-effort** leaves it to the model.
+Open **Settings → Shared setup** and select a **Default model** at the top of Features. That single choice turns on all text features for everyone as the fallback whenever no feature assignment or personal pick applies. If the model supports reasoning levels, use the chip beside it to choose an effort (Default effort lets the model decide).
 
 <img src="assets/admin-shared-setup.webp" alt="Shared setup in Settings: the Features panel with the Default model and its effort, then Enhance, Motion writer and the other features grouped under Composer, Stories and Prompt Library, unassigned rows showing the default model after a ↳" width="900">
 
-Pick a model that passed the **Image input** check if people attach
-reference images to Enhance or the video motion writer. Then try **Enhance**
-on a real prompt to confirm the result reads well.
+Pick a model that passed Image input if users attach reference images to Enhance or the video motion writer. Try Enhance on a real prompt afterwards to confirm the output reads well.
 
-| If this is missing | People see |
+| What is missing | What users see |
 |---|---|
-| No default model, or it is switched off, and nothing more specific applies | "No text model is set up" on Enhance, AI fill, Brainstorm and the other text actions |
-| No routed model can read images | "None of the available text models accepts images" when references are attached |
-| `BYOK_ENCRYPTION_KEY` unset | Image generation still works. Saving a provider with an API key fails, and the key field is disabled with an explanation |
+| No text models added yet | Clicking Enhance, Brainstorm, draft helpers, or Tell Story opens a dialog (`"<Action> needs a text model."`) instead of running |
+| Models exist, but no default model (or it is off) and no pick applies | `"No text model is set up"` (HTTP 409) |
+| No eligible model accepts images | `"None of the available text models accepts images"` when references are attached |
+| `BYOK_ENCRYPTION_KEY` is unset | Image generation and keyless local text providers still work, but the API key field is disabled and saving keyed providers fails |
 
-Without a text model, MiniMax H3 Image and MOSS short-prompt expansion and automatic video motion
-rewriting fall back to the original text. Short MiniMax H3 Image and MOSS
-prompts then render unexpanded, which those models handle poorly.
+Without an available text model, automatic background rewrites (MiniMax H3 Image and MOSS short-prompt expansion, MOSS automatic layout, Ideogram 4.6 automatic captioning, and automatic video motion rewriting) fall back to the original prompt text. Short MiniMax H3 Image and MOSS prompts then render unexpanded.
 
 ## 5. Optional fine-tuning
 
-Everything here is optional. One default model is a complete setup.
+One default model is enough for a complete setup. Everything below is optional.
 
-| Setting | What it does |
+| Setting | What it controls |
 |---|---|
-| **Feature assignments** | In the **Features** panel, give one feature its own model, for example a fast model for AI fill and a stronger one for Brainstorm. An unassigned feature shows the default model after a ↳; **Default model (…)** in its menu clears an assignment |
-| **Prompt writers** | In the **Prompt writers** panel, choose which model writes prompts for one image model. **Always** overrides everyone's own pick and never falls back: if that model is off, requests for that image model fail. **Unless someone picked their own** lets personal picks win and falls back normally |
-| **Reasoning effort** | The default model, each feature assignment and each prompt writer can carry an effort, set with the chip beside the model. It shows only for models with reasoning levels; other models read "Fixed effort". An effort the model no longer offers is ignored |
-| **Model switch** | Turns a model off without deleting it. Atelier skips it and uses the next model in line, except where it is a locked prompt writer |
-| **Slow model** | Allows longer waits and larger replies, for models that think for minutes |
-| **Screen requests first** | Checks request text before it reaches that model. **Block nudity, minors and graphic violence** blocks explicit nudity (even of adults), sexual content involving minors or people whose age is not clearly adult, and graphic violence. **Block minors only** asks only the age question: adult nudity and graphic violence pass, sexual content whose people are not clearly 18 or older is blocked. Needs `OPENROUTER_API_KEY` on the server |
+| Feature assignments | Under Features, assign a specific model to one task (for example, a fast model for AI fill and a stronger one for Brainstorm). Unassigned rows show the default after a `↳`; choose `Default model (…)` to clear an override. |
+| Prompt writers | Under Prompt writers, bind a text model to one image model. **Always** overrides everyone's personal picks and never falls back (if it is turned off or lacks image input, requests for that image model fail). **Unless someone picked their own** yields to personal picks and falls back normally. |
+| Reasoning effort | The default model, feature assignments, and prompt writers each have an effort chip when the chosen model offers reasoning levels; models without levels read `Fixed effort`. Unrecognized levels are ignored. |
+| Model switch | Disables a single model without deleting it. Atelier skips disabled models except when locked as an Always prompt writer or assigned Caption writer. |
+| Slow model | Raises timeouts and reply size caps for slow reasoning models. |
+| Screen requests first | Screens text prompts via OpenRouter before sending them to that model (`OPENROUTER_API_KEY` required). "Block nudity, minors and graphic violence" blocks explicit nudity (including adults), sexual content involving minors or anyone not clearly adult, and graphic violence. "Block minors only" checks only the age requirement. |
 
-People can also pick their own model and effort per feature under **Text
-models**. Where you have a pick of your own, the feature's row
-in **Shared setup** says "Your own pick here is …" with **Use the shared
-model**, which clears your pick.
+Every user can also choose their own model and effort per task under Settings → Text models. When you have a personal pick for a task, its row in Shared setup notes `"Your own pick here is …"` with a "Use the shared model" link to clear it.
 
-When a feature runs, Atelier takes the first of these that applies:
+### How Atelier picks a model for a request
 
-1. A prompt writer set to **Always** for the image model.
-2. A model the request itself names (an API-only option of character
-   Brainstorm; the app never sends one).
-3. The person's own pick under **Text models**.
-4. A prompt writer set to **Unless someone picked their own**.
-5. The feature's assignment in **Shared setup**.
-6. The default model.
+For normal tasks, Atelier checks these sources in order and uses the first eligible model:
 
-A step whose model is switched off, offline, or cannot read the images
-attached to the request is skipped. A writer set to **Always** is never
-skipped: Atelier still tries it while it is offline, and the request fails
-when it is switched off or cannot read the images.
+1. A prompt writer set to Always for the target image model.
+2. A model ID named directly on the API request (supported only by the character Brainstorm API; the web UI never sends one).
+3. The user's personal pick in Settings → Text models.
+4. A prompt writer set to "Unless someone picked their own" for the target image model.
+5. The feature assignment in Shared setup.
+6. The Default model.
 
-The **Caption writer**, which writes Ideogram's structured captions and MOSS
-layouts, follows
-its own rule. When it has an assignment in **Shared setup**, that model
-writes every caption and none of the steps above apply; like a writer set to
-**Always**, it is tried while offline and the request fails when it is
-switched off or cannot read the images. Without an assignment, captions
-follow the order above as Enhance would. People cannot pick their own model
-for it.
+If a candidate model is switched off, offline, or cannot accept attached reference images, Atelier skips to the next step, except for a writer set to Always: Atelier still tries it when offline, and fails the request if it is switched off or cannot read attached images.
 
-The step that wins brings its effort. When it has none, as with a writer set
-to **Always** without an effort, the person's own effort applies if their
-pick is that same model. Otherwise the model's default effort applies.
+Caption writer (used for Ideogram 4.6 structured captions and MOSS layouts) is admin-only and has one extra rule: when assigned in Shared setup, it acts like an Always lock (tried while offline; fails if switched off or missing image input) and ignores personal picks. When left unassigned (`Same as Enhance`), captions follow the normal order above as Enhance does.
 
-Before you remove a model or provider, Atelier tells you what depends on it,
-including how many people picked it. Those uses fall back to the next model
-in line.
+The winning step brings its reasoning effort. If it has none (for example, an Always prompt writer with no effort set), the user's own effort applies when their personal pick is that exact same model, except for an assigned Caption writer, which ignores personal picks and falls back straight to the model's default effort.
 
-## Keeping it healthy
+Before deleting a model or provider, Atelier lists every assignment and tells you how many users picked it. Deleting a model makes affected features fall back to the next step in line.
 
-- **Status labels.** Each model shows **available**, **offline** or
-  **unknown**. Atelier rechecks every minute, and **Check again** in the
-  provider's header rechecks now. Offline models are skipped automatically,
-  except a locked prompt writer, which Atelier still tries.
-- **Changing a key.** Open the provider with the pencil next to its name,
-  then use **Replace key**.
-- **New models.** Click **Add models** in a provider's header, then test and
-  enable them.
+## Ongoing maintenance
+
+Newly added providers briefly show `checking…` (up to 10 seconds), then each model shows `available`, `offline`, or `unknown`. Atelier rechecks provider lists every minute. Whenever any model under a provider is not `available`, a **Check again** button appears in the provider header for an immediate recheck. Offline models are skipped automatically except for locked prompt writers and an assigned Caption writer.
+
+To rotate an API key, click the pencil icon next to the provider name and use **Replace key**. To add more models later, click **Add models** in the provider header, then test and save the new rows.
 
 ## Server settings outside the app
 
-These are set in the environment file and take effect after an API restart.
-The admin panel cannot change them.
+These live in the server's `.env` file and require an API restart (or container recreate in Docker). They cannot be edited in the admin panel.
 
-| Setting | Purpose | Details |
+| Variable | Purpose | Details |
 |---|---|---|
-| `TEXT_PROVIDER_ADMINS` | Who sees **Text models for everyone** in Settings | [Above](#1-make-yourself-an-admin) |
-| `PROMPT_LIBRARY_USERS` | Who gets the Prompt Library, including templates, AI fill, Brainstorm and personal model picks | [Deployment](deployment.md#3-configure-the-environment) |
-| `LOCAL_MODELS_USERS` | Who may use local ComfyUI image and video models | [Deployment](deployment.md#3-configure-the-environment) |
-| `EPHEMERA_USERS` | Who may turn images into Ephemera character cards | [Deployment](deployment.md#ephemera-character-cards-optional) |
-| `BYOK_ENCRYPTION_KEY` | Encrypts stored provider keys and personal Google keys | [Deployment](deployment.md#3-configure-the-environment) |
-| `OPENROUTER_API_KEY` | Required for GPT Image and for screened text models | [Providers](providers.md#gpt-only-input-moderation) |
-| `CLIPROXY_BASE_URL`, `CLIPROXY_TOKEN` | GPT Image upstream | [Getting started](getting-started.md#connect-a-real-model) |
-| `COMFYUI_*` | Local model worker connection | [Local models](local-models.md) |
+| `TEXT_PROVIDER_ADMINS` | Who sees Text models for everyone in Settings | [Above](#1-make-yourself-an-admin) |
+| `PROMPT_LIBRARY_USERS` | Who sees Prompt Library (templates, lists, dimensions, AI fill, Brainstorm, draft helpers). Does not restrict Settings → Text models for Composer and Stories | [Deployment](deployment.md#3-configure-the-environment) |
+| `LOCAL_MODELS_USERS` | Who can see and use local ComfyUI image and video models | [Deployment](deployment.md#3-configure-the-environment) |
+| `EPHEMERA_USERS` | Who sees the Ephemera character-card action on images | [Deployment](deployment.md#ephemera-character-cards-optional) |
+| `BYOK_ENCRYPTION_KEY` | Encrypts saved text-provider API keys and personal Gemini keys | [Deployment](deployment.md#3-configure-the-environment) |
+| `OPENROUTER_API_KEY` | Required for GPT Image and for text models with Screen requests first enabled | [Providers](providers.md#gpt-only-input-moderation) |
+| `CLIPROXY_BASE_URL`, `CLIPROXY_TOKEN` | GPT Image upstream connection | [Getting started](getting-started.md#gpt-image) |
+| `COMFYUI_*` | Local ComfyUI worker connection and custom model directory | [Local models](local-models.md) |
 
-Every list above takes comma-separated usernames, is case-sensitive and
-defaults to nobody. The lists are independent: being a text-model admin
-grants nothing else.
+Every username allowlist is comma-separated, case-sensitive, and defaults to empty (nobody). The lists are independent: being a text-model admin does not grant Prompt Library or local model access.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| No **Text models for everyone** in Settings | Add your exact username to `TEXT_PROVIDER_ADMINS` and restart the API |
-| "Could not reach the server" | Check the address and port. Under Docker, replace `localhost` |
-| "The server refused the key (401)" | Check the key's access and credit, then **Replace key** |
-| Text actions say "No text model is set up" | Set a **Default model** in **Shared setup** and make sure it and its provider are switched on |
+| Text models for everyone is missing in Settings | Add your exact signed-in username to `TEXT_PROVIDER_ADMINS` and restart the API. |
+| `"Could not reach the server"` | Check the URL and port. Under Docker, replace `localhost` with `host.docker.internal` or the host LAN IP. |
+| `"The server refused the key (401)"` | Verify key access and credits, then use Replace key in Edit provider. |
+| Text actions say `"No text model is set up"` | Set a Default model in Shared setup and make sure that model's switch is turned on in Providers. |
 
-The full table is in [Connect a text model](connect-a-text-model.md#troubleshooting).
+See the full troubleshooting table in [Connect a text model](connect-a-text-model.md#troubleshooting).

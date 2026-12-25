@@ -1,370 +1,198 @@
 # Connect a text model
 
-Atelier uses a text model (an LLM) for every feature that writes words
-instead of pixels. That covers **Enhance**, `{{ai-fill: …}}` blanks,
-**Brainstorm**, story planning, the motion writer for video,
-the automatic expansion of short MiniMax H3 Image and MOSS
-prompts (it uses the **Enhance** model, not a task of its own), the caption
-writer that turns prompts into the structured captions Ideogram is trained on
-and into MOSS layouts,
-and the AI helpers in the Prompt Library. Image generation works
-without one. Until an admin connects a text model and sets a default, most of
-those features fail with "No text model is set up".
-MiniMax H3 Image and MOSS expansion and automatic motion rewriting keep the
-original text instead.
+Atelier uses a text model (an LLM) for every feature that writes text: Enhance, `{{ai-fill: …}}`, Brainstorm, Tell Story planning, the video motion writer, automatic expansion of short MiniMax H3 Image and MOSS prompts (uses the Enhance route), Caption writer for Ideogram 4.6 structured captions and MOSS layouts, and Prompt Library draft helpers.
 
-This guide connects one, step by step. It assumes Atelier already runs, either
-locally from [Getting started](getting-started.md) or on a server from
-[Deployment](deployment.md).
+Image generation works without a text model. Before any text model is connected, clicking interactive text buttons opens a short dialog (`"<Action> needs a text model."`); if models exist but no default or personal pick applies, requests return `"No text model is set up"`. Automatic background rewrites (MiniMax H3 Image and MOSS expansion, MOSS automatic layout, Ideogram 4.6 automatic captioning, and video motion rewriting) fall back to the original prompt text.
+
+This guide assumes Atelier is already running from [Getting started](getting-started.md) or [Deployment](deployment.md).
 
 ## Providers and models
 
-A **provider** is a server that answers text requests at one address, such as
-Ollama on your own computer, OpenAI or OpenRouter, with an API key if that
-server needs one. A **model** is one model on that provider, such as
-`llama3.2` on Ollama, and you can add as many models from as many providers as
-you like.
+A provider is a server endpoint (Ollama on your computer, OpenAI, Anthropic, or OpenRouter) plus optional credentials. A model is a specific model ID on that provider, such as `llama3.2` on Ollama. You can add as many providers and models as you like.
 
-Atelier speaks two protocols. **OpenAI-compatible** covers OpenAI, OpenRouter,
-Groq, Google Gemini's compatible endpoint, Ollama, LM Studio, vLLM and most
-proxies. **Anthropic** covers Claude models through Anthropic's API.
+Atelier speaks two protocols: OpenAI-compatible (OpenAI, OpenRouter, Groq, Google Gemini's OpenAI-compatible endpoint, Ollama, LM Studio, vLLM, and most proxies) and Anthropic (Claude models via Anthropic's API).
 
 ## Before you start
 
-Add these lines to the API's environment file (`api/.env` for a local install,
-`infra/docker/.env` for Docker), then restart the API.
+Check these environment variables in `api/.env` (local) or `infra/docker/.env` (Docker), then restart the API:
 
-1. Name who may manage text models. Use the exact signed-in usernames,
-   separated by commas. Everyone else can choose their own models once
-   you connect one, and the admin routes answer "not found" to them.
+1. Grant admin access to the exact signed-in usernames that should manage text providers (comma-separated, case-sensitive). Once models are added, every user can still choose their own model under Settings → Text models; admin endpoints return 404 to non-admins. (`bun run dev` already sets this to `alice` locally.)
 
    ```dotenv
    TEXT_PROVIDER_ADMINS=alice
    ```
 
-2. If any provider needs an API key, the server must be able to encrypt it.
-   Generate a master key once with `openssl rand -hex 32` and set it:
+2. Set an encryption key if any provider uses an API key (production already requires this):
 
-   ```dotenv
-   BYOK_ENCRYPTION_KEY=<64 hex characters from openssl rand -hex 32>
+   ```sh
+   openssl rand -hex 32
    ```
 
-   Production installs already require this key. On a local install without
-   it, keyless providers such as Ollama and LM Studio still work. Saving a
-   provider with a key fails, and the **API key** field is then disabled with
-   an explanation. Keep the key
-   safe. If it changes, saved provider keys can no longer be read.
+   ```dotenv
+   BYOK_ENCRYPTION_KEY=<64-character hex output>
+   ```
 
-3. Only if you plan to use **Screen requests first** (see
-   [below](#screen-requests-first)), add an OpenRouter key:
+   Keyless local servers like Ollama and LM Studio work without this key. Without it, the API key field in the provider dialog is disabled with an explanation. Back this key up: changing it makes stored keys unreadable.
+
+3. Optionally add `OPENROUTER_API_KEY` only if you plan to turn on Screen requests first ([details below](#screen-requests-first)):
 
    ```dotenv
    OPENROUTER_API_KEY=<your OpenRouter key>
    ```
 
-After the restart, sign in as one of the admins, click **Settings** near the
-bottom of the sidebar and choose **Providers**. The
-[Admin guide](admin-guide.md#2-open-the-admin-panel) shows where with a
-screenshot. With nothing connected yet the section shows "No text model yet"
-and an **Add provider** button.
+After restarting, sign in as an admin and open Settings → Providers (see the screenshot in the [Admin guide](admin-guide.md#2-open-the-admin-panel)). An empty setup shows "No text model yet" and an **Add provider** button.
 
 ## Connect a local model
 
-The **Base URL** starts empty until you choose a preset or enter an address.
-**Save provider** explains when a connection test is required. A passing test
-applies only to the address, credentials and Advanced settings it tested;
-changing those settings requires another test before saving.
+Local models have no per-request API cost and keep prompts on your own hardware, though smaller models produce simpler rewrites.
 
-Local models cost nothing per request and keep your prompts on your own
-hardware. They need a computer that can run the model, and smaller models
-write weaker prompts.
+In the Add provider form, Base URL starts blank until you pick a preset or type an address. **Save provider** stays disabled until **Test connection** passes for the current URL, credentials, and Advanced settings (changing any of them requires testing again).
 
 ### Ollama
 
-1. Install [Ollama](https://ollama.com), then download a model in a terminal,
-   for example `ollama pull llama3.2`. Any model you have pulled works, and
-   the name here is only an example.
-2. In Atelier, open **Settings → Providers** and click **Add provider**.
-3. Under **Preset**, choose **Ollama**. Atelier fills in the name `Ollama` and
-   the **Base URL** `http://localhost:11434/v1`.
-4. Leave **API key** empty. Ollama does not need one unless you set one up.
-5. If Atelier runs in Docker, change the Base URL first. See
-   [When Atelier runs in Docker](#when-atelier-runs-in-docker).
-6. Click **Test connection**. A working server answers "Connection works." and
-   says how many models it listed.
-7. Click **Save provider**. It stays disabled until the connection test
-   passes. The **Add models from Ollama** dialog opens next, so continue with
-   [Add models](#add-models).
+1. Install [Ollama](https://ollama.com) and pull a model, for example `ollama pull llama3.2`.
+2. In Atelier, open Settings → Providers and click **Add provider**.
+3. Pick the Ollama preset. Atelier fills in the name `Ollama` and Base URL `http://localhost:11434/v1`.
+4. Leave API key blank unless you configured authentication on Ollama.
+5. If Atelier runs in Docker, update the Base URL first ([see below](#when-atelier-runs-in-docker)).
+6. Click **Test connection**. A working server reports `"Connection works."` and the number of listed models.
+7. Click **Save provider**. The "Add models from Ollama" dialog opens right away; continue with [Add models](#add-models).
 
 ### LM Studio
 
-1. Install [LM Studio](https://lmstudio.ai), download a model and start its
-   local server from the Developer tab. The server listens on port 1234 by
-   default.
-2. In **Settings → Providers**, click **Add provider** and choose the **LM Studio**
-   preset. The Base URL becomes `http://localhost:1234/v1`.
-3. Leave **API key** empty, adjust the address for Docker if needed, then click
-   **Test connection** and **Save provider**.
-4. Pick models in the dialog that follows.
+1. Install [LM Studio](https://lmstudio.ai), download a model, and start its local server from the Developer tab (default port `1234`).
+2. In Settings → Providers, click **Add provider** and select LM Studio (Base URL `http://localhost:1234/v1`).
+3. Leave API key blank, adjust the URL for Docker if needed, click **Test connection**, then **Save provider**.
+4. Select your models in the dialog that follows.
 
 ### When Atelier runs in Docker
 
-Inside the Atelier container, `localhost` means the container itself, not your
-computer. A Base URL of `http://localhost:11434/v1` therefore fails with a
-"Could not reach the server" message even while Ollama runs fine on the host.
-Use an address the container can reach instead:
+Inside a Docker container, `localhost` refers to the container itself, not your host computer. Pointing a containerized Atelier at `http://localhost:11434/v1` fails with `"Could not reach the server"`. Use an address the container can reach instead:
 
-- On Docker Desktop (macOS and Windows): `http://host.docker.internal:11434/v1`
-  for Ollama, `http://host.docker.internal:1234/v1` for LM Studio.
-- On Linux, or when the model runs on another machine, use that machine's LAN
-  address, such as `http://192.168.1.20:11434/v1`.
+- On Docker Desktop (macOS or Windows), use `http://host.docker.internal:11434/v1` for Ollama or `http://host.docker.internal:1234/v1` for LM Studio.
+- On Linux, or when the model runs on another machine, use that machine's LAN IP such as `http://192.168.1.20:11434/v1`.
 
-The model server must also accept connections from outside its own machine.
-Ollama listens only on `127.0.0.1` unless you start it with
-`OLLAMA_HOST=0.0.0.0`. In LM Studio, turn on serving on the local network in
-the server settings. Keep these servers off the public internet, because
-neither asks for a key by default.
+Make sure the model server listens beyond loopback: start Ollama with `OLLAMA_HOST=0.0.0.0`, or enable local-network serving in LM Studio's server settings. Keep both off the public internet because neither requires a key by default.
 
-A local install started with `bun run dev:api` runs outside Docker, so the
-preset's `localhost` address works there unchanged.
+When running locally with `bun run dev` (outside Docker), the `localhost` preset URLs work directly.
 
 ## Connect a cloud provider
 
-Cloud providers need an API key and charge per request. Set
-`BYOK_ENCRYPTION_KEY` first (see [Before you start](#before-you-start)). Atelier
-encrypts the key, never sends it to the browser, and shows only its last four
-characters afterwards.
+Cloud providers require an API key and bill per request. Set `BYOK_ENCRYPTION_KEY` first ([Before you start](#before-you-start)). Atelier encrypts the key in SQLite, never sends it back to the browser, and displays only the last four characters of an HMAC fingerprint (`••••xxxx`) to help tell keys apart.
 
-A saved key stays with the address it was entered for. To move a provider with
-a saved key to a different scheme, host or port in **Edit provider**, enter the
-key again in the same save, or remove the key first. Changing only the path on
-the same host keeps the key. A provider whose key comes from the server
-environment cannot move to another host at all: add a new provider for the new
-address instead.
+A saved key is tied to its host. If you change a provider's scheme, host, or port in Edit provider, enter the key again in the same save (or remove the key first). Changing only the path on the same host keeps the saved key. A provider whose key comes from the server environment cannot move to another host; add a new provider instead.
 
 ### OpenRouter
 
-OpenRouter sells access to models from many companies with one key, and its
-model list says which models accept images.
+OpenRouter gives access to models from many providers under one key and advertises capabilities such as image input in its model list.
 
-1. Create a key at [openrouter.ai](https://openrouter.ai) under **Keys**.
-2. Click **Add provider** and choose the **OpenRouter** preset. The Base URL
-   becomes `https://openrouter.ai/api/v1`.
-3. Paste the key into **API key**. **Show** reveals it while you check it.
+1. Create an API key at [openrouter.ai](https://openrouter.ai) under Keys.
+2. Click **Add provider** and choose OpenRouter (`https://openrouter.ai/api/v1`).
+3. Paste your key into API key (click Show to double-check it).
 4. Click **Test connection**, then **Save provider**.
-5. In **Add models from OpenRouter**, type part of a name into the search box
-   and tick the models you want. Hints such as "image input, JSON,
-   reasoning" come from OpenRouter's list.
+5. Search the model list in "Add models from OpenRouter" and tick the models you want. Hints (`image input, JSON, reasoning`) come from OpenRouter's metadata.
 
 ### OpenAI
 
-1. Create a key at [platform.openai.com](https://platform.openai.com).
-2. Click **Add provider**, choose the **OpenAI** preset (Base URL
-   `https://api.openai.com/v1`) and paste the key.
-3. Click **Test connection**, then **Save provider**, and tick the models you
-   want, for example `<your-model-id>` from your OpenAI account's model list.
+1. Create an API key at [platform.openai.com](https://platform.openai.com).
+2. Click **Add provider**, choose OpenAI (`https://api.openai.com/v1`), and paste the key.
+3. Click **Test connection**, then **Save provider**, and tick the models you want from your account's list.
 
 ### Anthropic
 
-1. Create a key at [console.anthropic.com](https://console.anthropic.com).
-2. Click **Add provider** and choose the **Anthropic** preset. The Base URL
-   becomes `https://api.anthropic.com/v1` and the protocol is set to
-   Anthropic for you.
-3. Paste the key, click **Test connection**, then **Save provider**, and tick
-   the Claude models you want.
+1. Create an API key at [console.anthropic.com](https://console.anthropic.com).
+2. Click **Add provider** and choose Anthropic (`https://api.anthropic.com/v1`, protocol set to Anthropic automatically).
+3. Paste your key, click **Test connection**, then **Save provider**, and tick the Claude models you want.
 
 ### Other servers
 
-The **Groq** and **Google Gemini (OpenAI-compatible)** presets work the same
-way. For anything else, choose **Custom OpenAI-compatible** or **Custom
-Anthropic-compatible** and enter the server's address, including any path such
-as `/v1`. The address must start with `http://` or `https://` and must not
-carry a username, password, `?query` or `#fragment`. Local network addresses
-are allowed.
+The Groq and Google Gemini (OpenAI-compatible) presets work the same way. For anything else (including vLLM or a chat-capable CLIProxyAPI), pick Custom OpenAI-compatible or Custom Anthropic-compatible and enter the full base URL including any path such as `/v1`. The URL must start with `http://` or `https://` and must not include embedded credentials, `?query`, or `#fragment`. Local network addresses are allowed.
 
-Two settings under **Advanced** in the provider form matter for unusual
-servers:
+Expand **Advanced** in the provider form for five optional settings:
 
-- **Output limit field**: OpenAI uses `max_completion_tokens`. Most local and
-  older servers expect `max_tokens`. The presets pick the right one.
-- **Check the model list**: Atelier reads the server's model list to test the
-  connection and to show which models are online. Turn it off for a server
-  that has no list. **Model to test with** then appears, and the connection
-  test sends one short request to that model instead.
+| Setting | What it does |
+|---|---|
+| Protocol | Switches between OpenAI-compatible and Anthropic. |
+| Output limit field | OpenAI-compatible only. OpenAI expects `max_completion_tokens`; most local and older servers expect `max_tokens`. Presets pick the right default. |
+| Check the model list | Queries the server's `/models` endpoint to test connectivity and track status. Uncheck for servers with no model list; "Model to test with" then appears so the connection test sends one short probe to that model instead. |
+| Requests at once | Optional integer (`1–64`) capping concurrent requests to this server (useful for local GPUs) while prioritizing short prompt rewrites ahead of bulk jobs. |
+| Unloads after idle seconds | Optional integer (`30–86400`) telling Atelier when a local server unloads idle models so it can send a quiet warm-up ping while someone writes a prompt. |
 
-If the test reports that the server has no model list, **Save anyway** appears.
-Save the provider and type the model ids yourself.
+If Test connection reports that a server has no model list, **Save anyway** appears so you can save the provider and enter model IDs manually.
 
 ## Add models
 
-**Add models** opens right after you save a provider. For an existing
-provider, click **Add models** in its section's header.
+The Add models dialog opens right after you save a provider. For an existing provider, click **Add models** in its section header. You can search the provider's list, tick the models you want, and click **Add N models** (already-added models show `Added`), or type an exact model ID into "Not listed? Enter a model id" and click **Add**.
 
-- **From the list.** Atelier loads the provider's model list. Search it, tick
-  the models you want and click **Add N models**. Models you already added show
-  as "Added".
-- **By hand.** If a model is missing from the list, or the provider has no
-  list, type its exact id into **Not listed? Enter a model id** and click
-  **Add**. The id must match what the provider expects, character for
-  character.
-
-Each new model appears in the provider's section with its display name, its
-id, small icons for image input, JSON output and reasoning, and a status:
-
-- **available**: the provider lists the model right now.
-- **offline**: the provider answered but did not list this model. Atelier
-  skips offline models and uses the next one in line.
-- **unknown**: Atelier has not been able to check yet, or the provider's
-  list is turned off. Unknown models are still used.
-
-Atelier rechecks each provider's list every minute. While any model in a
-provider is not **available**, **Check again** in the provider's header asks
-straight away. The switch at the end of each row turns a model on or off
-without deleting it.
+Each row shows the model's display name, ID, icons for image input / JSON output / reasoning, an on/off toggle, and its status (`checking…` briefly for up to 10 seconds after adding a provider, then `available`, `offline`, or `unknown`). Atelier skips `offline` models automatically (except locked prompt writers and an assigned Caption writer) and continues using `unknown` models. Lists refresh every minute; whenever any model under a provider is not `available`, **Check again** appears in the provider header for an immediate recheck.
 
 ## Test a model
 
-Imported models start with capabilities guessed from the provider's list, and
-models typed by hand start with plain defaults. A model that has never been
-tested shows **Untested** on its row. Testing confirms what it can actually do.
+Imported models start with capabilities inferred from the provider's list; manually entered models start with plain defaults. Any untested model displays **Untested** on its row. Testing confirms what the model actually supports:
 
-1. Click **Untested**, or open the row's **More** menu (the three dots) and
-   choose **Test**. The **Edit model** dialog opens and the test starts.
-   Inside the dialog, the button is **Test model**.
-2. Wait for the four checks. Each one can take up to 20 seconds.
-3. Read the results, then click **Apply findings** and **Save**.
+1. Click **Untested** (or open the row's More menu and click Test). Edit model opens and starts the test automatically; inside the dialog, the button is **Test model**.
+2. Wait for the four checks (up to 20 seconds each).
+3. Review the findings, click **Apply findings**, then click **Save**.
 
-| Check | What Atelier sends | What the result means |
+| Check | What Atelier sends | What it verifies |
 |---|---|---|
-| Plain reply | "Reply with exactly: OK" | The model answers at all. If this fails, the other three are skipped. |
-| JSON output | A request for one small JSON object, first with a strict schema, then plain JSON mode | Which JSON mode the model honours. Prompt Library helpers need structured answers. "The server refused both JSON modes" turns JSON output off. |
-| Image input | A tiny test picture | Whether the model can read reference images. A refusal turns **Image input** off. |
-| Reasoning | Reasoning effort `low`, then `high` | Whether people can choose a reasoning effort for this model. A refusal turns the levels off. |
+| Plain reply | `"Reply with exactly: OK"` | Basic reachability. If this fails, the other checks are skipped. |
+| JSON output | A small JSON object request (strict schema first, then plain JSON mode) | Structured output support needed by Prompt Library helpers. Refusal turns JSON output off. |
+| Image input | A tiny test image | Vision support for Enhance and motion prompts with reference pictures. Refusal turns Image input off. |
+| Reasoning | Reasoning effort `low`, then `high` | Whether reasoning effort choices work. Refusal clears reasoning levels. |
 
-"Confirmed by the test" lists what the test proved. "Reported by the provider"
-lists extra claims from the provider's list that the test did not exercise,
-such as more reasoning levels. They start unticked, so tick the ones you trust.
-**Apply findings** never overwrites a field you changed yourself in the
-dialog, and nothing is stored until you click **Save**. A model whose test
-passed shows "Last tested" with the time.
+"Confirmed by the test" lists verified capabilities. "Reported by the provider" lists extra claims from provider metadata (such as additional reasoning levels) and starts unticked so you decide what to trust. Apply findings never overwrites fields you already changed in the dialog, and nothing saves until you click Save. Tested models show a `Last tested` timestamp.
 
-A test only proves the model handled one tiny request. Try **Enhance** on a
-real prompt afterwards to judge the writing.
+Because the probe only checks tiny test calls, run Enhance on a real prompt afterwards to check output quality.
 
 ### Other model settings
 
-The **Edit model** dialog also holds **Display name**, **Max images** (a cap
-on reference images per request), **JSON output**, **Reasoning levels** and
-**Default effort**. Under **Advanced**:
+Edit model also shows the read-only Model id and lets you edit Display name, Image input (which enables Max images, the per-request reference image cap), JSON output, Reasoning levels, and Default effort (when no reasoning levels are checked, this changes to Fixed effort so you can send a fixed level or `Not sent`).
 
-- **Temperature**, **Top P**, **Presence penalty** and **Fixed output
-  tokens**: leave them empty to use the provider's defaults. Fixed output
-  tokens replaces every task's own output budget. Anthropic has no presence
-  penalty, so that value is never sent to an Anthropic provider.
-- **Temperature (reasoning)**, **Top P (reasoning)** and **Presence penalty
-  (reasoning)**: replace the value above on calls that reason, which are
-  calls whose effort is set and not "none". Leave one empty to keep the value
-  above for those calls too.
-- **Slow model**: waits longer and accepts larger replies, for models that
-  think for minutes.
-- **Prompt style**: **Standard** suits most models. **Kimi-tuned** is a
-  variant of the AI fill instructions written for Kimi models.
-- **Screen requests first**: see [below](#screen-requests-first).
+Under **Advanced**, you can optionally override Temperature, Top P, Presence penalty (ignored for Anthropic providers), and Fixed output tokens, plus separate `(reasoning)` overrides for Temperature, Top P, and Presence penalty that apply whenever a call runs with reasoning effort other than `none`. Leaving a base sampling field blank keeps the provider's default; leaving a `(reasoning)` field blank inherits the base value above; leaving Fixed output tokens blank keeps each task's built-in output budget. You can also toggle Slow model (longer timeouts and larger reply caps for slow reasoning models), switch Prompt style between Standard and Kimi-tuned (an AI fill prompt variant for Kimi models), and configure [Screen requests first](#screen-requests-first).
 
 ## Choose which model writes what
 
-**Settings → Shared setup** decides which model each feature uses for
-everyone. Each model choice has an effort chip beside it for models
-with reasoning levels.
+Open Settings → Shared setup to configure text models for everyone. Every model dropdown has an effort chip beside it when that model offers reasoning levels.
 
-1. **Default model**, at the top of the **Features** panel: every feature
-   uses it unless one is assigned below. Set this first. One default is
-   enough to switch on every text feature.
-2. **Feature assignments**: give a single feature its own model. The
-   features are grouped under **Composer** (Enhance, Motion writer),
-   **Stories** (Story planner, Story segments) and **Prompt
-   Library** (AI fill, Brainstorm, Template drafts, List drafts, Dimension
-   inference, Dimension rescue) and **Prompt formatting** (Caption writer).
-   An unassigned feature shows the default model after a ↳; **Default model
-   (…)** in the menu clears an assignment.
+1. Pick a **Default model** at the top of Features first. Every unassigned feature uses it, so one choice switches on all text features at once.
+2. Optionally assign dedicated models to individual tasks under Composer (Enhance, Motion writer), Stories (Story planner, Story segments), Prompt Library (AI fill, Brainstorm, Template drafts, List drafts, Dimension inference, Dimension rescue), or Prompt formatting (Caption writer). Unassigned rows show the default after a `↳`; choose `Default model (…)` to clear an override.
 
-   The **Caption writer** is set here only; people cannot pick their own.
-   Assigned, it is a lock: it writes every Ideogram caption, in Enhance and in
-   the automatic conversion, whatever anyone picked, and if it is turned off
-   or cannot take an attached image the request fails instead of moving to
-   another model. Left unassigned, captions use the model Enhance would use,
-   and the row reads **Same as Enhance**, so leaving it empty is fine.
-3. **Prompt writers**, in the panel of that name: pick a model to write
-   every prompt for one image model. After you pick one, choose how firmly
-   it applies:
-   - **Always** (lock). This model writes every prompt for that image model,
-     and people's own picks do not apply. If it is turned off or cannot take
-     an attached image, the request fails instead of quietly moving to
-     another model.
-   - **Unless someone picked their own** (prefer). This model replaces the
-     feature assignment and the default for that image model, but a person's
-     own pick under **Text models** still wins.
+   Caption writer is admin-only and writes both Ideogram 4.6 structured captions and MOSS layouts. When assigned, it overrides everyone's picks and never falls back (if switched off or missing Image input when references are attached, requests fail). Left unassigned, it reads `Same as Enhance` and follows Enhance's route.
+3. Optionally assign a prompt writer for a specific image model under Prompt writers, then pick how firmly it applies: **Always** locks every prompt rewrite for that image model (overriding personal picks and never falling back), while **Unless someone picked their own** overrides shared assignments and the default while letting personal picks win.
 
-The [Admin guide](admin-guide.md#5-optional-fine-tuning) lists the full
-order Atelier follows for each request and which effort applies. If nothing
-qualifies, the feature reports "No text model is set up" or, when images are
-attached, "None of the available text models accepts images".
+See the [Admin guide](admin-guide.md#how-atelier-picks-a-model-for-a-request) for the full precedence and effort rules.
 
-## Let people pick their own model
+## Let users pick their own model
 
-Everyone can set their own model per feature in **Settings → Text models**.
-A feature left alone follows
-the shared setup and shows the model it inherits after a ↳; **Shared setup
-(…)** in its menu goes back to that. The Prompt Library features are listed
-only for people with Prompt Library access. A person can pick any model that
-is switched on and not offline, and for models with reasoning levels, a
-reasoning effort. Models without levels show "Fixed effort".
+Every user can set personal overrides per task in Settings → Text models (Prompt Library tasks appear only for users in `PROMPT_LIBRARY_USERS`). Unset rows follow the shared setup after a `↳`, and `Shared setup (…)` resets a row back to it. Users can pick any enabled model that is not offline, plus a reasoning effort if offered (models without levels show `Fixed effort`).
 
-The picked effort applies only while the picked model actually serves the
-feature. If a picked model goes offline, **Text models** says so and the
-feature uses the shared setup until it is back. Admins see how many people
-picked a model before they remove it.
+A picked effort applies only while that picked model serves the task. If a user's chosen model goes offline, Text models notes it and falls back to the shared setup until it recovers. Admins see how many users picked a model before deleting it.
 
 ## Screen requests first
 
-**Screen requests first** is a choice under **Advanced** in **Edit model**:
+Under Advanced in Edit model, Screen requests first has three choices: Off (no check), "Block nudity, minors and graphic violence" (blocks explicit nudity including adults, sexual content involving minors or anyone not clearly adult, and graphic violence), and "Block minors only" (checks only the age requirement; adult nudity and graphic violence pass).
 
-- **Off**: no check.
-- **Block nudity, minors and graphic violence**: blocks requests that ask for
-  explicit nudity (even of adults), sexual content involving minors or people
-  whose age is not clearly adult, and graphic violence.
-- **Block minors only**: asks only the age question. Explicit adult nudity and
-  graphic violence pass; sexual content whose people are not clearly
-  established as 18 or older is blocked.
+Screening sends only prompt text (never image pixels) to a classifier on OpenRouter, so it requires `OPENROUTER_API_KEY` on the server. GPT Image always runs the full check. Without `OPENROUTER_API_KEY`, screened models refuse requests and the provider shows a warning. See [Providers](providers.md#gpt-only-input-moderation).
 
-When it is on, Atelier checks the text of every request with this content
-screen before the request reaches that model. GPT Image always uses the full
-check. The check uses a classifier on OpenRouter, so it needs `OPENROUTER_API_KEY` on the
-server, and only the text is checked, never image pixels. Without the key,
-requests to a screened model are refused, and the provider shows a warning
-until the key is set. Details are in
-[Providers](providers.md#gpt-only-input-moderation).
-
-Turn it on for a provider whose terms forbid that content, so a refusal
-happens in Atelier rather than on your account. When Brainstorm retries on
-another model, it only picks one that screens at least as strictly. Leave the switch off for local models you control.
+Turn screening on for third-party providers whose terms forbid that content so refusals happen locally before hitting your upstream account. When Brainstorm retries on another model, it only picks one that screens at least as strictly. Leave it Off for local models you control.
 
 ## Troubleshooting
 
-| What you see | What to do |
+| Symptom | Fix |
 |---|---|
-| No **Providers** section in Settings | Add your exact signed-in username to `TEXT_PROVIDER_ADMINS` and restart the API. |
-| "Could not reach the server: …" (connection refused) | Check that the model server is running and that the Base URL, including the port, is right. Under Docker, replace `localhost` (see [When Atelier runs in Docker](#when-atelier-runs-in-docker)). |
-| "The server refused the key (401)" or "(403)" | Re-check the API key, then click **Replace key** under **Edit provider** (the pencil next to the provider's name). Check that the key has access and credit. |
-| "The server answered with a redirect. Enter the address it redirects to instead." | Atelier never follows redirects. Use the final address, often `https://` instead of `http://`, or with `/v1` added. |
-| "The server has no model list at this address (404/405)" | Check the address first. If it is right, turn off **Check the model list** under **Advanced**, enter a **Model to test with**, or use **Save anyway** and add model ids by hand. |
-| The model you want is not listed | Type its exact id into **Not listed? Enter a model id**. Some providers only list models your key may use. |
-| Keys cannot be stored (the **API key** field is disabled) | Set `BYOK_ENCRYPTION_KEY` and restart the API. |
-| "The server refused the image" during **Test model** | The model cannot read images. Atelier turns **Image input** off. Use another model for Enhance or the motion writer with reference images. |
-| "The server refused both JSON modes" | The model has no JSON mode. Atelier turns **JSON output** off and asks for JSON in the prompt instead, which works less reliably. Prefer a model that passed this check for the Prompt Library helpers. |
-| Requests to a model time out or replies are cut off | Turn on **Slow model** under **Advanced** for models that think for minutes, or choose a lower reasoning effort. |
-| "No text model is set up. An admin can add one in Settings, under Providers." (HTTP 409) | Set a **Default model** under **Shared setup**, and check that the model and its provider are switched on. |
-| "None of the available text models accepts images. Remove the reference images or ask an admin to enable image input on a model." (HTTP 409) | Remove the reference images, or connect a model that can read images, test it and make sure **Image input** is on. |
-| "The text model set for this image model is turned off or unavailable. Ask an admin to check Shared setup in Settings." (HTTP 409) | A locked prompt writer cannot serve. Turn the model back on, or change the writer to another model or to **No writer**. |
-| A screened model refuses every request | Set `OPENROUTER_API_KEY`, or set **Screen requests first** to **Off** for that model. |
-| A model shows **offline** | The provider answered without listing it. Check the id, or that the local server has the model loaded, then click **Check again**. |
+| No Providers section in Settings | Add your exact signed-in username to `TEXT_PROVIDER_ADMINS` and restart the API. |
+| `"Could not reach the server: …"` | Confirm the server is running and check the Base URL and port. Under Docker, replace `localhost` ([see above](#when-atelier-runs-in-docker)). |
+| `"The server refused the key (401)"` or `(403)` | Check key access and credits, then open Edit provider (pencil icon) and click Replace key. |
+| `"The server answered with a redirect. Enter the address it redirects to instead."` | Atelier does not follow redirects. Enter the final URL (often `https://` or with `/v1`). |
+| `"The server has no model list at this address (404/405)"` | Verify the URL first. If it is right, uncheck Check the model list under Advanced and set Model to test with, or click Save anyway and enter model IDs manually. |
+| Model is missing from the provider list | Enter its exact ID in "Not listed? Enter a model id". Some providers only list models your key can access. |
+| API key field is disabled | Set a 64-character hex `BYOK_ENCRYPTION_KEY` in `.env` and restart the API. |
+| `"The server refused the image"` during Test model | The model does not accept images. Atelier turns Image input off; pick a vision-capable model for Enhance or motion prompts with references. |
+| `"The server refused both JSON modes"` | Atelier turns JSON output off and asks for JSON in the prompt instead, which is less reliable. Use a model that passes this check for Prompt Library helpers. |
+| Requests time out or replies truncate | Enable Slow model under Advanced or select a lower reasoning effort. |
+| `"No text model is set up. An admin can add one in Settings, under Providers."` (HTTP 409) | Choose a Default model under Shared setup and make sure that model's toggle is switched on under Providers. |
+| `"None of the available text models accepts images…"` (HTTP 409) | Remove the reference images, or enable Image input on a verified vision model. |
+| `"The text model set for this image model is turned off or unavailable…"` (HTTP 409) | A locked prompt writer or assigned Caption writer is off or lacks Image input. Turn it back on, enable Image input if needed, pick another model, or clear it to No writer / Same as Enhance. |
+| A screened model refuses every request | Set `OPENROUTER_API_KEY`, or change Screen requests first to Off. |
+| A model shows `offline` | The provider answered without listing that ID. Check the ID (or load the model in your local server), then click Check again. |

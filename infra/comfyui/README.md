@@ -62,15 +62,16 @@ handshake before uploading inputs or submitting prompts.
 
 Stage this directory as `atelier-private-stage` directly inside the ComfyUI
 portable install root (written `<root>` below); the existing embedded Python and
-ComfyUI dependencies suffice. Run `test_store.py`, `test_supervisor.py` and
-`test_worker.py` with `python_embeded\python.exe -B`. The first two are portable
-(`test_store.py` also runs the `test_protocol.py` boundary checks; in a staged
-copy `test_supervisor.py` skips its one comparison against the API source, which
-only a repository checkout has beside it). The last uses
-the installed native media implementations and synthetic image/video/audio in memory.
-The root `bun run test` also runs the portable store/protocol and supervisor
-suites through `bun run test:comfyui`; local development and CI need Python 3.11+
-as `python3`. The native media suite remains a separate staging check.
+ComfyUI dependencies suffice. Run `test_store.py`, `test_supervisor.py`,
+`test_provision.py` and `test_worker.py` with `python_embeded\python.exe -B`.
+The first three are portable (`test_store.py` also runs the `test_protocol.py`
+boundary checks; in a staged copy `test_supervisor.py` skips its one comparison
+against the API source, which only a repository checkout has beside it).
+`test_worker.py` uses the installed native media implementations and synthetic
+image/video/audio in memory. The root `bun run test` also runs the portable
+store/protocol, supervisor and provisioning suites through `bun run test:comfyui`;
+local development and CI need Python 3.11+ as `python3`. The native media suite
+remains a separate staging check.
 
 Run `provision-private.py <address> [--port 7860]` from the stage directory to
 install the extension, supervisor and an account/SYSTEM-only credential
@@ -228,9 +229,12 @@ production privacy check fail closed; it must not restore legacy uploads.
 
 The supervisor reuses model loaders between jobs, unloads them after 10 idle
 minutes and recycles ComfyUI after 180 idle minutes. Only the restart releases
-core's retained last-prompt stack as well as cached tensors. Autotune disk caching is disabled. The supervisor uses `--cache-ram` with upstream's default RAM pressure
-thresholds, alongside the existing fast-disk, fp16 accumulation and attention
-settings.
+core's retained last-prompt stack as well as cached tensors. Autotune is left
+off (not enabled in `--fast`). The supervisor launches ComfyUI with
+`--cache-ram` (upstream's default RAM pressure thresholds),
+`--fast fp16_accumulation`, `--force-channels-last`, `--fast-disk` and
+`--preview-method none`; attention uses ComfyUI's default unless a graph sets
+`ModelAttentionBackend`.
 Upstream v0.45.0's [RAMPressureCache](https://github.com/Comfy-Org/ComfyUI/blob/v0.45.0/comfy_execution/caching.py#L523), the default caching mode, retains prior node outputs across jobs until pressure eviction, free or reset; lease payload expiry affects the separate Store and does not flush core node caches.
 Python file writes are denied after
 startup; native codecs use BytesIO. This Python audit hook is defense in depth,
@@ -327,13 +331,16 @@ claim that VRAM is still physically resident after idle unloading.
 Native workflow JSON can retain `SaveImageWebsocket` for portability. Private
 dispatch always replaces each such sink
 with `AtelierSaveImages`, preserving the `images` edge and setting `job_id` to
-the lease UUID. The socket-only sink is absent from the private allowlist and
-launcher whitelist. The worker rejects the memory sink without opt-in or with another
+the lease UUID. `SaveImageWebsocket` is a core node excluded from
+`atelier_private/allowed_nodes.json`, so direct submission is refused. The
+worker rejects the memory sink without opt-in or with another
 lease's UUID. It encodes PNGs entirely in memory, with no metadata or disk writes,
 in batches of one to four images, at most 32 million pixels and 50 MiB per PNG.
-Atelier applies its configured `maxResponseBytes` to status and downloads
-(`CLIPROXY_MAX_RESPONSE_BYTES`, default 50 MiB); Ephemera independently retains
-its 8 MiB client limit. The shared 512 MiB payload budget below is unchanged.
+Atelier bounds `GET /atelier/v1/jobs/{uuid}` status reads to 16 KiB, and applies
+`CLIPROXY_MAX_RESPONSE_BYTES` (default 50 MiB) to image downloads and
+`LOCAL_VIDEO_MAX_RESPONSE_BYTES` (default 200 MiB) to video downloads; Ephemera
+independently retains its 8 MiB client limit. The shared 512 MiB payload budget
+below is unchanged.
 Batch commits are atomic and retain image order. Input slots remain separate.
 
 Status returns only `{state, outputs}`. State is `leased`, `queued`, `running`,
@@ -446,8 +453,13 @@ unchanged overall generation deadline. It never replays an ambiguous accepted
 lease POST or `/prompt`. Queue waiting does not grant a fresh render budget or
 extend request/retention lifetimes.
 
-Atelier polls status every second independently of WebSocket activity, with at
-most three reconnects using the same client/job IDs and no prompt resubmission.
+Atelier polls status every second while the WebSocket is closed or during the
+first 30 seconds of a running job, then slows to every five seconds while the
+WebSocket stays open (speeding back up to one second if the socket closes).
+WebSocket recovery allows up to three consecutive failed reconnect attempts
+(with backoff starting at 250 ms, resetting to zero once a reopened socket
+delivers a message), reusing the same client/job IDs with no prompt
+resubmission.
 Three consecutive transient status failures terminate recovery, with four seconds
 per status read; a successful read resets the failure counter.
 Terminal socket events trigger immediate authoritative status reconciliation,

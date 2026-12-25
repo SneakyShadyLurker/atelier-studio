@@ -50,34 +50,51 @@
    so the feed's --tile-cap width and centring do not apply. */
 .tile {
   composes: shell from '../tile/shell.module.css';
-  width: auto;
-  margin-inline: 0;
-  box-shadow: var(--shadow-1);
   cursor: zoom-in;
   animation: none;
 }
 
+/* What the shell sets is taken back one step more specifically, so it never
+   depends on which stylesheet loads last. */
+.virtualRow > .tile {
+  width: auto;
+  margin-inline: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  contain: layout style;
+}
+
+/* The picture is the object here too; its words sit on the ground below. */
 .media {
   position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-tile);
+  background: var(--bg-sunk);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--picture-light) 30%, transparent),
+    0 18px 38px -20px color-mix(in oklab, var(--picture-light) 72%, transparent);
+  transition: transform var(--dur-transform) var(--ease-out), box-shadow var(--dur-settle) var(--ease-out);
 }
 
 @media (hover: hover) {
-  .tile:hover {
-    border-color: var(--line-2);
-    box-shadow: var(--shadow-2);
+  .tile:hover .media {
+    box-shadow: 0 30px 56px -22px var(--picture-light);
     transform: translateY(-2px);
+  }
+
+  .tile:hover .frame > :is(img, video) {
+    scale: var(--m-zoom);
   }
 }
 
 .frame:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-  border-radius: var(--radius-tile);
+  outline: none;
 }
 
-.tile:has(.frame:focus-visible) {
-  border-color: var(--line-2);
-  box-shadow: var(--shadow-2);
+/* The media clips its contents, so the ring is drawn on the media itself. */
+.media:has(.frame:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
 .frame {
@@ -99,7 +116,7 @@
   object-fit: cover;
   display: block;
   opacity: 0;
-  transition: opacity var(--dur-hover) var(--ease-out);
+  transition: opacity var(--dur-overlay) var(--ease-out), scale var(--dur-reveal) var(--ease-view);
 }
 
 .frame img.imageLoaded {
@@ -109,7 +126,7 @@
 .skeleton {
   position: absolute;
   inset: 0;
-  background: linear-gradient(110deg, var(--bg-sunk) 25%, var(--bg-elev) 45%, var(--bg-sunk) 65%);
+  background: var(--bg-sunk);
   transition: opacity var(--dur-hover) var(--ease-out);
 }
 
@@ -148,7 +165,7 @@
 .identity {
   display: grid;
   gap: 5px;
-  padding: 10px 12px 11px;
+  padding: 10px 2px 14px;
   cursor: default;
 }
 
@@ -156,7 +173,7 @@
   overflow: hidden;
   color: var(--ink);
   font-size: var(--text-sm);
-  font-weight: 600;
+  font-weight: 550;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -225,7 +242,7 @@
     filter: none;
   }
 
-  .tile:hover {
+  .tile:hover .media {
     transform: none;
   }
 }

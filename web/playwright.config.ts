@@ -47,9 +47,9 @@ export default defineConfig({
     // transition implementation, so it runs on WebKit too.
     { name: 'webkit-motion', use: { ...devices['Desktop Safari'] }, testMatch: '**/motion.spec.ts' },
     { name: 'webkit-composer', use: { ...devices['Desktop Safari'] }, testMatch: ['**/composer-typing.spec.ts', '**/phone-reload.spec.ts'] },
-    // The plate's etching paints through CSS `mask` / `-webkit-mask`, which
+    // Grain is canvas drawing, stepped masks and registered properties, which
     // each engine resolves itself.
-    { name: 'webkit-plate', use: { ...devices['Desktop Safari'] }, testMatch: '**/plate.spec.ts' },
+    { name: 'webkit-grain', use: { ...devices['Desktop Safari'] }, testMatch: ['**/grain.spec.ts', '**/tile-actions.spec.ts'] },
     // The template and list reviews' marks (box-decoration-break),
     // scrollIntoView and focus hand-off are resolved per engine.
     { name: 'webkit-rework', use: { ...devices['Desktop Safari'] }, testMatch: ['**/template-rework-review.spec.ts', '**/list-draft-review.spec.ts'] },

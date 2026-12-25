@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { CSSProperties } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { findTileInCache } from '../../../hooks/historyCache';
 import { liveActiveScopeKey } from '../../../hooks/scopedHistoryMutation';
 import { useAtelierStore, type TileProgress, type TileProgressSteps } from '../../../store/atelier';
 import { useNowTick } from '../../../hooks/useNowTick';
 import { useCachedMedia } from '../../../hooks/useCachedMedia';
 import { formatClock } from '../../../lib/clock';
+import { grainPhase } from '../../../lib/grainPhase';
 import { I2V_ESTIMATED_RENDER_MS } from '../../../lib/i2v';
 import { describeEta, formatEta, isFinishing, remainingMs, stepDurationMs } from '../../../lib/stepEta';
 import { Meta } from '../../Meta';
@@ -109,10 +110,11 @@ function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = fals
   const clearTileProgress = useAtelierStore((state) => state.clearTileProgress);
   const progress = useAtelierStore((state) => state.tileProgress[tileId]);
   const queryClient = useQueryClient();
+  const [phase] = useState(grainPhase);
 
   // Unmount-time preview sweep, GUARDED: virtualized Canvas rows unmount when
   // scrolled out of the window, and dropping a still-loading tile's partial
-  // frame would show the bare plate until the next partial event when
+  // frame would show bare grain until the next partial event when
   // it scrolls back. Only clear when the cache says the tile is definitively
   // not loading anymore (or gone) — the stream-owned sweeps (useGenerate's
   // finally, terminal events, delete/cancel paths) remain the primary owners.
@@ -126,7 +128,7 @@ function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = fals
   const pass = preview !== undefined ? Math.min(previewIndex ?? 0, 5) : undefined;
   // A live partial preview (cloud image gen) wins; otherwise, for a video
   // render, veil the uploaded source still so the user watches the frame being
-  // animated through the multi-minute wait instead of the bare plate.
+  // animated through the multi-minute wait instead of bare grain.
   // The source still is an authenticated no-store thumbnail: read it through
   // the session media cache so a virtualized remount does not download again.
   const sourceStill = useCachedMedia(isVideo ? sourceStillUrl : undefined);
@@ -146,7 +148,10 @@ function LoadingTileBody({ tileId, batchId, modelName, startedAt, isVideo = fals
           data-source={sourceBackdrop !== undefined ? 'true' : undefined}
         />
       )}
-      <div className={`${styles.loading} ${backdrop !== undefined ? styles.veiled : ''}`} />
+      <div
+        className={`${styles.loading} ${backdrop !== undefined ? styles.veiled : ''}`}
+        style={{ '--field-phase': phase, '--develop': progress?.progress ?? 0 } as CSSProperties}
+      />
       <div className={styles.text}>
         {hasSteps(progress) ? (
           <StepProgress entry={progress} modelName={modelName} startedAt={startedAt} isVideo={isVideo} />

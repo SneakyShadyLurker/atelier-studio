@@ -517,7 +517,7 @@ describe('PromptPicker empty states', () => {
 
     expect(screen.getByRole('heading', { name: 'No templates yet' })).toBeTruthy();
     expect(screen.getByText('Save a template in the Prompt Library and it appears here.')).toBeTruthy();
-    expect(document.querySelector('[data-etching="empty-picker"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-picker"]')).not.toBeNull();
     // Brainstorm stays reachable from the empty picker.
     expect(screen.getByRole('button', { name: /Brainstorm/i })).toBeTruthy();
   });
@@ -526,16 +526,16 @@ describe('PromptPicker empty states', () => {
     renderPicker();
 
     expect(screen.queryByRole('heading', { name: 'No templates yet' })).toBeNull();
-    expect(document.querySelector('[data-etching]')).toBeNull();
+    expect(document.querySelector('[data-grain-art]')).toBeNull();
   });
 
-  test('an empty brainstorm queue shows the empty-brainstorm etching', () => {
+  test('an empty brainstorm queue shows the empty-brainstorm artwork', () => {
     renderPicker();
     fireEvent.click(screen.getByRole('button', { name: /Brainstorm/i }));
 
     expect(screen.getByRole('heading', { name: 'No characters yet' })).toBeTruthy();
     expect(screen.getByText('Set a brief and generate.')).toBeTruthy();
-    expect(document.querySelector('[data-etching="empty-brainstorm"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-brainstorm"]')).not.toBeNull();
   });
 });
 

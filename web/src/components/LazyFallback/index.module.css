@@ -26,7 +26,7 @@
   animation: global(atelier-fade-in) var(--dur-overlay) var(--ease-out) both;
 }
 
-/* The plate at rest: StateView owns it (the loading state shows the same). */
-.plate {
-  composes: restPlate from '../StateView/index.module.css';
+/* StateView owns the wait (its loading state shows the same). */
+.gather {
+  composes: gather from '../StateView/index.module.css';
 }

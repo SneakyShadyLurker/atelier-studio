@@ -40,13 +40,13 @@
   flex: 0 0 36px;
   color: var(--ink-2);
   background: var(--bg-sunk);
-  border: 1px solid var(--line);
   border-radius: var(--radius-control);
 }
 
 .content {
-  border-left: 2px solid var(--line-control);
-  padding-left: 16px;
+  padding: 16px;
+  border-radius: var(--radius-tile);
+  background: var(--bg-sunk);
 }
 
 .category {
@@ -77,9 +77,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 18px;
-  margin-top: 24px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  margin-top: 20px;
 }
 
 .delivery {
@@ -102,5 +100,5 @@
   .card[data-moderation-notice] { padding: 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   .header { margin: -4px -4px 8px 0; }
   .heading { margin-bottom: 12px; }
-  .footer { margin-top: 16px; padding-top: 12px; gap: 12px; }
+  .footer { margin-top: 16px; gap: 12px; }
 }

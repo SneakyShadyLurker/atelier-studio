@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { viewTransitionDone } from './harness/viewTransition';
 
 // R24: the desktop Composer yields the viewport to the feed, even while it
 // holds text, and comes back only on intent. R25: a Generate press that the
@@ -15,6 +16,8 @@ async function openWithPrompt(page: Page, query: string, text: string): Promise<
   const expand = expandButton(page);
   if (await expand.isVisible()) await expand.click();
   await prompt(page).fill(text);
+  // The history's first rows arrive in one.
+  await viewTransitionDone(page);
 }
 
 async function feedPoint(page: Page): Promise<{ x: number; y: number }> {

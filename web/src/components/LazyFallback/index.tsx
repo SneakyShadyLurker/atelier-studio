@@ -8,7 +8,7 @@ interface LazyFallbackProps {
 export function LazyFallback({ label, overlay = false }: LazyFallbackProps) {
   return (
     <div className={overlay ? styles.overlay : styles.inline} role="status" aria-live="polite">
-      <span className={styles.plate} aria-hidden="true" />
+      <span className={styles.gather} aria-hidden="true" />
       <span>{label}</span>
     </div>
   );

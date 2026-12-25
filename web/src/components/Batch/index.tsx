@@ -133,7 +133,7 @@ function TileRowImpl({
   onCreateCardTile,
   creatingCard,
 }: TileRowProps) {
-  // A tile whose terminal body replaces its loading plate in place has
+  // A tile whose terminal body replaces its loading tile in place has
   // already entered: the ImageTile or FailedTile shell mounts without the
   // entrance that would otherwise make it flash and rise a second time.
   const [enteredLoading] = useState(tile.status === 'loading');

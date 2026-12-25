@@ -11,7 +11,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-panel);
   background: var(--bg-elev);
   box-shadow: var(--shadow-1);
@@ -117,9 +117,9 @@
   width: 64px;
   height: 36px;
   box-sizing: border-box;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   font: inherit;
   font-variant-numeric: tabular-nums;
@@ -133,7 +133,7 @@
 
 /* Tuned marks the edge at rest; focus wins while typing. */
 .stepsInput[data-tuned='true']:not(:focus-visible) {
-  border-color: var(--ink);
+  border-color: var(--line-control);
 }
 
 .stepsInput:disabled {

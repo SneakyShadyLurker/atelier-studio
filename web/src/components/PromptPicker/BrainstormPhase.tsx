@@ -12,7 +12,7 @@ import { nextSeed } from '../../lib/seed';
 import { useAtelierStore } from '../../store/atelier';
 import { I } from '../icons/I';
 import buttons from '../../styles/buttons.module.css';
-// The plate wipe is the only loader material (design 1.8); the loading tile owns it.
+// The grain is the only loader material; the loading tile owns it.
 import plateWipe from '../tile/LoadingTile/index.module.css';
 import styles from './index.module.css';
 

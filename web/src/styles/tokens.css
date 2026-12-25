@@ -1,36 +1,18 @@
-/* Atelier Sans / Atelier Serif / Atelier Code: subset variable WOFF2 builds of
-   Adobe's Source Sans 3, Source Serif 4 and Source Code Pro (OFL 1.1). The OFL
-   reserves the name "Source" for modified versions, so the subsets carry
-   renamed families; provenance, build script and license text are in
-   web/public/fonts/LICENSE-fonts.txt. Axes: sans wght 400-600, serif wght
-   400-600 with opsz pinned at 20 (no serif italic: nothing uses it), code wght
-   400-500. Glyphs cover Latin, Latin Extended-A, punctuation, currency, arrows,
-   maths, technical, box and geometric symbols; unicode-range mirrors that set,
-   so anything else falls back to the next face in the stack. */
+/* Atelier Grotesk / Atelier Code: subset variable WOFF2 builds of GitHub's Mona
+   Sans and Adobe's Source Code Pro (OFL 1.1). The OFL reserves "Mona" and
+   "Source" for the originals, so the subsets carry their own names;
+   provenance, build script and license text are in
+   web/public/fonts/LICENSE-fonts.txt. Axes: grotesk wght 400-700 and wdth
+   75-125, code wght 400-500. The width axis does the work a second family used
+   to: --wide for titles, normal for reading, --narrow for readouts. No italic:
+   nothing uses it. Glyphs cover Latin, Latin Extended-A, punctuation, currency,
+   arrows, maths, technical, box and geometric symbols; unicode-range mirrors
+   that set, so anything else falls back to the next face in the stack. */
 @font-face {
-  font-family: 'Atelier Sans';
-  src: url('/fonts/AtelierSans-VF.woff2') format('woff2');
-  font-weight: 400 600;
-  font-display: swap;
-  font-style: normal;
-  unicode-range: U+0000-017F, U+0192, U+02C6-02DC, U+2000-206F, U+20A0-20CF, U+2100-214F,
-    U+2190-21FF, U+2200-22FF, U+2300-23FF, U+2460-24FF, U+2500-25FF, U+2700-27BF, U+FFFD;
-}
-
-@font-face {
-  font-family: 'Atelier Sans';
-  src: url('/fonts/AtelierSans-Italic-VF.woff2') format('woff2');
-  font-weight: 400 600;
-  font-display: swap;
-  font-style: italic;
-  unicode-range: U+0000-017F, U+0192, U+02C6-02DC, U+2000-206F, U+20A0-20CF, U+2100-214F,
-    U+2190-21FF, U+2200-22FF, U+2300-23FF, U+2460-24FF, U+2500-25FF, U+2700-27BF, U+FFFD;
-}
-
-@font-face {
-  font-family: 'Atelier Serif';
-  src: url('/fonts/AtelierSerif-VF.woff2') format('woff2');
-  font-weight: 400 600;
+  font-family: 'Atelier Grotesk';
+  src: url('/fonts/AtelierGrotesk-VF.woff2') format('woff2');
+  font-weight: 400 700;
+  font-stretch: 75% 125%;
   font-display: swap;
   font-style: normal;
   unicode-range: U+0000-017F, U+0192, U+02C6-02DC, U+2000-206F, U+20A0-20CF, U+2100-214F,
@@ -47,6 +29,13 @@
     U+2190-21FF, U+2200-22FF, U+2300-23FF, U+2460-24FF, U+2500-25FF, U+2700-27BF, U+FFFD;
 }
 
+/* A picture's light is a colour the engine can ease (Lightbox .light). */
+@property --picture-light {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(0, 0, 0, 0.5);
+}
+
   :root {
     /* --rail-history-min-h is the row content minimum; host padding is additional.
        Image Composer compacts only at width >=768px and height <=620px using
@@ -61,55 +50,66 @@
        The prototype records production-only reference/create/delete behavior
        without adding those surfaces. Soft informational toasts omit their glyph.
        Actionable states under 440px tall above the Composer reserve, in a
-       Canvas at least 560px wide, become one row: a 64px plate (48px etching,
-       8px padding), heading over body (4px), then the action (18px columns).
+       Canvas at least 560px wide, become one row: the artwork at 64px, heading
+       over body (4px), then the action (18px columns).
        Batch headers keep Copy prompt, Re-roll and Move inline before Archive
        and More (Copy folds into More below 768px); at width >=768px, prompt
        space reserves max(240px, 50% of the header) before meta/actions wrap.
        Phone meta keeps its 96px minimum.
        These scoped extensions introduce no palette, size or motion tokens. */
-    --bg: #f4f4ee;
-    --bg-elev: #fffffc;
-    --bg-sunk: #e8ede8;
-    --ink: #112e30;
-    --ink-2: #354f51;
-    --ink-3: #526669;
-    --line: #dce3db;
-    --line-2: #c2cfc8;
+    --bg: #eae7ee;
+    --bg-elev: #fbf9fc;
+    --bg-sunk: #dfdae5;
+    --ink: #241529;
+    --ink-2: #46364c;
+    --ink-3: #625368;
+    --line: #d8d2de;
+    --line-2: #c3bacb;
     /* Resting boundary for INTERACTIVE controls only (buttons, icon
        buttons). --line/--line-2 are decorative dividers and exempt from
        WCAG 1.4.11; a control boundary is not. Keep
        3:1 against every surface a control boundary touches: --bg,
        --bg-elev, and --bg-sunk (which is .icon's own fill, i.e. the
        border's INNER neighbour). */
-    --line-control: #748481;
-    --accent: #046854;
-    --accent-soft: #dff2e9;
-    --accent-hover: #035443;
-    --glass-surface: color-mix(in oklab, var(--bg-elev) 96%, transparent);
-    --glass-blur: blur(28px) saturate(0.6);
-    --danger: oklch(50% 0.15 28);
-    --danger-soft: oklch(94% 0.025 28);
+    --line-control: #83748a;
+    --accent: #7d2a72;
+    --accent-soft: #ecdcec;
+    --accent-hover: #641f5b;
+    /* Marigold means "making" and nothing else: Generate and the creation
+       actions, progress, a switch that is on, the mark. It carries --on-glow,
+       never the ink of the theme, and is not a text or boundary colour (1.5:1
+       on the light ground). designSystemDrift.test.ts lists its owners. */
+    --glow: #ffb21a;
+    --glow-hover: #ffc145;
+    --glow-soft: rgba(255,178,26,0.3);
+    --on-glow: #241529;
+    --glass-surface: color-mix(in oklab, var(--bg-elev) 88%, transparent);
+    --glass-blur: blur(32px) saturate(1.5);
+    --danger: #a8243a;
+    --danger-soft: #f6dfe2;
     /* --good: calibrated for graphical/dot use on light surfaces; not for inline text without a contrast check (use --good-on-ink for text on the --ink toast surface) */
     --good: oklch(55% 0.11 150);
     --good-on-ink: oklch(78% 0.14 150);
-    --radius-control: 8px;
-    --radius-tile: 11px;
-    --radius-panel: 16px;
-    --radius-sheet: 22px;
-    --shadow-1: 0 0 0 1px rgba(17,46,48,0.07), 0 3px 8px -4px rgba(17,46,48,0.12);
-    --shadow-2: 0 2px 6px rgba(17,46,48,0.06), 0 14px 36px -12px rgba(17,46,48,0.22);
-    --shadow-3: 0 4px 10px -2px rgba(17,46,48,0.08), 0 24px 60px -18px rgba(17,46,48,0.26);
-    --shadow-2-up: 0 -2px 6px rgba(17,46,48,0.05), 0 -14px 36px -12px rgba(17,46,48,0.20);
-    --plate-mark: inset 0 1px 1px rgba(27,29,32,0.14), inset 0 0 0 1px rgba(27,29,32,0.06), 0 1px 0 rgba(255,255,255,0.75);
-    --etch-ink: color-mix(in oklab, var(--ink) 85%, var(--accent));
-    --scrim: rgba(8,28,30,0.4);
-    --scrim-soft: rgba(27,29,32,0.32);
-    --scrim-tile: rgba(27,29,32,0.55);
-    --scrim-control: rgba(27,29,32,0.6);
-    --scrim-panel: rgba(27,29,32,0.7);
-    --scrim-strong: rgba(27,29,32,0.85);
-    --scrim-scan: rgba(27,29,32,0.06);
+    --radius-control: 10px;
+    --radius-tile: 14px;
+    --radius-panel: 18px;
+    --radius-sheet: 26px;
+    --shadow-1: 0 1px 2px rgba(36,21,41,0.07), 0 6px 18px -10px rgba(36,21,41,0.22);
+    --shadow-2: 0 0 0 1px rgba(36,21,41,0.05), 0 2px 6px rgba(36,21,41,0.05), 0 18px 44px -16px rgba(36,21,41,0.34);
+    --shadow-3: 0 0 0 1px rgba(36,21,41,0.05), 0 6px 16px -6px rgba(36,21,41,0.12), 0 34px 80px -28px rgba(36,21,41,0.42);
+    --shadow-2-up: 0 0 0 1px rgba(36,21,41,0.05), 0 -18px 44px -16px rgba(36,21,41,0.26);
+    /* The raised slip under a selected row, tab or chip. */
+    --lift: 0 0 0 1px rgba(36,21,41,0.04), 0 1px 2px rgba(36,21,41,0.08), 0 8px 18px -12px rgba(36,21,41,0.4);
+    /* A picture's shadow; the tile sets --picture-light to its own colour
+       (lib/pictureLight), and keeps this neutral until it knows it. */
+    --picture-light: rgba(36,21,41,0.5);
+    --scrim: rgba(28,16,33,0.42);
+    --scrim-soft: rgba(28,16,33,0.3);
+    --scrim-tile: rgba(28,16,33,0.55);
+    --scrim-control: rgba(28,16,33,0.6);
+    --scrim-panel: rgba(28,16,33,0.72);
+    --scrim-strong: rgba(28,16,33,0.86);
+    --scrim-scan: rgba(28,16,33,0.06);
     --scrim-on-image: rgba(0,0,0,0.32);
     --shadow-text-on-image: 0 1px 2px rgba(0,0,0,0.55);
     --glass-on-dark-6: rgba(255,255,255,0.06);
@@ -135,41 +135,44 @@
     --z-drawer: 10;
     --z-overlay-max: 1000;
     --sidebar-width: 240px;
-    --app-header-h: 56px;
+    --app-header-h: 60px;
     --rail-history-min-h: 73px;
     --template-body-min-h: calc(6lh + 22px);
     --list-dimension-body-min-h: 72px;
     --tile-min: clamp(220px, 18vw, 320px);
     --tile-cap: 72dvh;
-    --grid-gap: 14px;
+    --grid-gap: 12px;
     --ease-out: cubic-bezier(.2,.8,.2,1);
     --ease-exit: cubic-bezier(.4,0,1,1);
     --ease-tactile: cubic-bezier(.2,.8,.2,1);
     --ease-view: cubic-bezier(.22,1,.36,1);
     --ease-loop: cubic-bezier(.4,0,.2,1);
-    --dur-hover: 120ms;
+    --dur-hover: 140ms;
     --dur-overlay: 160ms;
     --dur-transform: 200ms;
-    --dur-view: 220ms;
-    --dur-entrance: 380ms;
-    --dur-sheet: 240ms;
-    --dur-dialog: 240ms;
+    --dur-view: 260ms;
+    --dur-entrance: 420ms;
+    --dur-sheet: 300ms;
+    --dur-dialog: 260ms;
     --dur-settle: 280ms;
     --dur-rise: 420ms;
-    --dur-reveal: 500ms;
+    --dur-reveal: 820ms;
     --dur-reduced: 80ms;
     --cadence-loop: 1600ms;
     --cadence-loop-fast: 700ms;
     --delay-hover-intent: 360ms;
-    --m-shift: 6px;
+    --m-shift: 8px;
     --m-scale: 0.97;
     --m-blur: 6px;
+    --m-zoom: 1.025;
+    --m-turn: 50deg;
     --m-press: 0.98;
     --m-press-icon: 0.94;
     --m-press-row: 0.985;
     --mono: 'Atelier Code', ui-monospace, SFMono-Regular, Menlo, monospace;
-    --sans: 'Atelier Sans', -apple-system, 'Helvetica Neue', Arial, sans-serif;
-    --serif: 'Atelier Serif', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+    --sans: 'Atelier Grotesk', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    --wide: 116%;
+    --narrow: 84%;
     --text-2xs: 0.6875rem;
     --text-xs: 0.75rem;
     --text-sm: 0.8125rem;
@@ -181,35 +184,39 @@
     --bp-phone: 767px;
   }
 
-/* The light workspace uses ivory paper, petrol ink and malachite for
-   creation and selection. Dark mode lifts the ink against blue-black.
+/* Plum and marigold are complements: plum tints ground and ink, marigold is
+   the light of something being made. The light theme is a cool lilac paper that
+   leaves skin and foliage warm; the dark one a deep plum, never black.
    Activated by an inline bootstrap script in index.html that resolves
    localStorage('atelier.theme') ?? prefers-color-scheme before React mounts
    (prevents FOUC). */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0e191d;
-  --bg-elev: #18272c;
-  --bg-sunk: #101e22;
-  --ink: #eff5ef;
-  --ink-2: #c4d6d3;
-  --ink-3: #9eb4b3;
-  --line: #2d4144;
-  --line-2: #415658;
-  --line-control: #768f8e;
-  --accent: #82e1c0;
-  --accent-soft: #203f39;
-  --accent-hover: #a4efd5;
-  --danger: oklch(72% 0.14 28);
-  --danger-soft: oklch(24% 0.04 28);
-  --good: oklch(72% 0.11 150);
-  --good-on-ink: oklch(49% 0.13 150);
-  --shadow-1: 0 0 0 1px var(--line), 0 4px 12px -4px rgba(0,0,0,0.32);
-  --shadow-2: 0 8px 28px -10px rgba(0,0,0,0.55), 0 2px 6px rgba(0,0,0,0.30);
-  --shadow-3: 0 30px 80px -20px rgba(0,0,0,0.75), 0 8px 20px rgba(0,0,0,0.40);
-  --shadow-2-up: 0 -8px 28px -10px rgba(0,0,0,0.55), 0 -2px 6px rgba(0,0,0,0.30);
-  --plate-mark: inset 0 1px 1px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.05), 0 1px 0 rgba(255,255,255,0.05);
-  --etch-ink: color-mix(in oklab, var(--ink) 70%, var(--accent));
+  --bg: #1a131e;
+  --bg-elev: #292030;
+  --bg-sunk: #120c15;
+  --ink: #f4eef6;
+  --ink-2: #d3c8d8;
+  --ink-3: #bbafc1;
+  --line: #342939;
+  --line-2: #4a3c51;
+  --line-control: #8a7a92;
+  --accent: #ffc34d;
+  --accent-soft: #3d3022;
+  --accent-hover: #ffd47e;
+  --glow-soft: rgba(255,178,26,0.24);
+  /* Denser than on light: a white picture behind it lifts a dark pane more. */
+  --glass-surface: color-mix(in oklab, var(--bg-elev) 90%, transparent);
+  --danger: #ff8f8c;
+  --danger-soft: #43222b;
+  --good: oklch(74% 0.13 155);
+  --good-on-ink: oklch(49% 0.13 155);
+  --shadow-1: 0 1px 2px rgba(0,0,0,0.3), 0 8px 20px -12px rgba(0,0,0,0.6);
+  --shadow-2: 0 0 0 1px rgba(255,255,255,0.05), 0 18px 44px -14px rgba(0,0,0,0.75);
+  --shadow-3: 0 0 0 1px rgba(255,255,255,0.05), 0 34px 80px -24px rgba(0,0,0,0.85), 0 8px 20px rgba(0,0,0,0.3);
+  --shadow-2-up: 0 0 0 1px rgba(255,255,255,0.05), 0 -18px 44px -14px rgba(0,0,0,0.7);
+  --lift: inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 2px rgba(0,0,0,0.3), 0 8px 18px -12px rgba(0,0,0,0.8);
+  --picture-light: rgba(0,0,0,0.7);
   /* Ink-tinted scan sweep reads as dark-on-dark against the dark frame; flip
      to a faint white sweep at the same alpha so the motion stays a signal. */
   --scrim-scan: var(--glass-on-dark-6);
@@ -217,14 +224,6 @@
 
 :root[data-theme='light'] {
   color-scheme: light;
-}
-
-/* Rounded corners also clip hit testing. Keep the edges of dense touch
-   toolbars usable, including at fractional positions in the feed. */
-@media (hover: none), (any-pointer: coarse) {
-  :root {
-    --radius-control: 5px;
-  }
 }
 
 @media (width < 768px) {

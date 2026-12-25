@@ -78,7 +78,7 @@ describe('ImageTile video rendering', () => {
 
     const video = container.querySelector('video');
     expect(video).toBeTruthy();
-    // The plate mat shows under the badge until the poster bytes arrive.
+    // The mat shows under the badge until the poster bytes arrive.
     expect(video?.hasAttribute('poster')).toBe(false);
     expect(calls.map((call) => call.url)).toEqual(['http://atelier.test/api/img/video-tile-1/thumb']);
     calls[0]?.resolve(new Response(new Blob([new Uint8Array(8)]), { status: 200 }));
@@ -106,7 +106,7 @@ describe('ImageTile video rendering', () => {
     expect(screen.getByRole('button', { name: 'Open video 1' })).toBeTruthy();
   });
 
-  test('a poster that fails to download leaves the plate mat, not a broken poster', async () => {
+  test('a poster that fails to download leaves the mat, not a broken poster', async () => {
     const { container } = renderTile(videoTile);
     calls[0]?.resolve(new Response(null, { status: 404 }));
     await settle();

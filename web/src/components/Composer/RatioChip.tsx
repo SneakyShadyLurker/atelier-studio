@@ -2,6 +2,7 @@ import type { Ratio } from '@atelier/shared';
 import { useMemo } from 'react';
 import { ratioDefinitions } from '../../lib/ratios';
 import ChipSelect, { type ChipSelectOption } from './ChipSelect';
+import { RatioGlyph } from './FrameGlyph';
 
 interface RatioChipProps {
   supportedRatios: readonly Ratio[];
@@ -21,6 +22,7 @@ export default function RatioChip({ supportedRatios, value, disabled = false, ti
       .map((ratio) => ({
         value: ratio.id,
         label: ratio.id,
+        glyph: <RatioGlyph ratio={ratio.id} />,
         hint: ratio.label,
         group: 'ig',
         groupLabel: '',
@@ -30,6 +32,7 @@ export default function RatioChip({ supportedRatios, value, disabled = false, ti
       .map((ratio) => ({
         value: ratio.id,
         label: ratio.id,
+        glyph: <RatioGlyph ratio={ratio.id} />,
         hint: ratio.label,
       }));
     return [...ig, ...rest];
@@ -38,6 +41,7 @@ export default function RatioChip({ supportedRatios, value, disabled = false, ti
   return (
     <ChipSelect<Ratio>
       ariaLabel="Ratio"
+      iconLeft={<RatioGlyph ratio={value} />}
       valueDisplay={value}
       valueTitle={ratioDefinitions.find((ratio) => ratio.id === value)?.label ?? value}
       options={options}

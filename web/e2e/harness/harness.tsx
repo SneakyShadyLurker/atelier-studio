@@ -459,23 +459,23 @@ function FeedLightboxCase() {
   );
 }
 
-/* The plate (plate.spec.ts): the first-run canvas with no batches, or with
+/* The grain (grain.spec.ts): the first-run canvas with no batches, or with
    `tiles=loading` one running batch holding a rendering tile beside a queued
-   batch, so the plate wipe and the plate at rest can be read in a browser. */
-const PLATE_NOW = Date.now();
+   batch, so the moving grain and the grain at rest can be read in a browser. */
+const GRAIN_NOW = Date.now();
 
-function PlateCase() {
+function GrainCase() {
   const params = new URLSearchParams(window.location.search);
   const loading = params.get('tiles') === 'loading';
   // `?view=pinned|collection`: the scope-aware empty states.
   const scope = params.get('view');
   const view: AppView = scope === 'pinned' ? { kind: 'pinned' } : scope === 'collection' ? { kind: 'collection', id: 'harness-collection' } : APP_VIEW_UNSORTED;
   const collections = scope === 'collection' ? [{ id: 'harness-collection', name: 'Portraits', count: 0, archivedCount: 0, createdAt: 1 }] : [];
-  const now = PLATE_NOW;
+  const now = GRAIN_NOW;
   const batches: Batch[] = loading
     ? [
-        { ...BATCH, id: 'batch-plate-queued', prompt: 'Queued plate', modelId: MODEL.id, createdAt: now - 1, status: 'queued', queueLengthAhead: 1, tiles: [{ id: 'tile-plate-queued', seed: 1, status: 'loading' }] },
-        { ...BATCH, id: 'batch-plate-running', prompt: 'Running plate', modelId: MODEL.id, createdAt: now, startedAt: now, status: 'running', tiles: [{ id: 'tile-plate-running', seed: 2, status: 'loading' }] },
+        { ...BATCH, id: 'batch-grain-queued', prompt: 'Queued grain', modelId: MODEL.id, createdAt: now - 1, status: 'queued', queueLengthAhead: 1, tiles: [{ id: 'tile-grain-queued', seed: 1, status: 'loading' }] },
+        { ...BATCH, id: 'batch-grain-running', prompt: 'Running grain', modelId: MODEL.id, createdAt: now, startedAt: now, status: 'running', tiles: [{ id: 'tile-grain-running', seed: 2, status: 'loading' }] },
       ]
     : [];
   return (
@@ -1071,7 +1071,7 @@ const CASES: Record<string, () => React.JSX.Element> = {
   menu: MenuCase,
   feed: FeedCase,
   'feed-lightbox': FeedLightboxCase,
-  plate: PlateCase,
+  grain: GrainCase,
   'phone-feed': PhoneFeedCase,
   'feed-history': FeedHistoryCase,
   picker: PromptPickerCase,
@@ -1086,7 +1086,7 @@ const CASES: Record<string, () => React.JSX.Element> = {
   'infinite-status': InfiniteStatusCase,
 };
 const Case = (kase === null ? undefined : CASES[kase]) ?? DialogCase;
-const NEEDS_QUERY_CLIENT = new Set(['feed', 'feed-lightbox', 'feed-history', 'tile-actions', 'plate', 'phone-feed', 'picker', 'library', 'library-rework', 'library-list-draft', 'edit', 'frontend-i2v', 'frontend-save-template', 'frontend-history-refresh']);
+const NEEDS_QUERY_CLIENT = new Set(['feed', 'feed-lightbox', 'feed-history', 'tile-actions', 'grain', 'phone-feed', 'picker', 'library', 'library-rework', 'library-list-draft', 'edit', 'frontend-i2v', 'frontend-save-template', 'frontend-history-refresh']);
 if (root) {
   const queryClient = new QueryClient();
   if (kase === 'frontend-i2v' || kase === 'frontend-save-template' || kase === 'frontend-history-refresh') useAtelierStore.setState(initialAtelierState, true);

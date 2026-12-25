@@ -89,9 +89,9 @@
 .toast {
   background: var(--ink);
   color: var(--bg);
-  padding: 9px 16px;
+  padding: 10px 16px;
   border-radius: var(--radius-tile);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-2);
   font-size: var(--text-sm);
   font-family: var(--sans);
   font-weight: 500;
@@ -122,12 +122,14 @@
 }
 
 .action {
-  border: 1px solid currentColor;
-  border-radius: var(--radius-control);
-  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
   color: inherit;
   font: inherit;
-  padding: 2px 6px;
+  font-weight: 600;
+  margin-inline-end: -7px;
+  padding: 4px 10px;
   cursor: pointer;
   transition: background-color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
 }
@@ -137,12 +139,12 @@
 }
 
 .action:focus-visible {
-  background: color-mix(in srgb, currentColor 12%, transparent);
+  background: color-mix(in srgb, currentColor 22%, transparent);
 }
 
 @media (hover: hover) {
   .action:hover {
-    background: color-mix(in srgb, currentColor 12%, transparent);
+    background: color-mix(in srgb, currentColor 22%, transparent);
   }
 }
 
@@ -186,7 +188,6 @@
 .toastSoft {
   background: var(--bg-elev);
   color: var(--ink);
-  border: 1px solid var(--line);
 }
 
 .toastSoft svg {

@@ -56,6 +56,23 @@ function keyframeBodies(css: string): string[] {
 }
 
 describe('design system drift guards', () => {
+  test('every token a stylesheet reads is defined somewhere', () => {
+    const sheets = webStylesheets().map((path) => ({ path, css: stripCssComments(read(path)) }));
+    const defined = new Set(sheets.flatMap(({ css }) =>
+      [...css.matchAll(/(?:^|[;{\s])(--[\w-]+)\s*:|@property\s+(--[\w-]+)/g)].map((match) => match[1] ?? match[2])));
+    // A component sets the rest inline (`style={{ '--ar': … }}`, setProperty).
+    for (const path of webSources()) {
+      for (const match of read(path).matchAll(/['"`](--[\w-]+)['"`]/g)) defined.add(match[1]);
+    }
+    // `var(--x, fallback)` declares what happens without a value, so it is exempt.
+    const unknown = sheets.flatMap(({ path, css }) =>
+      [...css.matchAll(/var\((--[\w-]+)\)/g)]
+        .filter((match) => !defined.has(match[1]))
+        .map((match) => `${path}: ${match[1] ?? ''}`));
+
+    expect(unknown).toEqual([]);
+  });
+
   test('shared button variants own icon, tile, and star action vocabularies', () => {
     const buttons = read('web/src/styles/buttons.module.css');
 
@@ -98,6 +115,11 @@ describe('design system drift guards', () => {
     const tile = archive.find((block) => /(^|\n)\.tile \{/.test(block)) ?? '';
     expect(tile).toContain("composes: shell from '../tile/shell.module.css';");
     expect(tile).not.toContain('background:');
+    // The words under the picture sit on the ground: the shell's fill and
+    // shadow move to the media box, by specificity and never by source order.
+    const placed = archive.find((block) => /(^|\n)\.virtualRow > \.tile \{/.test(block)) ?? '';
+    expect(placed).toContain('background: transparent;');
+    expect(placed).toContain('box-shadow: none;');
     expect(tile).toContain('animation: none;');
     expect(tile).not.toContain('transition:');
   });
@@ -129,38 +151,57 @@ describe('design system drift guards', () => {
     }
   });
 
-  test('the aurora placeholder material is gone; loaders and rests are the monochrome plate', () => {
+  test('the aurora placeholder material is gone; grain is the one waiting material', () => {
     const offenders = [...webStylesheets(), ...webSources()].filter((path) => read(path).includes('--aurora'));
     expect(offenders).toEqual([]);
   });
 
-  test('only components/Etching sets an artwork mask (scroll-fade masks stay legal)', () => {
+  test('only styles/grain.module.css sets a url() mask or shows a grain texture (gradient masks stay legal)', () => {
     // A mask / mask-image declaration (any vendor prefix) whose value carries a
     // url(); the --scroll-fade-mask gradients have none.
     const declaration = /(?:^|[\s;{])(?:-webkit-)?mask(?:-image)?\s*:\s*([^;}]*)/g;
     const inline = /\bmask(?:Image)?\s*:\s*[^,}]*url\(/i;
     const offenders: string[] = [];
     for (const path of webStylesheets()) {
-      if (path.startsWith('web/src/components/Etching/')) continue;
+      if (path === 'web/src/styles/grain.module.css') continue;
+      expect(read(path), path).not.toContain('assets/grain/');
       const css = read(path).replace(/\/\*[\s\S]*?\*\//g, '');
       for (const match of css.matchAll(declaration)) {
         if ((match[1] ?? '').includes('url(')) offenders.push(`${path}: ${match[0].trim()}`);
       }
     }
     for (const path of webSources()) {
-      if (path.startsWith('web/src/components/Etching/')) continue;
       if (inline.test(read(path))) offenders.push(path);
     }
     expect(offenders).toEqual([]);
-    // The owner does set it, both prefixed and unprefixed.
-    const etching = read('web/src/components/Etching/index.module.css');
-    expect(etching).toContain('mask: var(--etch-url) center / contain no-repeat;');
-    expect(etching).toContain('-webkit-mask: var(--etch-url) center / contain no-repeat;');
+    // The owner's break-up runs through every step of the blue-noise set.
+    const grain = read('web/src/styles/grain.module.css');
+    for (let step = 1; step <= 14; step += 1) expect(grain).toContain(`url('../assets/grain/dissolve-${String(step).padStart(2, '0')}.png')`);
   });
 
-  test('etched art assets are imported only by components/Etching', () => {
-    const importers = [...webSources(), ...webStylesheets()].filter((path) => read(path).includes('assets/etch/'));
-    expect(importers).toEqual(['web/src/components/Etching/index.tsx']);
+  test('grain artwork is read only by components/GrainArt, and every file belongs to a state', () => {
+    const importers = webSources().filter((path) => read(path).includes('assets/grain/'));
+    expect(importers).toEqual(['web/src/components/GrainArt/index.tsx']);
+    const owner = read('web/src/components/GrainArt/index.tsx');
+    const used = [...owner.matchAll(/assets\/grain\/([\w-]+\.bin)/g)].map((match) => match[1] ?? '').sort();
+    expect(used).toEqual(listFiles('web/src/assets/grain/*.bin').map((path) => path.split('/').at(-1) ?? ''));
+    expect(new Set(used).size).toBe(used.length);
+  });
+
+  test('marigold means making: only creation, progress, on-switches and the mark use --glow', () => {
+    const owners = webStylesheets().filter((path) => /var\(--(?:on-)?glow/.test(read(path)));
+    expect(owners).toEqual([
+      'web/src/components/Composer/index.module.css', // Generate
+      'web/src/components/InfiniteStatus/index.module.css', // an older page loading
+      'web/src/components/JumpToLatest/index.module.css', // new pictures below
+      'web/src/components/StateView/index.module.css', // a view loading
+      'web/src/components/icons/Mark.module.css',
+      'web/src/components/tile/LoadingTile/index.module.css', // sampler progress
+      'web/src/styles/buttons.module.css', // .ai creation actions
+      'web/src/styles/dialog.module.css', // a dialog's request in flight
+      'web/src/styles/global.css', // text selection, app start
+      'web/src/styles/switch.module.css',
+    ]);
   });
 
   test('mono font declarations use tabular numerals', () => {
@@ -373,6 +414,7 @@ describe('design system drift guards', () => {
         : name.startsWith('--dur-') ? 'var(--dur-reduced)'
         : name.startsWith('--ease-') ? 'linear'
         : name === '--m-shift' || name === '--m-blur' ? '0px'
+        : name === '--m-turn' ? '0deg'
         : '1';
       expect(reduced).toContain(`${name}: ${expected};`);
     }
@@ -566,6 +608,7 @@ describe('design system drift guards', () => {
     for (const [path, selector] of [
       ['web/src/components/Sidebar/index.module.css', '.list'],
       ['web/src/components/Canvas/index.module.css', '.canvas'],
+      ['web/src/components/TextModels/index.module.css', '.body'],
     ] as const) {
       const css = stripCssComments(read(path));
       const rule = cssBlocks(css).find((block) => block.trimStart().startsWith(`${selector} {`)) ?? '';

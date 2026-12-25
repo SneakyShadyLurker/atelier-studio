@@ -13,7 +13,8 @@ button.jump {
   width: 36px;
   height: 36px;
   background: var(--bg-elev);
-  border-color: var(--line-control);
+  border-color: transparent;
+  border-radius: 50%;
   color: var(--ink);
   box-shadow: var(--shadow-2);
   opacity: 0;
@@ -43,18 +44,20 @@ button.jump[data-visible='true'] {
   rotate: 90deg;
 }
 
-/* A batch arrived or finished below: a small ink dot on the corner. Ink, not
-   --accent: the accent is reserved for AI actions. */
+/* A batch arrived or finished below: one marigold grain on the corner. */
 .marker {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 7px;
-  height: 7px;
+  top: 1px;
+  right: 1px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: var(--ink);
-  /* Separates the dot from the glyph without a new shadow. */
+  background: var(--glow);
+  /* The outline parts the dot from the glyph; the keyline draws it on the
+     light surface, where marigold alone is faint. */
   outline: 2px solid var(--bg-elev);
+  border: 1.5px solid var(--on-glow);
+  box-sizing: border-box;
 }
 
 @media (width < 768px) {

@@ -171,9 +171,9 @@ describe('visual scaffold components', () => {
       />,
     ));
     expect(screen.getByText('What would you like to make?')).toBeTruthy();
-    // First run: the empty-canvas etching in the plate and the one-sentence
+    // First run: the empty-canvas artwork and the one-sentence
     // body with its shortcut keys; no backend explanation.
-    expect(document.querySelector('[data-etching="empty-canvas"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-canvas"]')).not.toBeNull();
     const firstRunBody = screen.getByText(/Write a prompt, pick a model, press/);
     expect(firstRunBody.textContent).toBe('Write a prompt, pick a model, press ⌘ ↵.');
     expect([...firstRunBody.querySelectorAll('kbd')].map((key) => key.textContent)).toEqual(['⌘', '↵']);
@@ -250,7 +250,7 @@ describe('visual scaffold components', () => {
     ));
 
     expect(screen.getByText('No results found')).toBeTruthy();
-    expect(document.querySelector('[data-etching="empty-search"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-search"]')).not.toBeNull();
     expect(screen.queryByText('What would you like to make?')).toBeNull();
 
     rerender(

@@ -1,6 +1,6 @@
 import { isVideoMime } from '@atelier/shared';
 import type { ComponentType, CSSProperties } from 'react';
-import { createElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, preload } from 'react-dom';
 import { refImageUrl } from '../../api/uploads';
 import { getDoneTiles } from '../../hooks/lightboxNav';
@@ -8,6 +8,8 @@ import { useCachedMedia } from '../../hooks/useCachedMedia';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { runWhenReachable } from '../../lib/focus';
 import { batchSuccessor, tileSuccessor } from '../../lib/focusSuccessor';
+import { openFromTile } from '../../lib/openFromTile';
+import { knownPictureLight } from '../../lib/pictureLight';
 import { getRatioDefinition } from '../../lib/ratios';
 import { useAtelierStore } from '../../store/atelier';
 import { DialogShell, focusReachable } from '../DialogShell';
@@ -167,6 +169,15 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   const [frameMounted, setFrameMounted] = useState(!showingVideo);
   if (!frameMounted && (!showingVideo || bodyReady)) setFrameMounted(true);
   const [frameHost, setFrameHost] = useState<HTMLDivElement | null>(null);
+  // The first frame grows out of the tile it was opened from; stepping to a
+  // neighbour or a reference keeps the frame where it is.
+  const opensFromTile = useEffectEvent((frame: HTMLDivElement) => { if (!showingMaster) openFromTile(frame, triggerKey); });
+  const openedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!frameHost || openedRef.current) return;
+    openedRef.current = true;
+    opensFromTile(frameHost);
+  }, [frameHost]);
 
   // Only the shell's initial commit chooses focus. Body readiness never does.
   useEffect(() => {
@@ -208,6 +219,7 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   // keeps them inert there.
   const atStart = activeIndex === 0;
   const atEnd = activeIndex === readyTiles.length - 1;
+  const light = knownPictureLight(tile.id);
   const showTileAt = (index: number) => {
     const next = readyTiles[index];
     if (next) setLightboxTile(next.id);
@@ -220,6 +232,8 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   return (
     <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef, archiving)}>
       <h2 id={titleId} className="srOnly">{dialogLabel}</h2>
+      {/* The room takes the picture's own light (lib/pictureLight). */}
+      <div className={styles.light} aria-hidden="true" style={light ? { '--picture-light': light } as CSSProperties : undefined} />
       <button ref={closeRef} className={styles.close} type="button" aria-label="Close lightbox" data-tip="Close" data-tip-place="below" onClick={requestClose}>
         <I.close />
       </button>

@@ -1,0 +1,17 @@
+/* The artwork holds its box before its file arrives. A host caps it with
+   --art-width; the canvas is drawn at the box's own pixel size (engine.ts). */
+.art {
+  --art-default-width: var(--art-width-desktop, 320px);
+  display: block;
+  flex: none;
+  width: var(--art-width, var(--art-default-width));
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: var(--art-ratio);
+}
+
+@media (width < 768px) {
+  .art {
+    --art-default-width: var(--art-width-phone, 220px);
+  }
+}

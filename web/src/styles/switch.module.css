@@ -9,14 +9,14 @@
   padding: 0;
   border: 1px solid var(--line-control);
   border-radius: 9px;
-  background: var(--bg-sunk);
+  background: transparent;
   cursor: pointer;
   transition: background-color var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out);
 }
 
 .switch[aria-checked='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
+  border-color: transparent;
+  background: var(--glow);
 }
 
 @media (hover: hover) {
@@ -25,8 +25,8 @@
   }
 
   .switch[aria-checked='true']:hover:not(:disabled) {
-    border-color: var(--ink-2);
-    background: var(--ink-2);
+    border-color: transparent;
+    background: var(--glow-hover);
   }
 }
 
@@ -42,7 +42,7 @@
 }
 
 .switch[aria-checked='true'] .switchThumb {
-  background: var(--bg);
+  background: var(--on-glow);
   transform: translateX(14px);
 }
 
@@ -63,6 +63,7 @@
     border-radius: 13px;
     /* The visible track stays compact; the hit area reaches 44 px. */
     outline-offset: 2px;
+    z-index: 1;
   }
 
   .switch::before {

@@ -1184,18 +1184,18 @@ describe('PromptManager', () => {
     expect(await screen.findByRole('heading', { name: 'No templates yet' })).toBeTruthy();
     expect(screen.getByText(/pull from a Variable list/)).toBeTruthy();
     expect(screen.queryAllByText(/No templates yet/)).toHaveLength(1);
-    expect(document.querySelector('[data-etching="empty-templates"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-templates"]')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Variable lists' }));
     expect(await screen.findByRole('heading', { name: 'No variable lists yet' })).toBeTruthy();
     expect(screen.queryAllByText(/No variable lists yet/)).toHaveLength(1);
-    expect(document.querySelector('[data-etching="empty-lists"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-lists"]')).not.toBeNull();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Dimensions' }));
     expect(await screen.findByRole('heading', { name: 'No dimensions yet' })).toBeTruthy();
     expect(screen.getByText(/Dimensions keep random rolls coherent/)).toBeTruthy();
     expect(screen.queryAllByText(/No dimensions yet/)).toHaveLength(1);
-    expect(document.querySelector('[data-etching="empty-dimensions"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-dimensions"]')).not.toBeNull();
   });
 
   test('an empty tab offers one New control: the empty state action, not the pane button', async () => {

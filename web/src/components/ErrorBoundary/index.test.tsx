@@ -25,8 +25,8 @@ describe('ErrorBoundary', () => {
 
       expect(screen.getByRole('status').textContent).toContain('Something went wrong');
       expect(screen.queryByRole('alert')).toBeNull();
-      // The crash card: crash etching in the plate, heading and Reload.
-      expect(document.querySelector('[data-etching="crash"]')).not.toBeNull();
+      // The crash card: crash artwork, heading and Reload.
+      expect(document.querySelector('[data-grain-art="crash"]')).not.toBeNull();
       expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
     } finally {

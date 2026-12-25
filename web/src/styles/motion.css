@@ -209,9 +209,12 @@
    names and WebKit's header/dock names. Dialog parts keep their own motion.
    Gate on data-modal-open (set synchronously by DialogShell around showModal)
    rather than :root:has(dialog:modal), which triggers full-document style
-   invalidation on every keystroke and scroll even when no modal is open. */
+   invalidation on every keystroke and scroll even when no modal is open.
+   The phone drawer is a live element as well, so a picture landing behind it
+   would paint over it: App stamps data-drawer-open while it is out. */
 :root[data-modal-open='true'],
-:root[data-modal-open='true'] :not(dialog:modal, dialog:modal *) {
+:root[data-modal-open='true'] :not(dialog:modal, dialog:modal *),
+:root[data-drawer-open='true'] * {
   view-transition-name: none !important;
 }
 
@@ -310,6 +313,12 @@
   to { --scroll-fade-top: 14px; }
 }
 
+@keyframes atelier-scroll-edge-inline {
+  from { --scroll-fade-left: 0px; --scroll-fade-right: 20px; }
+  15%, 85% { --scroll-fade-left: 20px; --scroll-fade-right: 20px; }
+  to { --scroll-fade-left: 20px; --scroll-fade-right: 0px; }
+}
+
 ::view-transition-new(.composer-enter) {
   animation: atelier-composer-in var(--dur-overlay) var(--ease-out) both;
 }
@@ -401,6 +410,8 @@
   :root {
     --m-shift: 0px;
     --m-scale: 1;
+    --m-zoom: 1;
+    --m-turn: 0deg;
     --m-blur: 0px;
     --m-press: 1;
     --m-press-icon: 1;

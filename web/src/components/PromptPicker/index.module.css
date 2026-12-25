@@ -69,8 +69,7 @@
   max-height: min(680px, calc(100dvh - 48px));
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius-sheet);
 }
 
 /* Native anchor positioning: the picker's bottom sits 10px above the
@@ -109,7 +108,6 @@
 .sheet {
   composes: sheet from '../../styles/sheet.module.css';
   --sheet-max-h: 72dvh;
-  --sheet-border: var(--line-2);
   /* The minimum wins over max-height, so cap both at the space above the keyboard. */
   min-height: min(380px, var(--sheet-height-limit));
   overflow-y: auto;
@@ -131,27 +129,22 @@
 
 .header {
   flex: 0 0 auto;
-  padding: 14px 16px 12px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in oklab, var(--accent-soft) 38%, var(--bg-elev));
-  border-radius: inherit;
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
+  padding: 16px 16px 8px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-/* Display moment: the picker header is one of the four serif moments
-   (matches the dialog title). */
+/* The dialog title's cut (type.module.css .title). */
 .header h2 {
   margin: 0;
-  font-family: var(--serif);
+  font-family: var(--sans);
+  font-stretch: var(--wide);
   font-size: var(--text-lg);
-  font-weight: 500;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 /* Title row: the h2 stands alone; in the refine and brainstorm phases a
@@ -193,8 +186,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 20px;
 }
 
 .brainstormForm label {
@@ -227,9 +219,9 @@
   composes: control from '../../styles/field.module.css';
   width: 68px;
   height: 32px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   padding: 0 8px;
   font: inherit;
@@ -240,23 +232,23 @@
   font-weight: 400;
 }
 
+/* Search leads, Brainstorm stands beside it; a narrow panel stacks them. */
 .templateEntry {
   flex: 0 0 auto;
-  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-flow: row-reverse wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 20px 10px;
 }
 
 .brainstormPin {
-  padding: 10px 14px 0;
-}
-
-.brainstormPin > button {
-  width: 100%;
-  justify-content: center;
+  flex: 0 0 auto;
 }
 
 .searchRow {
-  flex: 0 0 auto;
-  padding: 12px 14px;
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .scrollBody {
@@ -264,7 +256,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px;
+  padding: 14px 20px;
   mask-image: var(--scroll-fade-mask);
 }
 
@@ -274,8 +266,7 @@
 
 .refineFoot {
   flex: 0 0 auto;
-  padding: 12px 14px;
-  border-top: 1px solid var(--line);
+  padding: 12px 20px 18px;
   display: grid;
   gap: 12px;
 }
@@ -289,8 +280,8 @@
   gap: 8px;
 }
 
-/* Pending brainstorm slots: one plate per slot, wiped by the loading tile's
-   own layer (BrainstormPhase composes LoadingTile's .loading), so its motion
+/* Pending brainstorm slots: one per slot, filled with the loading tile's
+   own grain (BrainstormPhase composes LoadingTile's .loading), so its motion
    and reduced-motion pulse come from that one owner. */
 .placeholderRow {
   position: relative;
@@ -303,10 +294,10 @@
   composes: control from '../../styles/field.module.css';
   width: 100%;
   height: 36px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 0 10px;
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   font-size: var(--text-sm);
 }
@@ -334,10 +325,10 @@
 .templateButton {
   width: 100%;
   min-height: 54px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  padding: 9px 10px;
-  background: var(--bg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-tile);
+  padding: 11px 14px;
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
   color: var(--ink);
   display: grid;
   gap: 6px;
@@ -347,8 +338,7 @@
 
 @media (hover: hover) {
   .templateButton:hover:not(:disabled) {
-    background: var(--accent-soft);
-    border-color: var(--accent);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
   }
 }
 
@@ -357,8 +347,7 @@
 }
 
 .templateButton:focus-visible {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -370,7 +359,8 @@
 
 .templateButton code {
   overflow: hidden;
-  color: var(--ink-3);
+  /* Not --ink-3: the hover fill on glass would take it below 4.5:1. */
+  color: var(--ink-2);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-2xs);
@@ -445,7 +435,12 @@
 @media (hover: none), (any-pointer: coarse) {
   /* The toggle sits flush on the right edge of the Advanced section, whose
      Disclosure clips overflow, and 10px under its top: the 44px hit area
-     grows left and down so none of it is clipped away. */
+     grows left and down so none of it is clipped away, over the axis button
+     that follows. */
+  .sweepToggle {
+    z-index: 1;
+  }
+
   .sweepToggle::before {
     content: '';
     position: absolute;
@@ -502,10 +497,10 @@
 
 .pill {
   min-height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 0 12px;
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
   color: var(--ink-2);
   cursor: pointer;
   transition: background var(--dur-hover) var(--ease-out), border-color var(--dur-hover) var(--ease-out), color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
@@ -517,15 +512,13 @@
 
 @media (hover: hover) {
   .pill:hover:not(:disabled, .pillActive) {
-    background: var(--bg-sunk);
-    border-color: var(--line-2);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
     color: var(--ink);
   }
 }
 
 .pill:focus-visible:not(.pillActive) {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
   color: var(--ink);
 }
 
@@ -535,9 +528,10 @@
 }
 
 .pillActive {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--bg-elev);
+  box-shadow: var(--lift);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .pill:disabled {
@@ -565,9 +559,9 @@
 
 .previewBlock {
   margin-top: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
   overflow: hidden;
 }
 
@@ -800,7 +794,6 @@
    label. */
 @media (hover: hover) {
   .instrumentButton[aria-pressed='true']:hover:not(:disabled) {
-    border-color: var(--ink);
     color: var(--ink);
   }
 }
@@ -868,10 +861,10 @@
   flex: 1;
   min-width: 0;
   min-height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 0 10px 0 12px;
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
   color: var(--ink-2);
   display: inline-flex;
   align-items: center;
@@ -886,15 +879,13 @@
 
 @media (hover: hover) {
   .axisTrigger:hover {
-    background: var(--bg-sunk);
-    border-color: var(--line-2);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
     color: var(--ink);
   }
 }
 
 .axisTrigger:focus-visible {
-  background: var(--bg-sunk);
-  border-color: var(--line-2);
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
   color: var(--ink);
 }
 
@@ -925,7 +916,7 @@
 }
 
 .axisTriggerValue[data-placeholder='true'] {
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-family: var(--sans);
   font-size: var(--text-xs);
   font-weight: 500;
@@ -947,7 +938,7 @@
   --anchor-height-limit: min(340px, 60dvh);
   width: 240px;
   max-height: var(--anchor-height-limit);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-panel);
   padding: 6px;
 }
@@ -997,11 +988,11 @@
   width: 100%;
   height: 34px;
   flex: none;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 0 9px;
   margin-bottom: 6px;
-  background: var(--bg);
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
   color: var(--ink);
   font-size: var(--text-sm);
 }
@@ -1045,13 +1036,13 @@
 
 @media (hover: hover) {
   .menuRow:hover:not(:disabled) {
-    background: var(--bg-sunk);
+    background: color-mix(in oklab, var(--ink) 10%, transparent);
     color: var(--ink);
   }
 }
 
 .menuRow:focus-visible {
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
   color: var(--ink);
 }
 
@@ -1130,14 +1121,13 @@
 }
 
 @media (width < 768px), (max-height: 620px) {
-  .searchRow,
+  .templateEntry,
   .refineFoot {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-inline: 14px;
   }
 
   .scrollBody {
-    padding: 12px 10px 18px;
+    padding: 12px 14px 18px;
     mask-image: none;
   }
 

@@ -36,8 +36,8 @@ import { requestComposerYield } from '../Composer/composerYield';
 import { Meta } from '../Meta';
 import { StateView } from '../StateView';
 import { I } from '../icons/I';
+import { Mark } from '../icons/Mark';
 import buttons from '../../styles/buttons.module.css';
-import atelierMark from '../../assets/atelier-mark.webp';
 import styles from './index.module.css';
 import { buildLibraryRows, type LibraryRow } from './rows';
 
@@ -204,13 +204,14 @@ const SidebarFeedRow = memo(function SidebarFeedRow({ batch, isActive, showThumb
           }
         }}
       >
-        <div className={`${styles.thumb} ${firstReady ? '' : styles.thumbEmpty}`}>
+        <div className={styles.thumb}>
+          {!firstReady && <span className={batch.status === 'running' ? styles.thumbMaking : styles.thumbStill} aria-hidden="true" />}
           {firstReady?.status === 'done' && (
             <img
               src={thumbSrc}
               alt=""
-              width={32}
-              height={32}
+              width={44}
+              height={44}
               loading="lazy"
               decoding="async"
               // The thumb fades in once decoded (CSS on data-loaded); a cached
@@ -367,6 +368,17 @@ const SidebarFeedList = memo(function SidebarFeedList({
   useEffect(() => {
     if (railLandingRef.current && railRowsLive) feedVirtualizer.scrollToEnd();
   }, [railTotalSize, scrollMargin, railRowsLive, feedVirtualizer]);
+  // Collections that load after the history take room from the rail, which
+  // keeps its offset and so leaves the end without a scroll event.
+  useEffect(() => {
+    const scroller = feedRef.current;
+    if (!scroller || !railRowsLive || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (railLandingRef.current) feedVirtualizer.scrollToEnd();
+    });
+    observer.observe(scroller);
+    return () => { observer.disconnect(); };
+  }, [railRowsLive, feedVirtualizer]);
   // The landing ends with the reader's first gesture on the rail, and with
   // any scroll that leaves the end (a scrollbar drag, a script, a row brought
   // into view): from there the shared anchoring alone decides what moves.
@@ -377,11 +389,16 @@ const SidebarFeedList = memo(function SidebarFeedList({
     railLandingRef.current = false;
     feedVirtualizer.scrollToOffset(scroller.scrollTop);
   }, [feedVirtualizer]);
+  const railTopRef = useRef(0);
   const onRailScroll = (event: UIEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || !railLandingRef.current) return;
+    if (event.target !== event.currentTarget) return;
     const scroller = event.currentTarget;
+    const movedUp = scroller.scrollTop < railTopRef.current;
+    railTopRef.current = scroller.scrollTop;
+    if (!railLandingRef.current || !movedUp) return;
     // One row of slack, as on the Canvas: while rows measure, the library
-    // shifts scrollTop before the new total commits.
+    // shifts scrollTop before the new total commits. A list that only got
+    // shorter has not moved up, and lands again (above).
     if (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop > SIDEBAR_ROW_HEIGHT) releaseRailLanding();
   };
 
@@ -866,7 +883,7 @@ function Sidebar({
       inert={inertClosed || undefined}
     >
       <header className={styles.header}>
-        <img className={styles.mark} src={atelierMark} width={30} height={30} alt="" />
+        <Mark />
         <div className={styles.title}>Atelier</div>
         {onCollapse && !isPhone && (
           <button

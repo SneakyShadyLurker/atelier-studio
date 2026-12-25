@@ -1,20 +1,15 @@
-/* A batch is a sheet laid on the feed's table (design 1.2, 5 "Batch and
-   tiles"): --bg-elev with the resting contact shadow and the panel radius.
-   The sheet's padding and the inter-batch gap (margin) both live on .batch,
-   inside the virtualizer's measured .virtualBatch row: that row is absolutely
-   positioned, so it is a block formatting context and the margin does not
-   collapse through it; measureElement sees the whole footprint. The sheet's
-   edge marks the chapter break, so no hairline sits in the gap. */
+/* A batch is its words and its pictures on the ground: no card, no outline.
+   The gap above it does the grouping, so it is wider than anything inside.
+   That gap (margin) lives on .batch, inside the virtualizer's measured
+   .virtualBatch row: that row is a block formatting context, so the margin
+   does not collapse through it and measureElement sees the whole footprint.
+   lib/feedEstimate mirrors every size here. */
 .batch {
   /* The shared rise, backwards so no held end pose outranks later transforms. */
   animation: global(atelier-rise-in) var(--dur-entrance) var(--ease-out) backwards;
   scroll-margin-top: 12px;
   position: relative;
-  margin-top: 28px;
-  padding: 16px;
-  background: var(--bg-elev);
-  box-shadow: var(--shadow-1);
-  border-radius: var(--radius-panel);
+  margin-top: 44px;
 }
 
 .batch[data-first='true'] {
@@ -37,7 +32,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 14px;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
   row-gap: 8px;
 }
 
@@ -56,8 +51,8 @@
 .prompt {
   font-family: var(--sans);
   font-size: var(--text-base);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 550;
+  letter-spacing: -0.012em;
   color: var(--ink);
   line-height: 1.45;
   flex: 999 1 240px;
@@ -102,17 +97,16 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   z-index: calc(var(--z-popover) + 1);
-  padding: 12px 14px;
-  background: var(--bg);
+  padding: 14px 16px;
+  background: var(--bg-elev);
   color: var(--ink);
   font-size: var(--text-sm);
-  line-height: 1.5;
+  line-height: 1.55;
   letter-spacing: -0.005em;
   white-space: normal;
   overflow-wrap: anywhere;
-  border: 1px solid var(--line-2);
   border-radius: var(--radius-panel);
-  box-shadow: var(--shadow-photo);
+  box-shadow: var(--shadow-3);
 }
 
 .promptTip:focus-visible {
@@ -227,9 +221,9 @@
 
 .sequenceChip {
   color: var(--ink-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  padding: 2px 6px;
+  background: var(--bg-sunk);
+  border-radius: 7px;
+  padding: 2px 7px;
   white-space: nowrap;
 }
 
@@ -239,9 +233,7 @@
   flex-wrap: wrap;
   max-width: 100%;
   margin-left: auto;
-  gap: 4px;
-  background: var(--bg);
-  border-radius: var(--radius-control);
+  gap: 2px;
 }
 
 .grid {
@@ -294,12 +286,11 @@
        lets it outgrow the room above the composer and the end-anchored feed
        clips its header. Also cap it by that room: the window minus the
        scope title bar (--app-header-h plus its 14px margin), the composer's
-       reserved height and the canvas padding (14px), inter-batch gap (28px),
-       sheet padding (2 x 16px), batch header (36px) and composer gap (24px)
-       above and below it.
+       reserved height and the canvas padding (14px), inter-batch gap (44px),
+       batch header (40px) and composer gap (24px) above and below it.
        200px keeps very short windows from shrinking it to a thumbnail (it was
        220px before the scope title bar took 70px of a 577px-tall window). */
-    --tile-cap: min(72dvh, max(200px, calc(100dvh - var(--app-header-h) - 14px - var(--composer-top, 156px) - 136px)));
+    --tile-cap: min(72dvh, max(200px, calc(100dvh - var(--app-header-h) - 14px - var(--composer-top, 156px) - 122px)));
     /* A capped lone tile is narrower than its span; keep it under the batch
        header's left edge instead of centring it in the empty span. */
     margin-inline: 0 auto;
@@ -307,12 +298,9 @@
 }
 
 @media (width < 768px) {
-  /* Phone: the sheet keeps its edge but gives the tiles more of the narrow
-     column (12px in, 20px between sheets). */
   .batch {
     scroll-margin-top: calc(var(--app-header-h) + 12px);
-    margin-top: 20px;
-    padding: 12px;
+    margin-top: 32px;
   }
 
   .batch[data-first='true'] {

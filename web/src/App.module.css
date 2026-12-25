@@ -46,6 +46,19 @@
   transition: opacity var(--dur-hover) var(--ease-out);
 }
 
+/* Stands in for a crashed Canvas: the same room above the Composer and the
+   same `feed` container, so the state compacts in a short window and its
+   action never rests under the dock. */
+.canvasFallback {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 14px 36px calc(var(--composer-top, 156px) + 24px);
+  container: feed / size;
+}
+
 /* The incoming stage enters through App.tsx's <ViewTransition>
    (::view-transition-new(.view-enter-*) in motion.css), not a mount
    animation here, which would play a second time inside the snapshot. */
@@ -72,9 +85,9 @@
   left: calc(8px + env(safe-area-inset-left));
   width: 44px;
   height: 44px;
-  background: var(--bg-elev);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 14px;
   color: var(--ink);
   align-items: center;
   justify-content: center;
@@ -84,12 +97,12 @@
 
 @media (hover: hover) {
   .hamburger:hover {
-    background: var(--bg-sunk);
+    background: color-mix(in oklab, var(--ink) 9%, transparent);
   }
 }
 
 .hamburger:active {
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 14%, transparent);
 }
 
 .hamburger:focus-visible {
@@ -171,8 +184,8 @@
   position: fixed;
   inset: 0;
   background: var(--scrim-soft);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   border: 0;
   padding: 0;
   z-index: calc(var(--z-composer) - 1);

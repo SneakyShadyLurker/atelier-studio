@@ -25,6 +25,7 @@ body {
   color: var(--ink);
   font-size: var(--text-md);
   line-height: 1.45;
+  letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -34,6 +35,25 @@ button {
   font-size: inherit;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+/* A rounded corner clips hit testing, so on touch a tap on the corner of a
+   44px target would reach whatever lies behind it. Every button carries a
+   square, unpainted hit area under its content; a control that needs a larger
+   one declares its own ::before, and z-index: 1 so the overhang wins over the
+   button that follows it. */
+@media (hover: none), (any-pointer: coarse) {
+  :where(button) {
+    position: relative;
+    isolation: isolate;
+  }
+
+  :where(button)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
 }
 
 /* The press feedback is the tokenised :active scale on every control; the
@@ -86,23 +106,49 @@ html[data-input='pointer'] :focus-visible:not(input, textarea, select, [contente
   }
 }
 
-/* Rail active-bar primitive for the active row in
-   the Sidebar Library rail and the PromptManager resource list. Single
+/* The active row of a list (Sidebar rails, the PromptManager resource list):
+   a slip lifted off the ground, never a tint or a bar at its edge. Single
    source of truth; apply the literal class `railActiveBar` alongside the
-   component's own active class. No layout shift (absolute ::before). */
+   component's own active class, which adds the heavier words. */
 .railActiveBar {
   position: relative;
+  background: var(--bg-elev);
+  box-shadow: var(--lift);
 }
 
-.railActiveBar::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: 0;
-  width: 3px;
-  background: var(--accent);
-  border-radius: var(--radius-control);
+/* Icon grain (components/icons/I): the marked part of an icon travels while its
+   control is pointed at or focused from the keyboard. One rule for the whole
+   set; each part carries its own way (--grain-x, --grain-y, --grain-scale). */
+[data-grain],
+[data-turn] {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--dur-settle) var(--ease-view);
+}
+
+[data-turn] {
+  transform-box: view-box;
+}
+
+@media (hover: hover) {
+  :is(button, a, summary, [role='button'], [role='option'], [role='menuitem']):hover:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])) [data-grain] {
+    transform: translate(var(--grain-x, 0), var(--grain-y, 0)) scale(var(--grain-scale, 1));
+  }
+
+  :is(button, a, summary, [role='button'], [role='option'], [role='menuitem']):hover:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])) [data-turn] {
+    transform: rotate(var(--m-turn));
+  }
+}
+
+:is(button, a, summary):focus-visible [data-grain] {
+  transform: translate(var(--grain-x, 0), var(--grain-y, 0)) scale(var(--grain-scale, 1));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-grain],
+  [data-turn] {
+    transform: none !important;
+  }
 }
 
 /* 14px top/bottom fade on scrolling lists (PromptPicker, PromptManager,
@@ -130,6 +176,21 @@ html[data-input='pointer'] :focus-visible:not(input, textarea, select, [contente
   syntax: '<length>';
   inherits: false;
   initial-value: 14px;
+}
+
+/* The same fade for a strip that scrolls sideways (tabs.module.css): each side
+   opens only while something is hidden past it, and a strip that fits has no
+   fade at all. */
+@property --scroll-fade-left {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-right {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
 }
 
 /* Content-column inset for body-portaled overlays (PromptPicker popover, toast
@@ -173,8 +234,14 @@ textarea {
 }
 
 ::selection {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--glow);
+  color: var(--on-glow);
+}
+
+/* The insertion point is where a picture starts. */
+input,
+textarea {
+  caret-color: var(--accent);
 }
 
 #root {
@@ -230,9 +297,9 @@ div[data-toast-host='contained'] {
 .bootstrapMark {
   width: 30px;
   height: 30px;
-  border: 1px solid var(--line-2);
+  border: 3px solid var(--line-2);
   border-radius: 50%;
-  border-top-color: var(--ink);
+  border-top-color: var(--glow);
   animation: atelier-spin var(--cadence-loop-fast) linear infinite;
 }
 
@@ -241,7 +308,7 @@ div[data-toast-host='contained'] {
 }
 
 /* Firefox / standards scrollbar styling — the -webkit- rules below cover
-   Chromium/Safari; this gives Firefox the matching thin warm scrollbar. */
+   Chromium/Safari; this gives Firefox the matching thin scrollbar. */
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--line-2) transparent;
@@ -258,7 +325,9 @@ div[data-toast-host='contained'] {
 
 *::-webkit-scrollbar-thumb {
   background: var(--line-2);
-  border-radius: var(--radius-control);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
@@ -315,7 +384,7 @@ div[data-toast-host='contained'] {
   border: 0;
   border-block: var(--tip-gap) solid transparent;
   border-radius: var(--radius-control) / calc(var(--radius-control) + var(--tip-gap));
-  padding: 4px 7px;
+  padding: 5px 9px;
   background: var(--ink);
   background-clip: padding-box;
   color: var(--bg);
@@ -480,8 +549,9 @@ div[data-toast-host='contained'] {
     outline-color: Highlight;
   }
 
-  .railActiveBar::before {
-    background-color: Highlight;
+  .railActiveBar {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 
   /* The label's inverted token colours are stripped here; restate them as
@@ -494,14 +564,15 @@ div[data-toast-host='contained'] {
   }
 }
 
-/* Increased-contrast preference: thicken the focus ring and the selected-row
-   accent so they read against a higher-contrast surface. */
+/* Increased-contrast preference: thicken the focus ring and outline the
+   selected row so they read against a higher-contrast surface. */
 @media (prefers-contrast: more) {
   :focus-visible {
     outline-width: 3px;
   }
 
-  .railActiveBar::before {
-    width: 4px;
+  .railActiveBar {
+    outline: 1px solid var(--line-control);
+    outline-offset: -1px;
   }
 }

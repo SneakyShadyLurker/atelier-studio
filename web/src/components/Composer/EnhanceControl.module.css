@@ -1,17 +1,17 @@
-/* Enhance and generate: the btn.ai vocabulary rendered flat (accent ink and
-   sparkle on --bg, not the filled accent pill), so it never competes with the
-   filled Generate beside it. Composes buttons.secondary; the doubled class
-   outranks it without relying on source order. Height and font size match
-   Composer .go so the two sit on one baseline; the width is the label's, and
-   the spinner takes the sparkle's footprint, so nothing moves between states. */
+/* Enhance and generate: the quiet fill of buttons.secondary with gathering
+   grain, so it never competes with the lit Generate beside it. The doubled
+   class outranks the shared one without relying on source order. Height and
+   font size match Composer .go so the two sit on one baseline; the width is
+   the label's, and the spinner takes the grain's footprint, so nothing moves
+   between states. */
 .enhance.enhance {
   flex: 0 0 auto;
   gap: 8px;
-  padding: 8px 14px;
-  background: var(--bg);
-  color: var(--accent);
-  border: 1px solid var(--line-control);
-  border-radius: var(--radius-control);
+  padding: 9px 14px 9px 12px;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: 12px;
   font-size: var(--text-sm);
   letter-spacing: -0.005em;
   line-height: normal;
@@ -33,8 +33,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   flex: 0 0 auto;
 }
 
@@ -55,14 +55,12 @@
 
 @media (hover: hover) {
   .enhance.enhance:hover:not([aria-disabled='true']) {
-    background: var(--accent-soft);
-    border-color: var(--line-control);
+    background: color-mix(in oklab, var(--ink) 12%, transparent);
   }
 
   /* A closed gate keeps the resting look (buttons.secondary would sink it). */
   .enhance.enhance[aria-disabled='true']:hover {
-    background: var(--bg);
-    border-color: var(--line-control);
+    background: color-mix(in oklab, var(--ink) 7%, transparent);
   }
 }
 

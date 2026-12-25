@@ -28,7 +28,8 @@
   flex-direction: column;
   overflow: hidden;
   width: var(--menu-width);
-  border: 1px solid var(--line);
+  /* The Popover API's own border. */
+  border: 0;
   border-radius: var(--radius-panel);
   padding: 6px;
 }
@@ -60,8 +61,8 @@
   width: 100%;
   min-height: 36px;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  padding: 0 9px;
+  border-radius: 11px;
+  padding: 0 10px;
   background: transparent;
   color: var(--ink);
   display: flex;
@@ -73,12 +74,12 @@
 }
 
 .row:focus-visible {
-  background: var(--row-hover-bg, var(--accent-soft));
+  background: var(--row-hover-bg, color-mix(in oklab, var(--ink) 8%, transparent));
 }
 
 @media (hover: hover) {
   .row:hover:where(:not(:disabled, [aria-disabled='true'])) {
-    background: var(--row-hover-bg, var(--accent-soft));
+    background: var(--row-hover-bg, color-mix(in oklab, var(--ink) 8%, transparent));
   }
 }
 
@@ -121,8 +122,8 @@
   border: 0;
   padding: 0;
   background: var(--scrim);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   z-index: var(--z-popover);
 }
 

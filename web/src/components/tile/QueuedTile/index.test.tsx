@@ -12,7 +12,7 @@ describe('QueuedTile', () => {
 
     expect(screen.getByText('Queued, 3 ahead')).toBeTruthy();
     expect(container.querySelector('img')).toBeNull();
-    // The plate at rest: the status line is the only layer, no sheen.
+    // The grain at rest: the status line is the only layer, no sheen.
     expect(screen.getByRole('img').children).toHaveLength(1);
     // Single labelled image; the model is announced by the batch header, not here.
     const region = screen.getByRole('img');

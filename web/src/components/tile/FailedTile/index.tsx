@@ -9,7 +9,7 @@ interface FailedTileProps {
   tile: Extract<Tile, { status: 'failed' }>;
   aspectRatio: string;
   seen?: boolean;
-  /** The tile already stood here as a loading plate: no shell entrance. */
+  /** The tile already stood here as a loading tile: no shell entrance. */
   entered?: boolean;
   disabled?: boolean;
   onRetry: () => void;

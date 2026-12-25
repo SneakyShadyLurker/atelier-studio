@@ -15,39 +15,25 @@
   container-type: inline-size;
 }
 
-/* The plate (design 1.1, 3.3): a debossed mat with one --scrim-scan band
-   wiping across it diagonally. Monochrome; colour arrives with the image. */
+/* The picture before it exists: living grain (styles/grain.module.css). The
+   sampler's progress arrives as --develop and calms it. */
 .loading {
-  position: absolute;
-  inset: 0;
-  background-color: var(--bg-sunk);
-  box-shadow: var(--plate-mark);
-  overflow: hidden;
+  composes: field from '../../../styles/grain.module.css';
   z-index: 1;
-  /* tweenable bg-color + opacity so the cold-load fill dissolves into the
-     translucent veil the moment the first partial preview slides in behind it. */
-  transition: background-color var(--dur-reveal) var(--ease-out), opacity var(--dur-reveal) var(--ease-out);
 }
 
-/* Veiled mode: a partial preview is showing behind. Drop the opaque fill so
-   the developing image is visible, and reduce overall presence to ~80% so
-   the placeholder reads as a translucent overlay rather than a curtain. The
-   wipe on this layer continues as the developing veil. */
+/* A partial preview is showing behind: the light goes, and a thinning grain
+   stays over the picture, as it does in the sampler. */
 .loading.veiled {
   background-color: transparent;
-  opacity: 0.8;
 }
 
-/* The wipe: an oversized layer tilted 20deg (the individual `rotate`
-   property composes with atelier-sweep's translate) so the band crosses the
-   plate on a diagonal and clears both corners. */
-.loading::after {
-  content: '';
-  position: absolute;
-  inset: -50%;
-  background: linear-gradient(90deg, transparent 0%, transparent 42%, var(--scrim-scan) 50%, transparent 58%, transparent 100%);
-  rotate: 20deg;
-  animation: global(atelier-sweep) var(--cadence-loop) linear infinite;
+.loading.veiled::before {
+  opacity: 0;
+}
+
+.loading.veiled::after {
+  opacity: calc(0.4 - 0.26 * var(--develop));
 }
 
 .preview {
@@ -101,15 +87,13 @@
   /* The elapsed Meta list reads its ink from these (type.module.css). */
   --meta-ink: var(--glass-on-dark-100);
   --meta-ink-strong: var(--glass-on-dark-100);
-  /* Three 32% scrims cap even a white preview at 31.45% sRGB, keeping
-     white text above 8:1 in both themes, outside the veil's opacity. */
-  background:
-    linear-gradient(var(--scrim-on-image), var(--scrim-on-image)),
-    linear-gradient(var(--scrim-on-image), var(--scrim-on-image)),
-    var(--scrim-on-image);
-  padding: 4px 6px;
-  border-radius: var(--radius-control);
-  text-shadow: var(--shadow-text-on-image);
+  /* The panel scrim caps even a white preview, keeping white text above
+     8:1 in both themes. */
+  background: var(--scrim-panel);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  padding: 6px 10px 6px 9px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -143,20 +127,11 @@
   white-space: nowrap;
 }
 
-.loading.veiled ~ .text .bar {
-  background: var(--glass-on-dark-35);
-}
-
-/* Over a partial preview the ink fill would lose contrast against the
-   translucent track; white keeps the progressbar ≥3:1 whatever the preview. */
-.loading.veiled ~ .text .bar::after {
-  background: var(--glass-on-dark-100);
-}
-
 .bar {
-  width: 60px;
-  height: 1px;
-  background: var(--line-2);
+  width: 56px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--glass-on-dark-15);
   position: relative;
   overflow: hidden;
   /* The track follows the veil's dissolve and the step bar's thickening. */
@@ -167,17 +142,15 @@
    progress reads as the primary signal during the multi-minute wait. */
 .bar[data-video='true'] {
   width: 88px;
-  height: 2px;
-  border-radius: 1px;
 }
 
 .bar::after {
   content: '';
   position: absolute;
   inset: 0;
-  /* Ink, not accent: loaders stay monochrome until the image arrives
-     (design 1.7 principle 3). */
-  background: var(--ink-2);
+  /* Marigold: something is being made. */
+  background: var(--glow);
+  border-radius: inherit;
   /* The loop's own curve: the progress sweep is rhythmic, not directional,
      and reads as a heartbeat where var(--ease-out) reads as "arriving". */
   animation: progress var(--cadence-loop) var(--ease-loop) infinite;
@@ -188,19 +161,13 @@
 /* Percent-only progress glides between events instead of jumping. */
 .bar[data-progress="true"]::after {
   animation: none;
-  background: var(--ink-2);
   transform: scaleX(var(--tile-progress));
   transform-origin: left;
   transition: transform var(--dur-transform) var(--ease-out), background-color var(--dur-reveal) var(--ease-out);
 }
 
-/* Sampler steps: a slightly firmer determinate bar whose fill glides to each
-   step over the measured step cadence (set inline as --tile-step-ms). */
-.bar[data-steps='true'] {
-  height: 2px;
-  border-radius: 1px;
-}
-
+/* Sampler steps: the fill glides to each step over the measured step cadence
+   (set inline as --tile-step-ms). */
 .bar[data-steps='true']::after {
   transition: transform var(--tile-step-ms, var(--dur-transform)) linear, background-color var(--dur-reveal) var(--ease-out);
 }
@@ -281,13 +248,13 @@
   }
 }
 
-/* Reduced motion: the wipe holds still at the centre and swaps to the shared
-   pulse (motion.css's stand-in for loops); the progress loop stops. The
+/* Reduced motion: the grain stands still (grain.module.css) and breathes with
+   the shared pulse (motion.css's stand-in for loops); the progress loop stops. The
    shell's tile-in already collapses to a brief fade through the shared
    rule set. Pin the partial-preview blur curve so it reads as a single still pass instead of a
    sharpen sequence. */
 @media (prefers-reduced-motion: reduce) {
-  .loading::after {
+  .loading {
     animation: global(atelier-pulse) var(--cadence-loop) ease-in-out infinite;
   }
 
@@ -314,7 +281,7 @@
   }
 }
 
-/* The tile-action vocabulary on the loading plate: glass fill, the hover,
+/* The tile-action vocabulary on the loading tile: glass fill, the hover,
    press and busy channels of buttons.module.css .tileAction. */
 .cancelBtn {
   position: absolute;
@@ -328,8 +295,8 @@
   background: var(--scrim-control);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  border: 1px solid var(--glass-on-dark-12);
-  border-radius: var(--radius-control);
+  border: 0;
+  border-radius: 9px;
   color: var(--glass-on-dark-90);
   /* Resting opacity is discoverable without hover (touch/stylus have none) —
      this aborts an in-flight paid generation, so it must not be hover-gated. */
@@ -387,6 +354,12 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .text {
+    background: var(--scrim-strong);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
   .cancelBtn {
     background: var(--scrim-strong);
     -webkit-backdrop-filter: none;

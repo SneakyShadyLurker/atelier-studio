@@ -24,6 +24,7 @@ export default function SettingsPanel() {
       ? <LoadingState label="Loading settings" />
       : (
         <StateView
+          art="empty-settings"
           title="No settings for this setup"
           body="Step counts and render resolution appear here once a model that uses them is installed."
         />

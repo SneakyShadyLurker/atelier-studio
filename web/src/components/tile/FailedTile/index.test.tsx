@@ -20,7 +20,7 @@ describe('FailedTile service unavailable', () => {
   });
 });
 
-describe('FailedTile replacing a loading plate', () => {
+describe('FailedTile replacing a loading tile', () => {
   test('an entered tile marks its body for the in-place fade, the shell stays still', () => {
     const noop = () => { /* noop */ };
     const { container } = render(

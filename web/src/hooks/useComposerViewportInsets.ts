@@ -54,7 +54,7 @@ export function useComposerViewportInsets(wrapRef: RefObject<HTMLElement | null>
     };
     const press = (event: PointerEvent) => {
       if (!event.isPrimary || event.button !== 0 || isPhoneViewport()) return;
-      if (event.target instanceof Element && event.target.closest('[data-virtualized="canvas"] button')) {
+      if (event.target instanceof Element && event.target.closest('[data-virtualized="canvas"] button, [data-feed-fallback] button')) {
         feedPress = event.pointerId;
       }
     };

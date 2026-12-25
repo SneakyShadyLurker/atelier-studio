@@ -1,6 +1,6 @@
 .state {
   /* Placement: the state centres in the space its container owns. Floor
-     first (a short or content-sized host still gives the plate room), then
+     first (a short or content-sized host still gives the artwork room), then
      the fill rules: a flex host grows it into the leftover space below an
      in-flow header (PromptManager, Text models, an empty editor panel); a
      state that is its host's only child (the Canvas scroller, whose bottom
@@ -15,11 +15,11 @@
   display: flex;
   align-items: center;
   /* safe: a state taller than its host overflows downward (scrollable)
-     instead of clipping its plate above the top edge. */
+     instead of clipping its artwork above the top edge. */
   justify-content: safe center;
   flex-direction: column;
-  gap: 18px;
-  color: var(--ink-3);
+  gap: 14px;
+  color: var(--ink-2);
   text-align: center;
 }
 
@@ -39,75 +39,60 @@
   animation: global(atelier-fade-in) var(--dur-overlay) var(--ease-out) both;
 }
 
-/* Use a recessed paper mat for small illustrations and loading plates. */
-.plate {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* The creature (components/GrainArt) stands on the ground itself: no frame. */
+.art {
   max-width: 100%;
-  padding: 24px;
-  background: var(--bg-sunk);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--plate-mark);
+  margin-bottom: 6px;
 }
 
-/* On the first canvas, frame the original etching as an arched print.
-   The offset inner rule is paint only and leaves short-window layout alone. */
-.plate:has(> [data-etching='empty-canvas']) {
-  position: relative;
-  border-radius: 50% 50% var(--radius-panel) var(--radius-panel) / 66% 66% var(--radius-panel) var(--radius-panel);
-  background-color: var(--accent-soft);
-  background-image: radial-gradient(ellipse at 50% 65%, var(--bg-elev), transparent 68%);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 24%, transparent), var(--shadow-1);
+/* Waiting for a view: the leg of the mark, its grain lit in turn from the
+   smallest up. StateView's loading state and LazyFallback share it. A mask of
+   dots over one travelling light, so nothing but a background moves. */
+.gather {
+  display: block;
+  width: 44px;
+  height: 44px;
+  background: linear-gradient(35deg, var(--line-2) 0 40%, var(--glow) 50%, var(--line-2) 60%) 0 0 / 340% 340%;
+  mask-image:
+    radial-gradient(circle at 79% 21%, black 0 7.5px, transparent 8.2px),
+    radial-gradient(circle at 52% 45%, black 0 5.2px, transparent 5.9px),
+    radial-gradient(circle at 31% 66%, black 0 3.6px, transparent 4.3px),
+    radial-gradient(circle at 15% 84%, black 0 2.3px, transparent 3px);
+  animation: gather-light var(--cadence-loop) var(--ease-loop) infinite;
 }
 
-.plate:has(> [data-etching='empty-canvas'])::before {
-  content: '';
-  position: absolute;
-  inset: 7px;
-  border-radius: inherit;
-  border: 1px solid color-mix(in oklab, var(--accent) 25%, transparent);
-  pointer-events: none;
+@keyframes gather-light {
+  from { background-position: 100% 0; }
+  to { background-position: 0 100%; }
 }
 
-@media (width < 768px) {
-  .plate {
-    padding: 16px;
+@media (prefers-reduced-motion: reduce) {
+  .gather {
+    background: var(--glow);
+    animation: global(atelier-pulse) var(--cadence-loop) ease-in-out infinite;
   }
 }
 
-/* The plate at rest (design 5, State views): the loading state and
-   LazyFallback show the same empty mat, no glyph or spinner, so loading,
-   empty and error speak one language. It breathes with atelier-pulse, the
-   opacity-only loop motion.css names as the reduced-motion stand-in, so it
-   needs no reduced branch. */
-.restPlate {
-  composes: plate;
-  width: 96px;
-  aspect-ratio: 3 / 2;
-  animation: global(atelier-pulse) var(--cadence-loop) ease-in-out infinite;
+@media (forced-colors: active) {
+  .gather {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
 }
 
-/* Icon-only states (view error fallbacks): the glyph alone, no medallion. */
-.glyph {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ink-3);
-}
-
-/* Editorial display moment — the serif carries the "atelier" voice at the
-   few places the app speaks in a full sentence. */
+/* The few places the app speaks in a full sentence: the wide cut
+   (type.module.css .title), at its largest. */
 .state h2 {
-  font-family: var(--serif);
-  font-weight: 400;
+  font-family: var(--sans);
+  font-stretch: var(--wide);
+  font-weight: 620;
   font-size: var(--text-display);
-  letter-spacing: -0.035em;
-  line-height: 1.15;
+  letter-spacing: -0.026em;
+  line-height: 1.12;
   text-wrap: balance;
   color: var(--ink);
   margin: 0;
-  max-width: 520px;
+  max-width: 560px;
 }
 
 .state p {
@@ -124,8 +109,8 @@
   font-size: var(--text-xs);
   /* Template tokens sit on the mat (design 5, Prompt Library editors). */
   background: var(--bg-sunk);
-  border-radius: var(--radius-control);
-  padding: 1px 5px;
+  border-radius: 6px;
+  padding: 2px 6px;
   color: var(--ink-2);
 }
 
@@ -133,21 +118,19 @@
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--text-2xs);
-  background: var(--bg-elev);
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--ink) 9%, transparent);
+  border-radius: 6px;
   padding: 2px 6px;
   color: var(--ink-2);
 }
 
 /* The named Canvas query measures its content box above the existing
-   Composer padding reserve. Only an etched state with an action compacts. */
+   Composer padding reserve. Only an illustrated state with an action compacts. */
 @container feed (width >= 560px) and (height < 440px) {
-  .state:has(> .plate):has(> .action) {
+  .state:has(> .art):has(> .action) {
     display: grid;
     grid-template-columns: auto minmax(0, 520px) auto;
-    grid-template-areas: 'plate title action' 'plate body action';
+    grid-template-areas: 'art title action' 'art body action';
     justify-content: center;
     align-items: center;
     column-gap: 18px;
@@ -158,32 +141,30 @@
     text-align: start;
   }
 
-  .state:has(> .action) > .plate {
-    grid-area: plate;
-    width: 64px;
-    height: 64px;
-    padding: 8px;
-    --etch-width: 48px;
+  .state:has(> .action) > .art {
+    grid-area: art;
+    --art-width: 64px;
+    margin-bottom: 0;
   }
 
-  .state:has(> .plate):has(> .action) > h2 {
+  .state:has(> .art):has(> .action) > h2 {
     grid-area: title;
     align-self: end;
     overflow-wrap: anywhere;
   }
 
-  .state:has(> .plate):has(> .action) > p {
+  .state:has(> .art):has(> .action) > p {
     grid-area: body;
     align-self: start;
     overflow-wrap: anywhere;
   }
 
-  .state:has(> .plate):has(> .action):not(:has(> p)) > h2 {
+  .state:has(> .art):has(> .action):not(:has(> p)) > h2 {
     grid-row: 1 / -1;
     align-self: center;
   }
 
-  .state:has(> .plate) > .action {
+  .state:has(> .art) > .action {
     grid-area: action;
   }
 }

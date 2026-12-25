@@ -1,13 +1,14 @@
 .tile {
   composes: shell from '../shell.module.css';
   cursor: default;
+  /* No picture, no shadow of one (shell.module.css reads this colour). */
+  --picture-light: transparent;
 }
 
 /* A failure is not a click target: no lift, no shadow on hover. */
 @media (hover: hover) {
   .tile:hover {
     transform: none;
-    box-shadow: none;
   }
 }
 
@@ -32,11 +33,9 @@
   display: flex;
   flex-direction: column;
   padding: 18px;
-  /* The plate (design 3.3, 4.2): the same mat and plate mark as the queued
-     and loading tiles, so the three states share one material. A failure is
-     not an art surface, so no etching; icon and words carry it. */
-  background: var(--bg-sunk);
-  box-shadow: var(--plate-mark);
+  /* Grain that never resolved: flat, tinted towards danger. Icon and words
+     carry it. */
+  background: color-mix(in oklab, var(--danger-soft) 34%, var(--bg-sunk));
   border-radius: var(--radius-tile);
   /* No delay: an empty sunk frame during the delay reads as a still-loading
      tile, lying about the underlying state. The body fades on the shell's own
@@ -48,7 +47,7 @@
   animation: none;
 }
 
-/* Replacing its loading plate in place, the failure fades its words in over
+/* Replacing its loading tile in place, the failure fades its words in over
    the mat both states share; the shell stays put (data-seen). */
 .tile[data-entered='true'] .body {
   animation: global(atelier-fade-in) var(--dur-overlay) var(--ease-out) backwards;
@@ -84,10 +83,11 @@
   font-size: var(--text-xs);
   font-weight: 500;
   padding: 5px 9px;
-  border: 1px solid var(--line-control);
+  border: 1px solid transparent;
   background: var(--bg-elev);
-  color: var(--ink-2);
+  color: var(--ink);
   border-radius: var(--radius-control);
+  box-shadow: var(--lift);
   display: inline-flex;
   align-items: center;
   gap: 6px;

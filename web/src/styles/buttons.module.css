@@ -17,7 +17,7 @@
   font-weight: 600;
   line-height: 1;
   border-radius: var(--radius-control);
-  padding: 8px 16px;
+  padding: 9px 16px;
   cursor: pointer;
   transition: background-color var(--dur-hover) var(--ease-out),
     border-color var(--dur-hover) var(--ease-out),
@@ -41,10 +41,7 @@
   }
 
   .secondary:hover:not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
-    background: var(--bg-sunk);
-    /* One step past the resting --line-control so the hover border is an actual
-       signal, not a no-op repaint. */
-    border-color: var(--ink-3);
+    background: color-mix(in oklab, var(--ink) 14%, transparent);
   }
 
   .danger:hover:not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
@@ -52,19 +49,18 @@
   }
 
   .ai:hover:not(:disabled, [aria-disabled='true'], [aria-busy='true']) {
-    filter: brightness(1.08);
+    background: color-mix(in oklab, var(--glow) 46%, transparent);
   }
 
   .icon:hover:not(:disabled) {
-    border-color: var(--ink-3);
+    background: color-mix(in oklab, var(--ink) 14%, transparent);
     color: var(--ink);
   }
 
   .iconAction:hover:where(:not(:disabled, [aria-busy='true'])),
   .starBtn:hover:where(:not(:disabled, [aria-busy='true'])) {
-    background: var(--bg-sunk);
+    background: color-mix(in oklab, var(--ink) 9%, transparent);
     color: var(--ink);
-    border-color: var(--line);
   }
 
   .tileAction:hover:where(:not(:disabled, [aria-busy='true'])) {
@@ -73,12 +69,13 @@
   }
 }
 
+/* A soft fill of the ink instead of an outline: the words identify the control
+   (WCAG 1.4.11 asks for a boundary only where nothing else does), and rows of
+   outlined boxes are what this look leaves behind. */
 .secondary {
-  background: transparent;
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
   color: var(--ink);
-  /* The button's own boundary is what tells a sighted user where the target
-     is; WCAG 1.4.11 wants 3:1 for that, which --line-2 (1.54:1) misses. */
-  border: 1px solid var(--line-control);
+  border: 1px solid transparent;
 }
 
 .danger {
@@ -87,11 +84,12 @@
   border: 1px solid var(--danger);
 }
 
-/* Creation actions carry the same malachite as Generate. */
+/* Actions that write with a model carry a tint of Generate's marigold; the
+   full light is Generate's alone. */
 .ai {
-  background: var(--accent);
-  color: var(--bg);
-  border: 1px solid var(--accent);
+  background: var(--glow-soft);
+  color: var(--ink);
+  border: 1px solid transparent;
 }
 
 .primary:active:not(:disabled, [aria-disabled='true'], [aria-busy='true']),
@@ -131,10 +129,9 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  /* Interactive boundary, not a divider — 3:1 minimum (WCAG 1.4.11). */
-  border: 1px solid var(--line-control);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-elev);
+  background: color-mix(in oklab, var(--ink) 8%, transparent);
   color: var(--ink-2);
   cursor: pointer;
   transition: background-color var(--dur-hover) var(--ease-out),
@@ -164,7 +161,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  /* No UA padding: it would squeeze the 14px glyph below 28px sizes. */
+  /* No UA padding: it would squeeze the 16px glyph below 28px sizes. */
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
@@ -198,9 +195,8 @@
 
 .iconAction:focus-visible,
 .starBtn:focus-visible {
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 9%, transparent);
   color: var(--ink);
-  border-color: var(--line);
 }
 
 .iconAction:focus-visible,
@@ -230,13 +226,14 @@
 }
 
 .tileAction {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   background: var(--scrim-control);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  border: 1px solid var(--glass-on-dark-15);
-  border-radius: var(--radius-tile);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid transparent;
+  border-radius: 9px;
   color: var(--glass-on-dark-90);
   display: inline-flex;
   align-items: center;

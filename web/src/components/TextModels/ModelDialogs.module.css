@@ -33,7 +33,7 @@
   margin: 0 0 14px;
   padding: 0;
   overflow-y: auto;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   list-style: none;
 }

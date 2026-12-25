@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import type { useAtelierStore as AtelierStore } from '../src/store/atelier';
+import { viewTransitionDone } from './harness/viewTransition';
 import type { batches as StudioBatches } from './studio/fixture';
 
 /*
@@ -266,7 +267,7 @@ test.describe('motion polish continuity', () => {
     const expandedHeight = opening.at(-1)?.height ?? 0;
     expect(expandedHeight).toBeGreaterThan(20);
     expect(opening.some((frame) => frame.height > 1 && frame.height < expandedHeight - 1)).toBe(true);
-    await startRecording(page, '[data-original-refs]', 700);
+    await startRecording(page, '[data-original-refs]', 1000);
     await toggle.click();
     await page.waitForTimeout(60);
     await toggle.click();
@@ -436,15 +437,15 @@ test.describe('motion polish continuity', () => {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await page.setViewportSize(phone ? { width: 390, height: 844 } : { width: 1280, height: 800 });
       await page.goto('/e2e/studio/index.html?emptyHistory=1');
-      const art = page.locator('[data-etching="empty-canvas"]');
+      const art = page.locator('[data-grain-art="empty-canvas"]');
       await expect(art).toBeVisible();
       if (phone) await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
       await page.getByRole('textbox', { name: 'Prompt', exact: true }).fill('A retained draft');
       await page.waitForTimeout(300);
-      await startRecording(page, '[data-etching="empty-canvas"]', 600);
+      await startRecording(page, '[data-grain-art="empty-canvas"]', 600);
       await page.getByRole('button', { name: phone ? 'Collapse composer' : 'Minimize composer', exact: true }).click();
       expectStill(await recordedFrames(page), 'artwork during collapse');
-      await startRecording(page, '[data-etching="empty-canvas"]', 600);
+      await startRecording(page, '[data-grain-art="empty-canvas"]', 600);
       await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
       expectStill(await recordedFrames(page), 'artwork during expansion');
     });
@@ -478,14 +479,14 @@ test.describe('motion polish continuity', () => {
   test('returning from managed views never repositions the empty artwork', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/e2e/studio/index.html?emptyHistory=1&textAdmin=1');
-    const art = page.locator('[data-etching="empty-canvas"]');
+    const art = page.locator('[data-grain-art="empty-canvas"]');
     await expect(art).toBeVisible();
     const originalY = (await art.boundingBox())?.y ?? -1;
     for (const name of ['Archive', 'Prompt Library', 'Text models']) {
       await page.getByRole('button', { name, exact: true }).click();
       const back = page.getByRole('button', { name: 'Back to Unsorted', exact: true });
       await expect(back).toBeVisible();
-      await startRecording(page, '[data-etching="empty-canvas"]', 700);
+      await startRecording(page, '[data-grain-art="empty-canvas"]', 700);
       await back.click();
       const frames = await recordedFrames(page);
       expectStill(frames, `artwork returning from ${name}`);
@@ -539,7 +540,7 @@ test.describe('motion polish continuity', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/e2e/studio/index.html');
     await expect(page.getByTestId('feed')).toBeVisible();
-    await startRecording(page, 'main', 600);
+    await startRecording(page, 'main', 600, true);
     await page.getByRole('button', { name: 'Collapse sidebar' }).click();
     const mainFrames = (await recordedFrames(page)).filter((frame) => frame.present);
     expect(mainFrames.some((frame) => frame.x > 2 && frame.x < 238)).toBe(true);
@@ -553,14 +554,17 @@ test.describe('motion polish continuity', () => {
     const prompt = page.getByRole('textbox', { name: 'Prompt' });
     await prompt.fill('Keep the local form alive');
     await prompt.evaluate((element) => { element.setAttribute('data-original-prompt', ''); });
-    const expandedHeight = await page.locator('#atelier-composer').evaluate((element) => element.getBoundingClientRect().height);
-    await startRecording(page, '#atelier-composer', 700);
+    const expandedHeight = await page.locator('#atelier-composer').evaluate(async (element) => {
+      await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
+      return element.getBoundingClientRect().height;
+    });
+    await startRecording(page, '#atelier-composer', 700, true);
     await page.getByRole('button', { name: 'Minimize composer' }).click();
     const collapseFrames = (await recordedFrames(page)).filter((frame) => frame.present);
     expect(collapseFrames.some((frame) => frame.height > 58 && frame.height < expandedHeight - 2)).toBe(true);
     await expect(page.locator('[data-original-prompt]')).toHaveCount(1);
     expect(await page.locator('[data-original-prompt]').evaluate((element) => element.closest('[inert][aria-hidden="true"]') !== null)).toBe(true);
-    await startRecording(page, '#atelier-composer', 650);
+    await startRecording(page, '#atelier-composer', 650, true);
     await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
     await page.waitForTimeout(60);
     await page.keyboard.press('Escape');
@@ -816,6 +820,7 @@ test('pressed controls scale and ease back on release', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/e2e/studio/index.html');
   await expect(page.getByTestId('feed')).toBeVisible();
+  await viewTransitionDone(page);
   // The press transition rests on each control, so the release animates too.
   const controls = [
     page.getByRole('button', { name: 'Collapse sidebar' }),
@@ -833,9 +838,8 @@ test('pressed controls scale and ease back on release', async ({ page }) => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     // Let the press settle, then release away from the control so no click lands.
-    await expect.poll(() => control.evaluate((element) => getComputedStyle(element).transform), { message: `${label} press` }).not.toBe('none');
-    const pressed = await control.evaluate((element) => getComputedStyle(element).transform);
-    expect(isIdentity(pressed), `${label} scales on press`).toBe(false);
+    // A transition's first frame still reads as the identity matrix.
+    await expect.poll(async () => isIdentity(await control.evaluate((element) => getComputedStyle(element).transform)), { message: `${label} scales on press` }).toBe(false);
     // Listen before releasing: a transitionrun for transform proves the
     // release animates, however late the check runs on a loaded machine.
     await control.evaluate((element) => {
@@ -1401,6 +1405,21 @@ async function tileImages(page: Page, batchId: string): Promise<string[]> {
   return page.locator(`${GRID(batchId)} > * img`).evaluateAll((images) => images.map((image) => image.getAttribute('src') ?? ''));
 }
 
+/**
+ * Resolves once the feed rests on its newest batch. A press before that ends
+ * the landing (the reader has taken over) and can leave the newest batch below
+ * the screen, where React animates nothing.
+ */
+async function feedLanded(page: Page): Promise<void> {
+  await viewTransitionDone(page);
+  await expect.poll(() => page.getByTestId('canvas-scroller').evaluate(async (element) => {
+    const left = () => element.scrollHeight - element.clientHeight - element.scrollTop;
+    const before = left();
+    for (let frame = 0; frame < 10; frame += 1) await new Promise((next) => { requestAnimationFrame(next); });
+    return Math.max(before, left());
+  })).toBeLessThanOrEqual(2);
+}
+
 /** The studio feed with an in-memory archive, opened twice so its batches are seen at mount. */
 async function openWritableFeed(page: Page, extra = 2): Promise<void> {
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -1411,6 +1430,7 @@ async function openWritableFeed(page: Page, extra = 2): Promise<void> {
   await page.waitForTimeout(500);
   await page.goto(url);
   await expect(page.locator(FEED_BATCH('studio-batch-4'))).toBeVisible();
+  await feedLanded(page);
   // Settle the composer first: a pointerdown outside it minimizes it, and
   // that resize scrolls the feed between a later click's down and up.
   await page.getByTestId('canvas-scroller').click({ position: { x: 4, y: 4 } });
@@ -1622,6 +1642,12 @@ test.describe('Lightbox view-transition isolation', () => {
 
   test('opening the Lightbox ends a running feed transition', async ({ page }) => {
     const errors = await openModalMotionFeed(page);
+    await writeModalMotionFeed(page, 'insert', 'opening-batch');
+    await page.waitForTimeout(500);
+    // The insert starts no transition, but one of the starting app may be held.
+    await releaseModalMotion(page);
+    await feedLanded(page);
+    // Armed only now: any earlier transition of the starting app would open it.
     await page.evaluate(async () => {
       const storeUrl = '/src/store/atelier.ts';
       const { useAtelierStore } = await import(/* @vite-ignore */ storeUrl) as { useAtelierStore: typeof AtelierStore };
@@ -1630,8 +1656,6 @@ test.describe('Lightbox view-transition isolation', () => {
       // ready also avoids a driver round trip racing the 300 ms animation.
       window.__modalMotion.openOnReady = () => { useAtelierStore.getState().openLightbox('studio-batch-4', 'studio-tile-4-1'); };
     });
-    await writeModalMotionFeed(page, 'insert', 'opening-batch');
-    await page.waitForTimeout(500);
     const captures = await writeModalMotionFeed(page, 'remove', 'opening-batch');
     expect(captures.flatMap((capture) => capture.outside).length).toBeGreaterThan(0);
     await expect(page.locator('dialog:modal')).toBeVisible();
@@ -1659,6 +1683,9 @@ test.describe('Lightbox view-transition isolation', () => {
     await settleModalMotion(page);
     await writeModalMotionFeed(page, 'insert', 'after-modal-batch');
     await page.waitForTimeout(500);
+    // The insert starts no transition, but one of the starting app may be held.
+    await releaseModalMotion(page);
+    await feedLanded(page);
     const captures = await writeModalMotionFeed(page, 'remove', 'after-modal-batch');
     expect(captures.every((capture) => !capture.modal)).toBe(true);
     expect(captures.flatMap((capture) => capture.animations)).toContain('atelier-shrink-out');
@@ -2275,7 +2302,7 @@ test.describe('overlay exits keep the overlay grammar and its timing', () => {
     for (const [target, name] of [['drawer', 'transform'], ['backdrop', 'opacity']] as const) {
       const open = find(opened, target, name);
       expect(open, `${target} open never transitioned`).toBeDefined();
-      expect(open?.duration, `${target} open`).toBe(240);
+      expect(open?.duration, `${target} open`).toBe(300);
       expectCurve(open?.easing ?? '', EASE_OUT, `${target} open`);
       const close = find(closed, target, name);
       expect(close, `${target} close never transitioned`).toBeDefined();
@@ -2322,7 +2349,7 @@ test.describe('overlay exits keep the overlay grammar and its timing', () => {
     const enter = (await motionEvents(page)).filter((event) => event.kind === 'transition' && (event.name === 'opacity' || event.name === 'transform'));
     expect(enter.map((event) => event.name).sort()).toEqual(['opacity', 'transform']);
     for (const event of enter) {
-      expect(event.duration, `sheet ${event.name}`).toBe(240);
+      expect(event.duration, `sheet ${event.name}`).toBe(300);
       expectCurve(event.easing, EASE_OUT, `sheet ${event.name}`);
     }
   });
@@ -2379,9 +2406,9 @@ test.describe('layout stability (T9)', () => {
     await page.getByRole('button', { name: 'Add provider', exact: true }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Add a provider' });
     await expect(dialog).toBeVisible();
-    // Groq's hint is one line and OpenRouter's two; both need a key, so only
-    // the URL hint changes.
-    await dialog.getByText('Groq', { exact: true }).click();
+    // OpenAI's hint is one line and OpenRouter's two; both need a key, so only the
+    // URL hint changes.
+    await dialog.getByText('OpenAI', { exact: true }).click();
     await page.waitForTimeout(500);
     await startRecording(page, 'dialog[open] > div', 600, true);
     try {
@@ -2630,7 +2657,7 @@ test.describe('feed micro-interactions', () => {
     // tile's shell carries data-seen and plays no entrance of its own.
     expect(await page.locator('body').getAttribute('data-tile-entrances')).toBe('0');
     await expect(generated.locator('[data-feed-tile]')).toHaveAttribute('data-seen', 'true');
-    // The done image still develops: the reveal mat was present for the handoff.
+    // The done image resolves out of the tile's own grain (grain.spec).
     expect(await generated.locator('[data-feed-tile] button').first().getAttribute('data-develop')).toBe('true');
   });
 });

@@ -13,7 +13,7 @@
   gap: 8px;
   padding: 18px 12px;
   /* padding, hairline, status line, sentinel, Retry, with their gaps */
-  min-height: calc(36px + 1px + 8px + 1lh + 8px + 1px + 8px + var(--retry-h));
+  min-height: calc(36px + 2px + 8px + 1lh + 8px + 1px + 8px + var(--retry-h));
 }
 
 .root[data-footprint="end"] {
@@ -42,7 +42,8 @@
 
 .hairline {
   width: 60px;
-  height: 1px;
+  height: 2px;
+  border-radius: 1px;
   background: var(--line-2);
   position: relative;
   overflow: hidden;
@@ -52,7 +53,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent 0%, var(--ink-3) 50%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--glow) 50%, transparent 100%);
   animation: global(atelier-sweep) var(--cadence-loop) linear infinite;
 }
 

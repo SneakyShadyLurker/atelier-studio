@@ -52,7 +52,7 @@ describe('BrainstormPhase', () => {
     expect(screen.getByRole('button', { name: /Generate/i })).not.toBeNull();
   });
 
-  test('renders one plate placeholder per pending slot while running', async () => {
+  test('renders one placeholder per pending slot while running', async () => {
     const { default: BrainstormPhase } = await loadComponent({ status: 'running', generated: 2, errorMessage: null });
     render(
       <BrainstormPhase
@@ -69,7 +69,7 @@ describe('BrainstormPhase', () => {
     expect(skeletons?.getAttribute('aria-hidden')).toBe('true');
     const rows = skeletons?.querySelectorAll('li') ?? [];
     expect(rows.length).toBe(10);
-    // Each slot is a plate (the loading tile's wipe layer), not a shimmer bar.
+    // Each slot is the loading tile's grain, not a shimmer bar.
     for (const row of rows) expect(row.children).toHaveLength(1);
   });
 

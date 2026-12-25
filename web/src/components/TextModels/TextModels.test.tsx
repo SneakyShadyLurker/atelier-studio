@@ -173,11 +173,11 @@ describe('Text models gating', () => {
 });
 
 describe('Text models view', () => {
-  test('first run: serif empty state with one action and the guide link', async () => {
+  test('first run: empty state with one action and the guide link', async () => {
     renderView({ providers: [], tab: null });
 
     expect(await screen.findByRole('heading', { name: 'No text model yet' })).toBeTruthy();
-    expect(document.querySelector('[data-etching="empty-text-models"]')).not.toBeNull();
+    expect(document.querySelector('[data-grain-art="empty-text-models"]')).not.toBeNull();
     expect(screen.getByText(/Connect a provider such as Ollama, LM Studio, OpenAI, Anthropic or OpenRouter/)).toBeTruthy();
     const guide = screen.getByRole('link', { name: 'Read the guide' });
     expect(guide.getAttribute('href')).toContain('docs/connect-a-text-model.md');

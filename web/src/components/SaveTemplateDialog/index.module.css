@@ -8,9 +8,9 @@
   margin: 0 0 14px;
   overflow-y: auto;
   padding: 9px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--bg-sunk);
+  background: color-mix(in oklab, var(--ink) 5%, transparent);
   color: var(--ink-2);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;

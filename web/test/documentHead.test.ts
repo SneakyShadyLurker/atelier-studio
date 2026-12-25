@@ -22,22 +22,19 @@ function sha256Base64(input: string): string {
 }
 
 describe('document head', () => {
-  test('self-hosts the Atelier font subsets, preloads only the sans roman, and does not load Google Fonts', () => {
+  test('self-hosts the Atelier font subsets, preloads only the grotesk, and does not load Google Fonts', () => {
     const html = read('web/index.html');
     const tokens = read('web/src/styles/tokens.css');
     const fonts = [
-      'AtelierSans-VF.woff2',
-      'AtelierSans-Italic-VF.woff2',
-      'AtelierSerif-VF.woff2',
+      'AtelierGrotesk-VF.woff2',
       'AtelierCode-VF.woff2',
     ];
 
     expect(html).not.toContain('fonts.googleapis.com');
     expect(html).not.toContain('fonts.gstatic.com');
-    expect(html).toContain('rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/AtelierSans-VF.woff2"');
+    expect(html).toContain('rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/AtelierGrotesk-VF.woff2"');
     expect(html.match(/rel="preload" as="font"/g)).toHaveLength(1);
-    expect(tokens).toContain("font-family: 'Atelier Sans'");
-    expect(tokens).toContain("font-family: 'Atelier Serif'");
+    expect(tokens).toContain("font-family: 'Atelier Grotesk'");
     expect(tokens).toContain("font-family: 'Atelier Code'");
     for (const font of fonts) {
       const path = resolve(root, 'web/public/fonts', font);

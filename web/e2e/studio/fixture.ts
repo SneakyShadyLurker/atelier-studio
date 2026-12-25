@@ -166,6 +166,7 @@ function json(value: unknown, status = 200): Response {
 // preview actions cannot reach a provider, mutate data or request live assets.
 export function installOfflineResponses(motionParams = new URLSearchParams(window.location.search)): void {
   const modelsDelay = Number(motionParams.get('modelsDelay') ?? 0);
+  const collectionsDelay = Number(motionParams.get('collectionsDelay') ?? 0);
   const delayedMedia = motionParams.get('motionMedia') === '1';
   const emptyHistory = motionParams.get('emptyHistory') === '1';
   const historyError = motionParams.get('historyError') === '1';
@@ -462,7 +463,9 @@ export function installOfflineResponses(motionParams = new URLSearchParams(windo
     if (url.pathname === '/api/models') return modelsDelay > 0
       ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(inventory)); }, modelsDelay); })
       : Promise.resolve(json(inventory));
-    if (url.pathname === '/api/collections') return Promise.resolve(json(library));
+    if (url.pathname === '/api/collections') return collectionsDelay > 0
+      ? new Promise((resolve) => { window.setTimeout(() => { resolve(json(library)); }, collectionsDelay); })
+      : Promise.resolve(json(library));
     if (url.pathname === '/api/prompts') return Promise.resolve(json(emptyLibrary ? { templates: [], variableLists: [], dimensions: [] } : promptLibrary));
     if (url.pathname === '/api/history') {
       if (historyError) return Promise.resolve(json({ error: 'History unavailable' }, 503));

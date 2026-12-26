@@ -296,6 +296,44 @@
 
 }
 
+/* A phone tile is as wide as the screen: its actions fit one row, so they
+   share the tray again, and nothing else lies on the picture. The index and
+   ratio already stand in the batch header and the viewer, and a tap on the
+   picture is what Expand does. */
+@media (width < 768px) {
+  .overlay {
+    background: none;
+  }
+
+  .num,
+  .buttons > .expand {
+    display: none;
+  }
+
+  .actions {
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+  }
+
+  .actions > .buttons {
+    flex: 0 1 auto;
+    gap: 0;
+    padding: 0 2px;
+    border-radius: 14px;
+    background: var(--scrim-control);
+    -webkit-backdrop-filter: blur(16px) saturate(1.6);
+    backdrop-filter: blur(16px) saturate(1.6);
+    transform: none;
+  }
+
+  .actions > .buttons > button {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* Solid instead of glass: whichever element paints the actions' backdrop. */
 @media (prefers-reduced-transparency: reduce) {
   .buttons {
@@ -313,6 +351,18 @@
       background: var(--scrim-strong);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+    }
+  }
+
+  @media (width < 768px) {
+    .actions > .buttons {
+      background: var(--scrim-strong);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+
+    .actions > .buttons > button {
+      background: transparent;
     }
   }
 }

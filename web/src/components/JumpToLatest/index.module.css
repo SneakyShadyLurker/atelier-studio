@@ -61,6 +61,14 @@ button.jump[data-visible='true'] {
 }
 
 @media (width < 768px) {
+  /* On the free side of the tiles' action trays, which end at the right: in
+     the centre it lay on their buttons. */
+  button.jump,
+  button.jump[data-visible='true'] {
+    left: calc(22px + env(safe-area-inset-left));
+    translate: 0;
+  }
+
   button.jump {
     bottom: calc(var(--composer-top, 140px) + 12px);
   }

@@ -6,6 +6,7 @@ import { useIsPhone } from '../../hooks/useIsPhone';
 import { useModalChrome, useModalToastHost } from '../../hooks/useModalChrome';
 import { useAnchoredPopover } from '../../hooks/useNativeAnchor';
 import { useNestedDialogEscape } from '../../hooks/useNestedDialogEscape';
+import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { useTextModelGate } from '../../hooks/useTextModelGate';
 import anchors from '../../styles/anchors.module.css';
@@ -71,6 +72,7 @@ export default function TextModelNote({ open, action, anchorRef, onClose, escape
   // Phone renders a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.
   useOutsidePointer([panelRef, anchorRef], requestClose, { enabled: open && !isPhone });
+  useBottomSheet(panelRef, { open: open && isPhone, closing, onDismiss: requestClose });
 
   // Desktop: a manual top-layer popover anchored under the pressed control.
   // The phone sheet is unanchored.

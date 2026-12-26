@@ -1,6 +1,6 @@
 import type { Batch, VideoSequenceSummary } from '@atelier/shared';
 import { downloadSequenceMaster } from '../api/sequences';
-import { useToastMutation } from './useToastMutation';
+import { useSaveMutation } from './useSaveMutation';
 
 interface DownloadSequenceMasterInput {
   readonly batch: Batch;
@@ -8,9 +8,5 @@ interface DownloadSequenceMasterInput {
 }
 
 export function useDownloadSequenceMaster() {
-  return useToastMutation<string, DownloadSequenceMasterInput>({
-    mutationFn: ({ batch, sequence }) => downloadSequenceMaster(batch, sequence),
-    successToast: (filename) => `Downloaded ${filename}`,
-    errorFallback: 'Download failed.',
-  });
+  return useSaveMutation<DownloadSequenceMasterInput>(({ batch, sequence }) => downloadSequenceMaster(batch, sequence));
 }

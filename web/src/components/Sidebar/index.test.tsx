@@ -118,14 +118,16 @@ describe('Sidebar landmarks and scroll zones', () => {
     expect(loadMore.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
-  test('keeps the header outside the rail body and the footer inside it', () => {
+  test('keeps the header outside the rail body and the ways to the other views, with the footer, inside it', () => {
     renderSidebar();
     const aside = screen.getByRole('complementary');
 
     expect(aside.querySelector(':scope > header')).toBeTruthy();
     const body = screen.getByTestId('sidebar-rail-body');
     expect(body.parentElement).toBe(aside);
-    expect(body.querySelector(':scope > footer')).toBeTruthy();
+    const nav = screen.getByTestId('sidebar-rail-nav');
+    expect(nav.parentElement).toBe(body);
+    expect(nav.querySelector(':scope > footer')).toBeTruthy();
     expect(body.contains(screen.getByRole('navigation', { name: 'Library' }))).toBe(true);
     expect(body.contains(screen.getByTestId('sidebar-feed'))).toBe(true);
   });
@@ -235,6 +237,44 @@ describe('Sidebar search toggle', () => {
     await waitFor(() => { expect(field()).toBeNull(); });
     fireEvent.click(toggle);
     await waitFor(() => { expect(field()).not.toBeNull(); });
+  });
+});
+
+describe('Sidebar search in the phone drawer', () => {
+  const asPhone = () => {
+    window.matchMedia = mock((query: string) => ({ matches: query.includes('width < 768px'), media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => true }));
+  };
+
+  test('gives the drawer to the matches, and Cancel brings the collections back', async () => {
+    asPhone();
+    renderSidebar();
+    act(() => { useAtelierStore.setState({ q: '' }); });
+    await screen.findByRole('button', { name: /^Portraits/ });
+    fireEvent.focus(screen.getByLabelText('Search prompts'));
+    expect(screen.queryByRole('button', { name: /^Portraits/ })).toBeNull();
+    expect(screen.queryByTestId('sidebar-rail-nav')).toBeNull();
+    expect(screen.getByTestId('sidebar-feed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: /^Portraits/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
+  });
+
+  test('Cancel clears a search the drawer was closed on', () => {
+    asPhone();
+    renderSidebar();
+    act(() => { useAtelierStore.setState({ q: 'owl' }); });
+    expect(screen.queryByTestId('sidebar-rail-nav')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(useAtelierStore.getState().q).toBe('');
+    expect(screen.getByTestId('sidebar-rail-nav')).toBeTruthy();
+  });
+
+  test('offers no field where there is no list to filter', () => {
+    asPhone();
+    renderSidebar();
+    act(() => { useAtelierStore.setState({ view: { kind: 'prompts' }, q: '' }); });
+    expect(screen.queryByLabelText('Search prompts')).toBeNull();
+    expect(screen.getByTestId('sidebar-rail-nav')).toBeTruthy();
   });
 });
 

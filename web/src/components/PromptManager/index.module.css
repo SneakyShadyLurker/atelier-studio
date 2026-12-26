@@ -1,5 +1,8 @@
 .manager {
   composes: inset from '../ManagedViewHeader/index.module.css';
+  /* Holds its visually hidden text: loose, it stood at the end of the list and
+     made the document as tall, so a phone could scroll the app away. */
+  position: relative;
   height: 100%;
   container-type: inline-size;
   display: flex;
@@ -822,18 +825,105 @@
   font-size: var(--text-sm);
 }
 
-@media (width < 768px) {
+/* A phone either way up (useIsOnePane): the page scrolls, not the panes in it,
+   and shows one pane at a time. */
+@media (width < 768px), (height < 480px) and (hover: none) {
   .manager {
     padding-block: 0 20px;
     display: block;
     overflow-y: auto;
+    /* A focused control scrolls into view below what stays: the header, and
+       under it the tab strip or the row that adds an option. */
+    scroll-padding-top: calc(2 * var(--app-header-h) + 8px);
   }
 
-  .body {
-    display: grid;
-    grid-template-columns: 1fr;
+  /* The page scrolls here, so its header stays: the menu button is fixed and
+     rows ran underneath it. The side shadows cover those of the cards. */
+  .manager > header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-bottom: 8px;
+    background: var(--bg);
+    box-shadow: 0 8px 8px -4px var(--bg), -20px 0 0 var(--bg), 20px 0 0 var(--bg);
   }
 
+  /* One pane at a time (PromptManager, `pane`). */
+  .manager[data-pane='list'] .body > .editor:not(.emptySpan),
+  .manager[data-pane='editor'] .body > :is(.resourcePane, .dimPaneHeader),
+  .manager[data-pane='editor'] > header > :has(> [role='tablist']) {
+    display: none;
+  }
+
+  .manager[data-pane='editor'] .body > .editor {
+    animation: global(atelier-view-in-deeper) var(--dur-view) var(--ease-view);
+  }
+
+  .manager[data-pane='list'] .body > .resourcePane {
+    animation: global(atelier-view-in-back) var(--dur-view) var(--ease-view);
+  }
+
+  /* The coverage badge closes the list instead of holding a row of its own
+     above it. */
+  .bodyDimensions:has(> .resourcePane) > .dimPaneHeader {
+    order: 1;
+    justify-content: flex-start;
+  }
+
+  .body,
+  .body.bodyDimensions {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: 12px;
+    overflow: visible;
+  }
+
+  .resourcePane {
+    display: block;
+    overflow: visible;
+  }
+
+  .resourceScroll {
+    max-block-size: none;
+    overflow: visible;
+  }
+
+  .editor,
+  .listScroll {
+    overflow: visible;
+  }
+
+  .listScroll,
+  .rowEditor .listScroll {
+    min-block-size: 0;
+    mask-image: none;
+    scroll-padding-block: auto;
+  }
+
+  .listToolbar {
+    position: sticky;
+    /* Below the header that stays above it. */
+    top: var(--app-header-h);
+    z-index: 1;
+    background: var(--bg-elev);
+  }
+
+  /* The page scrolls, so nothing stretches the template body: it keeps the
+     six-line floor the desktop editor has and grows with its text where
+     field-sizing is supported (it used to rest at the two-row default). */
+  .templateEditor textarea.monoArea {
+    flex: 0 0 auto;
+    min-height: var(--template-body-min-h);
+  }
+
+  @supports (field-sizing: content) {
+    .templateEditor textarea.monoArea {
+      field-sizing: content;
+    }
+  }
+}
+
+@media (width < 768px) {
   /* Phone editors (design 5; audit 11): the head is one row, the title
      taking what Save and More leave, so the editable body gets the space.
      The dimension's Means field keeps its own full-width line below. */
@@ -894,51 +984,8 @@
     font-size: var(--text-base);
   }
 
-  /* The phone page scrolls, so nothing stretches the template body: it keeps
-     the six-line floor the desktop editor has and grows with its text where
-     field-sizing is supported (it used to rest at the two-row default). */
-  .templateEditor textarea.monoArea {
-    flex: 0 0 auto;
-    min-height: var(--template-body-min-h);
-  }
-
-  @supports (field-sizing: content) {
-    .templateEditor textarea.monoArea {
-      field-sizing: content;
-    }
-  }
-
-  .body {
-    gap: 12px;
-  }
-
-  .resourcePane {
-    overflow: visible;
-  }
-
-  .resourcePane {
-    display: block;
-  }
-
-  .resourceScroll {
-    overflow: visible;
-  }
-
   .editor {
     --editor-inline: 14px;
-    overflow: visible;
-  }
-
-  .listScroll {
-    overflow: visible;
-    mask-image: none;
-  }
-
-  .listToolbar {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg-elev);
   }
 
   .gripBtn {

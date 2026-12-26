@@ -307,7 +307,7 @@ function ImageTile({ tile, batchId, index, isAboveFold = false, ratio, aspectRat
             <button type="button" className={buttons.tileAction} aria-label="Archive tile" data-tip="Archive" disabled={disabled} onClick={(event) => { event.stopPropagation(); focusSuccessor(lastTileSuccessor(event.currentTarget)); onDelete(); }}>
               <I.archive />
             </button>
-            <button type="button" className={buttons.tileAction} aria-label={`Expand tile ${index + 1}`} data-tip="Expand" data-tip-place="above-end" disabled={disabled} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); onOpen(); }}>
+            <button type="button" className={`${buttons.tileAction} ${styles.expand}`} aria-label={`Expand tile ${index + 1}`} data-tip="Expand" data-tip-place="above-end" disabled={disabled} onClick={(event) => { event.stopPropagation(); event.currentTarget.focus({ preventScroll: true }); onOpen(); }}>
               <I.expand />
             </button>
           </div>

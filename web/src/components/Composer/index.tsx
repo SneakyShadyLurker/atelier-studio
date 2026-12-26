@@ -20,7 +20,9 @@ import { goToTextModels } from '../../lib/settingsNav';
 import { useDeleteUpload } from '../../hooks/useDeleteUpload';
 import { useAttachRefImages } from '../../hooks/useAttachRefImages';
 import { useComposerViewportInsets } from '../../hooks/useComposerViewportInsets';
-import { useIsPhone } from '../../hooks/useIsPhone';
+import { useDragDismiss } from '../../hooks/useDragDismiss';
+import { useIsPhone, useIsPhoneOnSide } from '../../hooks/useIsPhone';
+import { usePageDock } from '../../hooks/usePageEdge';
 import { useProbeModel } from '../../hooks/useProbeModel';
 import { useKeyboardScopeActive, useKeyboardScoped } from '../../hooks/useKeyboard';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -464,6 +466,12 @@ function Composer({
   useComposerViewportInsets(wrapRef);
 
   const forceExpanded = error != null;
+  // On its side a phone has no room for the open Composer and the feed: it keeps
+  // the bar it had upright, and stays open only where the reader had opened it.
+  const isPhoneOnSide = useIsPhoneOnSide();
+  useLayoutEffect(() => {
+    if (isPhoneOnSide) useAtelierStore.getState().setComposerMinimized(!useAtelierStore.getState().composerExpanded);
+  }, [isPhoneOnSide]);
   const collapsed = (isPhone ? !composerExpanded : composerMinimized) && !forceExpanded;
   const showingInventory = noModels || parts.banner !== null;
   const minimize = () => {
@@ -475,6 +483,9 @@ function Composer({
     returnFocusTo: collapsedExpandRef,
     autoFocus: false,
   });
+  // The phone sheet: a drag down collapses it, and Safari's toolbar stands on it.
+  useDragDismiss(wrapRef, { enabled: isPhone && !collapsed && !forceExpanded, onDismiss: () => { setComposerExpanded(false); } });
+  usePageDock(isPhone);
   const composerKeyboardActive = isPhone ? composerExpanded : composerFocused && !collapsed;
   // R24: the desktop Composer yields the viewport to the feed, text or not.
   // It stays while the reader is using it: an owned popover or dialog, an
@@ -1107,9 +1118,7 @@ function Composer({
           className={styles.collapseHandle}
           aria-label="Collapse composer"
           onClick={collapseWithFocusReturn}
-        >
-          <I.caret />
-        </button>
+        />
         <RefImageRow
           {...(requiredReference ? { attachLabel: requiredReference } : {})}
           files={parts.refImages}
@@ -1303,12 +1312,12 @@ function Composer({
               <IdeogramComposition key={JSON.stringify([modelId, ratio, prompt, refImages.map((ref) => ref.serverId)])}
                 modelId={modelId} ratio={ratio} prompt={prompt}
                 references={refImages.flatMap((ref) => ref.serverId ? [ref.serverId] : [])}
-                chip={styles.chip} disabled={disabled || refsUnsupported || refsOverCap || hasUploadingRefs || hasErrorRefs} />
+                chip={styles.chip} caretClassName={styles.chipCaret} disabled={disabled || refsUnsupported || refsOverCap || hasUploadingRefs || hasErrorRefs} />
             )}
             {selectedModel.mossLayout === true && !selectedModel.requiresReferenceImages && (
               <Composition key={JSON.stringify([modelId, ratio, prompt, selectedModel.mossLayout])}
                 modelId={modelId} ratio={ratio} prompt={prompt}
-                chip={styles.chip} disabled={disabled} />
+                chip={styles.chip} caretClassName={styles.chipCaret} disabled={disabled} />
             )}
             {promptPickerAvailable(promptsEnabled, selectedModel) && (
               <>

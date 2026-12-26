@@ -10,6 +10,7 @@ import { useIsPhone } from '../../hooks/useIsPhone';
 import { useModalChrome } from '../../hooks/useModalChrome';
 import { useMoveBatch } from '../../hooks/useMoveBatch';
 import { useAnchoredPopover } from '../../hooks/useNativeAnchor';
+import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { batchSuccessor, focusSuccessor } from '../../lib/focusSuccessor';
@@ -141,6 +142,7 @@ export default function MovePopover({ batch, anchorRef, returnFocusFallbackRef, 
     if (pendingMoveRef.current !== null) return;
     requestClose();
   }, { enabled: open && !isPhone });
+  useBottomSheet(panelRef, { open: open && isPhone, closing, onDismiss: requestClose });
 
   const clearPendingMove = () => {
     if (pendingMoveRef.current === null) return;

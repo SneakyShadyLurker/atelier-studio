@@ -227,7 +227,8 @@ test.describe('picker touch targets', () => {
       expect(count).toBeGreaterThan(0);
       for (let index = 0; index < count; index += 1) {
         const toggle = toggles.nth(index);
-        await toggle.scrollIntoViewIfNeeded();
+        // Centred: at the scroller's edge the square is cut by the fold, not by the clip box.
+        await toggle.evaluate((element) => { element.scrollIntoView({ block: 'center' }); });
         const misses = await toggle.evaluate((element) => {
           const box = element.getBoundingClientRect();
           const centreX = box.right - 22;

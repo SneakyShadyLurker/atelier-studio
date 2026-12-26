@@ -310,6 +310,12 @@
   outline-offset: 2px;
 }
 
+/* A dialog opened by a tap puts focus on its first choice; the ring is for the
+   keyboard here too (global.css, `data-input`). */
+:global(html[data-input='pointer']) .choiceChip:has(input:focus-visible) {
+  outline: none;
+}
+
 .choiceChip:disabled,
 .choiceChip:has(input:disabled) {
   cursor: default;
@@ -385,10 +391,15 @@
   .dialog {
     width: 100%;
     max-width: 100%;
+    /* The action row stays above the keyboard, the sheet's colour goes on
+       behind it (as in sheet.module.css; hooks/useKeyboardInsets). */
+    --sheet-lift: max(env(safe-area-inset-bottom), var(--keyboard-inset, 0px));
+    --surface-also: padding-bottom var(--dur-overlay) var(--ease-out);
     max-height: calc(100dvh - 12px - env(safe-area-inset-top));
+    scroll-padding-bottom: calc(var(--sheet-lift) + 24px);
     /* Flush to the bottom edge as a sheet, so the action row lands in the
        home-indicator strip without the inset. */
-    padding: 18px 18px calc(24px + env(safe-area-inset-bottom));
+    padding: 18px 18px calc(24px + var(--sheet-lift));
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     --surface-duration: var(--dur-sheet);
     --surface-from: translateY(var(--sheet-shift, 100%));
@@ -420,6 +431,13 @@
     order: -1;
   }
 
+  /* The action itself first and Cancel last, in every dialog; the reading and
+     tab order stay as on a desktop. */
+  .actionsRight,
+  .actions:not(:has(.actionsRight)) {
+    flex-direction: column-reverse;
+  }
+
   .actions button {
     width: 100%;
   }
@@ -448,6 +466,7 @@
 @media (width < 768px) and (prefers-reduced-motion: reduce) {
   .dialog {
     --sheet-shift: 0px;
+    --surface-also: visibility 0s;
   }
 }
 

@@ -1032,7 +1032,8 @@ describe('visual scaffold components', () => {
     fireEvent.pointerDown(image, { clientX: 220, clientY: 120, pointerId: 1, pointerType: 'touch' });
     fireEvent.pointerMove(image, { clientX: 90, clientY: 126, pointerId: 1, pointerType: 'touch' });
     fireEvent.pointerUp(image, { clientX: 90, clientY: 126, pointerId: 1, pointerType: 'touch' });
-    expect(screen.getByText(/^2 of 4$/)).toBeTruthy();
+    // The picture slides out before its neighbour takes its place.
+    expect(await screen.findByText(/^2 of 4$/)).toBeTruthy();
 
     const secondImage = screen.getByRole('img', { name: new RegExp(`Expanded generated image, prompt: ${doneBatch.prompt}`) });
     fireEvent.pointerDown(secondImage, { clientX: 120, clientY: 100, pointerId: 2, pointerType: 'touch' });
@@ -1040,6 +1041,40 @@ describe('visual scaffold components', () => {
     fireEvent.pointerUp(secondImage, { clientX: 120, clientY: 210, pointerId: 2, pointerType: 'touch' });
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  test.each(['a press held across the turn', 'a click from the keyboard'])('%s on a tool acts on the picture that is leaving, and brings it back', async (how) => {
+    HTMLElement.prototype.setPointerCapture = mock(() => undefined);
+    const realAnimate = Reflect.get(HTMLElement.prototype, 'animate') as unknown;
+    let land: () => void = () => undefined;
+    const cancel = mock();
+    HTMLElement.prototype.animate = mock(() => ({ finished: new Promise<void>((resolve) => { land = resolve; }), cancel })) as unknown as typeof HTMLElement.prototype.animate;
+    try {
+      const onDelete = mock();
+      const doneBatch = requireValue(fixtureBatches[0], 'done batch');
+      const firstTile = requireValue(doneBatch.tiles[0], 'first done tile');
+      useAtelierStore.getState().openLightbox(doneBatch.id, firstTile.id);
+      render(withQueryClient(
+        <Lightbox batch={doneBatch} modelById={fixtureModelById} triggerKey={firstTile.id} deleteVariant="permanent" onClose={() => undefined} onDownload={() => undefined} onDelete={onDelete} />,
+      ));
+      await act(async () => { await import('../src/components/Lightbox/Content'); });
+      const image = screen.getByRole('img', { name: new RegExp(`Expanded generated image, prompt: ${doneBatch.prompt}`) });
+      fireEvent.pointerDown(image, { clientX: 220, clientY: 120, pointerId: 1, pointerType: 'touch' });
+      fireEvent.pointerMove(image, { clientX: 90, clientY: 126, pointerId: 1, pointerType: 'touch' });
+      fireEvent.pointerUp(image, { clientX: 90, clientY: 126, pointerId: 1, pointerType: 'touch' });
+      const remove = screen.getByRole('button', { name: /permanently$/ });
+      if (how.startsWith('a press')) fireEvent.pointerDown(remove, { pointerId: 2, pointerType: 'touch' });
+      else fireEvent.click(remove);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      await act(async () => { land(); await Promise.resolve(); });
+      if (how.startsWith('a press')) fireEvent.click(remove);
+      expect(image.closest<HTMLElement>('[class*="frame"]')?.style.transform).toBe('');
+      expect(onDelete.mock.calls[0]?.[0]).toMatchObject({ id: firstTile.id });
+      expect(useAtelierStore.getState().lightbox?.tileId).toBe(firstTile.id);
+    } finally {
+      if (realAnimate === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+      else Reflect.set(HTMLElement.prototype, 'animate', realAnimate);
+    }
   });
 
   test('archiving the final tile closes the lightbox before the batch disappears', async () => {

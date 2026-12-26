@@ -12,6 +12,13 @@ body {
   height: 100%;
 }
 
+/* Safari enlarges some text by its own measure when an iPhone is turned, and
+   keeps it enlarged once the phone is upright again. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 /* A drag can start outside the feed, including on the floating composer. */
 @media (hover: none), (any-pointer: coarse) {
   html {
@@ -21,13 +28,39 @@ body {
 
 body {
   font-family: var(--sans);
-  background: var(--bg);
+  /* Never seen inside the window (.app paints over it): Safari on iPhone
+     colours the status bar with it (lib/pageEdges). */
+  background: var(--page-edge, var(--bg));
   color: var(--ink);
   font-size: var(--text-md);
   line-height: 1.45;
   letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+}
+
+/* The colours beside Safari's bars on iPhone (lib/pageEdges): Safari reads
+   them from an opaque box on the edge, 6px or taller. It repeats what already
+   shows there, so it is not seen, and it takes no presses. */
+.pageEdge {
+  position: fixed;
+  inset: auto 0 0;
+  height: 6px;
+  /* Over everything: Safari reads the topmost box, and a dialog on its way to
+     the top layer covers the page a few frames earlier. */
+  z-index: var(--z-overlay-max);
+  pointer-events: none;
+}
+
+.pageEdge[data-edge='top'] {
+  inset: 0 0 auto;
+}
+
+/* On its side the phone has no bar below the page. */
+@media (width >= 768px) {
+  .pageEdge[data-edge='bottom'] {
+    display: none;
+  }
 }
 
 button {
@@ -209,7 +242,7 @@ html[data-input='pointer'] :focus-visible:not(input, textarea, select, [contente
 
 @media (width >= 768px) {
   :root[data-sidebar-inset='open'] {
-    --content-inset-left: var(--sidebar-width);
+    --content-inset-left: calc(var(--sidebar-width) + env(safe-area-inset-left));
   }
 }
 

@@ -19,6 +19,21 @@ describe('UiSlice composerExpanded', () => {
 });
 
 describe('UiSlice composerMinimized', () => {
+  test('another feed opens the Composer again, but on a phone on its side it stays the bar', () => {
+    const real = window.matchMedia.bind(window);
+    const onSide = (matches: boolean) => { window.matchMedia = ((query: string) => ({ matches: matches && query.startsWith('(width >= 768px) and (height < 480px)') })) as typeof window.matchMedia; };
+    try {
+      onSide(true);
+      useAtelierStore.getState().setView({ kind: 'pinned' });
+      expect(useAtelierStore.getState().composerMinimized).toBe(true);
+      onSide(false);
+      useAtelierStore.getState().setView({ kind: 'unsorted' });
+      expect(useAtelierStore.getState().composerMinimized).toBe(false);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   afterEach(() => {
     useAtelierStore.setState({ composerExpanded: false, composerMinimized: false });
   });

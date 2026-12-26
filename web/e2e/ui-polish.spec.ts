@@ -258,7 +258,8 @@ test.describe('resource list capacity:', () => {
             expect(firstRow.padding).toBe(16);
             expect(firstRow.border).toBe(2);
             expect(Math.abs(firstRow.height - Math.max(layout.touch ? 44 : 36, firstRow.lineHeight + 18))).toBeLessThan(0.1);
-            const stacked = layout.width >= 768 && layout.width < 900;
+            const phone = onePane(layout, layout.touch);
+            const stacked = !phone && layout.width >= 768 && layout.width < 900;
             if (stacked) {
               expect(before.editor.directChild).toBe(true);
               expect(before.editor.minimum).toBe(layout.height <= 620 ? 320 : 560);
@@ -307,15 +308,22 @@ test.describe('resource list capacity:', () => {
             const body = editor.getByRole('textbox', { name: 'Body', exact: true });
             await body.fill('Unsaved capacity draft');
             const original = await body.elementHandle();
+            // On a phone the draft waits behind the list while rows move.
+            if (phone) await backToLibraryList(page);
             await rows.first().press('Alt+ArrowDown');
             await expect.poll(() => orders.length).toBe(1);
             await expect(rail.getByRole('button', { name: 'Capacity study 0', exact: true })).toBeFocused();
+            if (!phone) {
+              await expect(editor).toBeVisible();
+              await expect(body).toHaveValue('Unsaved capacity draft');
+              expect(await body.evaluate((element, original) => element === original, original)).toBe(true);
+            }
+            await rows.last().press('Alt+ArrowUp');
+            await expect.poll(() => orders.length).toBe(2);
+            if (phone) await rail.getByRole('button', { name: 'Capacity study 0', exact: true }).click();
             await expect(editor).toBeVisible();
             await expect(body).toHaveValue('Unsaved capacity draft');
             expect(await body.evaluate((element, original) => element === original, original)).toBe(true);
-            await rows.last().press('Alt+ArrowUp');
-            await expect.poll(() => orders.length).toBe(2);
-            await expect(body).toHaveValue('Unsaved capacity draft');
             const outer = rail.locator('..');
             let outerScroll: { clientHeight: number; scrollHeight: number; scrollTop: number } | null = null;
             let beforePageDown: Awaited<ReturnType<typeof measure>>['outer'] | null = null;
@@ -364,7 +372,7 @@ test.describe('resource list capacity:', () => {
             await expect(save).toBeFocused();
             await expect(save).toBeInViewport({ ratio: 1 });
             await expect(save).toBeEnabled();
-            await testInfo.attach(`capacity-${count}-geometry.json`, { body: JSON.stringify({ layout, count, before, after: await measure(), beforePageDown, outerScroll, bodyPoint, orders, draftPreserved: true }, null, 2), contentType: 'application/json' });
+            await testInfo.attach(`capacity-${count}-geometry.json`, { body: JSON.stringify({ layout, count, before, after: phone ? null : await measure(), beforePageDown, outerScroll, bodyPoint, orders, draftPreserved: true }, null, 2), contentType: 'application/json' });
             await testInfo.attach(`capacity-${count}.png`, { body: await page.screenshot(), contentType: 'image/png' });
             await page.close();
           }
@@ -816,7 +824,6 @@ for (const layout of viewerMatrix) {
         await page.route('**/viewer-loading-image.svg?*', async (route) => { requestedImage++; await image.held; await route.fulfill({ contentType: 'image/svg+xml', body: svg }); });
         await page.route('**/api/uploads/studio-ref-*', async (route) => { await route.fulfill({ contentType: 'image/svg+xml', body: svg }); });
         await page.goto('/e2e/studio/index.html?refs=1&batches=3', { waitUntil: 'domcontentloaded' });
-        if (layout.height < 500) await page.getByRole('button', { name: 'Minimize composer', exact: true }).tap();
         const opener = page.locator('section[data-batch-id="studio-batch-4"]').getByRole('button', { name: /^Open image 1/ });
         await expect(opener).toBeVisible();
         await opener.focus();
@@ -988,7 +995,11 @@ for (const layout of viewerFitMatrix) {
         expect(shown.left, 'inside the left edge').toBeGreaterThanOrEqual(-0.5);
         expect(shown.right, 'inside the right edge').toBeLessThanOrEqual(layout.width + 0.5);
         expect(shown.top, 'inside the top edge').toBeGreaterThanOrEqual(-0.5);
-        expect(shown.bottom, 'above the toolbar and reference strip').toBeLessThanOrEqual(dock.top + 0.5);
+        // A phone on its side has the toolbar beside the picture, not below it.
+        const beside = layout.touch && layout.width >= 768 && layout.height < 480;
+        if (beside) expect(shown.right, 'beside the toolbar and reference strip').toBeLessThanOrEqual(dock.left + 0.5);
+        else expect(shown.bottom, 'above the toolbar and reference strip').toBeLessThanOrEqual(dock.top + 0.5);
+        expect(shown.bottom, 'inside the bottom edge').toBeLessThanOrEqual(layout.height + 0.5);
         expect(shown.top >= close.bottom - 0.5 || shown.right <= close.left + 0.5, 'clear of the close button').toBe(true);
         expect(Math.abs(shown.width / shown.height - natural), 'undistorted').toBeLessThan(0.01);
         // Whatever its own shape, the image stays inside the reserved frame.
@@ -998,7 +1009,9 @@ for (const layout of viewerFitMatrix) {
         expect(shown.right, 'inside the frame right').toBeLessThanOrEqual(frame.right + 0.5);
         // Fitted, not merely small: the frame reaches the stage's width or
         // runs down to the toolbar, and the image spans the frame one way.
-        expect(frame.width >= layout.width * 0.9 - 1 || dock.top - frame.bottom <= 16, 'fills the space the chrome leaves').toBe(true);
+        const fillsHeight = beside ? layout.height - frame.height <= 21 : dock.top - frame.bottom <= 16;
+        const fillsWidth = beside ? dock.left - frame.right <= 16 : frame.width >= layout.width * 0.9 - 1;
+        expect(fillsWidth || fillsHeight, 'fills the space the chrome leaves').toBe(true);
         expect(Math.abs(shown.width - frame.width) <= 1 || Math.abs(shown.height - frame.height) <= 1, 'spans the frame').toBe(true);
       } finally {
         await context.close();
@@ -1006,6 +1019,31 @@ for (const layout of viewerFitMatrix) {
     });
   }
 }
+
+test('a low desktop window keeps the viewer caption', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 450 });
+  await page.goto('/e2e/harness/index.html?case=feed-lightbox&ratio=16%3A9');
+  await page.getByRole('button', { name: /^Open image 1/ }).first().click();
+  await expect(page.locator(VIEWER_DOCK).locator('[class*="info"]')).toBeVisible();
+});
+
+test('a phone viewer arrow that leads nowhere lets touches through and shows for the keyboard', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  try {
+    const page = await context.newPage();
+    await page.goto('/e2e/harness/index.html?case=feed-lightbox&ratio=9%3A16');
+    await page.getByRole('button', { name: /^Open image 1/ }).first().tap();
+    const previous = page.getByRole('button', { name: /^Previous/ });
+    await expect(previous).toHaveAttribute('aria-disabled', 'true');
+    await expect(previous).toHaveCSS('opacity', '0');
+    await expect(previous).toHaveCSS('pointer-events', 'none');
+    await page.keyboard.press('Tab');
+    await previous.focus();
+    await expect(previous).not.toHaveCSS('opacity', '0');
+  } finally {
+    await context.close();
+  }
+});
 
 // The frame takes presses inside a stage that ignores them; while the viewer
 // closes, the image, the video controls and Retry must be as inert as the
@@ -1064,14 +1102,15 @@ test('viewer icon actions take the on-dark ink, not the page ink', async ({ page
 });
 
 for (const control of ['frame', 'Expand'] as const) {
-  test(`viewer loading continuity: native touch ${control} returns to its exact opener at 390x844`, async ({ browser }, testInfo) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // A phone has no Expand: the tap on the picture is what it does.
+  const viewport = control === 'frame' ? { width: 390, height: 844 } : { width: 820, height: 1180 };
+  test(`viewer loading continuity: native touch ${control} returns to its exact opener at ${String(viewport.width)}x${String(viewport.height)}`, async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true });
     try {
       const page = await context.newPage();
       let requestedCode = 0;
       page.on('request', (request) => { if (VIEWER_BODY_MODULE.test(request.url())) requestedCode++; });
       await page.goto('/e2e/studio/index.html?batches=3');
-      await expect(page.getByRole('button', { name: 'Expand composer', exact: true })).toBeVisible();
       const batch = page.locator('section[data-batch-id="studio-batch-4"]');
       const opener = batch.getByRole('button', { name: control === 'frame' ? /^Open image 1/ : 'Expand tile 1' });
       await expect(opener).toBeVisible();
@@ -1129,10 +1168,16 @@ for (const reduced of [false, true]) {
           });
           observer.observe(element, { attributes: true, attributeFilter: ['data-closing'] });
         });
-        if (dismissal === 'Escape') await page.getByRole('button', { name: 'Next image' }).focus();
-        if (dismissal === 'Escape') await page.keyboard.press('Escape');
-        else if (dismissal === 'Close') await page.getByRole('button', { name: 'Close lightbox' }).click();
-        else await dialog.click({ position: { x: 4, y: 4 } });
+        if (dismissal === 'Escape') {
+          await page.getByRole('button', { name: 'Next image' }).focus();
+          // Keyboard focus shows the button's label, and the first Escape is the label's.
+          await expect(page.locator('[data-tip-label]')).toHaveText('Next');
+          await page.keyboard.press('Escape');
+          expect(await page.evaluate(() => window.__viewerExit?.closing)).toBeUndefined();
+          await page.keyboard.press('Escape');
+        }
+        if (dismissal === 'Close') await page.getByRole('button', { name: 'Close lightbox' }).click();
+        if (dismissal === 'backdrop') await dialog.click({ position: { x: 4, y: 4 } });
         await expect.poll(() => page.evaluate(() => window.__viewerExit?.closing)).toBe('true');
         await testInfo.attach('pending-exit.json', { body: JSON.stringify(await page.evaluate(() => window.__viewerExit)), contentType: 'application/json' });
         await expect(dialog).toHaveCount(0);
@@ -2267,6 +2312,22 @@ async function rowEditorScrollGeometry(editor: ReturnType<Page['locator']>, phon
   }
 }
 
+// A phone, either way up, shows the list first; a row leads to its editor,
+// Back returns.
+const onePane = (viewport: { width: number; height: number }, touch: boolean) => viewport.width < 768 || (touch && viewport.height < 480);
+
+async function openFirstLibraryRow(page: Page): Promise<void> {
+  await page.locator('[role="tabpanel"]:not([hidden]) aside button[aria-pressed]').first().click();
+  await expect(page.locator('[data-pane="editor"]')).toBeVisible();
+  await approvedSettle(page);
+}
+
+async function backToLibraryList(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Back to (templates|variable lists|dimensions)$/ }).click();
+  await expect(page.locator('[data-pane="list"]')).toBeVisible();
+  await approvedSettle(page);
+}
+
 // Sample the real receiver across a 44px target, including the corners. The
 // pending badge deliberately keeps a smaller painted box, so its sampled
 // bounds include space above/below the chrome and just outside its sides.
@@ -2392,6 +2453,7 @@ for (const viewport of [
   for (const colorScheme of ['light', 'dark'] as const) {
     const touch = viewport.width !== 1440;
     const phone = viewport.width < 768;
+    const single = onePane(viewport, touch);
     const managedTest = (name: string, check: (page: Page, writes: string[], tabKey: string) => Promise<void>, longRows = false) => {
       test(`${name} at ${String(viewport.width)}×${String(viewport.height)} in ${colorScheme}`, async ({ browser }) => {
         if (longRows) test.setTimeout(60_000);
@@ -2417,10 +2479,8 @@ for (const viewport of [
 
     managedTest('managed editor dimension layout, touch bounds and local reorder', async (page, writes, tabKey) => {
       await page.getByRole('tab', { name: 'Dimensions', exact: true }).click();
+      if (single) await openFirstLibraryRow(page);
       const dimension = page.getByRole('form', { name: 'Edit dimension Atmosphere', exact: true });
-      await expect(dimension.locator('[data-zone="body"] > p').first()).toHaveText(
-        'Tags are the values of this dimension. Options tagged on the same dimension that share no tag cannot be rolled or picked together.',
-      );
       const grip = dimension.getByRole('button', { name: 'Reorder Quiet', exact: true });
       const name = dimension.getByRole('textbox', { name: 'Tag 1: Quiet', exact: true });
       const parent = dimension.getByRole('combobox', { name: 'Parent of Quiet', exact: true });
@@ -2467,7 +2527,7 @@ for (const viewport of [
       expect(await dimension.locator('[data-zone]').evaluateAll((zones) => zones.map((zone) => zone.getAttribute('data-zone')))).toEqual(['head', 'entry', 'body']);
       expect(await noHorizontalOverflow(page)).toBe(true);
       expect(writes, 'reorder remains a local draft').toEqual([]);
-      await rowEditorScrollGeometry(dimension, phone, viewport.height === 390);
+      await rowEditorScrollGeometry(dimension, single, viewport.height === 390);
       await dimension.getByRole('button', { name: 'Save dimension', exact: true }).scrollIntoViewIfNeeded();
       if (touch) await libraryHitPoints(dimension.getByRole('button', { name: 'Save dimension', exact: true }));
       await dimension.getByRole('button', { name: '+ Add tag', exact: true }).scrollIntoViewIfNeeded();
@@ -2476,6 +2536,7 @@ for (const viewport of [
 
     managedTest('managed variable controls and local reorder', async (page, writes) => {
       await page.getByRole('tab', { name: 'Variable lists', exact: true }).click();
+      if (single) await openFirstLibraryRow(page);
       const list = page.getByRole('form', { name: 'Edit variable list lighting', exact: true });
       await expect(list.locator('[data-zone="body"] > p')).toHaveCount(0);
       const option = list.getByRole('textbox', { name: 'Option 1: soft window light', exact: true });
@@ -2496,7 +2557,7 @@ for (const viewport of [
       await expect(list.getByRole('textbox', { name: 'Option 2: soft window light', exact: true })).toHaveValue('soft window light');
       expect(writes, 'reorder remains a local draft').toEqual([]);
       expect(await noHorizontalOverflow(page)).toBe(true);
-      await rowEditorScrollGeometry(list, phone, viewport.height === 390);
+      await rowEditorScrollGeometry(list, single, viewport.height === 390);
       await list.getByRole('button', { name: 'Save list', exact: true }).scrollIntoViewIfNeeded();
       if (touch) await libraryHitPoints(list.getByRole('button', { name: 'Save list', exact: true }));
       await list.getByRole('button', { name: '+ Add option', exact: true }).scrollIntoViewIfNeeded();
@@ -2510,8 +2571,9 @@ for (const viewport of [
       ]) {
         if (!tab || !formName || !rowName || !saveName || !addName) throw new Error('missing editor case');
         await page.getByRole('tab', { name: tab, exact: true }).click();
+        if (single) await openFirstLibraryRow(page);
         const editor = page.getByRole('form', { name: formName, exact: true });
-        await rowEditorScrollGeometry(editor, phone, viewport.height === 390);
+        await rowEditorScrollGeometry(editor, single, viewport.height === 390);
         const body = editor.locator('[data-zone="body"]');
         const row = editor.getByRole('textbox', { name: rowName, exact: true });
         await expect(row).toHaveCount(1);
@@ -2534,7 +2596,14 @@ for (const viewport of [
             || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
         });
         expect(rowLayout, 'long-list row controls do not overlap').toBe(true);
-        if (!phone) {
+        if (single) {
+          expect(await editor.getByRole('button', { name: addName, exact: true }).evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return hit === element || element.contains(hit);
+          }), 'the row that adds one stays in reach below the header').toBe(true);
+        }
+        if (!single) {
           expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
           expect(await body.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(1);
           if (viewport.height !== 390) {
@@ -2557,16 +2626,19 @@ for (const viewport of [
         await add.scrollIntoViewIfNeeded();
         if (touch) await libraryHitPoints(add);
         else await expect(add).toBeInViewport({ ratio: 1 });
-        await rowEditorScrollGeometry(editor, phone, viewport.height === 390);
+        await rowEditorScrollGeometry(editor, single, viewport.height === 390);
         expect(await noHorizontalOverflow(page)).toBe(true);
+        if (single) await backToLibraryList(page);
       }
       expect(writes, 'native scrolling and edits remain local drafts').toEqual([]);
     }, true);
 
     managedTest('managed placeholder ink and resource deletion bounds', async (page) => {
+      if (single) await openFirstLibraryRow(page);
       const template = page.getByRole('form', { name: 'Edit template Editorial portrait', exact: true });
       await placeholderInk(template.getByRole('textbox', { name: 'Template name', exact: true }));
       await placeholderInk(template.getByRole('textbox', { name: 'Body', exact: true }));
+      if (single) await backToLibraryList(page);
 
       const templates = page.getByRole('complementary', { name: 'Templates', exact: true });
       if (touch) {
@@ -2584,13 +2656,17 @@ for (const viewport of [
       await newName.press('Escape');
 
       await page.getByRole('tab', { name: 'Dimensions', exact: true }).click();
+      if (single) await openFirstLibraryRow(page);
       const dimension = page.getByRole('form', { name: 'Edit dimension Atmosphere', exact: true });
       await placeholderInk(dimension.getByRole('textbox', { name: 'Dimension description', exact: true }));
+      if (single) await backToLibraryList(page);
       await page.getByRole('tab', { name: 'Variable lists', exact: true }).click();
+      if (single) await openFirstLibraryRow(page);
       const list = page.getByRole('form', { name: 'Edit variable list lighting', exact: true });
       await placeholderInk(list.getByRole('textbox', { name: 'Option 1: soft window light', exact: true }));
+      if (single) await backToLibraryList(page);
       await page.getByRole('button', { name: 'Back to Unsorted', exact: true }).click();
-      if (phone) await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
+      if (single) await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
       await page.getByRole('button', { name: 'Templates', exact: true }).click();
       await placeholderInk(page.getByRole('searchbox', { name: 'Search templates', exact: true }));
     });
@@ -2603,8 +2679,10 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 844, height: 390 }
     const context = await browser.newContext({ ...devices['iPhone 13'], viewport });
     try {
       const page = await context.newPage();
+      const phone = onePane(viewport, true);
       await withLibraryFindings(page, true);
       await page.goto('/e2e/studio/index.html?view=prompts');
+      if (phone) await openFirstLibraryRow(page);
       const editor = page.getByRole('form', { name: 'Edit template Editorial portrait', exact: true });
       const title = editor.getByRole('textbox', { name: 'Template name', exact: true });
       for (let corner = 0; corner < 4; corner += 1) {
@@ -2625,8 +2703,9 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 844, height: 390 }
         if (!point) throw new Error('missing disclosure hit point');
         await page.touchscreen.tap(point.x, point.y);
         await expect(disclosure).toHaveAttribute('aria-expanded', wasOpen === 'true' ? 'false' : 'true');
-        await templateBodyGeometry(editor, viewport.width >= 768);
+        await templateBodyGeometry(editor, !phone);
       }
+      if (phone) await backToLibraryList(page);
 
       const templates = page.getByRole('tab', { name: 'Templates', exact: true });
       const warning = page.getByRole('button', { name: 'Editorial portrait: unsatisfiable', exact: true });
@@ -2643,6 +2722,7 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 844, height: 390 }
       const resource = page.getByRole('complementary', { name: 'Templates' }).getByRole('button', { name: 'Editorial portrait', exact: true });
       const remove = page.getByRole('button', { name: 'Delete template Editorial portrait', exact: true });
       await page.getByRole('complementary', { name: 'Templates' }).getByRole('button', { name: 'Architecture study', exact: true }).click();
+      if (phone) await backToLibraryList(page);
       await expect(resource).toHaveAttribute('aria-pressed', 'false');
       const boundary = await warning.evaluate((element) => {
         const row = element.closest('li');
@@ -2668,6 +2748,7 @@ for (const viewport of [{ width: 390, height: 600 }, { width: 844, height: 390 }
       });
       expect(boundary.separated && boundary.selectOwns && boundary.warningOwns && boundary.deleteOwns).toBe(true);
       await page.touchscreen.tap(boundary.selectPoint.x, boundary.selectPoint.y);
+      if (phone) await backToLibraryList(page);
       await expect(resource).toHaveAttribute('aria-pressed', 'true');
       await expect(templates).toHaveAttribute('aria-selected', 'true');
       await page.touchscreen.tap(boundary.deletePoint.x, boundary.deletePoint.y);
@@ -2715,6 +2796,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     try {
       const page = await context.newPage();
       await page.goto('/e2e/studio/index.html?view=prompts');
+      await openFirstLibraryRow(page);
       const editor = page.getByRole('form', { name: 'Edit template Editorial portrait', exact: true });
       const toggle = editor.getByRole('button', { name: 'Referenced lists, 1', exact: true });
       await expect(editor).toBeVisible();
@@ -2726,7 +2808,8 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
         await expect(toggle).toHaveAttribute('aria-expanded', String(expanded));
         await templateBodyGeometry(editor, true);
       }
-      expect(await editor.evaluate((form) => form.scrollHeight > form.clientHeight)).toBe(true);
+      expect(await page.locator('[data-pane="editor"]').evaluate((pane) => pane.scrollHeight > pane.clientHeight), 'the page scrolls, not the editor').toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'the document stays as tall as the screen').toBe(true);
       await editor.getByRole('textbox', { name: 'Template name', exact: true }).scrollIntoViewIfNeeded();
       await expect(editor.getByRole('button', { name: 'Save template', exact: true })).toBeInViewport();
       expect(await noHorizontalOverflow(page)).toBe(true);
@@ -2742,6 +2825,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1024, height: 768
     try {
       const page = await context.newPage();
       await page.goto('/e2e/studio/index.html?view=prompts');
+      if (viewport.width < 768) await openFirstLibraryRow(page);
       const editor = page.getByRole('form', { name: 'Edit template Editorial portrait', exact: true });
       await expect(editor).toBeVisible();
       await templateBodyGeometry(editor, viewport.width >= 768);
@@ -2953,7 +3037,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
         await page.goto('/e2e/studio/index.html?c=campaign');
         const token = page.locator('section[data-batch-id="studio-batch-2"]').getByRole('button', { name: `${name}, move to collection`, exact: true, includeHidden: true });
         await expect(token).toBeVisible();
-        if (viewport.height === 390) await page.getByRole('button', { name: 'Minimize composer', exact: true }).click();
         await token.evaluate((element) => { element.scrollIntoView({ block: 'start' }); });
         await approvedSettle(page);
         expect(await page.evaluate(() => matchMedia('(hover: none), (any-pointer: coarse)').matches)).toBe(true);
@@ -3070,10 +3153,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
 test('a selected library tab stays reachable when desktop shrinks to phone', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/e2e/studio/index.html?view=prompts');
-  const settings = page.getByRole('tab', { name: 'Settings', exact: true });
-  await settings.click();
+  const last = page.getByRole('tab', { name: 'Dimensions', exact: true });
+  await last.click();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(() => settings.evaluate((element) => {
+  await expect.poll(() => last.evaluate((element) => {
     const strip = element.closest('[role="tablist"]');
     if (!strip) return false;
     const box = element.getBoundingClientRect();
@@ -3123,11 +3206,38 @@ test('phone studio shell stays within the visual viewport', async ({ browser }) 
   try {
     const page = await context.newPage();
     await page.goto('/e2e/studio/index.html?view=prompts');
+    await openFirstLibraryRow(page);
     await expect(page.getByRole('form', { name: /Edit template/ })).toBeVisible();
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    await page.getByRole('button', { name: 'Back to templates' }).click();
     expect(await noHorizontalOverflow(page)).toBe(true);
     await page.getByRole('button', { name: 'Back to Unsorted' }).click();
     await expect(page.getByTestId('feed')).toBeVisible();
     expect(await noHorizontalOverflow(page)).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
+test('a phone turned on its side keeps the Composer as the bar it was, and an open one open', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['iPhone 13'] });
+  try {
+    const page = await context.newPage();
+    await page.goto('/e2e/studio/index.html');
+    const expand = page.getByRole('button', { name: 'Expand composer', exact: true });
+    await expect(expand).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 340 });
+    await expect(expand).toBeVisible();
+    const rail = page.getByRole('button', { name: 'Expand sidebar', exact: true });
+    if (await rail.isVisible()) await rail.tap();
+    await page.getByRole('navigation', { name: 'Library' }).getByRole('button', { name: /^Pinned/ }).tap();
+    await expect(page.getByTestId('feed').getByRole('heading', { name: 'Pinned', exact: true })).toBeVisible();
+    await expect(expand, 'another feed keeps the bar').toBeVisible();
+    await page.setViewportSize({ width: 390, height: 664 });
+    await expand.tap();
+    await expect(expand).toHaveCount(0);
+    await page.setViewportSize({ width: 844, height: 340 });
+    await expect(page.getByRole('button', { name: 'Minimize composer', exact: true })).toBeVisible();
   } finally {
     await context.close();
   }
@@ -3163,8 +3273,10 @@ test('touch tile actions wrap without clipping their controls', async ({ browser
         const { x, y, width, height } = node.getBoundingClientRect();
         return { x, y, width, height };
       };
-      return { tileBox: rect(element), buttons: Array.from(element.querySelectorAll('button'), rect) };
+      return { tileBox: rect(element), buttons: Array.from(element.querySelectorAll('button'), rect).filter(({ width }) => width > 0) };
     });
+    // The picture and six actions; Expand is the tap on the picture here.
+    expect(buttons).toHaveLength(7);
     for (const box of buttons) {
       expect(box.x).toBeGreaterThanOrEqual(tileBox.x - 1);
       expect(box.x + box.width).toBeLessThanOrEqual(tileBox.x + tileBox.width + 1);
@@ -4388,6 +4500,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const canvas = page.getByTestId('canvas-scroller');
       const retry = canvas.getByRole('button', { name: 'Retry', exact: true });
       await expect(retry).toBeVisible();
+      // The error stays clear of the open Composer, which starts as its bar here.
+      await page.getByRole('button', { name: 'Expand composer', exact: true }).tap();
       await expect(page.getByRole('button', { name: 'Minimize composer', exact: true })).toBeVisible();
       await approvedSettle(page);
       const content = await recoveryFeedBox(page);

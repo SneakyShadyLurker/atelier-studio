@@ -230,7 +230,7 @@ export default function Lightbox({ batch, modelById, triggerKey, deleteVariant, 
   };
 
   return (
-    <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef, archiving)}>
+    <DialogShell open onCancel={cancel} closing={closing} labelledBy={titleId} backdropClassName={styles.backdrop} edgeScrim="--scrim-strong" portalRef={dialogRef} restoreFocus={(opener) => feedRestore(opener, closedByViewerRef, archiving)}>
       <h2 id={titleId} className="srOnly">{dialogLabel}</h2>
       {/* The room takes the picture's own light (lib/pictureLight). */}
       <div className={styles.light} aria-hidden="true" style={light ? { '--picture-light': light } as CSSProperties : undefined} />

@@ -9,6 +9,7 @@ import { isTouchViewport, useIsPromptPickerSheet } from '../../hooks/useIsPhone'
 import { useModalToastHost } from '../../hooks/useModalChrome';
 import { useAnchoredPopover } from '../../hooks/useNativeAnchor';
 import { useNestedDialogEscape } from '../../hooks/useNestedDialogEscape';
+import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
 import { runWhenReachable } from '../../lib/focus';
@@ -89,6 +90,7 @@ export default function AxisDropdown({
     if (target instanceof Element && target.closest('[data-axis-trigger]')) onClose();
     else requestClose();
   }, { enabled: open && !isSheet });
+  useBottomSheet(panelRef, { open: open && isSheet, closing, onDismiss: requestClose });
   useNestedDialogEscape(open, requestClose);
 
   // Filtering is the keyboard-first path to a value, so a pointer device gets
@@ -210,7 +212,7 @@ export default function AxisDropdown({
   );
 
   return createPortal(
-    <div ref={menuRootRef} data-axis-menu-root="true" data-axis-menu="true">
+    <div ref={menuRootRef} data-axis-menu-root="true" data-axis-menu="true" data-sheet={isSheet ? 'true' : undefined}>
       {isSheet ? (
         <>
           <button

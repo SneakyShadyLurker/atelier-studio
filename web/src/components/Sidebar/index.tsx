@@ -672,7 +672,8 @@ function Sidebar({
 
   const cancelSearch = () => {
     setInlineState(IDLE);
-    if (isPhone && inlineState.kind === 'searching') {
+    // A search the drawer was closed on is still there when it reopens.
+    if (isPhone && (inlineState.kind === 'searching' || q.trim() !== '')) {
       setQ('');
       setSearchOpen(false);
     }
@@ -840,7 +841,11 @@ function Sidebar({
     );
   };
 
-  const searchVisible = view.kind !== 'archive' && (isPhone || searchOpen || q.trim() !== '');
+  // On a phone the field shows only where there is a list to filter, and while
+  // it is in use the matches take the drawer: under the collections they were
+  // below the fold, behind the keyboard.
+  const searchVisible = view.kind !== 'archive' && (isPhone ? !hideFeed : searchOpen || q.trim() !== '');
+  const phoneSearching = isPhone && !hideFeed && (inlineState.kind === 'searching' || q.trim() !== '');
   const historyLabel = scopeTitle(view, collections);
 
   return (
@@ -887,7 +892,7 @@ function Sidebar({
       >
           <div className={styles.section} data-zone="head">
             <span role="heading" aria-level={2}>Library</span>
-            {isPhone && (inlineState.kind !== 'idle' || inlineEdit.isActive) ? (
+            {phoneSearching || (isPhone && inlineEdit.isActive) ? (
               <button
                 className={styles.cancelText}
                 type="button"
@@ -986,7 +991,7 @@ function Sidebar({
               />
             </div>
           )}
-          <ul
+          {!phoneSearching && <ul
             className={styles.libList}
             role="list"
             data-zone="body"
@@ -1001,7 +1006,7 @@ function Sidebar({
                 style={{ transform: `translateY(${dropIndicatorTop}px)` }}
               />
             )}
-          </ul>
+          </ul>}
           <div className="srOnly" aria-live="polite" aria-atomic="true">{liveAnnouncement}</div>
       </nav>
 
@@ -1038,6 +1043,7 @@ function Sidebar({
 
       {hideFeed && <div className={styles.spacer} data-testid="sidebar-spacer" aria-hidden="true" />}
 
+      {!phoneSearching && <div className={styles.railNav} data-testid="sidebar-rail-nav">
       {promptsEnabled && (
         <button
           className={`${styles.archiveBtn} ${view.kind === 'prompts' ? styles.archiveActive : ''}`}
@@ -1096,6 +1102,7 @@ function Sidebar({
           </button>
         )}
       </footer>
+      </div>}
       </div>
 
       {deleteTarget && (

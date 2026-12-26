@@ -13,6 +13,7 @@ import dialog from '../../styles/dialog.module.css';
 import { DialogShell } from '../DialogShell';
 import { BoxEditor } from './BoxEditor';
 import styles from './moss.module.css';
+import { I } from '../icons/I';
 
 const names = { auto: 'Auto', original: 'Original', layout: 'Layout', diptych: 'Front and back' };
 const fields = ['background', 'aesthetics', 'lighting', 'medium', 'treatment'] as const;
@@ -25,6 +26,8 @@ interface Props {
   references: string[];
   disabled: boolean;
   chip: string | undefined;
+  /** The Composer's chip chevron: this chip opens a sheet as the others do. */
+  caretClassName: string | undefined;
 }
 
 export function IdeogramComposition(props: Props) {
@@ -35,7 +38,7 @@ export function IdeogramComposition(props: Props) {
   const label = options?.referenceMode === 'compose' ? 'Compose' : options?.boxes ? 'Boxes' : names[options?.mode ?? 'auto'];
   return <>
     <button className={props.chip} type="button" aria-haspopup="dialog" aria-expanded={open}
-      disabled={props.disabled} onClick={() => { setOpen(true); }}>Ideogram / {label}</button>
+      disabled={props.disabled} onClick={() => { setOpen(true); }}><span>Ideogram / {label}</span><I.caret className={props.caretClassName} /></button>
     {open && <Editor {...props} options={options} onClose={() => { setOpen(false); }} />}
   </>;
 }

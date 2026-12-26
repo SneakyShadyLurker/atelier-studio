@@ -312,10 +312,11 @@ describe('design system drift guards', () => {
   test('content-column inset is tokenized so portaled overlays centre over the composer', () => {
     expect(read('docs/handoff/design/index.html')).toContain('--sidebar-width: 240px;');
     expect(read('web/src/styles/tokens.css')).toContain('--sidebar-width: 240px;');
-    expect(read('web/src/App.module.css')).toContain('grid-template-columns: var(--sidebar-width) minmax(0, 1fr);');
+    // The rail's column carries a phone's camera edge on top of its width.
+    expect(read('web/src/App.module.css')).toContain('grid-template-columns: calc(var(--sidebar-width) + env(safe-area-inset-left)) minmax(0, 1fr);');
     // The content inset derives from the sidebar-width token in CSS, not a
     // hardcoded literal, so a token change propagates to the overlays.
-    expect(read('web/src/styles/global.css')).toContain('--content-inset-left: var(--sidebar-width);');
+    expect(read('web/src/styles/global.css')).toContain('--content-inset-left: calc(var(--sidebar-width) + env(safe-area-inset-left));');
     // Body-portaled overlays (toast + Library popover) centre over the content
     // column via the same --content-inset-left var, not the raw viewport: auto
     // margins between that inset and the right edge, plain layout with no
@@ -703,7 +704,7 @@ describe('design system drift guards', () => {
       ['web/src/components/PromptManager/index.module.css', '.inlineTitleInput', 'bare'],
       ['web/src/components/Settings/ImageModels.module.css', '.stepsInput', 'control'],
       ['web/src/components/Sidebar/index.module.css', '.libNameInput', 'control'],
-      ['web/src/components/Sidebar/index.module.css', '.searchInput', 'bare'],
+      ['web/src/components/Sidebar/index.module.css', '.searchInput', 'control'],
     ] as const;
     for (const [path, selector, variant] of sites) {
       const blocks = cssBlocks(stripCssComments(read(path)));

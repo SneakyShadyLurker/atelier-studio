@@ -7,8 +7,8 @@
    .control  a field that draws its own border (compose it into the field's class)
    .frame    a wrapper that frames a borderless field (dialog .fieldWell); the
              wrapper draws the edge and the field inside draws none
-   .bare     a borderless inline field with no frame (inline title, rail
-             search): a 2px underline inside its box instead of an edge
+   .bare     a borderless inline field with no frame (inline title): a
+             2px underline inside its box instead of an edge
    Every selector here outranks the bare global :focus-visible ring (0,1,0)
    in global.css, which loads after the CSS modules, so the result does not
    depend on stylesheet order. Owners whose rest state recolours the border

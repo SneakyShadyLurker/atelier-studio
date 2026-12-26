@@ -31,13 +31,16 @@ async function measure(page: Page): Promise<{ tile: Box; buttons: { label: strin
     const actions = element.querySelectorAll('button[data-tip]');
     return {
       tile: rect(element),
-      buttons: Array.from(actions, (node) => ({ label: node.getAttribute('aria-label') ?? '', box: rect(node) })),
+      buttons: Array.from(actions, (node) => ({ label: node.getAttribute('aria-label') ?? '', box: rect(node) })).filter(({ box }) => box.width > 0),
     };
   });
 }
 
-function expectContained(tile: Box, buttons: readonly { label: string; box: Box }[], minTarget: number) {
-  expect(buttons.map((button) => button.label)).toEqual(ACTION_ORDER);
+// A tap on the picture already expands it on a phone, so its tray leaves Expand out.
+const PHONE_ACTION_ORDER = ACTION_ORDER.filter((label) => !label.startsWith('Expand'));
+
+function expectContained(tile: Box, buttons: readonly { label: string; box: Box }[], minTarget: number, order = ACTION_ORDER) {
+  expect(buttons.map((button) => button.label)).toEqual(order);
   for (const { box } of buttons) {
     expect(box.x).toBeGreaterThanOrEqual(tile.x - 1);
     expect(box.x + box.width).toBeLessThanOrEqual(tile.x + tile.width + 1);
@@ -71,13 +74,21 @@ const TOUCH_ASPECTS = ['1:1', '16:9'] as const;
 for (const aspect of TOUCH_ASPECTS) {
   for (const width of TOUCH_WIDTHS) {
     test(`touch ${aspect} tile at ${width} keeps every action inside with 44px targets`, async ({ browser }) => {
-      const context = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 375, height: 667 } });
+      // The narrow columns belong to a tablet, a full-width tile to a phone.
+      const phone = width === 'phone';
+      const context = await browser.newContext({ ...devices['iPhone 13'], viewport: phone ? { width: 375, height: 667 } : { width: 1024, height: 768 } });
       try {
         const page = await context.newPage();
         await page.goto(`/e2e/harness/index.html?case=tile-actions&width=${width}&aspect=${aspect}`);
         const { tile, buttons } = await measure(page);
         expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
-        expectContained(tile, buttons, 44);
+        expectContained(tile, buttons, 44, phone ? PHONE_ACTION_ORDER : ACTION_ORDER);
+        if (phone) {
+          // One tray in one row at the bottom right; no gradient, no label.
+          expect(new Set(buttons.map(({ box }) => box.y)).size).toBe(1);
+          await expect(page.locator('main > div span').first()).toBeHidden();
+          return;
+        }
         // The index label sits above the buttons on touch; it may truncate
         // horizontally but must not be pushed out of the tile's top edge.
         const label = await page.locator('main > div span').first().boundingBox();
@@ -88,6 +99,19 @@ for (const aspect of TOUCH_ASPECTS) {
     });
   }
 }
+
+// An older phone on its side is still under 768px wide, with two columns.
+test('a phone tray wraps inside a narrow tile', async ({ browser }) => {
+  const context = await browser.newContext({ ...devices['iPhone 13'], viewport: { width: 667, height: 375 } });
+  try {
+    const page = await context.newPage();
+    await page.goto('/e2e/harness/index.html?case=tile-actions&width=232&aspect=1:1');
+    const { tile, buttons } = await measure(page);
+    expectContained(tile, buttons, 44, PHONE_ACTION_ORDER);
+  } finally {
+    await context.close();
+  }
+});
 
 // R19: a failed tile never clips its message or its actions. A shallow 16:9
 // failure in a four-tile grid at 1024x768 grows to its content instead.

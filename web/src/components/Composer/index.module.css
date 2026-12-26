@@ -8,10 +8,9 @@
 .wrap {
   position: absolute;
   bottom: 24px;
-  left: 0;
-  right: 0;
+  left: max(36px, var(--content-safe-left, 0px) + 8px);
+  right: max(36px, env(safe-area-inset-right));
   margin-inline: auto;
-  width: calc(100% - 72px);
   max-width: 920px;
   z-index: var(--z-composer);
   anchor-name: --atelier-composer;
@@ -989,7 +988,8 @@
 .menuBackdrop {
   composes: fade from '../../styles/surface.module.css';
   --surface-duration: var(--dur-sheet);
-  position: fixed;
+  /* Absolute on purpose (App.module.css .backdrop). */
+  position: absolute;
   inset: 0;
   z-index: calc(var(--z-popover) + 9);
   background: var(--scrim);
@@ -1355,19 +1355,39 @@
 @media (width < 768px) {
   .wrap {
     position: fixed;
-    inset: auto 0 var(--keyboard-inset, 0) 0;
+    inset: auto 0 0;
     transform: none;
     width: 100%;
     max-width: none;
-    padding: 0;
+    /* The box stands on the screen's edge and its content on the keyboard, so
+       the surface goes on behind the bar that floats above the keys. The
+       content follows the keyboard down instead of dropping when it is gone. */
+    padding: 0 0 var(--keyboard-inset, 0px);
+    transition: padding-bottom var(--dur-overlay) var(--ease-out);
     z-index: var(--z-composer);
     min-height: calc(57px + env(safe-area-inset-bottom));
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     box-shadow: var(--shadow-2-up);
+    /* A sheet like the others here, not glass: Safari's toolbar takes its
+       colour from an opaque box only (lib/pageEdges). */
+    background: var(--bg-elev);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* Collapsed it is not what the keyboard was opened for. */
+  .wrap[data-collapsed='true'] {
+    padding-bottom: 0;
   }
 
   .wrap::before {
     border-bottom: 0;
+  }
+
+  /* The caret says where the typing goes. A ring around a sheet that runs to
+     the screen's edges was cut off on three sides. */
+  .wrap:has(.composer:focus-within):not([data-tone='danger'])::before {
+    border-color: color-mix(in oklab, var(--ink) 9%, transparent);
   }
 
   /* The track clips the reveal. Only the space above the keyboard limits
@@ -1379,7 +1399,7 @@
 
   .expandedClip {
     align-self: start;
-    max-height: var(--keyboard-available-height, calc(100dvh - env(safe-area-inset-top)));
+    max-height: calc(var(--keyboard-available-height, calc(100dvh - env(safe-area-inset-top))) - 10px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -1395,10 +1415,6 @@
   .composer {
     border-bottom: 0;
     padding: 12px 12px calc(10px + env(safe-area-inset-bottom));
-  }
-
-  .wrap[data-collapsed='true'] {
-    background: var(--bg-elev);
   }
 
   .collapsedBar {
@@ -1430,6 +1446,15 @@
     border: 0;
     color: var(--ink-3);
     transition: color var(--dur-hover) var(--ease-out), transform var(--dur-transform) var(--ease-tactile);
+  }
+
+  /* The grabber every sheet has: a drag down or a tap closes this one. */
+  .collapseHandle::after {
+    content: '';
+    width: 36px;
+    height: 4px;
+    background: var(--line-2);
+    border-radius: var(--radius-control);
   }
 
   .collapseHandle:active {
@@ -1486,10 +1511,10 @@
 
   .menu {
     position: fixed;
-    inset: auto 0 var(--keyboard-inset, 0) 0;
+    inset: auto 0 0;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-    padding: 4px 8px calc(12px + env(safe-area-inset-bottom));
-    max-height: min(60dvh, var(--keyboard-available-height, 100dvh));
+    padding: 4px 8px calc(12px + max(env(safe-area-inset-bottom), var(--keyboard-inset, 0px)));
+    max-height: calc(min(60dvh, calc(var(--keyboard-available-height, 100dvh) - 10px)) + var(--keyboard-inset, 0px));
     overflow-y: auto;
     --surface-from: translateY(var(--sheet-shift, 100%));
     --surface-to: translateY(var(--sheet-shift, 100%));
@@ -1534,6 +1559,11 @@
 
 @media (prefers-reduced-motion: reduce) {
   .collapsedBar { animation: none; }
+}
+
+/* Geometry no token collapses: it stands on the keyboard at once. */
+@media (width < 768px) and (prefers-reduced-motion: reduce) {
+  .wrap { transition: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

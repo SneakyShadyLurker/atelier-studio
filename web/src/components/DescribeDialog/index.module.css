@@ -4,3 +4,10 @@
   font-size: var(--text-xs);
   color: var(--ink-3);
 }
+
+/* A phone has no ⌘ or Ctrl to press. */
+@media (width < 768px) {
+  .hint {
+    display: none;
+  }
+}

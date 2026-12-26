@@ -1,6 +1,9 @@
 .app {
   display: grid;
-  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  /* Space the content column itself leaves for a phone's camera edge: none
+     while the rail stands there, whose column grows by it instead. */
+  --content-safe-left: 0px;
+  grid-template-columns: calc(var(--sidebar-width) + env(safe-area-inset-left)) minmax(0, 1fr);
   transition: grid-template-columns var(--dur-overlay) var(--ease-out);
   height: 100%;
   background: var(--bg);
@@ -124,9 +127,11 @@
     display: inline-flex;
   }
 
+  /* Absolute, like every scrim but a dialog's: the page never scrolls, so it
+     covers the window just the same, and Safari colours its bars from the page
+     instead of from the scrim (lib/pageEdges). */
   .backdrop {
-    display: block;
-    position: fixed;
+    position: absolute;
     inset: 0;
     background: var(--scrim-tile);
     -webkit-backdrop-filter: blur(4px);
@@ -138,23 +143,30 @@
     pointer-events: none;
     /* Paired with the drawer (Sidebar .sidebar): out on the overlay beat and
        the exit curve, in over --dur-sheet on the entry curve. */
-    transition: opacity var(--dur-overlay) var(--ease-exit);
+    transition: opacity var(--dur-overlay) var(--ease-exit), display var(--dur-overlay) allow-discrete;
   }
 
   .backdrop[data-open='true'] {
+    display: block;
     opacity: 1;
     pointer-events: auto;
-    transition: opacity var(--dur-sheet) var(--ease-out);
+    transition: opacity var(--dur-sheet) var(--ease-out), display var(--dur-sheet) allow-discrete;
+
+    @starting-style {
+      opacity: 0;
+    }
   }
 }
 
 @media (width >= 768px) {
   .app > aside {
-    width: var(--sidebar-width);
+    width: calc(var(--sidebar-width) + env(safe-area-inset-left));
+    padding-left: env(safe-area-inset-left);
     transition: transform var(--dur-overlay) var(--ease-out);
   }
 
   .app[data-sidebar-collapsed='true'] {
+    --content-safe-left: env(safe-area-inset-left);
     grid-template-columns: 0px minmax(0, 1fr);
   }
 
@@ -176,12 +188,12 @@
 
 @media (width < 768px) and (prefers-reduced-motion: reduce) {
   .backdrop {
-    transition: opacity var(--dur-reduced) linear;
+    transition: opacity var(--dur-reduced) linear, display var(--dur-reduced) allow-discrete;
   }
 }
 
 .composerScrim {
-  position: fixed;
+  position: absolute;
   inset: 0;
   background: var(--scrim-soft);
   -webkit-backdrop-filter: blur(6px);

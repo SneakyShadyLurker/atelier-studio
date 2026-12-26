@@ -1,6 +1,6 @@
 import type { Batch, DoneTile } from '@atelier/shared';
 import { downloadTile } from '../api/images';
-import { useToastMutation } from './useToastMutation';
+import { useSaveMutation } from './useSaveMutation';
 
 interface DownloadInput {
   batch: Batch;
@@ -8,9 +8,5 @@ interface DownloadInput {
 }
 
 export function useDownload() {
-  return useToastMutation<string, DownloadInput>({
-    mutationFn: ({ batch, tile }) => downloadTile(batch, tile),
-    successToast: (filename) => `Downloaded ${filename}`,
-    errorFallback: 'Download failed.',
-  });
+  return useSaveMutation<DownloadInput>(({ batch, tile }) => downloadTile(batch, tile));
 }

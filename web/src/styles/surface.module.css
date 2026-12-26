@@ -26,6 +26,13 @@
   inherits: false;
 }
 
+/* One more transition an owner's own box needs (a sheet's rise above the
+   keyboard); the declaration below is the only one, so it never competes. */
+@property --surface-also {
+  syntax: '*';
+  inherits: false;
+}
+
 :where(.surface) {
   opacity: 1;
   transform: none;
@@ -33,7 +40,8 @@
 
 .surface {
   transition: opacity var(--surface-duration, var(--dur-overlay)) var(--ease-out),
-    transform var(--surface-duration, var(--dur-overlay)) var(--ease-out);
+    transform var(--surface-duration, var(--dur-overlay)) var(--ease-out),
+    var(--surface-also, visibility 0s);
 
   @starting-style {
     opacity: 0;

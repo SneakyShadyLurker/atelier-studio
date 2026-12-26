@@ -92,6 +92,10 @@ const NON_FLOOR_QUERIES: Readonly<Record<string, readonly string[]>> = {
   '*': ['(hover: hover)', '(hover: hover) and (pointer: fine)'],
   'components/Composer/index.module.css': ['(hover: none) and (pointer: coarse)'],
   'components/Canvas/index.module.css': ['(hover: none) and (pointer: coarse)'],
+  // A phone on its side, not a desktop window that is merely low.
+  'components/Lightbox/index.module.css': ['(width >= 768px) and (height < 480px) and (hover: none)'],
+  'components/ManagedViewHeader/index.module.css': ['(width >= 768px) and (height < 480px) and (hover: none)'],
+  'components/PromptManager/index.module.css': ['(width < 768px), (height < 480px) and (hover: none)'],
 };
 
 // 44px rules that are phone geometry rather than a touch floor: the drawer's

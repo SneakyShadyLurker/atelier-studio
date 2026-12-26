@@ -8,6 +8,13 @@ import { createMediaQueryStore } from '../lib/mediaQueryStore';
 // constant, and the documentation-only `--bp-phone` token (767px, the widest
 // integer phone width) in tokens.css + handoff prototype.
 export const PHONE_MEDIA_QUERY = '(width < 768px)';
+// On its side a phone is as wide as a small tablet, but under Safari's bars
+// about 290px tall.
+const LOW_TOUCH = '(height < 480px) and (hover: none)';
+/** The Prompt Library's one-pane layout: a phone either way up. */
+const ONE_PANE_MEDIA_QUERY = `${PHONE_MEDIA_QUERY}, ${LOW_TOUCH}`;
+/** A phone on its side, in the wide layout. */
+const PHONE_ON_SIDE_MEDIA_QUERY = `(width >= 768px) and ${LOW_TOUCH}`;
 const PROMPT_PICKER_SHEET_MEDIA_QUERY = `${PHONE_MEDIA_QUERY}, (max-height: 620px)`;
 
 /**
@@ -21,9 +28,14 @@ const TOUCH_MEDIA_QUERY = '(hover: none)';
 
 const touchStore = createMediaQueryStore(TOUCH_MEDIA_QUERY);
 const phoneStore = createMediaQueryStore(PHONE_MEDIA_QUERY);
+const onePaneStore = createMediaQueryStore(ONE_PANE_MEDIA_QUERY);
+const phoneOnSideStore = createMediaQueryStore(PHONE_ON_SIDE_MEDIA_QUERY);
 const promptPickerSheetStore = createMediaQueryStore(PROMPT_PICKER_SHEET_MEDIA_QUERY);
 
 export const isTouchViewport = touchStore.matches;
 export const isPhoneViewport = phoneStore.matches;
+export const isPhoneOnSide = phoneOnSideStore.matches;
 export const useIsPhone = phoneStore.useMatches;
+export const useIsOnePane = onePaneStore.useMatches;
+export const useIsPhoneOnSide = phoneOnSideStore.useMatches;
 export const useIsPromptPickerSheet = promptPickerSheetStore.useMatches;

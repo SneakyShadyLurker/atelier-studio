@@ -31,7 +31,7 @@ async function measure(page: Page): Promise<Reach> {
     if (!canvas || !composer) throw new Error('harness not mounted');
     const rows = document.querySelectorAll<HTMLElement>('[data-batch-id]');
     const last = rows[rows.length - 1];
-    const action = last?.querySelector<HTMLElement>('[aria-label^="Expand tile"]');
+    const action = last?.querySelector<HTMLElement>('[aria-label="Archive tile"]');
     if (!action) throw new Error('newest batch has no tile action');
     return {
       scrollTop: canvas.scrollTop,

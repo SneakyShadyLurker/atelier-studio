@@ -567,6 +567,106 @@
     flex: 0 0 100%;
   }
 
+  /* A swipe pages here; an arrow that leads nowhere only covers the picture.
+     It stays focusable at the end of a batch, so the keyboard still sees it. */
+  .nav:is(:disabled, [aria-disabled='true']) {
+    pointer-events: none;
+  }
+
+  .nav:is(:disabled, [aria-disabled='true']):not(:focus-visible) {
+    opacity: 0;
+  }
+}
+
+/* Every tool on one row down to 320px: only the main one keeps its word. */
+@media (width < 400px) {
+  .bar {
+    gap: 2px;
+  }
+
+  .bar > .btn {
+    padding: 0 7px;
+  }
+
+  .bar > .btn:not([data-main]) {
+    justify-content: center;
+    width: var(--viewer-control);
+    padding: 0;
+  }
+
+  .bar > .btn:not([data-main]) > .btnText {
+    display: none;
+  }
+}
+
+/* A phone on its side is about 290px tall under Safari's bars: a toolbar below
+   the picture left it half of that. The tools stand beside it as icons (their
+   names stay on the buttons) and the picture takes the height. A desktop
+   window that is merely low keeps the toolbar and its caption. */
+@media (width >= 768px) and (height < 480px) and (hover: none) {
+  .backdrop {
+    --viewer-top: 10px;
+    --viewer-gap: 10px;
+    --viewer-side: 68px;
+    flex-direction: row;
+    padding: calc(var(--viewer-top) + env(safe-area-inset-top)) calc(var(--viewer-side) + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(var(--viewer-side) + env(safe-area-inset-left));
+  }
+
+  .backdrop:not(:has(> .dock))::after {
+    block-size: auto;
+    inline-size: 56px;
+    margin-bottom: 0;
+  }
+
+  .stage {
+    width: auto;
+    height: 100%;
+    max-width: none;
+  }
+
+  .backdrop > .dock,
+  .backdrop > .dock[data-media='video'] {
+    flex-direction: row;
+    width: auto;
+    max-height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  .bar,
+  .refs {
+    flex-direction: column;
+    max-height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .info {
+    display: none;
+  }
+
+  .bar > .btn {
+    justify-content: center;
+    width: var(--viewer-control);
+    padding: 0;
+  }
+
+  .btnText {
+    display: none;
+  }
+
+  .close {
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(12px + env(safe-area-inset-right));
+  }
+
+  .prev {
+    left: calc(12px + env(safe-area-inset-left));
+  }
+
+  .next {
+    right: calc(12px + env(safe-area-inset-right));
+  }
 }
 
 /* Touch floor on capability (the touch gate), after the base rule. */

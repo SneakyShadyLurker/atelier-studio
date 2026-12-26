@@ -1,5 +1,5 @@
 import type { Batch, Collection, DoneTile, Model, Tile } from '@atelier/shared';
-import { elementScroll, observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
+import { elementScroll, observeElementRect, useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import { memo, useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, ViewTransition, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { useIsPhone } from '../../hooks/useIsPhone';
@@ -16,6 +16,8 @@ import { FeedRefreshStatus, InfiniteStatus, useStatusFootprint } from '../Infini
 import { JumpToLatest } from '../JumpToLatest';
 import { feedChangedBelow, snapshotFeedEnd, type LeftEndSnapshot } from '../JumpToLatest/marker';
 import { FeedRetention } from './FeedRetention';
+import { heldReaderTile, readReaderTile, readerTileShift, type ReaderTile } from './readerTile';
+import { useFeedTurn } from './useFeedTurn';
 import { ManagedViewHeader } from '../ManagedViewHeader';
 import { StateView, LoadingState } from '../StateView';
 import { requestComposerYield } from '../Composer/composerYield';
@@ -110,55 +112,6 @@ export function canvasBatchKey(batches: readonly Pick<Batch, 'id'>[], index: num
 
 /** Where the reader stands: at the newest end, a little above it, or more than one viewport above it. */
 type FeedEndState = 'end' | 'near' | 'far';
-
-/** The reader's first visible tile and its offset inside its row, recorded on scroll (R10). */
-interface ReaderTile {
-  readonly key: string;
-  readonly tileId: string;
-  readonly offset: number;
-}
-
-function readReaderTileFromRow(scrollerTop: number, row: HTMLElement): ReaderTile | null {
-  const rowRect = row.getBoundingClientRect();
-  if (rowRect.bottom <= scrollerTop) return null;
-  const key = row.dataset.batchId;
-  if (!key) return null;
-  for (const tile of row.querySelectorAll<HTMLElement>('[data-feed-tile]')) {
-    const tileRect = tile.getBoundingClientRect();
-    if (tileRect.bottom <= scrollerTop) continue;
-    const tileId = tile.dataset.feedTile;
-    return tileId ? { key, tileId, offset: tileRect.top - rowRect.top } : null;
-  }
-  return null;
-}
-
-function readReaderTile(
-  scroller: HTMLElement,
-  virtualItems: readonly { key: unknown; end: number }[],
-  elementsCache: Map<unknown, Element>,
-): ReaderTile | null {
-  const scrollerTop = scroller.getBoundingClientRect().top;
-  const scrollOffset = scroller.scrollTop;
-  // Walk only the virtual rows starting from the first row that reaches past
-  // the viewport top, reading directly from the virtualizer's element cache
-  // instead of running querySelectorAll across the entire scroller DOM.
-  for (const item of virtualItems) {
-    if (item.end <= scrollOffset) continue;
-    const el = elementsCache.get(item.key);
-    if (!(el instanceof HTMLElement)) continue;
-    const found = readReaderTileFromRow(scrollerTop, el);
-    if (found) return found;
-  }
-  return null;
-}
-
-/** How far the recorded tile moved inside its row since it was recorded, or null when `row` does not hold it. */
-function readerTileShift(anchor: ReaderTile | null, key: unknown, row: Element | undefined): number | null {
-  if (!anchor || anchor.key !== key || !row) return null;
-  const tile = row.querySelector(`[data-feed-tile="${CSS.escape(anchor.tileId)}"]`);
-  if (!tile) return null;
-  return tile.getBoundingClientRect().top - row.getBoundingClientRect().top - anchor.offset;
-}
 
 /** The virtualizer surface `pinRowSize` writes through. */
 interface RowSizeSurface {
@@ -379,6 +332,13 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     pendingPrepend.current = prependedRows(batches, liveBatches);
   }, [batches, liveBatches]);
 
+  // The reader's place: at the newest end (updateEndState), or the first tile
+  // in view (R10). A turn of the phone gives it back (useFeedTurn).
+  const atEndRef = useRef(false);
+  const readerTileRef = useRef<ReaderTile | null>(null);
+  const feedRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null);
+  const feedTurn = useFeedTurn({ feedRef, atEndRef, readerTileRef, onSettled: () => { settleTurn(); } });
+
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual's useVirtualizer is the canonical virtualization primitive; React Compiler escape hatch.
   const batchVirtualizer = useVirtualizer({
     count: batches.length,
@@ -453,10 +413,12 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
         refreshLayout(instance.scrollElement);
         // The initial measurement runs inside the virtualizer's layout effect.
         if (subscribing) {
+          feedRef.current = instance;
           callback(rect);
           return;
         }
-        const pinned = widthChanged && instance.isAtEnd(FEED_SCROLL_END_THRESHOLD_PX);
+        const turning = feedTurn.active();
+        const pinned = widthChanged && (turning ? feedTurn.atEnd() : instance.isAtEnd(FEED_SCROLL_END_THRESHOLD_PX));
         // Batch all row height reads before calling pinRowSize so adjusting
         // scrollTop on one row never forces synchronous layout for the next.
         const rowHeights: [Element, number][] = [];
@@ -475,6 +437,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
         // A growing list was clamped to the old scroll height; the committed
         // height now lets the end anchor reach the real end.
         if (pinned) instance.scrollToEnd();
+        feedTurn.laidOut();
       });
       subscribing = false;
       return cleanup;
@@ -487,7 +450,6 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   // reader's in the same row (a failure collapsing to a compact card, a
   // removal) would move them; the reader's first visible tile, recorded on
   // scroll, decides (lib/feedAnchor shouldAnchorRowResize).
-  const readerTileRef = useRef<ReaderTile | null>(null);
   useLayoutEffect(() => {
     batchVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, instance) => shouldAnchorRowResize({
       start: item.start,
@@ -599,12 +561,13 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
       const index = batches.findIndex((batch) => batch.id === batchId);
       if (index < 0) return false;
       pendingPrepend.current = false;
+      feedTurn.cancel();
       landingRef.current = false;
       followUntilRef.current = 0;
       batchVirtualizer.scrollToIndex(index, { align: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
       return true;
     },
-  }), [batchVirtualizer, batches, reducedMotion]);
+  }), [batchVirtualizer, batches, feedTurn, reducedMotion]);
 
   // Land on the newest work. The feed is bottom-anchored, so arriving at the
   // top would show the oldest batch in the page and lurch afterwards. Runs on
@@ -638,7 +601,6 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   // loads or the prompt wraps. A reader at the end would watch the newest
   // batch slide behind the composer, so keep them there. The padding change
   // resizes the scroller's content box, which is what this observes.
-  const atEndRef = useRef(false);
   // The reader's distance from the end, as state only on a change of band:
   // the jump control (R18) and the resting trim (R7) follow it.
   const [endState, setEndState] = useState<FeedEndState>('end');
@@ -660,6 +622,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   };
   const onScrollerResize = useEffectEvent((scroller: HTMLElement) => {
     refreshLayout(scroller);
+    if (feedTurn.active()) return;
     if (landingRef.current || atEndRef.current) batchVirtualizer.scrollToEnd();
     updateEndState(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight);
   });
@@ -685,6 +648,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     if (!scroller) return;
     // Focus first: the control leaves once the feed reaches the end.
     scroller.focus({ preventScroll: true });
+    feedTurn.cancel();
     landingRef.current = false;
     followUntilRef.current = 0;
     batchVirtualizer.scrollToEnd({ behavior: reducedMotion ? 'auto' : 'smooth' });
@@ -699,6 +663,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   // and the library does not stop it for a reader who starts scrolling: hand
   // the position back on their first gesture.
   const releaseLanding = () => {
+    feedTurn.cancel();
     const scroller = canvasRef.current;
     if (!landingRef.current || !scroller) return;
     landingRef.current = false;
@@ -754,8 +719,43 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
   useEffect(() => () => {
     if (readerTileRafRef.current !== 0) cancelAnimationFrame(readerTileRafRef.current);
   }, []);
+  // Coalesce reader-tile geometry sampling to at most once per animation frame
+  // instead of querying DOM + getBoundingClientRect on every scroll event. A
+  // jump is sampled again until the rows it landed on have mounted. A tile that
+  // holds its place is kept, as when older batches load above it.
+  const sampleReaderTile = (tries = 8) => {
+    if (readerTileRafRef.current !== 0) return;
+    readerTileRafRef.current = requestAnimationFrame(() => {
+      readerTileRafRef.current = 0;
+      const current = canvasRef.current;
+      if (!current || feedTurn.active()) return;
+      readerTileRef.current = heldReaderTile(readerTileRef.current, current, batchVirtualizer.elementsCache) ?? readReaderTile(
+        current,
+        batchVirtualizer.getVirtualItems(),
+        batchVirtualizer.elementsCache,
+      );
+      if (readerTileRef.current === null && tries > 0) sampleReaderTile(tries - 1);
+    });
+  };
+  // A removal can take the sampled tile with no scroll at all. Two frames on:
+  // the rows are measured in the first, still against the old sample (R10).
+  const resample = useEffectEvent(() => { sampleReaderTile(); });
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { resample(); }); });
+    return () => { cancelAnimationFrame(frame); };
+  }, [batches]);
+
+  const settleTurn = () => {
+    const scroller = canvasRef.current;
+    if (!scroller) return;
+    lastScrollTop.current = scroller.scrollTop;
+    downwardFromTop.current = scroller.scrollTop;
+    readerScrollFrom.current = scroller.scrollTop;
+    updateEndState(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight);
+  };
+
   const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
+    if (event.target !== event.currentTarget || feedTurn.active()) return;
     const scroller = event.currentTarget;
     const top = scroller.scrollTop;
     const byReader = scrollbarDragRef.current || performance.now() - scrollGestureAtRef.current < READER_SCROLL_WINDOW_MS;
@@ -766,20 +766,7 @@ function Canvas({ batches: liveBatches, modelById, collections, activeView, hasN
     if (!byReader) readerScrollFrom.current = top;
     lastScrollTop.current = top;
     const distanceFromEnd = updateEndState(top, scroller.scrollHeight, scroller.clientHeight);
-    // Coalesce reader-tile geometry sampling to at most once per animation
-    // frame instead of querying DOM + getBoundingClientRect on every scroll event.
-    if (readerTileRafRef.current === 0) {
-      readerTileRafRef.current = requestAnimationFrame(() => {
-        readerTileRafRef.current = 0;
-        const current = canvasRef.current;
-        if (!current) return;
-        readerTileRef.current = readReaderTile(
-          current,
-          batchVirtualizer.getVirtualItems(),
-          batchVirtualizer.elementsCache,
-        );
-      });
-    }
+    sampleReaderTile();
 
     // A reader who scrolls well away from the end (by script or a scrollbar
     // drag too) takes over from the landing. One estimated row of slack: while

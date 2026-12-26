@@ -1,7 +1,7 @@
 import type { PromptLibraryResponse } from '@atelier/shared';
 import { MAX_PROMPT_CHARS } from '@atelier/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, type PropsWithChildren } from 'react';
 import { promptKeys } from '../../api/prompts';
@@ -117,6 +117,87 @@ afterEach(() => {
 });
 
 const emptyLibrary: PromptLibraryResponse = { templates: [], variableLists: [], dimensions: [] };
+
+describe('PromptManager on a phone', () => {
+  const realMatchMedia = window.matchMedia.bind(window);
+  beforeEach(() => {
+    window.matchMedia = mock((query: string) => ({ matches: query.includes('width < 768px'), media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => true }));
+  });
+  afterEach(() => { window.matchMedia = realMatchMedia; });
+  const pane = (container: HTMLElement) => container.querySelector('[data-pane]')?.getAttribute('data-pane');
+
+  test('shows the list, then the editor of the pressed row, and Back returns to the list before it leaves', async () => {
+    const { container, onBack } = renderManager();
+    expect(pane(container)).toBe('list');
+    fireEvent.click(screen.getByRole('button', { name: template.name }));
+    expect(pane(container)).toBe('editor');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to templates' }));
+    expect(pane(container)).toBe('list');
+    expect(onBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Unsorted' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    await waitFor(() => { expect(screen.getByRole('tab', { name: 'Templates' })).toBeTruthy(); });
+  });
+
+  test('a new template opens its editor, and another tab starts at its list', () => {
+    const { container } = renderManager();
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    const name = within(screen.getByRole('complementary', { name: 'Templates' })).getByRole('textbox', { name: 'Template name' });
+    fireEvent.change(name, { target: { value: 'Harbour' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(pane(container)).toBe('editor');
+    fireEvent.click(screen.getByRole('tab', { name: 'Variable lists', hidden: true }));
+    expect(pane(container)).toBe('list');
+    fireEvent.click(screen.getByRole('button', { name: /^Edit list era/ }));
+    expect(screen.getByRole('button', { name: 'Back to variable lists' })).toBeTruthy();
+  });
+
+  test('Back from the first template of an empty library leaves a way back to its draft', () => {
+    const { container } = renderManager(emptyLibrary);
+    fireEvent.click(screen.getByRole('button', { name: 'New template' }));
+    const name = within(screen.getByRole('complementary', { name: 'Templates' })).getByRole('textbox', { name: 'Template name' });
+    fireEvent.change(name, { target: { value: 'Harbour' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Body' }), { target: { value: 'A quiet harbour' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to templates' }));
+    expect(pane(container)).toBe('list');
+    fireEvent.click(screen.getByRole('button', { name: 'Resume draft' }));
+    expect(pane(container)).toBe('editor');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Body' }).value).toBe('A quiet harbour');
+  });
+
+  test('a list created after the reader moved to another tab opens no editor there', async () => {
+    const { container } = renderManager();
+    const created = { ...library.variableLists[0], id: '019e42fd-1111-7000-8000-000000000099', name: 'harbours', options: [] };
+    let answer: ((response: Response) => void) | undefined;
+    globalThis.fetch = mock((input: RequestInfo | URL, init?: RequestInit) => (init?.method === 'POST' && (input instanceof Request ? input.url : String(input)).endsWith('/prompts/lists')
+      ? new Promise<Response>((resolve) => { answer = resolve; })
+      : Promise.resolve(Response.json(library)))) as unknown as typeof fetch;
+    fireEvent.click(screen.getByRole('tab', { name: 'Variable lists' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    const name = within(screen.getByRole('complementary', { name: 'Lists' })).getByRole('textbox', { name: 'Variable list name' });
+    fireEvent.change(name, { target: { value: 'harbours' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Templates' }));
+    await waitFor(() => { expect(answer).toBeDefined(); });
+    answer?.(Response.json(created, { status: 201 }));
+    await waitFor(() => { expect(useAtelierStore.getState().toasts.at(-1)?.text).toBe('Variable list created'); });
+    expect(pane(container)).toBe('list');
+  });
+
+  test('Back by keyboard returns focus to the row it came from', () => {
+    renderManager();
+    fireEvent.click(screen.getByRole('button', { name: template.name }));
+    const back = screen.getByRole('button', { name: 'Back to templates' });
+    const row = screen.getByRole('button', { name: template.name, hidden: true });
+    const reveal = mock();
+    row.scrollIntoView = reveal;
+    back.focus();
+    fireEvent.click(back);
+    expect(document.activeElement).toBe(row);
+    expect(reveal).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+});
 
 describe('PromptManager', () => {
   describe('resource reorder preserves editor', () => {

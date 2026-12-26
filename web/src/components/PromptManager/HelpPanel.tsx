@@ -5,6 +5,7 @@ import { useExitTransition } from '../../hooks/useExitTransition';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import { useModalChrome } from '../../hooks/useModalChrome';
+import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { I } from '../icons/I';
 import styles from './index.module.css';
@@ -45,6 +46,7 @@ export default function HelpPanel({ open, panelId, triggerRef, exitRef, onClose 
   // Phone renders a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.
   useOutsidePointer(outsideRefs, requestClose, { enabled: open && !isPhone });
+  useBottomSheet(panelRef, { open: open && isPhone, closing, onDismiss: requestClose });
   const closingProps = closing ? { 'data-closing': 'true' } : {};
 
   if (!open) return null;

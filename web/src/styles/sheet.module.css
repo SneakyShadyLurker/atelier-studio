@@ -3,8 +3,11 @@
      --sheet-max-h       ceiling (default 60dvh)
      --sheet-pad         top and side padding (default 0)
      --sheet-pad-bottom  bottom padding above the safe-area inset (default 0)
-   The safe-area bottom padding (docs/web-conventions.md) and the --keyboard-inset lift live
-   here once. The sheet has no border: the scrim behind it draws its edge.
+   The bottom padding for the safe area and the keyboard (docs/web-conventions.md) lives
+   here once: the box always stands on the screen's bottom edge and only its
+   content rises, so its colour goes on behind the bar that floats above the
+   keys on iOS. The sheet has no border: the scrim behind it draws its edge.
+   The grabber says it can be dragged down (hooks/useDragDismiss).
    Dismissal (backdrop click, not
    useOutsidePointer) stays with the components. */
 
@@ -16,11 +19,32 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--keyboard-inset, 0);
-  --sheet-height-limit: min(var(--sheet-max-h, 60dvh), var(--keyboard-available-height, 100dvh));
-  max-height: var(--sheet-height-limit);
+  bottom: 0;
+  --sheet-lift: max(env(safe-area-inset-bottom), var(--keyboard-inset, 0px));
+  --surface-also: padding-bottom var(--dur-overlay) var(--ease-out);
+  /* Never up into the status bar: a sheet that touches it stops being one. */
+  --sheet-height-limit: min(var(--sheet-max-h, 60dvh), calc(var(--keyboard-available-height, 100dvh) - 10px));
+  max-height: calc(var(--sheet-height-limit) + var(--keyboard-inset, 0px));
+  scroll-padding-bottom: var(--sheet-lift);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
-  padding: var(--sheet-pad, 0px) var(--sheet-pad, 0px) calc(var(--sheet-pad-bottom, 0px) + env(safe-area-inset-bottom));
+  padding: var(--sheet-pad, 0px) var(--sheet-pad, 0px) calc(var(--sheet-pad-bottom, 0px) + var(--sheet-lift));
+}
+
+/* Sticky, so it stays while the sheet scrolls inside itself. */
+.sheet::before {
+  content: '';
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  /* A flex item of some sheets: content taller than the sheet must not
+     shrink it to nothing. */
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 4px;
+  background: var(--line-2);
+  border-radius: var(--radius-control);
 }
 
 /* Designed leave (useExitTransition stamps data-closing for --dur-overlay). */
@@ -33,5 +57,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sheet {
     --sheet-shift: 0px;
+    /* Geometry no token collapses: it stands on the keyboard at once. */
+    --surface-also: visibility 0s;
   }
 }

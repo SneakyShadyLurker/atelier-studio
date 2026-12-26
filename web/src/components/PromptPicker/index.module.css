@@ -109,7 +109,7 @@
   composes: sheet from '../../styles/sheet.module.css';
   --sheet-max-h: 72dvh;
   /* The minimum wins over max-height, so cap both at the space above the keyboard. */
-  min-height: min(380px, var(--sheet-height-limit));
+  min-height: calc(min(380px, var(--sheet-height-limit)) + var(--keyboard-inset, 0px));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -117,7 +117,8 @@
 
 .backdrop {
   composes: fade from '../../styles/surface.module.css';
-  position: fixed;
+  /* Absolute on purpose (App.module.css .backdrop). */
+  position: absolute;
   inset: 0;
   border: 0;
   padding: 0;

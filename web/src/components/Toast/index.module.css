@@ -84,6 +84,14 @@
     right: anchor(right, 0px);
     max-width: none;
   }
+
+  /* The phone Composer runs from edge to edge; a toast above it does not. */
+  @media (width < 768px) {
+    .stack:not([data-toast-host='contained']) {
+      max-width: calc(100% - 28px);
+      width: max-content;
+    }
+  }
 }
 
 .toast {

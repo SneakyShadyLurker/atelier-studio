@@ -212,7 +212,50 @@
   }
 
   .contents {
-    padding-bottom: 20px;
+    padding-bottom: calc(28px + env(safe-area-inset-bottom));
+    /* The list ends above Safari's toolbar: it fades there, and under the
+       header once it scrolls, as the feed does (Canvas .canvas), instead of
+       being cut. */
+    --scroll-fade-top: 14px;
+    mask-image: linear-gradient(to bottom, transparent 0, black var(--scroll-fade-top), black calc(100% - 14px), transparent 100%);
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .contents {
+      animation: global(atelier-scroll-edge) linear both;
+      animation-timeline: scroll(self block);
+      animation-range: 0 28px;
+    }
+  }
+
+  /* As on the feed's tiles: one tray, nothing else on the picture. */
+  .overlay {
+    background: none;
+  }
+
+  .actions {
+    right: 8px;
+    bottom: 8px;
+    gap: 0;
+    padding: 0 2px;
+    border-radius: 14px;
+    background: var(--scrim-control);
+    -webkit-backdrop-filter: blur(16px) saturate(1.6);
+    backdrop-filter: blur(16px) saturate(1.6);
+  }
+
+  .actions > button {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* The way in to a permanent delete, not the delete: its dialog holds the
+     red button. */
+  .emptyButton.emptyButton {
+    border-color: transparent;
+    background: var(--danger-soft);
+    color: var(--danger);
   }
 
   .virtualRow {

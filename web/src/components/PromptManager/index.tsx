@@ -1,6 +1,6 @@
 import type { LibraryDiagnosisResponse, PromptTemplate, TagDimension, VariableList } from '@atelier/shared';
 import { PROMPT_LIBRARY_NAME_MAX_CHARS } from '@atelier/shared/prompt-limits';
-import { useDeferredValue, useEffect, useId, useRef, useState, useSyncExternalStore, ViewTransition, type RefObject } from 'react';
+import { useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, ViewTransition, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   useCreateDimension,
@@ -22,6 +22,7 @@ import { usePromptLibrary } from '../../hooks/usePromptLibrary';
 import { describeError } from '../../lib/errorCopy';
 import { LoadingState, ErrorState, StateView } from '../StateView';
 import { useInlineEdit } from '../../hooks/useInlineEdit';
+import { useIsOnePane } from '../../hooks/useIsPhone';
 import { useRovingTabIndex } from '../../hooks/useRovingTabIndex';
 import { useVerticalDragReorder } from '../../hooks/useVerticalDragReorder';
 import type { InferProgressNotification } from '../../api/inferDimensions';
@@ -96,6 +97,12 @@ interface PromptManagerProps {
 
 
 
+const PANE_BACK_LABEL: Record<PromptManagerTab, string> = {
+  templates: 'Back to templates',
+  lists: 'Back to variable lists',
+  dimensions: 'Back to dimensions',
+};
+
 export default function PromptManager({ onBack }: PromptManagerProps) {
   const inputId = useId();
   const helpPanelId = useId();
@@ -124,6 +131,14 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
   const setSelectedListId = (listId: string | null) => { setSelection({ listId }); };
   const setSelectedDimensionId = (dimensionId: string | null) => { setSelection({ dimensionId }); };
   const setNewTemplateName = (name: string | null) => { setSelection({ newTemplateName: name }); };
+  // A phone shows one pane at a time, the list or the editor it leads to:
+  // stacked, the editor of a real library stood screens below the pressed row.
+  const isOnePane = useIsOnePane();
+  const [editing, setEditing] = useState(false);
+  // A new resource opens its editor only where the reader still is.
+  const openCreated = (createdIn: PromptManagerTab) => {
+    if (useAtelierStore.getState().promptManagerTab === createdIn) setEditing(true);
+  };
   const [inlineContext, setInlineContext] = useState<InlineContext | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
@@ -139,7 +154,10 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
   const newListDraft = useDraftNewList({
     store: selectionStore,
     commitChoice: listModelChoice.commit,
-    onCreated: (list) => { selectionStore.setSelection({ ...selectionStore.getSelection(), listId: list.id }); },
+    onCreated: (list) => {
+      selectionStore.setSelection({ ...selectionStore.getSelection(), listId: list.id });
+      openCreated('lists');
+    },
   });
   const createDimension = useCreateDimension();
   const patchDimension = usePatchDimension();
@@ -204,6 +222,31 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
   const selectedList = (selectedListId ? listById.get(selectedListId) : undefined) ?? lists[0] ?? null;
   const selectedDimension = (selectedDimensionId ? dimensionById.get(selectedDimensionId) : undefined) ?? dimensions[0] ?? null;
 
+  const selectedNow = { templates: newTemplateName !== null || selectedTemplate !== null, lists: selectedList !== null, dimensions: selectedDimension !== null }[tab];
+  const pane = isOnePane && editing && selectedNow ? 'editor' : 'list';
+  const managerRef = useRef<HTMLElement | null>(null);
+  const backRef = useRef<HTMLButtonElement | null>(null);
+  const listScrollRef = useRef(0);
+  const shownPaneRef = useRef(pane);
+  useLayoutEffect(() => {
+    const manager = managerRef.current;
+    if (!manager || shownPaneRef.current === pane) return;
+    shownPaneRef.current = pane;
+    // The editor opens at its head; the list comes back where it was left,
+    // with the row that led away in focus.
+    manager.scrollTop = pane === 'list' ? listScrollRef.current : 0;
+    const active = document.activeElement;
+    // Back itself stays on screen, but on the list it leaves the library.
+    if (active && active !== document.body && active !== backRef.current && active.getClientRects().length > 0) return;
+    const target = pane === 'editor' ? backRef.current : manager.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden]) [aria-pressed="true"]');
+    target?.focus({ preventScroll: true });
+    // A resource made from the top of the list is at its end.
+    if (pane === 'list') target?.scrollIntoView({ block: 'nearest' });
+  }, [pane]);
+  const onManagerScroll = () => {
+    if (pane === 'list') listScrollRef.current = managerRef.current?.scrollTop ?? 0;
+  };
+
   const activeTemplateIndex = Math.max(0, selectedTemplate ? templates.indexOf(selectedTemplate) : -1);
   const activeListIndex = Math.max(0, selectedList ? lists.indexOf(selectedList) : -1);
   const activeDimensionIndex = Math.max(0, selectedDimension ? dimensions.indexOf(selectedDimension) : -1);
@@ -219,12 +262,14 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
     if (context.tab === 'templates') {
       setNewTemplateName(name);
       setSelectedTemplateId(null);
+      setEditing(true);
       return;
     }
     if (context.tab === 'lists') {
       createList.mutateAsync({ name })
         .then((list) => {
           setSelectedListId(list.id);
+          openCreated('lists');
           addToast('Variable list created');
         })
         .catch((error: unknown) => { addToast(describeError(error, "Couldn't create the variable list."), 'error'); });
@@ -233,6 +278,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
     createDimension.mutateAsync({ name })
       .then((dimension) => {
         setSelectedDimensionId(dimension.id);
+        openCreated('dimensions');
         addToast('Dimension created');
       })
       .catch((error: unknown) => { addToast(describeError(error, "Couldn't create the dimension."), 'error'); });
@@ -271,6 +317,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
       if (savedNewDraft) {
         setNewTemplateName(savedNewDraft.name);
         setSelectedTemplateId(null);
+        setEditing(true);
         return;
       }
     }
@@ -311,6 +358,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
     const target = deleteTarget;
     setDeleteTarget(null);
     if (!target) return;
+    setEditing(false);
     if (target.kind === 'template') {
       deleteTemplate.mutateAsync(target.item.id)
         .then(() => {
@@ -383,12 +431,13 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
   );
 
   return (
-    <section className={styles.manager} aria-labelledby={managerTitleId}>
+    <section ref={managerRef} className={styles.manager} aria-labelledby={managerTitleId} data-pane={isOnePane ? pane : undefined} onScroll={isOnePane ? onManagerScroll : undefined}>
       <ManagedViewHeader
         heading="Prompt Library"
         headingId={managerTitleId}
-        backLabel="Back to Unsorted"
-        onBack={onBack}
+        backLabel={pane === 'editor' ? PANE_BACK_LABEL[tab] : 'Back to Unsorted'}
+        onBack={pane === 'editor' ? () => { setEditing(false); } : onBack}
+        backRef={backRef}
         titleAction={(
   <button
             ref={helpBtnRef}
@@ -415,7 +464,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
           ariaLabel="Prompt Library sections"
           tabId={(id) => `tab-${id}`}
           panelId={(id) => `tabpanel-${id}`}
-          onSelect={setTab}
+          onSelect={(next) => { setEditing(false); listScrollRef.current = 0; setTab(next); }}
         />
       </ManagedViewHeader>
 
@@ -434,7 +483,12 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
               <div className={styles.paneNew}>
                 {inlineContext?.kind === 'creating' && inlineContext.tab === 'templates'
                   ? renderInlineInput('Template name')
-                  : templates.length > 0 && (
+                  : isOnePane && newTemplateName !== null ? (
+                    // The unsaved template has no row to lead back to it.
+                    <button type="button" className={btn.secondary} onClick={() => { setEditing(true); }}>
+                      <I.penLine aria-hidden="true" />Resume draft
+                    </button>
+                  ) : templates.length > 0 && (
                     <button type="button" className={btn.secondary} onClick={() => { startCreate('templates'); }}>
                       <I.plus aria-hidden="true" />New
                     </button>
@@ -467,6 +521,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                             }
                             setNewTemplateName(null);
                             setSelectedTemplateId(template.id);
+                            setEditing(true);
                           }}
                           {...pointerHandlers}
                           {...(keyboardHandlers ?? {})}
@@ -489,6 +544,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                               aria-label={`${template.name}: ${incomplete ? 'diagnosis incomplete' : 'unsatisfiable'}`}
                               onClick={() => {
                                 setDiagnosisCardOpen({ mode: 'template', templateName: template.name });
+                                setEditing(false);
                                 setTab('dimensions');
                               }}
                             >
@@ -600,6 +656,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                             return;
                           }
                           setSelectedListId(list.id);
+                          setEditing(true);
                         }}
                         {...pointerHandlers}
                         {...(keyboardHandlers ?? {})}
@@ -708,7 +765,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                         type="button"
                         aria-pressed={active}
                         aria-label={`Edit dimension ${dimension.name}, ${dimension.tags.length} ${dimension.tags.length === 1 ? 'tag' : 'tags'}`}
-                        onClick={() => { setSelectedDimensionId(dimension.id); }}
+                        onClick={() => { setSelectedDimensionId(dimension.id); setEditing(true); }}
                       >
                         <span className={styles.resourceMain}>
                           <span>{dimension.name}</span>
@@ -790,6 +847,7 @@ export default function PromptManager({ onBack }: PromptManagerProps) {
                   setCoverageCardOpen(false);
                   setSelectedListId(listId);
                   setTab('lists');
+                  setEditing(true);
                 }}
                 onCancel={() => { setCoverageCardOpen(false); }}
               />

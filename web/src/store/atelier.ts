@@ -11,6 +11,7 @@ import type {
 import { ideogramSettings, BRAINSTORM_DEFAULT_COUNT, MAX_HISTORY_Q_LEN, MAX_TILE_COUNT } from '@atelier/shared';
 import { create, type StateCreator } from 'zustand';
 import { refImageThumbUrl } from '../api/uploads';
+import { isPhoneOnSide } from '../hooks/useIsPhone';
 import { pinAt, withoutPin } from '../lib/promptPins';
 import type { ComposerPrefs } from '../lib/composerPrefs';
 import { MAX_ROLL_QUEUE_ENTRIES, persistRollQueue, unsettledInFlightCount } from '../lib/rollQueuePersist';
@@ -892,7 +893,8 @@ function viewChangeReset(state: AtelierState, view: AppView): Partial<AtelierSta
   return {
     lightbox: null,
     composerExpanded: false,
-    composerMinimized: false,
+    // On its side a phone has the wide Composer and no room for it (Composer).
+    composerMinimized: isPhoneOnSide(),
     activeBatchId: view.kind === 'archive' ? null : state.activeBatchId,
     followAnchorId: view.kind === 'archive' ? null : state.followAnchorId,
     settingsSection: view.kind === 'settings' ? view.section : state.settingsSection,

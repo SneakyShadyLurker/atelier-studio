@@ -1,7 +1,7 @@
 import { isVideoMime, type DoneTile } from '@atelier/shared';
 import type { CSSProperties } from 'react';
 import { useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, ViewTransition } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { LightboxContentProps } from './types';
 import { refImageThumbUrl, refImageUrl } from '../../api/uploads';
 import { useCachedThumb } from '../../hooks/useCachedMedia';
@@ -13,6 +13,7 @@ import { useKeyboardScoped } from '../../hooks/useKeyboard';
 import { getAdjacentTile } from '../../hooks/lightboxNav';
 import { useAtelierStore } from '../../store/atelier';
 import { runWhenReachable } from '../../lib/focus';
+import { motionDurationMs } from '../../lib/overlayDuration';
 import { findI2VModel } from '../../lib/i2v';
 import { canExtendVideoTile } from '../../lib/videoSequences';
 import { COMPOSER_PROMPT_ID } from '../Composer';
@@ -46,6 +47,20 @@ function ReferenceThumb({ uploadId }: { uploadId: string }) {
   return <img src={src} alt="" loading="lazy" decoding="async" />;
 }
 
+/** A swipe pages past this distance, or on a flick (px per ms). */
+const PAGE_DISTANCE_PX = 80;
+const PAGE_FLICK_VELOCITY = 0.4;
+/** How much a swipe past the first or last picture still gives. */
+const PAGE_END_RESISTANCE = 0.25;
+
+function poseFrame(frame: HTMLElement, { dx, dy }: { dx: number; dy: number }, swiping: boolean): void {
+  const moved = dx !== 0 || dy !== 0;
+  frame.style.transition = swiping && moved ? 'none' : '';
+  frame.style.transform = moved ? `translate3d(${String(dx)}px, ${String(dy)}px, 0)` : '';
+  // Dismissal fades the frame out from here (.backdrop[data-closing] .frame).
+  frame.style.opacity = swiping && moved ? String(Math.max(0.3, 1 - Math.max(0, dy) / 300)) : '';
+}
+
 /** Arrow-key nudge while zoomed — about a thumb-swipe of travel per press. */
 const KEY_PAN_STEP_PX = 96;
 
@@ -59,6 +74,7 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
   const [gesture, setGesture] = useState<SwipeGesture | null>(null);
   const [displacement, setDisplacement] = useState({ dx: 0, dy: 0 });
   const gestureRef = useRef<SwipeGesture | null>(null);
+  const pagingRef = useRef<Animation | null>(null);
   const handoffFocusRef = useRef<'prompt' | 'motion' | null>(null);
   const edit = useEditFromTile();
   const animate = useAnimateFromTile();
@@ -148,6 +164,27 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
     };
   }, []);
 
+  // A swipe moves the whole frame: it paints the thumbnail under the image, and
+  // moving the image alone left that copy standing behind it. The pose is
+  // written on the shell's element, whose own transition eases it back.
+  const swiping = gesture !== null;
+  useLayoutEffect(() => {
+    if (frameHost) poseFrame(frameHost, displacement, swiping);
+  }, [displacement, frameHost, swiping]);
+
+  // Until the outgoing picture has left it is still the one shown and acted on:
+  // reaching for a tool, or choosing another picture, calls the page turn off.
+  const cancelPaging = () => {
+    const paging = pagingRef.current;
+    pagingRef.current = null;
+    paging?.cancel();
+  };
+  useLayoutEffect(() => () => {
+    const paging = pagingRef.current;
+    pagingRef.current = null;
+    paging?.cancel();
+  }, [tile?.id]);
+
   if (!tile || !fullSrc) return null;
 
   const resetSwipe = () => {
@@ -166,19 +203,43 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
     resetSwipe();
   };
 
-  const swipeStyle: CSSProperties | undefined = displacement.dx !== 0 || displacement.dy !== 0
-    ? {
-        transform: `translate3d(${String(displacement.dx)}px, ${String(displacement.dy)}px, 0)`,
-        opacity: Math.max(0.3, 1 - Math.max(0, displacement.dy) / 300),
-      }
-    : undefined;
-  // Zoom owns the transform whenever it is engaged; swipe only runs at fit.
-  const imageStyle: CSSProperties | undefined = zoom.transform !== undefined
-    ? { transform: zoom.transform }
-    : swipeStyle;
+  // The picture leaves the way the finger pushed it and its neighbour follows
+  // from the other side.
+  const pageTo = (direction: 'prev' | 'next', dx: number) => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!frameHost || still || typeof frameHost.animate !== 'function' || !getAdjacentTile(batch, tile.id, direction)) {
+      navigateToAdjacent(direction);
+      return;
+    }
+    const towards = direction === 'next' ? -1 : 1;
+    const width = window.innerWidth;
+    const out = frameHost.animate(
+      [{ transform: `translateX(${String(dx)}px)` }, { transform: `translateX(${String(towards * Math.max(width, Math.abs(dx)))}px)` }],
+      { duration: motionDurationMs('--dur-overlay', 160), easing: 'cubic-bezier(.3, 0, .8, .6)', fill: 'forwards' },
+    );
+    pagingRef.current = out;
+    // The animation holds the frame now; called off, it is back at rest.
+    resetSwipe();
+    const arrive = () => {
+      if (pagingRef.current !== out) return;
+      pagingRef.current = null;
+      if (frameHost.isConnected) flushSync(() => { navigateToAdjacent(direction); });
+      out.cancel();
+      frameHost.animate(
+        [{ transform: `translateX(${String(-towards * width * 0.5)}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: motionDurationMs('--dur-sheet', 280), easing: 'cubic-bezier(.22, 1, .36, 1)' },
+      );
+    };
+    // A cancelled turn rejects; it has already been let go.
+    void out.finished.then(arrive, () => undefined);
+  };
+
+  // Zoom moves the image inside its frame; a swipe, which only runs at fit,
+  // moves the frame (above).
+  const imageStyle: CSSProperties | undefined = zoom.transform !== undefined ? { transform: zoom.transform } : undefined;
   const imageClassName = [
     styles.image,
-    gesture || zoom.isInteracting ? styles.dragging : styles.settling,
+    zoom.isInteracting ? styles.dragging : styles.settling,
     fullImageLoaded ? styles.imageLoaded : '',
     zoom.canZoom ? styles.zoomable : '',
     zoom.isZoomed ? styles.zoomed : '',
@@ -274,7 +335,7 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
                 resetSwipe();
                 return;
               }
-              if (event.pointerType !== 'touch') return;
+              if (event.pointerType !== 'touch' || pagingRef.current !== null) return;
               const nextGesture = { startX: event.clientX, startY: event.clientY, startTime: Date.now(), pointerId: event.pointerId };
               gestureRef.current = nextGesture;
               setGesture(nextGesture);
@@ -289,7 +350,8 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
               if (Math.abs(dy) > Math.abs(dx) && dy > 0) {
                 setDisplacement({ dx: 0, dy });
               } else if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12) {
-                setDisplacement({ dx: Math.max(-60, Math.min(60, dx)), dy: 0 });
+                const past = !getAdjacentTile(batch, tile.id, dx < 0 ? 'next' : 'prev');
+                setDisplacement({ dx: past ? dx * PAGE_END_RESISTANCE : dx, dy: 0 });
               }
             }}
             onPointerUp={(event) => {
@@ -307,10 +369,10 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
                 setDisplacement({ dx: 0, dy });
                 event.currentTarget.releasePointerCapture(event.pointerId);
                 requestClose();
-              } else if (Math.abs(dx) > Math.abs(dy) && dx > 80) {
-                navigateToAdjacent('prev');
-              } else if (Math.abs(dx) > Math.abs(dy) && dx < -80) {
-                navigateToAdjacent('next');
+              } else if (Math.abs(dx) > Math.abs(dy) && (Math.abs(dx) > PAGE_DISTANCE_PX || Math.abs(dx) / duration > PAGE_FLICK_VELOCITY)
+                && getAdjacentTile(batch, tile.id, dx < 0 ? 'next' : 'prev')) {
+                gestureRef.current = null;
+                pageTo(dx < 0 ? 'next' : 'prev', dx);
               } else {
                 resetSwipe();
               }
@@ -324,7 +386,7 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
       {/* One bottom column: the reference strip sits on top of the toolbar,
           so a toolbar that wraps (phones) pushes the strip up instead of
           running under it. */}
-      <div className={styles.dock} data-media={showingVideo ? 'video' : 'image'}>
+      <div className={styles.dock} data-media={showingVideo ? 'video' : 'image'} onPointerDownCapture={cancelPaging} onClickCapture={cancelPaging}>
       {chrome.stripTile?.refImageIds ? (
         <ViewTransition default="none" enter="part-enter" exit="part-exit">
         <div className={styles.refs} onMouseDown={(event) => { event.stopPropagation(); }}>
@@ -393,9 +455,9 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
             {zoom.isZoomed ? <I.zoomOut /> : <I.zoomIn />}
           </button>
         )}
-        {!showingReference && <button className={styles.btn} type="button" aria-label={showingMaster ? 'Download sequence master' : `Download expanded ${mediaNoun}`} onClick={() => { if (master) master.onDownload(); else onDownload(tile); }}>
+        {!showingReference && <button className={styles.btn} data-main="" type="button" aria-label={showingMaster ? 'Download sequence master' : `Download expanded ${mediaNoun}`} onClick={() => { if (master) master.onDownload(); else onDownload(tile); }}>
           <I.download />
-          Download
+          <span className={styles.btnText}>Download</span>
         </button>}
         {!showingReference && canAnimate && (
           <button className={`${buttons.iconAction} ${styles.animateAction}`} type="button" aria-label="Animate this image" data-tip={animating ? 'Preparing…' : 'Animate'} aria-busy={animating || undefined} aria-disabled={animating || undefined} onClick={animateFromTile}>
@@ -410,12 +472,12 @@ export default function Content({ batch, modelById, deleteVariant, onDownload, o
         {!showingMaster && !showingReference && canEdit && (
           <button className={styles.btn} type="button" aria-label="Edit from this image" aria-busy={editing || undefined} aria-disabled={editing || undefined} onClick={editFromTile}>
             {editing ? <span className={styles.animateSpinner} aria-hidden="true" /> : <I.penLine />}
-            Edit
+            <span className={styles.btnText}>Edit</span>
           </button>
         )}
         {!showingMaster && !showingReference && <button className={`${styles.btn} ${styles.danger}`} type="button" aria-label={deleteVariant === 'archive' ? `Archive expanded ${mediaNoun}` : `Delete expanded ${mediaNoun} permanently`} onClick={() => { onDelete(tile); }}>
           {deleteVariant === 'archive' ? <I.archive /> : <I.trash />}
-          {deleteVariant === 'archive' ? 'Archive' : 'Delete'}
+          <span className={styles.btnText}>{deleteVariant === 'archive' ? 'Archive' : 'Delete'}</span>
         </button>}
       </div>
       </div>

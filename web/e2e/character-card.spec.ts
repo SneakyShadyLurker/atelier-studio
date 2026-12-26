@@ -50,7 +50,7 @@ test.describe('character card kind picker', () => {
     test('the options fit inside the sheet and a tap selects one', async ({ page }) => {
       await open(page);
       await expectOptionsInsideDialog(page);
-      await page.getByText('Two or three people').tap();
+      await page.getByText('Multiple subjects (2–3)').tap();
       await expect(page.getByRole('radio', { name: /Multiple subjects/ })).toBeChecked();
     });
   });

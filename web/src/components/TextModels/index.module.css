@@ -110,6 +110,15 @@
     width: 100%;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
+
+  /* Nothing in the effort slot: the model chip takes the row. */
+  .slot:has(+ .slot:empty) {
+    grid-column: 1 / -1;
+  }
+
+  .slot:empty {
+    display: none;
+  }
 }
 
 .slot {

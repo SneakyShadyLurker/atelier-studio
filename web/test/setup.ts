@@ -4,6 +4,17 @@ import { transformSync } from 'oxc-transform-react';
 
 GlobalRegistrator.register();
 
+// happy-dom claims every CSS feature. Tests are not an iPhone unless they say
+// so (lib/iosWebKit), and one stable object lets them.
+const domCss = CSS;
+Object.defineProperty(globalThis, 'CSS', {
+  configurable: true,
+  value: {
+    escape: (value: string) => domCss.escape(value),
+    supports: (...query: [string] | [string, string]) => query[0] !== '-webkit-touch-callout' && domCss.supports(...(query as [string, string])),
+  },
+});
+
 // No unit test reaches the network. Components fetch on mount (the session
 // media cache reads every thumbnail with `fetch`), and an unstubbed call would
 // open a real connection to the page origin. A test that cares about a

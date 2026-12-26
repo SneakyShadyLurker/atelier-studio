@@ -32,7 +32,7 @@
   scroll-padding-top: 14px;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
-  padding: 14px 36px calc(var(--composer-top, 156px) + 24px);
+  padding: 14px max(36px, env(safe-area-inset-right)) calc(var(--composer-top, 156px) + 24px) max(36px, var(--content-safe-left, 0px) + 8px);
   container-type: size;
   container-name: feed;
   /* TanStack Virtual's canonical Dynamic example sets both — without

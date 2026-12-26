@@ -117,7 +117,8 @@
   composes: fade from './surface.module.css';
   /* The phone sheet slides on --dur-sheet; its backdrop fades on the same beat. */
   --surface-duration: var(--dur-sheet);
-  position: fixed;
+  /* Absolute on purpose (App.module.css .backdrop). */
+  position: absolute;
   inset: 0;
   border: 0;
   padding: 0;

@@ -141,7 +141,7 @@ Fallbacks, all keeping every interaction (focus traps, roving keys, Escape order
 
 ## Remaining JavaScript geometry, and why
 
-- `useComposerViewportInsets`: `--composer-top` reserves the feed's bottom padding (`Canvas`) and is layout, not overlay placement; no overlay reads it, including fallbacks. `--keyboard-inset` follows the visual viewport for the phone composer and sheets; CSS cannot read the visual viewport.
+- `useComposerViewportInsets`: `--composer-top` reserves the feed's bottom padding (`Canvas`) and is layout, not overlay placement; no overlay reads it, including fallbacks. `useKeyboardInsets` publishes `--keyboard-inset` from the visual viewport, which CSS cannot read, for the phone composer, sheets and dialogs.
 - BatchPrompt: the truncation measurement. Its listeners and the IntersectionObserver (whether the prompt intersects at all, never a rect) are interaction.
 - `useAnchoredPopover`: no geometry. Its connection observer reads only `isConnected`.
 - `useTooltipDismiss`: no geometry. It calls `checkVisibility({ visibilityProperty: true })` on the label (falling back to computed `visibility`) to tell a revealed label from one still inside its delay, because Firefox can retain stale computed values at a `@position-try` fallback; its IntersectionObserver reads only whether the intended host intersects at all (since `checkVisibility()` still reports a label strongly hidden by `position-visibility` as visible), never a rect.

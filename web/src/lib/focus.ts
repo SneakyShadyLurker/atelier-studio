@@ -38,3 +38,6 @@ export function focusRovingItem(
 function hasInertAncestor(el: HTMLElement): boolean {
   return el.closest('[inert]') !== null;
 }
+
+/** Fields that take typed text and so open a soft keyboard. */
+export const TEXT_ENTRY = 'textarea, select, [contenteditable="true"], input:not([type="button"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="submit"])';

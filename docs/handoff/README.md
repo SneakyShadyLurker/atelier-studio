@@ -67,7 +67,7 @@ There is one screen with overlay states. Below, every visible component document
 
 ### Sidebar
 
-**Container:** `background: var(--bg)`, flex column, no edge: the rail stands on the feed's own ground. The phone drawer is the same rail with `--radius-sheet` corners and `--shadow-3`.
+**Container:** `background: var(--bg)`, flex column, no edge: the rail stands on the feed's own ground. The phone drawer is the same rail as a panel of its own (project-side change): 8px clear of every edge, `--radius-sheet` corners, `--shadow-3`, a ground lifted 38% of the way to `--bg-elev`, and one bar at its foot (Prompt Library, Archive, Settings as icon over label, then the theme button; the model count is left out), which stays in view while the rest scrolls.
 
 
 
@@ -131,7 +131,7 @@ When `useCollections()` returns `items: []`, the rail renders only `Unsorted` + 
 
 **Live region**: a single rail-level `aria-live="polite"` region announces count changes (e.g. "Logo concepts, 13 batches"), debounced 300ms so rapid changes don't spam screen readers.
 
-**Mobile (≤767px)**: search is always-expanded as a full-width row with 16px font (avoids iOS auto-zoom). The drawer header gains a `Cancel` text button in non-idle inline-input states (creating / renaming / searching) — clears the active state and returns to idle.
+**Mobile (≤767px)**: search is always-expanded as a full-width row with 16px font (avoids iOS auto-zoom). The drawer header gains a `Cancel` text button in non-idle inline-input states (creating / renaming / searching) — clears the active state and returns to idle. While searching, the matches take the drawer: the collection rows and the foot bar step aside, because under them the list was behind the keyboard. Views without a history list (Archive, Prompt Library, Settings) show no field.
 
 ### Template Editor
 
@@ -176,12 +176,13 @@ Anchored to the batch-header Move icon. Opens on Move-icon click or collection-m
 **Mobile (≤767px)** — bottom sheet:
 - The shared sheet (`styles/sheet.module.css`): full-width, `--radius-sheet` top corners, max-height 60dvh, slides up over `--dur-sheet` `--ease-out` and back down over `--dur-overlay` `--ease-exit`; rows grow to 44px.
 - Backdrop: `var(--scrim)` + `backdrop-filter: blur(8px)`; tap dismisses. Esc also dismisses.
-- Swipe-down dismiss is deferred to a future phase.
+- A grabber (36×4px, `--line-2`) and swipe-down dismiss (`hooks/useDragDismiss`): the sheet follows the finger and leaves past 35% of its height (160px at most) or on a flick of 0.5px/ms. A drag starts only where nothing under the finger can still scroll up, and never on a focused text field. The Composer sheet and the phone dialogs do the same; the drawer leaves to the left.
 
-**Every bottom sheet obeys two rules** (they read as details and behave as bugs when missed — the Move popover, the Prompt Picker and its axis sheet, the batch overflow menu, the Prompt Library help panel, the chip menus and the shared dialog sheet all follow them):
+**Every bottom sheet obeys three rules** (they read as details and behave as bugs when missed — the Move popover, the Prompt Picker and its axis sheet, the batch overflow menu, the Prompt Library help panel, the chip menus and the shared dialog sheet all follow them):
 
 - **The backdrop dismisses on a completed tap, never on `pointerdown`.** A tap fires `pointerdown` first; dismissing there unmounts the backdrop mid-tap and the click lands on whatever is underneath — WebKit dispatches it on the element now under the finger, so the tap bleeds into the layer below (closing a parent sheet, collapsing the composer, opening a tile). Wherever a sheet renders a backdrop, `useOutsidePointer` is disabled and the backdrop's own click is the dismissal path.
 - **The sheet's bottom padding carries `env(safe-area-inset-bottom)`.** `viewport-fit=cover` lets a flush-bottom sheet run under the home indicator, putting its last action row in the OS gesture strip.
+- **The box stands on the bottom of the screen and its content on the keyboard.** The sheet's bottom padding is the larger of the safe area and `--keyboard-inset` (`hooks/useKeyboardInsets`), never a raised `bottom`: iOS floats its field bar above the keys, and a raised sheet showed the page through that gap.
 
 **Markup**:
 - `role="dialog"`, `aria-label="Move to collection"`.
@@ -213,7 +214,7 @@ Anchored to the batch-header Move icon. Opens on Move-icon click or collection-m
 **Mat**: every still-image tile keeps a sibling layer until its pixels are ready. History gets a plain `--bg-sunk` mat that fades. A picture that was being made on this very tile (`entered`, decided once at mount) keeps its loading tile's silk, in the same pose. When the picture has decoded it stands at full strength under the silk at once and sharpens from `blur(var(--m-blur))`, while the silk is drawn off over `--dur-unveil`; the canvas then leaves. A tile that streamed a partial preview cross-fades that preview, and only the sheen of the silk is drawn off it. Nothing is decided by timestamps, so navigation never replays an arrival.
 
 **Hover overlay**: absolute fill, gradient `linear-gradient(180deg, transparent 60%, var(--scrim-tile) 100%)`, opacity 0 → 1 on hover and focus-within over `--dur-overlay`.
-- **Bottom row**: on the left a `Meta` list of the tile number and ratio (`1`, `1:1`; sans `--text-2xs` 500 in `--glass-on-dark-85`, text shadow), with a film glyph on video; on the right the `buttons.tileAction` buttons in one glass tray (`--scrim-control`, blur 16px) that rises 4px with the overlay; under the touch gate they are separate 44px buttons. Icons: download, archive, expand, plus the optional edit, animate and extend actions. (The archive icon — box-with-slot — replaces the conventional trash because main-feed removals soft-delete to the Archive view; reserve the trash icon for the Archive view's "Delete permanently" action.)
+- **Bottom row**: on the left a `Meta` list of the tile number and ratio (`1`, `1:1`; sans `--text-2xs` 500 in `--glass-on-dark-85`, text shadow), with a film glyph on video; on the right the `buttons.tileAction` buttons in one glass tray (`--scrim-control`, blur 16px) that rises 4px with the overlay; under the touch gate they are separate 44px buttons. Icons: download, archive, expand, plus the optional edit, animate and extend actions. (The archive icon — box-with-slot — replaces the conventional trash because main-feed removals soft-delete to the Archive view; reserve the trash icon for the Archive view's "Delete permanently" action.) Below 768px the gradient, the number and ratio and the Expand button are left out (a tap on the picture expands it) and the 44px actions share the tray.
 
 ### Tile (Loading)
 
@@ -307,10 +308,12 @@ Enhance is a post-launch addition never present in the prototype. The shipped fo
 
 **Close button**: top-right 24,24, 40×40 circle, white-on-dark glass (`--glass-on-dark-8` + blur 12, 1px `--glass-on-dark-10`). Hover rotates 90°.
 
-**Nav buttons (`.lb-nav`)**: vertically centered, 24px from each edge, 44×44 circles, similar glass treatment. Disabled at array bounds.
+**Nav buttons (`.lb-nav`)**: vertically centered, 24px from each edge, 44×44 circles, similar glass treatment. Disabled at array bounds, and not shown there on a phone. A sideways swipe pages (80px or a flick of 0.4px/ms): the picture leaves the way it was pushed and its neighbour follows from the other side; at either end it gives a quarter of the way and returns.
+
+**A phone on its side** (`width >= 768px`, `height < 480px` and `hover: none`; a low desktop window keeps the toolbar and caption): the toolbar stands beside the picture as a column of icons and the caption is left out, so the picture takes the height.
 
 **Bottom bar**: the last item of the backdrop column, 28px above the bottom edge (12px plus the bottom safe area below 768px), centered. `var(--scrim-strong)` + `backdrop-filter: blur(20px)` + `1px solid var(--glass-on-dark-15)`, `--radius-panel`, 6px padding.
-- **Info segment**: 12px horizontal padding, right-bordered with `--glass-on-dark-10`, 28px tall. A `Meta` list with `lead` on dark: sans `--text-xs`, fields in `--glass-on-dark-75` (`--meta-ink`), the model name first in white weight 500 (`--meta-ink-strong`), one line, each field ellipsizing. Fields: model name, ratio, natural `{w}×{h}`, `{n} of {count}`. On phone the segment takes its own row above the buttons.
+- **Info segment**: 12px horizontal padding, right-bordered with `--glass-on-dark-10`, 28px tall. A `Meta` list with `lead` on dark: sans `--text-xs`, fields in `--glass-on-dark-75` (`--meta-ink`), the model name first in white weight 500 (`--meta-ink-strong`), one line, each field ellipsizing. Fields: model name, ratio, natural `{w}×{h}`, `{n} of {count}`. On phone the segment takes its own row above the buttons, which stay on one row down to 320px: below 400px only Download keeps its word.
 - **Buttons**: sans `--text-xs` 600 in `--glass-on-dark-100`, `--radius-control`, hover `--glass-on-dark-10`. Download, then a context-sensitive remove button using the `.danger` modifier. In the **history** lightbox it renders as **Archive** with the archive icon (soft delete → Archive view); in the **archive** lightbox it renders as **Delete** with the trash icon (permanent removal of an already-archived tile).
 
 **Keyboard**: Esc closes, ←/→ navigates between done tiles only (skips loading and failed).

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { act, cleanup, render } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { DialogShell } from './index';
@@ -106,5 +106,69 @@ describe('DialogShell focus restore', () => {
     document.getElementById('before')?.focus();
     await flushMicrotasks();
     expect(document.activeElement?.id).toBe('before');
+  });
+});
+
+describe('DialogShell on an iPhone', () => {
+  const root = document.documentElement;
+  const tokens = { '--bg': '#eae7ee', '--bg-elev': '#fbf9fc', '--scrim': '#1c10216b', '--scrim-soft': '#1c10214d', '--scrim-tile': '#1c10218c', '--scrim-strong': '#1c1021db' };
+
+  beforeEach(() => {
+    for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
+    spyOn(CSS, 'supports').mockImplementation((name: string) => name === '-webkit-touch-callout');
+  });
+
+  afterEach(() => {
+    cleanup();
+    mock.restore();
+    for (const name of Object.keys(tokens)) root.style.removeProperty(name);
+  });
+
+  const frames = (count: number) => act(async () => {
+    for (let index = 0; index < count; index += 1) await new Promise((resolve) => { requestAnimationFrame(resolve); });
+  });
+
+  test('colours the edges first, becomes modal a few frames later and keeps the focus its owner placed', async () => {
+    render(
+      <DialogShell open onCancel={() => undefined} label="Name">
+        <button type="button">Close</button>
+        <input aria-label="Name" />
+      </DialogShell>,
+    );
+    const dialog = document.querySelector('dialog');
+    expect(root.style.getPropertyValue('--page-edge')).not.toBe('');
+    expect(dialog?.open).toBe(false);
+    dialog?.querySelector('input')?.focus();
+    // The platform asks for `autofocus` first; the fake above always takes the button.
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      originalShowModal.call(this);
+      (this.querySelector<HTMLElement>('[autofocus]') ?? this.querySelector<HTMLElement>('button'))?.focus();
+    };
+    await frames(6);
+    expect(dialog?.open).toBe(true);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Name');
+    expect(document.activeElement?.hasAttribute('autofocus')).toBe(false);
+  });
+
+  test('leaves the top layer and gives the edges back as its exit starts, still in place to fade', async () => {
+    const shell = (closing: boolean) => <DialogShell open closing={closing} onCancel={() => undefined} label="Name"><button type="button">Close</button></DialogShell>;
+    const view = render(shell(false));
+    await frames(6);
+    const dialog = document.querySelector('dialog');
+    expect(dialog?.open).toBe(true);
+    view.rerender(shell(true));
+    expect(dialog?.open).toBe(false);
+    expect(dialog?.isConnected).toBe(true);
+    expect(root.style.getPropertyValue('--page-edge')).toBe('');
+  });
+
+  test('a dialog closed before its frame never becomes modal', async () => {
+    const shown = mock();
+    HTMLDialogElement.prototype.showModal = shown;
+    const view = render(<DialogShell open onCancel={() => undefined} label="Name"><button type="button">Close</button></DialogShell>);
+    view.unmount();
+    await frames(6);
+    expect(shown).not.toHaveBeenCalled();
+    expect(root.style.getPropertyValue('--page-edge')).toBe('');
   });
 });

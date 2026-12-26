@@ -1,7 +1,7 @@
 import type { Batch, HandoffFrameResponse, VideoSequenceSummary } from '@atelier/shared';
 import { HandoffFrameResponseSchema } from '@atelier/shared/wire-schemas';
 import { apiPath, apiUrl, requestJsonValidated, requestNoContent } from './client';
-import { downloadArtifact, sequenceDownloadFilename } from './images';
+import { downloadArtifact, sequenceDownloadFilename, type SaveOutcome } from './images';
 import { mediaUrl } from './mediaUrl';
 
 function isHandoffFrameResponse(value: unknown): value is HandoffFrameResponse {
@@ -28,7 +28,7 @@ export function discardSequenceTail(sequenceId: string): Promise<void> {
   return requestNoContent(apiPath('/sequences/:sequenceId/tail', { sequenceId }), { method: 'DELETE' });
 }
 
-export function downloadSequenceMaster(batch: Batch, sequence: VideoSequenceSummary): Promise<string> {
+export function downloadSequenceMaster(batch: Batch, sequence: VideoSequenceSummary): Promise<SaveOutcome> {
   const filename = sequenceDownloadFilename(batch);
   return downloadArtifact(sequenceMasterPath(sequence.id), 'video/mp4', filename);
 }

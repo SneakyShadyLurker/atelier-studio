@@ -2,7 +2,8 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 /*
- * Prompt Library editors on a phone (design 5, audit 11): the editor head is
+ * Prompt Library on a phone: one pane at a time, the list and then the editor of
+ * the pressed row. Editors (design 5, audit 11): the editor head is
  * one row (title, Save, More) so the body gets the space, the tab strip
  * scrolls with an edge fade and keeps the active tab in view, and an option
  * row is name + weight + More. Layout is asserted through the scroll-surface
@@ -12,7 +13,13 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 
 async function openLibrary(page: Page): Promise<void> {
   await page.goto('/e2e/harness/index.html?case=library');
-  await expect(page.getByRole('form', { name: /template/i })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Templates' })).toBeVisible();
+}
+
+/** Opens the editor of the first row of the shown tab. */
+async function openFirstEditor(page: Page, pane: 'Templates' | 'Lists' | 'Dimensions'): Promise<void> {
+  await page.getByRole('complementary', { name: pane }).locator('button[aria-pressed]').first().click();
+  await expect(page.getByRole('form')).toBeVisible();
 }
 
 async function box(locator: Locator) {
@@ -26,8 +33,32 @@ function centreY(rect: { y: number; height: number }): number {
 }
 
 test.describe('phone prompt library editors', () => {
+  test('the list comes first, a row opens its editor at the top, and Back returns to the same place in the list', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 320 });
+    await openLibrary(page);
+    const manager = page.locator('[data-pane]');
+    const back = page.getByRole('banner').or(manager.locator('header')).getByRole('button', { name: /^Back to/ });
+    await expect(manager).toHaveAttribute('data-pane', 'list');
+    await expect(page.getByRole('form')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Variable lists' }).click();
+    const rows = page.getByRole('complementary', { name: 'Lists' }).locator('button[aria-pressed]');
+    await rows.last().scrollIntoViewIfNeeded();
+    const left = await manager.evaluate((element) => element.scrollTop);
+    // The header stays while the page scrolls, so no row runs under the menu button.
+    expect((await box(manager.locator('header').first())).y).toBeLessThanOrEqual(1);
+    await rows.last().click();
+    await expect(manager).toHaveAttribute('data-pane', 'editor');
+    await expect(page.getByRole('form')).toBeInViewport();
+    await expect(back).toHaveAccessibleName('Back to variable lists');
+    await back.click();
+    await expect(manager).toHaveAttribute('data-pane', 'list');
+    expect(await manager.evaluate((element) => element.scrollTop)).toBeCloseTo(left, 0);
+    await expect(back).toHaveAccessibleName('Back to Unsorted');
+  });
+
   test('template head is one row: title, Save and More, with Draft and Delete behind More', async ({ page }) => {
     await openLibrary(page);
+    await openFirstEditor(page, 'Templates');
     const editor = page.getByRole('form', { name: /template/i });
     const head = editor.locator('[data-zone="head"]');
     const body = editor.locator('[data-zone="body"]');
@@ -96,13 +127,14 @@ test.describe('phone prompt library editors', () => {
   test('a variable-list option row is name, weight and More on one line', async ({ page }) => {
     await openLibrary(page);
     await page.getByRole('tab', { name: 'Variable lists' }).click();
+    // Draft List lives behind More; the Lists pane keeps Draft New List beside New.
+    await expect(page.getByRole('complementary', { name: 'Lists' }).getByRole('button', { name: 'Draft New List' })).toBeVisible();
+    await openFirstEditor(page, 'Lists');
     const editor = page.getByRole('form', { name: 'Edit variable list mood' });
     await expect(editor).toBeVisible();
     const head = editor.locator('[data-zone="head"]');
     await expect(head.getByRole('button', { name: 'More list actions' })).toBeVisible();
-    // Draft List lives behind More; the Lists pane keeps Draft New List beside New.
     await expect(head.getByRole('button', { name: 'Draft List', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('complementary', { name: 'Lists' }).getByRole('button', { name: 'Draft New List' })).toBeVisible();
 
     const body = editor.locator('[data-zone="body"]');
     const name = body.getByRole('textbox', { name: 'Option 1: serene' });

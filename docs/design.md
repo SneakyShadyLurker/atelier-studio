@@ -61,13 +61,16 @@ Titles stand alone without helper subtitles in views, dialogs, empty states, or 
 - **Pictures are the main objects.** Batches do not sit inside cards; their prompts and tiles rest directly on the ground, separated by vertical space (44 px on desktop, 32 px on phones).
 - **The rail shares the ground.** Active items lift off the ground on a `--lift` slip across the sidebar rail, tab strips, the library list, Settings sections, and the selected theme in Settings → Appearance. Everywhere except the library list, that slip glides between rows via CSS anchor positioning (moving immediately in browsers that do not animate `anchor()`). On tabs, the slip adds a grain of `--accent` to separate it from the track.
 - **Soft fills instead of borders.** Buttons and chips use subtle translucent ink fills. Borders are reserved for standalone text inputs and focus rings.
-- **Glass composer and picker.** `--glass-surface` lets images scrolling behind them tint the pane while maintaining 4.5:1 text contrast over both white and black pictures.
+- **Glass composer and picker.** `--glass-surface` lets images scrolling behind them tint the pane while maintaining 4.5:1 text contrast over both white and black pictures. On a phone the composer is an opaque sheet like every other.
+- **To the edges of an iPhone.** Safari colours the status bar and the area under its toolbar itself. Those two colours follow whatever covers the page, so a menu, a sheet or the viewer dims or fills the whole screen instead of stopping between two bright bars (`lib/pageEdges`).
+- **Nothing on the picture but its tools.** On a phone the tile's actions share one glass tray at the bottom right: no gradient, no index label.
 - **Shadows.** `--shadow-1` at rest, `--shadow-2` for menus and toasts, and `--shadow-3` for the composer and dialogs.
 
 ## Motion
 
 - Motion responds to user actions (press, open, move, arrive). Only active loading tiles move on their own.
 - Nothing overshoots or bounces.
+- On a touchscreen, sheets, the menu and the viewer follow the finger and leave the way they came in: past a third of their size, or on a flick.
 - The lightbox grows directly out of the tile you clicked (`lib/openFromTile`).
 - Each icon has one grain element that shifts slightly on hover (`styles/global.css`, "Icon grain", configured per icon in `icons/I`).
 - Releasing **Generate** sends a brief glow across the composer.

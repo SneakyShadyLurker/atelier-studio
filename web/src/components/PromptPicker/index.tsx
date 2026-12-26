@@ -10,6 +10,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { usePromptLibrary } from '../../hooks/usePromptLibrary';
 import { useIsPromptPickerSheet } from '../../hooks/useIsPhone';
 import { useModalChrome } from '../../hooks/useModalChrome';
+import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useTextModelGate } from '../../hooks/useTextModelGate';
@@ -244,6 +245,7 @@ export default function PromptPicker({
     if (target instanceof Element && target.closest(`[data-axis-menu-root], [${TEXT_MODEL_NOTE_ATTR}]`)) return;
     requestClose();
   }, { enabled: open && !isSheet && pendingQueueClear === null && pendingSweep === null });
+  useBottomSheet(panelRef, { open: open && isSheet, closing, onDismiss: requestClose });
 
   if (!open || !promptLibrary.enabled || !data) return null;
 

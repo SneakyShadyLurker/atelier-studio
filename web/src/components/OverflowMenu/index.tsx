@@ -5,6 +5,7 @@ import { focusableInside, useFocusTrap } from '../../hooks/useFocusTrap';
 import { useIsPhone } from '../../hooks/useIsPhone';
 import { useModalChrome } from '../../hooks/useModalChrome';
 import { useAnchoredPopover } from '../../hooks/useNativeAnchor';
+import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { focusRovingItem, runWhenReachable } from '../../lib/focus';
@@ -63,6 +64,7 @@ export default function OverflowMenu<TAction extends string>({
   // Phone renders a backdrop that dismisses on click — see the touch rule in
   // useOutsidePointer.
   useOutsidePointer([panelRef, anchorRef], requestClose, { enabled: open && !isPhone });
+  useBottomSheet(panelRef, { open: open && isPhone, closing, onDismiss: requestClose });
 
   // Desktop popover: a top-layer popover whose implicit anchor is the
   // trigger; CSS places it below, right edges aligned

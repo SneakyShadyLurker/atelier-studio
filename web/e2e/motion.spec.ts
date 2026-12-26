@@ -342,8 +342,10 @@ test.describe('motion polish continuity', () => {
     await page.getByRole('button', { name: 'Expand composer', exact: true }).click();
     const prompt = page.getByRole('textbox', { name: 'Prompt', exact: true });
     await expect(prompt).toBeFocused();
-    const bottom = () => composer.evaluate((wrap) => Math.round(wrap.getBoundingClientRect().bottom));
+    // The box stands on the bottom of the screen; its content ends on the keyboard.
+    const bottom = () => composer.evaluate((wrap) => Math.round(wrap.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(wrap).paddingBottom)));
     await expect.poll(bottom).toBe(638);
+    expect(await composer.evaluate((wrap) => Math.round(wrap.getBoundingClientRect().bottom))).toBe(874);
     expect(await composer.evaluate((wrap) => wrap.getBoundingClientRect().top)).toBeGreaterThanOrEqual(240);
     const field = await prompt.boundingBox();
     if (!field) throw new Error('Missing prompt');
@@ -352,7 +354,8 @@ test.describe('motion polish continuity', () => {
 
     await page.getByRole('button', { name: 'Model', exact: true }).click();
     const menu = page.getByRole('listbox', { name: 'Model' });
-    await expect.poll(() => menu.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(638);
+    // The menu's own 12px close its list above the same line.
+    await expect.poll(() => menu.evaluate((el) => Math.round(el.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(el).paddingBottom)))).toBe(626);
 
     // Keyboard dismissal can reach the window alone.
     await page.evaluate(() => {
@@ -383,17 +386,19 @@ test.describe('motion polish continuity', () => {
         Object.defineProperty(vv, 'height', { configurable: true, value: 200 });
         vv.dispatchEvent(new Event('resize'));
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const bottom = Math.round(el.getBoundingClientRect().bottom);
+        const bottom = Math.round(el.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(el).paddingBottom));
         Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 80 });
         return bottom;
       });
       expect(beforePan).toBe(200);
-      await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(280);
+      // The sheet's box stands on the bottom of the screen; its content ends on the keyboard.
+      const contentBottom = () => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom - Number.parseFloat(getComputedStyle(el).paddingBottom)));
+      await expect.poll(contentBottom).toBe(280);
       for (const element of [sheet, search]) {
         const bounds = await element.boundingBox();
         if (!bounds) throw new Error('Missing Templates sheet or search input');
         expect(bounds.y).toBeGreaterThanOrEqual(80);
-        expect(bounds.y + bounds.height).toBeLessThanOrEqual(280);
+        if (element === search) expect(bounds.y + bounds.height).toBeLessThanOrEqual(280);
       }
 
       // Let the resize settle window expire. Only the portalled input's
@@ -406,7 +411,7 @@ test.describe('motion polish continuity', () => {
         Reflect.deleteProperty(vv, 'height');
         Reflect.deleteProperty(vv, 'offsetTop');
       });
-      await expect.poll(() => sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom))).toBe(402);
+      await expect.poll(contentBottom).toBe(402);
     });
   });
 
@@ -777,8 +782,10 @@ test('trusted touch dismissal retains its terminal image pose through exit', asy
   const page = await context.newPage();
   try {
     await page.goto('/e2e/harness/index.html?case=edit');
-    await page.getByRole('button', { name: 'Expand tile 1', exact: true }).click();
+    await page.getByRole('button', { name: /^Open image 1/ }).click();
     const image = page.locator('dialog img[alt^="Expanded generated image"]');
+    // A swipe moves the frame, thumbnail and image together.
+    const frame = page.locator('dialog [data-media="image"]:has(> img)');
     await expect(image).toHaveJSProperty('complete', true);
     await page.waitForTimeout(450);
     const box = await image.boundingBox();
@@ -792,13 +799,12 @@ test('trusted touch dismissal retains its terminal image pose through exit', asy
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 40, id: 1 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-    await page.waitForTimeout(250);
-    expect(isIdentity(await image.evaluate((element) => getComputedStyle(element).transform))).toBe(true);
+    await expect.poll(async () => isIdentity(await frame.evaluate((element) => getComputedStyle(element).transform))).toBe(true);
     await expect(image).toHaveAttribute('data-trusted-pointer', 'true');
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 150, id: 1 }] });
     await page.waitForTimeout(30);
-    await startRecording(page, 'dialog img[alt^="Expanded generated image"]', 350);
+    await startRecording(page, 'dialog [data-media="image"]:has(> img)', 350);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const frames = (await recordedFrames(page)).filter((frame) => frame.present);
     expect(frames.length).toBeGreaterThan(2);
@@ -1461,6 +1467,8 @@ async function openModalMotionFeed(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (error) => { errors.push(error.message); });
   page.on('console', (message) => {
+    // The software renderer times the silk's pixel copies; that is no fault of the page.
+    if (message.text().includes('GL Driver Message')) return;
     if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
   });
   await page.addInitScript(() => {

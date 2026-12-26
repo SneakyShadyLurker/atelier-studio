@@ -2,6 +2,10 @@ import { useLayoutEffect, useRef } from 'react';
 import type { RefObject, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useModalChrome } from '../../hooks/useModalChrome';
+import { isPhoneViewport, useIsPhone } from '../../hooks/useIsPhone';
+import { useDragDismiss } from '../../hooks/useDragDismiss';
+import { isIosWebKit } from '../../lib/iosWebKit';
+import { retainPageEdge, type EdgeScrim } from '../../lib/pageEdges';
 import styles from '../../styles/dialog.module.css';
 
 interface DialogShellProps {
@@ -23,6 +27,8 @@ interface DialogShellProps {
   backdropClassName?: string | undefined;
   portalRef?: RefObject<HTMLDialogElement | null>;
   roleOnBackdrop?: boolean;
+  /** The scrim `backdropClassName` paints; Safari's bars take its colour. */
+  edgeScrim?: EdgeScrim;
   // Exit choreography (useExitTransition): stamps data-closing on the
   // backdrop so the shared exit animations play, and freezes backdrop
   // dismissal during the leave.
@@ -36,6 +42,14 @@ interface DialogShellProps {
    */
   restoreFocus?: ((opener: HTMLElement) => () => HTMLElement | null) | undefined;
   children: ReactNode;
+}
+
+/** Two were too few for an edge that had no colour of its own before (iOS 27.3). */
+const EDGE_SETTLE_FRAMES = 4;
+
+/** The card inside the backdrop: the part that slides. */
+function sheetCard(root: HTMLElement): HTMLElement | null {
+  return root.querySelector<HTMLElement>(':scope > :not([data-toast-host])');
 }
 
 let openModalCount = 0;
@@ -68,6 +82,7 @@ export function DialogShell({
   backdropClassName = styles.backdrop,
   portalRef: externalPortalRef,
   roleOnBackdrop = true,
+  edgeScrim = '--scrim',
   closing = false,
   restoreFocus,
   children,
@@ -84,12 +99,19 @@ export function DialogShell({
   // inert/aria-hidden sweep over the body's children as well.
   const bindToastHost = useModalChrome({ open, onCancel, portalRef, nativeModal: true });
 
+  // The phone sheet leaves with a drag down, as Escape does: `onCancel` is the
+  // owner's one way out, and a busy owner declines it there.
+  const isPhone = useIsPhone();
+  const isSheet = isPhone && backdropClassName === styles.backdrop;
+  useDragDismiss(portalRef, { enabled: open && !closing && isSheet && !busy, panel: sheetCard, onDismiss: onCancel });
+
   // Promote to a REAL modal. This is where Tab containment, background
   // inerting and top-layer stacking come from — the platform's, not ours, so
   // no dialog can ship without them. React owns `open`, so the element is only
   // ever opened here and closed by unmounting.
   const openerRef = useRef<HTMLElement | null>(null);
   const resolveRef = useRef<(() => HTMLElement | null) | null>(null);
+  const releaseEdgeRef = useRef<(() => void) | null>(null);
   const restoreFocusRef = useRef(restoreFocus);
   useLayoutEffect(() => { restoreFocusRef.current = restoreFocus; });
   useLayoutEffect(() => {
@@ -112,6 +134,11 @@ export function DialogShell({
         : null;
     }
     let releaseModalOpen: (() => void) | undefined;
+    // The shared card is a sheet on the bottom edge of a phone; a viewer's own
+    // backdrop fills the screen.
+    const edge = retainPageEdge({ scrim: edgeScrim, sheet: element?.className === styles.backdrop && isPhoneViewport() });
+    releaseEdgeRef.current = edge.release;
+    let showFrame = 0;
     if (element && !element.open) {
       // The snapshot tree paints above the top layer. Excluding background
       // names in motion.css prevents future captures; end the existing one
@@ -133,11 +160,34 @@ export function DialogShell({
         }
       }
       releaseModalOpen = retainModalOpen();
-      element.showModal();
+      const show = () => {
+        if (!element.isConnected || element.open) return;
+        // The owner may have placed focus while the promotion waited.
+        // showModal() moves it to the first control unless one asks for it,
+        // which would close the keyboard a focused field had just opened.
+        const focused = document.activeElement;
+        const kept = focused instanceof HTMLElement && focused !== element && element.contains(focused) && !focused.hasAttribute('autofocus') ? focused : null;
+        kept?.setAttribute('autofocus', '');
+        element.showModal();
+        kept?.removeAttribute('autofocus');
+      };
+      // Safari on iPhone reads no new edge colour once the top layer holds a
+      // modal, so a changed one is painted first. The dialog already covers
+      // the page: only its promotion waits.
+      let frames = EDGE_SETTLE_FRAMES;
+      const settle = () => {
+        frames -= 1;
+        if (frames === 0) show();
+        else showFrame = requestAnimationFrame(settle);
+      };
+      if (edge.settles) showFrame = requestAnimationFrame(settle);
+      else show();
     } else if (element?.open) {
       releaseModalOpen = retainModalOpen();
     }
     return () => {
+      if (showFrame !== 0) cancelAnimationFrame(showFrame);
+      edge.release();
       releaseModalOpen?.();
       // close() rather than a bare unmount so the element leaves the top layer
       // through the platform's own path; the restore is ours because the
@@ -159,7 +209,17 @@ export function DialogShell({
         target.focus(target === opener ? undefined : { preventScroll: true });
       });
     };
-  }, [open, portalRef]);
+  }, [open, portalRef, edgeScrim]);
+
+  // Safari on iPhone reads the page's edge colours again only once the modal
+  // has left the top layer. It leaves as the exit fade starts, so its bars
+  // come back with the page; the element keeps its place and fades as before.
+  useLayoutEffect(() => {
+    if (!open || !closing || !isIosWebKit()) return;
+    releaseEdgeRef.current?.();
+    const element = portalRef.current;
+    if (element?.open) element.close();
+  }, [closing, open, portalRef]);
 
   if (!open) return null;
   return createPortal(

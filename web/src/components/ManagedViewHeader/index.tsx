@@ -7,8 +7,8 @@ import styles from './index.module.css';
 /** Back navigation is optional (the feed header has none); when present it
  *  must say where it goes, so `backLabel` is required with `onBack`. */
 type BackProps =
-  | { onBack: () => void; backLabel: string }
-  | { onBack?: undefined; backLabel?: undefined };
+  | { onBack: () => void; backLabel: string; backRef?: Ref<HTMLButtonElement> | undefined }
+  | { onBack?: undefined; backLabel?: undefined; backRef?: undefined };
 
 type ManagedViewHeaderProps = BackProps & {
   /** Visible <h2> title that anchors the heading hierarchy. It stands alone:
@@ -33,6 +33,7 @@ export function ManagedViewHeader({
   headingRef,
   backLabel,
   onBack,
+  backRef,
   children,
   titleAction,
 }: ManagedViewHeaderProps) {
@@ -41,7 +42,7 @@ export function ManagedViewHeader({
   return (
     <header className={styles.header}>
       {onBack !== undefined && (
-        <button className={`${buttons.secondary} ${styles.backButton}`} type="button" data-tip={isPhone ? backLabel : undefined} onClick={onBack}>
+        <button ref={backRef} className={`${buttons.secondary} ${styles.backButton}`} type="button" data-tip={isPhone ? backLabel : undefined} onClick={onBack}>
           <span className={styles.backIcon} aria-hidden="true"><I.arrow /></span>
           {/* Phones show the arrow alone (CSS); the label stays the name. */}
           <span className={styles.backLabel}>{backLabel}</span>

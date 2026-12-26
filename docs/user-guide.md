@@ -24,11 +24,13 @@ Text actions such as Enhance, Brainstorm, and `{{ai-fill: …}}` need a text mod
 
 On wide screens, up to four images from a batch sit side by side (2 columns for 2 tiles, 3 for 3, 4 for 4). On narrower screens, images stack vertically. Hover an image on desktop to reveal its actions; on touchscreens, actions stay visible along the bottom edge.
 
-Click any finished image to open the lightbox. Use the arrow keys to step across the batch, zoom in or out, download the finished file, and press Escape to close. A download saves a decrypted copy on your device.
+Click any finished image to open the lightbox. Use the arrow keys to step across the batch, zoom in or out, download the finished file, and press Escape to close. On a touchscreen, swipe sideways to step and down to close. A download saves a decrypted copy on your device. On iPhone and iPad it opens the share sheet, where Save Image puts the picture in Photos; if a large file takes a while to arrive, a **Save** button appears when it is ready.
 
 Clicking **Edit** on a tile or in the lightbox loads that finished image as a reference for a new request while leaving the original batch untouched in history. Edit appears only when that batch's own source model accepts reference images.
 
-On desktop, the composer tucks into a compact bar when you click a batch, scroll the feed, or leave it idle for a few seconds while images generate. Your prompt, references, and roll queue stay intact, and the bar keeps Generate, Enhance (in image mode when a prompt is present), and Stop (while a queue drains). Click the bar, press Enter, or start typing while focused to open it again. On phones, tap the bottom prompt bar to open the composer above the keyboard, scroll inside it if needed to reach Generate, and tap the down arrow at the top to collapse it.
+On desktop, the composer tucks into a compact bar when you click a batch, scroll the feed, or leave it idle for a few seconds while images generate. Your prompt, references, and roll queue stay intact, and the bar keeps Generate, Enhance (in image mode when a prompt is present), and Stop (while a queue drains). Click the bar, press Enter, or start typing while focused to open it again. On phones, tap the bottom prompt bar to open the composer above the keyboard, scroll inside it if needed to reach Generate, and swipe the sheet down or tap the handle at its top to collapse it. Every other sheet closes the same way, and the menu closes with a swipe to the left.
+
+On iPhone, Share → Add to Home Screen gives Atelier its own icon and opens it full screen, without Safari's bars.
 
 New batches land at the bottom of the feed. The view auto-scrolls only if you are already at the bottom; scroll up more than a screen and a Jump to latest button appears above the composer with a coloured dot when new results arrive below. Batches started on another device show up within about a minute while the tab is visible. If refreshing fails, a "Couldn't refresh" row with Retry appears at the bottom without clearing results already on screen. Video clips play on hover (desktop) or when mostly on screen (touch), and pause while the lightbox is open.
 
@@ -57,7 +59,7 @@ Uploaded references stay with your user data. Removing a reference from the comp
 
 ## Organise your work
 
-In the Library sidebar, Unsorted holds batches not filed into a collection, and folders list your collections. Once you pin at least one batch, Pinned (with a star icon) appears too. Click New collection to add a folder, or create one right inside the Move to collection menu by typing a name and clicking Move (or pressing Enter). Use the search button to filter by prompt text.
+In the Library sidebar, Unsorted holds batches not filed into a collection, and folders list your collections. Once you pin at least one batch, Pinned (with a star icon) appears too. Click New collection to add a folder, or create one right inside the Move to collection menu by typing a name and clicking Move (or pressing Enter). Use the search button to filter by prompt text; on a phone the field is always at the top of the menu, and matches replace the collections until you tap Cancel.
 
 Each batch header offers Re-roll, Move to collection, and Archive batch. Copy prompt sits beside them on wider screens and inside the More (`⋯`) menu on phones. Long prompts truncate in the header: open More (`⋯`) and select **Show full prompt** to read the full text (press Escape or click outside to close; hovering does not open a popup). In Archive, Show full prompt sits beside Restore.
 

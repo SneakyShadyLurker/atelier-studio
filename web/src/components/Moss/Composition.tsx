@@ -10,6 +10,7 @@ import dialog from '../../styles/dialog.module.css';
 import { DialogShell } from '../DialogShell';
 import { BoxEditor } from './BoxEditor';
 import styles from './moss.module.css';
+import { I } from '../icons/I';
 
 const modes: Record<MossMode, [string, string]> = {
   auto: ['Auto', 'Choose detail and placement to suit the scene.'],
@@ -26,6 +27,8 @@ interface Props {
   ratio: Ratio;
   disabled: boolean;
   chip: string | undefined;
+  /** The Composer's chip chevron: this chip opens a sheet as the others do. */
+  caretClassName: string | undefined;
 }
 
 export function Composition(props: Props) {
@@ -37,7 +40,7 @@ export function Composition(props: Props) {
   return (
     <>
       <button type="button" className={props.chip} aria-haspopup="dialog" aria-expanded={open}
-        disabled={props.disabled} onClick={() => { setOpen(true); }}>MOSS / {label}</button>
+        disabled={props.disabled} onClick={() => { setOpen(true); }}><span>MOSS / {label}</span><I.caret className={props.caretClassName} /></button>
       {open && <CompositionDialog {...props} options={options} onClose={() => { setOpen(false); }} />}
     </>
   );

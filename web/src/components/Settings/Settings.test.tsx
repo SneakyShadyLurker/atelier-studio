@@ -606,6 +606,6 @@ describe('Settings sections', () => {
     await client.refetchQueries({ queryKey: textAdminKeys.providers() });
     await waitFor(() => { expect(client.getQueryState(textAdminKeys.providers())?.status).toBe('error'); });
     expect(sectionButton('Providers')).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Your picks' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Your picks' })).toBeTruthy();
   });
 });

@@ -1,5 +1,7 @@
+/* A phone on its side has the camera on one edge and a rounded corner on the
+   other; the wide layout starts beside them. */
 .inset {
-  padding-inline: 36px;
+  padding-inline: max(36px, var(--content-safe-left, 0px) + 8px) max(36px, env(safe-area-inset-right));
 }
 
 @media (width < 768px) {
@@ -96,6 +98,31 @@
   }
 }
 
+/* A phone on its side has the width for one row and no height for two: Back is
+   the arrow alone, as upright, and the tab strip stands beside the title. */
+@media (width >= 768px) and (height < 480px) and (hover: none) {
+  .header:has(> .titleAction) > .actions {
+    order: 0;
+    flex-basis: auto;
+  }
+
+  .header > .backButton {
+    position: relative;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .backLabel {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @media (width < 370px) {
   .title {
     font-size: var(--text-lg);
@@ -116,6 +143,14 @@
     margin-top: 8px;
     margin-inline-start: -46px;
     order: 1;
+  }
+
+  /* One short action (Empty archive) fits beside the title and wraps only when
+     it does not; a tab strip always takes the row below. */
+  .header > .actions:not(:has([role='tablist'])) {
+    flex: 0 1 auto;
+    margin-top: 0;
+    margin-inline-start: auto;
   }
 
   /* Phone: the title action stays on the title row, ahead of the wrapped

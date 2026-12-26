@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { refreshPageEdges } from '../lib/pageEdges';
 import { createMediaQueryStore } from '../lib/mediaQueryStore';
 import { localStorageOrUndefined, storageGet, storageRemove, storageSet } from '../lib/safeStorage';
 
@@ -43,6 +44,7 @@ export function useTheme(): ThemeApi {
   // when the system pref flips while the tab is open.
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
+    refreshPageEdges();
   }, [theme]);
 
   const setMode = (next: ThemeMode): void => {

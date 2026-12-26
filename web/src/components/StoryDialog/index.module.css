@@ -17,6 +17,13 @@
   margin-top: 18px;
 }
 
+/* The sheet's order: the action first, Cancel last (styles/dialog.module.css). */
+@media (width < 768px) {
+  .actions {
+    flex-direction: column-reverse;
+  }
+}
+
 .spinner {
   composes: ring from '../../styles/spinner.module.css';
   --spinner-size: 13px;

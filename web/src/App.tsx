@@ -49,8 +49,11 @@ import { useGenerate } from './hooks/useGenerate';
 import { useHistory } from './hooks/useHistory';
 import { useHistoryHeadProbe } from './hooks/useHistoryHeadProbe';
 import { ViewTransitionGuard } from './components/ViewTransitionGuard';
+import { useDragDismiss } from './hooks/useDragDismiss';
 import { useIsPhone } from './hooks/useIsPhone';
 import { useKeyboard } from './hooks/useKeyboard';
+import { useKeyboardInsets } from './hooks/useKeyboardInsets';
+import { usePageEdge } from './hooks/usePageEdge';
 import { useInputModality } from './hooks/useInputModality';
 import { useTooltipDismiss } from './hooks/useTooltipDismiss';
 import { useModels } from './hooks/useModels';
@@ -395,6 +398,7 @@ function AppContent() {
   // global total — never archiveQuery.total, which is scope-filtered.
   const emptyArchiveCount = archivedCount;
   const effectiveSidebarOpen = isPhone && sidebarOpen;
+  useKeyboardInsets();
   // The drawer is a live element: while it is out, nothing in the feed behind
   // it may be captured into the view-transition layer above (motion.css).
   useLayoutEffect(() => {
@@ -403,6 +407,10 @@ function AppContent() {
     return () => { delete document.documentElement.dataset.drawerOpen; };
   }, [effectiveSidebarOpen]);
   useSidebarFocusChoreography({ effectiveSidebarOpen, sidebarCollapsed, isPhone });
+  // The phone drawer: Safari's bars take its scrim, and it leaves with a drag
+  // back to the edge it came from.
+  usePageEdge(effectiveSidebarOpen, '--scrim-tile');
+  useDragDismiss(sidebarRef, { enabled: effectiveSidebarOpen, edge: 'left', onDismiss: () => { setSidebarOpen(false); } });
   useFocusTrap(sidebarRef, {
     active: effectiveSidebarOpen,
     returnFocusTo: hamburgerRef,
@@ -739,6 +747,7 @@ function AppContent() {
   const mainInert = effectiveSidebarOpen || lightboxShown || confirmOpen || clearConfirmOpen || discardTailBatch !== null || storySource !== null;
   const sidebarInert = (isPhone && !effectiveSidebarOpen) || lightboxShown || confirmOpen || clearConfirmOpen || discardTailBatch !== null || storySource !== null || (!isPhone && sidebarCollapsed);
   const feedInert = isPhone && composerExpanded && shouldShowComposer(view);
+  usePageEdge(feedInert, '--scrim-soft', true);
 
   // Scoped fallback for the lazy full-screen views (Archive, PromptManager):
   // a render or chunk-load error in one of them stays contained — the image

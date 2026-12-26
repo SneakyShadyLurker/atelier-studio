@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBottomSheet } from '../../hooks/useBottomSheet';
 import { useOutsidePointer } from '../../hooks/useOutsidePointer';
 import { useExitTransition } from '../../hooks/useExitTransition';
 import { useIsPhone } from '../../hooks/useIsPhone';
@@ -225,6 +226,7 @@ export default function ChipSelect<TValue extends string | number>({
   // lands, letting that click fall through to the composer scrim and collapse
   // the whole composer. The backdrop is the phone dismissal path.
   useOutsidePointer(outsideRefs, close, { enabled: open && !isPhone });
+  useBottomSheet(menuRef, { open: open && isPhone, closing, onDismiss: close });
 
   useEffect(() => {
     if (open) menuRef.current?.focus();

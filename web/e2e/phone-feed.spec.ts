@@ -254,3 +254,85 @@ test.describe('intra-batch anchor', () => {
     expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThanOrEqual(2);
   });
 });
+
+/*
+ * A turn of the phone. iOS moves the scroller itself in the frame the page
+ * changes width, before the rows are laid out; Chromium leaves it alone, so the
+ * page's own resize event, which comes at that moment, moves it here.
+ */
+const UPRIGHT = { width: 390, height: 844 };
+const ON_SIDE = { width: 844, height: 340 };
+
+async function openTurningFeed(page: Page) {
+  await page.goto('/e2e/studio/index.html?batches=14');
+  const scroller = page.getByTestId('canvas-scroller');
+  await expect(page.locator('section[data-batch-id="studio-batch-4"]')).toBeVisible();
+  // A finished drag, as short as can be before the turn: it ends the landing
+  // that re-asserts the end, and must not make the turn look like the reader's.
+  const drag = async () => { await scroller.dispatchEvent('touchstart'); await scroller.dispatchEvent('touchmove'); };
+  await scroller.evaluate((element) => { window.addEventListener('resize', () => { element.scrollTop -= 426; }); });
+  const turn = async (viewport: { width: number; height: number }) => {
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(700);
+  };
+  const fromEnd = () => scroller.evaluate((element) => Math.round(element.scrollHeight - element.clientHeight - element.scrollTop));
+  // The picture under the feed's top edge, then that same picture: on its side
+  // the feed has two columns, and its neighbour stands before it.
+  const place = (id = '') => scroller.evaluate((element, id) => {
+    const top = element.getBoundingClientRect().top;
+    const tile = Array.from(element.querySelectorAll<HTMLElement>('[data-feed-tile]'))
+      .find((node) => (id === '' ? node.getBoundingClientRect().bottom > top : node.dataset.feedTile === id));
+    if (!tile) throw new Error('the picture is gone');
+    const box = tile.getBoundingClientRect();
+    return { id: tile.dataset.feedTile ?? '', past: (top - box.top) / box.height };
+  }, id);
+  return { scroller, drag, turn, fromEnd, place };
+}
+
+test.describe('turning the phone', () => {
+  test('keeps the newest picture in view', async ({ page }) => {
+    const { drag, turn, fromEnd } = await openTurningFeed(page);
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1);
+    for (const viewport of [ON_SIDE, UPRIGHT]) {
+      await drag();
+      await turn(viewport);
+      expect(await fromEnd(), `at ${String(viewport.width)}px`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('keeps the picture being looked at where it was', async ({ page }) => {
+    const { scroller, drag, turn, place } = await openTurningFeed(page);
+    await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight * 0.5; });
+    await page.waitForTimeout(400);
+    // The second of a pair, which has its neighbour before it on its side.
+    await scroller.evaluate((element) => {
+      const second = Array.from(element.querySelectorAll<HTMLElement>('[data-feed-tile]')).find((node) => node.dataset.feedTile?.endsWith('-2') && node.getBoundingClientRect().bottom > 200);
+      if (second) element.scrollTop += second.getBoundingClientRect().top - element.getBoundingClientRect().top + 100;
+    });
+    await page.waitForTimeout(400);
+    const before = await place();
+    expect(before.id).toMatch(/-2$/);
+    for (const viewport of [ON_SIDE, UPRIGHT]) {
+      await drag();
+      await turn(viewport);
+      expect((await place(before.id)).past, `at ${String(viewport.width)}px`).toBeCloseTo(before.past, 1);
+      // The library's own scrolls between turns, as when an older page loads,
+      // do not make its neighbour the picture being looked at.
+      await scroller.dispatchEvent('scroll');
+      await page.waitForTimeout(100);
+    }
+  });
+
+  test('gives way to the reader', async ({ page }) => {
+    const { scroller, turn, fromEnd } = await openTurningFeed(page);
+    await scroller.evaluate((element) => { element.scrollTop = element.scrollHeight * 0.3; });
+    await page.waitForTimeout(400);
+    await page.setViewportSize(ON_SIDE);
+    await page.getByRole('button', { name: /latest/i }).dispatchEvent('click');
+    await expect.poll(fromEnd).toBeLessThanOrEqual(1);
+    await page.waitForTimeout(1200);
+    expect(await fromEnd(), 'the place before the turn is not brought back').toBeLessThanOrEqual(1);
+    await turn(UPRIGHT);
+    expect(await fromEnd()).toBeLessThanOrEqual(1);
+  });
+});

@@ -72,4 +72,28 @@ describe('EnhanceControl', () => {
     const enhance = screen.getByRole('button', { name: ENHANCE });
     expect(enhance.textContent).toBe('');
   });
+
+  test('in the Composer: named for the rewrite, with an Undo that is there before it can act', () => {
+    const onUndo = mock();
+    const { onEnhance, rerender } = setup({ inComposer: true, undo: { available: false, onUndo } });
+    const enhance = screen.getByRole('button', { name: 'Enhance prompt' });
+    expect(enhance.getAttribute('data-tip')).toBe('Rewrite the prompt');
+    expect(screen.queryByRole('button', { name: ENHANCE })).toBeNull();
+    const undo = screen.getByRole('button', { name: 'Undo Enhance' });
+    expect(undo.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(undo);
+    expect(onUndo).not.toHaveBeenCalled();
+    expect(screen.getByRole('status').textContent).toBe('');
+
+    rerender(<EnhanceControl working={false} landed disabled inComposer undo={{ available: true, onUndo }} onEnhance={onEnhance} />);
+    expect(screen.getByRole('status').textContent).toBe('Prompt enhanced.');
+    // Undo does not depend on the Enhance gate (an emptied prompt closes that).
+    expect(undo.getAttribute('aria-disabled')).toBeNull();
+    undo.focus();
+    fireEvent.click(undo);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(onEnhance).not.toHaveBeenCalled();
+    rerender(<EnhanceControl working={false} disabled={false} inComposer undo={{ available: false, onUndo }} onEnhance={onEnhance} />);
+    expect(document.activeElement).toBe(undo);
+  });
 });

@@ -25,6 +25,7 @@ import {
 import { createPreloadErrorHandler } from './lib/preloadRecovery';
 import { reportRecoverableError } from './lib/recoverableError';
 import { loadComposerPrefs, setComposerPrefsScope } from './lib/composerPrefs';
+import { loadEnhanceMode } from './lib/enhanceMode';
 import { installComposerPromptPersistence } from './lib/composerPrompt';
 import { loadRollQueue, persistRollQueue, setRollQueueScope } from './lib/rollQueuePersist';
 import { useAtelierStore } from './store/atelier';
@@ -122,6 +123,7 @@ function SessionScopedApp() {
       persistRollQueue(useAtelierStore.getState().draft.rollQueue);
       setComposerPrefsScope(cacheScope);
       useAtelierStore.getState().hydrateComposerPrefs(loadComposerPrefs());
+      useAtelierStore.setState({ enhanceMode: loadEnhanceMode() });
       stopSavingPrompt = installComposerPromptPersistence();
       ready = {
         queryClient,

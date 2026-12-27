@@ -1,7 +1,7 @@
 import { ViewTransition, type KeyboardEvent, type Ref } from 'react';
 import { isImeComposing } from '../../lib/ime';
 import { I } from '../icons/I';
-import EnhanceControl from './EnhanceControl';
+import EnhanceControl, { type EnhanceUndo } from './EnhanceControl';
 import { GenerateGlyph } from './GenerateGlyph';
 import styles from './index.module.css';
 
@@ -23,11 +23,13 @@ interface CollapsedBarProps {
   generateRef?: Ref<HTMLButtonElement>;
   stopRef?: Ref<HTMLButtonElement>;
   /**
-   * Enhance and generate beside Generate (image mode only), so a fire that
-   * collapses the Composer leaves the button in reach. Absent: no button.
+   * Enhance beside Generate (image mode only), so a fire that collapses the
+   * Composer leaves the button in reach. Absent: no button.
    */
   enhance?: {
     readonly working: boolean;
+    readonly inComposer: boolean;
+    readonly undo: EnhanceUndo | undefined;
     readonly needsTextModel: boolean;
     /** Phones: the sparkle alone, same accessible name. */
     readonly iconOnly: boolean;
@@ -122,6 +124,8 @@ export function CollapsedBar({
         <EnhanceControl
           working={enhance.working}
           disabled={false}
+          inComposer={enhance.inComposer}
+          undo={enhance.undo}
           needsTextModel={enhance.needsTextModel}
           iconOnly={enhance.iconOnly}
           onEnhance={enhance.onEnhance}

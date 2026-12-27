@@ -714,6 +714,12 @@
   max-height: 180px;
   font-family: var(--sans);
   letter-spacing: -0.014em;
+  transition: color var(--dur-reveal) var(--ease-out);
+}
+
+/* Being rewritten: the text steps back, and the rewrite arrives in full ink. */
+.textarea[data-enhancing] {
+  color: var(--ink-3);
 }
 
 .textarea::placeholder {
@@ -732,6 +738,14 @@
   .textarea {
     field-sizing: content;
     max-height: 180px;
+  }
+}
+
+/* A rewrite is there to be read before it is sent, and is long: more of it
+   shows. A short window keeps its own limit (Limited-height below). */
+@media (height > 620px) {
+  .textarea[data-rewrite] {
+    max-height: min(40dvh, 340px);
   }
 }
 
@@ -1471,6 +1485,12 @@
     min-height: 40px;
     max-height: 120px;
     font-size: var(--text-base);
+  }
+
+  /* What the rest of the sheet and a strip of feed leave free: above the
+     keyboard that is nothing, and the usual limit holds. */
+  .textarea[data-rewrite] {
+    max-height: max(120px, calc(var(--keyboard-available-height, 100dvh) - 420px));
   }
 
   .clear {

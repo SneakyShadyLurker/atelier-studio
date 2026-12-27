@@ -14,7 +14,7 @@ const PURPOSE_NOUN: Record<PromptRewritePurpose, string> = {
 // Rewrites a FINAL resolved prompt via `/enhance-prompt` (the server picks the
 // model-specific system prompt from `modelId`). Used by the submit chokepoint
 // for models that declare `Model.promptFormat` and for Enhance presses, which
-// generate from the rewrite and never show it in the composer.
+// generate from the whole rewrite or put it in the Composer.
 //
 // Mirrors resolveAiFill's transport semantics: bounded retry on QUEUE_FULL
 // 429s (no pool slot was acquired, so retrying cannot double-bill); never

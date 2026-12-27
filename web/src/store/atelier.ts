@@ -14,6 +14,7 @@ import { refImageThumbUrl } from '../api/uploads';
 import { isPhoneOnSide } from '../hooks/useIsPhone';
 import { pinAt, withoutPin } from '../lib/promptPins';
 import type { ComposerPrefs } from '../lib/composerPrefs';
+import { saveEnhanceMode, type EnhanceMode } from '../lib/enhanceMode';
 import { MAX_ROLL_QUEUE_ENTRIES, persistRollQueue, unsettledInFlightCount } from '../lib/rollQueuePersist';
 import { overlayExitDurationMs } from '../lib/overlayDuration';
 
@@ -93,10 +94,33 @@ export function collectionFallbackView(view: AppView): AppView {
   return view.kind === 'archive' ? APP_VIEW_ARCHIVE : APP_VIEW_UNSORTED;
 }
 
+/**
+ * A prompt an Enhance rewrite replaced in the Composer, with what was bound to
+ * it. `modelId` and `ratio` are the draft's own at the press: the layouts go
+ * back only while both still hold. A reload keeps the text alone.
+ */
+export interface EnhanceOriginal extends Pick<ComposerDraft, 'prompt' | 'provenance' | 'ideogram' | 'moss'> {
+  readonly modelId?: string;
+  readonly ratio?: Ratio | null;
+}
+
+export interface EnhanceHistory {
+  /** Oldest first, never empty. Undo puts the last one back. */
+  readonly originals: readonly EnhanceOriginal[];
+  /** The latest rewrite as it arrived, so an unedited one can be told from the person's own text. */
+  readonly rewrite: Pick<ComposerDraft, 'prompt' | 'ideogram' | 'moss'> | null;
+}
+
 export interface ComposerDraft {
   /** Layout coordinates belong only to the exact prompt, model and canvas previewed. */
-  ideogram?: { prompt: string; ratio: Ratio; modelId: string; references: string[]; options: IdeogramOptions };
-  moss?: { prompt: string; ratio: Ratio; modelId: string; options: MossOptions };
+  ideogram?: { prompt: string; ratio: Ratio; modelId: string; references: readonly string[]; options: IdeogramOptions } | undefined;
+  moss?: { prompt: string; ratio: Ratio; modelId: string; options: MossOptions } | undefined;
+  /**
+   * The person's own prompts behind a rewrite in the Composer. Editing the
+   * rewrite keeps it; it ends with Undo, or when the prompt is replaced
+   * outright: Clear, "Use prompt", or typing into an emptied field.
+   */
+  enhanced?: EnhanceHistory | undefined;
   brainstormDiptych?: boolean;
   prompt: string;
   modelId: string;
@@ -149,7 +173,7 @@ export interface ComposerDraft {
     readonly templateId: string;
     readonly rollSeed: number;
     readonly pins: Readonly<Record<string, string>>;
-  };
+  } | undefined;
 }
 
 export interface QueuedRoll {
@@ -259,6 +283,10 @@ interface LightboxState {
 interface ComposerSlice {
   draft: ComposerDraft;
   setDraft: (patch: Partial<ComposerDraft>) => void;
+  /** Puts a finished rewrite in the Composer and keeps the prompt it was made from for Undo. */
+  landEnhance: (rewrite: Pick<ComposerDraft, 'prompt' | 'ideogram'>) => void;
+  /** Puts back the prompt the last rewrite replaced. */
+  undoEnhance: () => void;
   addRefImage: (file: File) => string;
   markRefImageReady: (clientId: string, upload: UploadRef) => void;
   markRefImageError: (clientId: string, error: string) => void;
@@ -329,6 +357,14 @@ interface UiSlice {
   resolvingEnhance: number;
   beginResolvingEnhance: () => void;
   endResolvingEnhance: () => void;
+  /** What an Enhance press does with the rewrite (Settings, Text models). */
+  enhanceMode: EnhanceMode;
+  setEnhanceMode: (mode: EnhanceMode) => void;
+  /** An Enhance press is rewriting the prompt in the Composer. */
+  enhancingDraft: boolean;
+  /** The latest such press put its rewrite there; false once undone, and after a press that failed or was stopped. */
+  enhanceLanded: boolean;
+  setEnhancingDraft: (enhancing: boolean) => void;
   // Count of individual prompts still being resolved (ai-fill + format) before
   // their generate() fires. Distinct from `resolving` (submission-depth, drives
   // the button): `preparing` counts DOWN per item to drive the "Preparing N
@@ -550,32 +586,94 @@ function optimisticRef(file: File): RefImageDraft {
   };
 }
 
+function patchDraft(draft: ComposerDraft, patch: Partial<ComposerDraft>): ComposerDraft {
+  const next = { ...draft, ...patch };
+  if (!('ideogram' in patch) && next.ideogram) {
+    if (next.modelId !== draft.modelId || next.ratio !== draft.ratio) delete next.ideogram;
+    else if (next.prompt !== draft.prompt) {
+      next.ideogram = { ...next.ideogram, prompt: next.prompt, options: ideogramSettings(next.ideogram.options) };
+    }
+  }
+  if (!('moss' in patch) && next.moss) {
+    if (next.modelId !== draft.modelId || next.ratio !== draft.ratio) delete next.moss;
+    else if (next.prompt !== draft.prompt) {
+      next.moss = { ...next.moss, prompt: next.prompt, options: { mode: next.moss.options.mode } };
+    }
+  }
+  // Invalidation: a patch that changes the prompt WITHOUT also supplying a
+  // new provenance is a manual edit — drop stale provenance. The picker
+  // sets prompt + provenance in one call, so that path is preserved.
+  if ('prompt' in patch && !('provenance' in patch)) {
+    delete next.provenance;
+  }
+  // Text typed into an emptied field is a new prompt, not an edit of the
+  // rewrite that was there: Undo must not put an older one over it.
+  if (!('enhanced' in patch) && draft.prompt === '' && next.prompt !== '') delete next.enhanced;
+  return next;
+}
+
+/**
+ * The Composer holds the latest rewrite as it arrived: neither its text was
+ * edited nor a layout applied to it since. Both are the person's own work,
+ * which the next press starts from and its Undo brings back.
+ */
+function holdsRewrite({ prompt, ideogram, moss, enhanced }: ComposerDraft): boolean {
+  const rewrite = enhanced?.rewrite;
+  if (rewrite?.prompt !== prompt) return false;
+  const layoutApplied = (ideogram !== rewrite.ideogram && Boolean(ideogram?.options.plan ?? ideogram?.options.caption))
+    || (moss !== rewrite.moss && moss?.options.plan !== undefined);
+  return !layoutApplied;
+}
+
+function originalPatch(draft: ComposerDraft, original: EnhanceOriginal): Partial<ComposerDraft> {
+  const { prompt, provenance, ideogram, moss, modelId, ratio } = original;
+  return { prompt, provenance, ...(modelId === draft.modelId && ratio === draft.ratio ? { ideogram, moss } : {}) };
+}
+
+/**
+ * The draft an Enhance press rewrites: the one on screen, or, while the
+ * Composer holds an unedited rewrite, the prompt behind it. Repeated presses
+ * then roll the person's own prompt again instead of rewriting a rewrite.
+ * Composition settings chosen since the rewrite count; the original's own come
+ * back with it otherwise.
+ */
+export function enhanceSource(draft: ComposerDraft): ComposerDraft {
+  const { rewrite, originals } = draft.enhanced ?? {};
+  const original = originals?.at(-1);
+  if (!rewrite || !original || !holdsRewrite(draft)) return draft;
+  const chosenSince = rewrite.ideogram !== draft.ideogram || rewrite.moss !== draft.moss;
+  return patchDraft(draft, chosenSince ? { prompt: original.prompt, provenance: original.provenance } : originalPatch(draft, original));
+}
+
 // Every ref-image transition that replaces or removes a previewUrl must revoke
 // the discarded blob URL here; otherwise failed uploads and navigation leak.
 const createComposerSlice: StateCreator<AtelierState, [], [], ComposerSlice> = (set, get) => ({
   draft: initialDraft,
-  setDraft: (patch) => {
+  setDraft: (patch) => { set((state) => ({ draft: patchDraft(state.draft, patch) })); },
+  landEnhance: ({ prompt, ideogram }) => {
+    set(({ draft }) => {
+      // A press on an unedited rewrite rolled the prompt behind it again.
+      const originals = draft.enhanced && holdsRewrite(draft) ? draft.enhanced.originals : [
+        ...draft.enhanced?.originals ?? [],
+        { prompt: draft.prompt, provenance: draft.provenance, ideogram: draft.ideogram, moss: draft.moss, modelId: draft.modelId, ratio: draft.ratio },
+      ];
+      const next = patchDraft(draft, { prompt, ...(ideogram ? { ideogram } : {}) });
+      return { enhanceLanded: true, draft: { ...next, enhanced: { originals, rewrite: { prompt, ideogram: next.ideogram, moss: next.moss } } } };
+    });
+  },
+  undoEnhance: () => {
     set((state) => {
-      const next = { ...state.draft, ...patch };
-      if (!('ideogram' in patch) && next.ideogram) {
-        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.ideogram;
-        else if (next.prompt !== state.draft.prompt) {
-          next.ideogram = { ...next.ideogram, prompt: next.prompt, options: ideogramSettings(next.ideogram.options) };
-        }
-      }
-      if (!('moss' in patch) && next.moss) {
-        if (next.modelId !== state.draft.modelId || next.ratio !== state.draft.ratio) delete next.moss;
-        else if (next.prompt !== state.draft.prompt) {
-          next.moss = { ...next.moss, prompt: next.prompt, options: { mode: next.moss.options.mode } };
-        }
-      }
-      // Invalidation: a patch that changes the prompt WITHOUT also supplying a
-      // new provenance is a manual edit — drop stale provenance. The picker
-      // sets prompt + provenance in one call, so that path is preserved.
-      if ('prompt' in patch && !('provenance' in patch)) {
-        delete next.provenance;
-      }
-      return { draft: next };
+      const { draft } = state;
+      const original = draft.enhanced?.originals.at(-1);
+      if (!draft.enhanced || !original) return state;
+      const older = draft.enhanced.originals.slice(0, -1);
+      return {
+        enhanceLanded: false,
+        draft: patchDraft(draft, {
+          ...originalPatch(draft, original),
+          enhanced: older.length > 0 ? { originals: older, rewrite: null } : undefined,
+        }),
+      };
     });
   },
   addRefImage: (file) => {
@@ -761,7 +859,7 @@ const createAutoScrollSlice: StateCreator<AtelierState, [], [], AutoScrollSlice>
   clearFollowAnchor: () => { set({ followAnchorId: null }); },
 });
 
-const createUiSlice: StateCreator<AtelierState, [], [], UiSlice> = (set) => ({
+const createUiSlice: StateCreator<AtelierState, [], [], UiSlice> = (set, get) => ({
   sidebarOpen: false,
   setSidebarOpen: (open) => { set({ sidebarOpen: open }); },
   toggleSidebar: () => { set((state) => ({ sidebarOpen: !state.sidebarOpen })); },
@@ -779,6 +877,15 @@ const createUiSlice: StateCreator<AtelierState, [], [], UiSlice> = (set) => ({
   resolvingEnhance: 0,
   beginResolvingEnhance: () => { set((state) => ({ resolvingEnhance: state.resolvingEnhance + 1 })); },
   endResolvingEnhance: () => { set((state) => ({ resolvingEnhance: Math.max(0, state.resolvingEnhance - 1) })); },
+  enhanceMode: 'generate',
+  setEnhanceMode: (enhanceMode) => {
+    set({ enhanceMode });
+    // A reload would bring the other outcome back, and one of them generates.
+    if (!saveEnhanceMode(enhanceMode)) get().addToast('This browser couldn’t save the setting. It holds until you reload.', 'error');
+  },
+  enhancingDraft: false,
+  enhanceLanded: false,
+  setEnhancingDraft: (enhancingDraft) => { set(enhancingDraft ? { enhancingDraft, enhanceLanded: false } : { enhancingDraft }); },
   preparing: 0,
   addPreparing: (n) => { set((state) => ({ preparing: state.preparing + n })); },
   settlePreparing: (n) => { set((state) => ({ preparing: Math.max(0, state.preparing - n) })); },

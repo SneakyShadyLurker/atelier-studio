@@ -1,6 +1,6 @@
 import type { Model, PublicTextModel, TaskRow, TextModelsResponse, TextUserTask } from '@atelier/shared';
 import { isTextUserTask, TEXT_TASK_GROUPS, TEXT_TASK_LABELS } from '@atelier/shared';
-import { useDeferredValue, useMemo, ViewTransition } from 'react';
+import { Fragment, useDeferredValue, useMemo, ViewTransition } from 'react';
 import { describeError } from '../../lib/errorCopy';
 import { useAtelierStore } from '../../store/atelier';
 import { useModels } from '../../hooks/useModels';
@@ -20,7 +20,8 @@ import {
 } from '../../lib/textModelPick';
 import ChipSelect from '../Composer/ChipSelect';
 import { ErrorState, LoadingState, StateView } from '../StateView';
-import { SettingsGroup, SettingsPanel } from '../Settings/parts';
+import { Switch } from '../Switch';
+import { SettingsGroup, SettingsPanel, SettingsRow } from '../Settings/parts';
 import parts from '../Settings/parts.module.css';
 import { ChipText, FeatureRow } from './FeatureRow';
 import styles from './index.module.css';
@@ -84,7 +85,24 @@ function WritersNote({ data, imageModels }: WritersNoteProps) {
   );
 }
 
-/** The signed-in person's own model and effort per feature. */
+const ENHANCE_ONLY = 'Enhance without generating';
+
+/** Whether Enhance generates from its rewrite or puts it in the Composer. */
+function EnhanceModeRow() {
+  const inComposer = useAtelierStore((state) => state.enhanceMode === 'composer');
+  const setEnhanceMode = useAtelierStore((state) => state.setEnhanceMode);
+  return (
+    <SettingsRow label={ENHANCE_ONLY} description="The rewrite replaces your prompt in the Composer. Undo brings it back.">
+      <Switch
+        checked={inComposer}
+        ariaLabel={ENHANCE_ONLY}
+        onChange={(next) => { setEnhanceMode(next ? 'composer' : 'generate'); }}
+      />
+    </SettingsRow>
+  );
+}
+
+/** The signed-in person's own model and effort per feature, and what Enhance does with its rewrite. */
 export default function YourPicks({ admin, onGoToProviders }: NoTextModelStateProps) {
   const settings = useTextModels();
   const setPick = useSetTaskPick();
@@ -236,7 +254,9 @@ export default function YourPicks({ admin, onGoToProviders }: NoTextModelStatePr
         <SettingsPanel label="Your picks">
           {groups.map((group) => (
             <SettingsGroup key={group.id} label={group.label}>
-              {group.tasks.map(renderRow)}
+              {group.tasks.map((task) => (task === 'enhance'
+                ? <Fragment key={task}>{renderRow(task)}<EnhanceModeRow /></Fragment>
+                : renderRow(task)))}
             </SettingsGroup>
           ))}
         </SettingsPanel>

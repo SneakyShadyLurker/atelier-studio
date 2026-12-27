@@ -20,17 +20,15 @@ import {
   useAtelierStore,
 } from '../store/atelier';
 import { isAbortError } from '../lib/abort';
-import { resolveComposerPrompt, type ComposerLibrary } from '../lib/resolveComposerPrompt';
+import type { ComposerLibrary } from '../lib/resolveComposerPrompt';
 import {
   AI_FILL_BATCH_MAX,
-  aiFillMeasuredLength,
   hasAiFillTokens,
   stripCardNotesToken,
 } from '@atelier/shared/ai-fill';
-import { nextSeed } from '../lib/seed';
 import { UNCERTAIN_SUBMISSION_NOTICE } from '../lib/errorCopy';
 import { beginInFlight, inFlightRollIds, insertWaitingRoll, settleInFlight } from '../lib/rollQueuePersist';
-import { composerRoll, makeSubmissionRequest } from '../lib/rollQueueSubmit/request';
+import { composerRoll, makeSubmissionRequest, resolvePressPrompt } from '../lib/rollQueueSubmit/request';
 import { enhanceFieldsOf, prepareItem } from '../lib/rollQueueSubmit/prepare';
 import { runCoalescedFlush } from '../lib/rollQueueSubmit/coalesced';
 import {
@@ -492,44 +490,26 @@ export function useRollQueueSubmit({
       return;
     }
 
-    // Resolve template grammar the user typed into the Composer ({{var::}},
-    // {{random::}}, {{roll::}}, …) at Generate time with a fresh seed, so each
-    // submit re-rolls and the model receives finished text. One resolution per
+    // Resolve template grammar the user typed into the Composer at Generate
+    // time with a fresh seed, so each submit re-rolls. One resolution per
     // batch — all `count` tiles share it. Picker-sourced active prompts carry no
-    // tokens, so resolution is a no-op there and provenance survives. Each guard
-    // below blocks ONLY the active item (queued rolls still fire) and explains
-    // why, so Generate is never a silent no-op behind an enabled button.
+    // tokens, so resolution is a no-op there and provenance survives. A prompt
+    // that cannot be sent blocks ONLY the active item (queued rolls still fire).
     let activeItem: FireItem | null = null;
     if (preparedRequest !== undefined) {
       activeItem = { key: pressKey, text: preparedRequest.prompt, provenance: preparedRequest.provenance, submission };
     } else if (activePrompt.length > 0) {
-      if (libraryPending && (activePrompt.includes('{{var::') || hasAiFillTokens(activePrompt))) {
-        addToast('Prompt Library still loading — try again in a moment.', 'soft');
-      } else {
-        const resolved = resolveComposerPrompt(activePrompt, library, nextSeed());
-        if (resolved.warnings.length > 0) {
-          addToast(resolved.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
-        }
-        const resolvedText = resolved.text.trim();
-        // Static skeleton only (aiFillMeasuredLength); the FINAL filled text is
-        // re-checked post-fill and server-side.
-        const measuredLength = aiFillMeasuredLength(resolvedText);
-        if (measuredLength > MAX_PROMPT_CHARS) {
-          addToast(`Prompt is too long after expanding tokens — ${measuredLength} / ${MAX_PROMPT_CHARS} chars.`, 'error');
-        } else if (resolvedText.length > 0) {
-          const bound = activeIdeogram && resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? {
-            ...submission, request: { ...submission.request, ideogram: activeIdeogram },
-          } : activeMoss && !wantsEnhance ? {
-            ...submission, request: {
-              ...submission.request,
-              moss: resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? activeMoss : { mode: activeMoss.mode },
-            },
-          } : submission;
-          activeItem = { key: pressKey, text: resolvedText, provenance: currentDraft.provenance, submission: bound };
-        } else {
-          // Non-empty raw prompt that resolved to nothing (comment / noop only).
-          addToast('Prompt resolved to empty — nothing to generate.', 'soft');
-        }
+      const resolvedText = resolvePressPrompt(activePrompt, library, libraryPending, addToast);
+      if (resolvedText !== null) {
+        const bound = activeIdeogram && resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? {
+          ...submission, request: { ...submission.request, ideogram: activeIdeogram },
+        } : activeMoss && !wantsEnhance ? {
+          ...submission, request: {
+            ...submission.request,
+            moss: resolvedText === activePrompt && !hasAiFillTokens(activePrompt) ? activeMoss : { mode: activeMoss.mode },
+          },
+        } : submission;
+        activeItem = { key: pressKey, text: resolvedText, provenance: currentDraft.provenance, submission: bound };
       }
     }
 

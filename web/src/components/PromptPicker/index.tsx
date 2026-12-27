@@ -799,6 +799,7 @@ export default function PromptPicker({
                       // No provenance either way: a live re-rolling prompt is not
                       // a faithfully-reproducible single roll, and setDraft({prompt})
                       // without provenance clears any stale value (atelier.ts).
+                      // A new prompt outright: Enhance's Undo ends with the old one.
                       const { live, template } = readLive();
                       if (!template) return;
                       const prompt = applyPinsToTemplateBody(
@@ -806,7 +807,7 @@ export default function PromptPicker({
                         data.variableLists,
                         { seed: live.seed, pins: { ...live.pins } },
                       );
-                      setDraft({ prompt });
+                      setDraft({ prompt, enhanced: undefined });
                       requestClose();
                     }}
                   >

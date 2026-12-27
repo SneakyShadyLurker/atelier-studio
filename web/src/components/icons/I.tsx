@@ -54,6 +54,8 @@ export const I = {
   library: (props: IconProps = {}) => icon(<><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2.6" /><path d="M5.4 6.1h5.2" /><path d="M5.4 9.9h1.4" />{grain(10, 9.9, 1.2, travel(-1.1, 0))}</>, props),
   copy: (props: IconProps = {}) => icon(<><g data-grain="" style={travel(0.8, 0.8)}><rect x="5.7" y="5.7" width="7.8" height="7.8" rx="2.2" /></g><path d="M3.6 10.1a1.9 1.9 0 0 1-1.1-1.7V4.6a2.1 2.1 0 0 1 2.1-2.1h3.8a1.9 1.9 0 0 1 1.7 1.1" /></>, props),
   reroll: (props: IconProps = {}) => icon(<g data-turn=""><path d="M13 8.4A5 5 0 1 1 11.6 4.5" /><path d="M11.8 1.9v2.8H9" /></g>, props),
+  /** Back the way it came: the text Enhance replaced. */
+  undo: (props: IconProps = {}) => icon(<><g data-grain="" style={travel(-1, 0)}><path d="M5.4 2.9 2.6 5.7l2.8 2.8" /><path d="M2.6 5.7h6.6a3.8 3.8 0 0 1 0 7.6H8" /></g>{grain(4.6, 13.3, 1.2, travel(1.2, 0))}</>, props),
   dice: (props: IconProps = {}) => icon(<g data-turn=""><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="3" /><g fill="currentColor" stroke="none"><circle cx="5.6" cy="5.6" r="1" /><circle cx="10.4" cy="5.6" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="5.6" cy="10.4" r="1" /><circle cx="10.4" cy="10.4" r="1" /></g></g>, props),
   clock: (props: IconProps = {}) => icon(<><circle cx="8" cy="8" r="5.6" /><path d="M8 4.9V8l2.1 1.4" /></>, props),
   alert: (props: IconProps = {}) => icon(ALERT, props),

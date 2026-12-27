@@ -117,6 +117,11 @@ export interface PrepareContext {
   readonly onDeferSingle: (rollId: string) => void;
   /** Save completed fill text before any subsequent asynchronous formatting. */
   readonly onFilled?: (item: FireItem) => void;
+  /**
+   * The text the image model reads after an Enhance rewrite. For Ideogram that
+   * is the caption, which the prepared item carries in its options, not its text.
+   */
+  readonly onRewritten?: (text: string) => void;
 }
 
 /** Why a taken roll was not submitted, or was refused before any batch existed. */

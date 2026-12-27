@@ -46,7 +46,7 @@ export default defineConfig({
     // <ViewTransition>) is resolved by each engine's animation and view
     // transition implementation, so it runs on WebKit too.
     { name: 'webkit-motion', use: { ...devices['Desktop Safari'] }, testMatch: '**/motion.spec.ts' },
-    { name: 'webkit-composer', use: { ...devices['Desktop Safari'] }, testMatch: ['**/composer-typing.spec.ts', '**/phone-reload.spec.ts'] },
+    { name: 'webkit-composer', use: { ...devices['Desktop Safari'] }, testMatch: ['**/composer-typing.spec.ts', '**/phone-reload.spec.ts', '**/enhance-in-composer.spec.ts'] },
     // Grain and silk are canvas and WebGL drawing, which each engine does itself.
     { name: 'webkit-grain', use: { ...devices['Desktop Safari'] }, testMatch: ['**/grain.spec.ts', '**/silk.spec.ts', '**/tile-actions.spec.ts'] },
     // The template and list reviews' marks (box-decoration-break),

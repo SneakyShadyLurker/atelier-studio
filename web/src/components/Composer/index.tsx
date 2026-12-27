@@ -37,6 +37,7 @@ import { CollapsedBar } from './CollapsedBar';
 import { registerComposerYield } from './composerYield';
 import { protectPresses } from '../../lib/viewTransitionGuard';
 import { useComposerIdleYield } from './useComposerIdleYield';
+import { useRewriteGlide } from './useRewriteGlide';
 import { elementContainsPoint, useRootClickRescue } from './useRootClickRescue';
 import { IdeogramComposition } from '../Moss/IdeogramComposition';
 import { Composition } from '../Moss/Composition';
@@ -126,6 +127,8 @@ export interface ComposerProps {
   onSubmit: () => void;
   /** Enhance and generate: rewrite the prompt as it stands and generate from the rewrite. */
   onSubmitEnhanced?: () => void;
+  /** Enhance without generating: put the rewrite in the Composer. The store's `enhanceMode` picks between the two. */
+  onEnhanceInComposer?: () => void;
   onTellStory?: (() => void) | undefined;
   onStopDraining?: () => void;
   retryingPrepared?: boolean;
@@ -152,6 +155,7 @@ function Composer({
   onCountChange,
   onSubmit,
   onSubmitEnhanced = () => undefined,
+  onEnhanceInComposer = () => undefined,
   onTellStory,
   onStopDraining = () => undefined,
   retryingPrepared = false,
@@ -181,6 +185,7 @@ function Composer({
   // Unsent edits, per field (R24 idle yield): the reader typed in it since
   // the last submit, and it no longer holds what that submit sent.
   const typedRef = useRef({ image: false, motion: false });
+  const openedByEnhanceRef = useRef(false);
   const submittedRef = useRef<{ image: string | null; motion: string | null }>({ image: null, motion: null });
   // Fields the reader has put a caret in since they mounted. A fresh field
   // reports its selection at 0 whatever it holds, so only these are trusted.
@@ -199,6 +204,11 @@ function Composer({
   const rollQueue = useAtelierStore((state) => state.draft.rollQueue);
   const resolving = useAtelierStore((state) => state.resolving);
   const resolvingEnhance = useAtelierStore((state) => state.resolvingEnhance);
+  const enhancesInComposer = useAtelierStore((state) => state.enhanceMode === 'composer');
+  const enhancingDraft = useAtelierStore((state) => state.enhancingDraft);
+  const enhanceLanded = useAtelierStore((state) => state.enhanceLanded);
+  const canUndoEnhance = useAtelierStore((state) => state.draft.enhanced !== undefined);
+  const undoEnhance = useAtelierStore((state) => state.undoEnhance);
   const preparing = useAtelierStore((state) => state.preparing);
   const aiFillActive = useAtelierStore((state) => state.aiFillActive);
   const aiFillLabels = useAtelierStore((state) => state.aiFillLabels);
@@ -389,8 +399,10 @@ function Composer({
   useEffect(() => {
     if (composerFocused && visionRequired && warmModelId) warmTextModel(warmModelId, 'vision');
   }, [composerFocused, visionRequired, warmModelId]);
-  const generateDisabled = disabled || !hasSubmittableInput || hasUploadingRefs
-    || hasErrorRefs || refsUnsupported || !draftSubmittable || refsOverCap || selectedModelOffline || aiFillExceeded
+  // What a rewrite needs too: the rest is about sending the prompt to the image model.
+  const inputsBlocked = disabled || hasUploadingRefs || hasErrorRefs || refsUnsupported || !draftSubmittable
+    || refsOverCap || aiFillExceeded;
+  const generateDisabled = inputsBlocked || !hasSubmittableInput || selectedModelOffline
     || sourceUploading || missingI2VSource || missingMotion;
   const canSubmitNow = !generateDisabled;
   const totalToFire = rollQueue.length + (promptHasContent ? 1 : 0);
@@ -460,8 +472,10 @@ function Composer({
     if (!element) return;
     if (typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')) return;
     element.style.height = 'auto';
-    element.style.height = `${Math.min(element.scrollHeight, 180)}px`;
+    // The stylesheet's max-height limits it.
+    element.style.height = `${element.scrollHeight}px`;
   }, [prompt, composerExpanded, composerMinimized]);
+  useRewriteGlide(textRef);
 
   useComposerViewportInsets(wrapRef);
 
@@ -543,7 +557,11 @@ function Composer({
   // reader composing the next prompt, however long the pause. A scroll or a
   // press on the feed still yields, and so does text that only sits there
   // (a draft never typed in, or edited back to what was sent).
+  // A rewrite on its way into the Composer, or there and not yet sent, is
+  // there to be read, wherever the focus is.
   const composing = (): boolean => {
+    const { draft, enhancingDraft: rewriting } = useAtelierStore.getState();
+    if (rewriting || (draft.enhanced?.rewrite?.prompt === draft.prompt && draft.prompt !== submittedRef.current.image)) return true;
     const active = document.activeElement;
     if (!(active instanceof HTMLTextAreaElement) || active.value.trim().length === 0) return false;
     if (active === textRef.current) return typedRef.current.image && active.value !== submittedRef.current.image;
@@ -596,7 +614,11 @@ function Composer({
       return;
     }
     if (composerExpanded && !previousComposerExpanded.current) {
-      const target = parts.isI2VMode ? motionRef.current : textRef.current;
+      // Opened by Enhance on the bar: the rewrite is there to be read, and the
+      // keyboard would cover half of it.
+      const forEnhance = openedByEnhanceRef.current;
+      openedByEnhanceRef.current = false;
+      const target = forEnhance ? enhanceButtonRef.current : parts.isI2VMode ? motionRef.current : textRef.current;
       // The grid is still opening. Scrolling to its collapsed position
       // competes with the keyboard moving the visual viewport.
       runWhenReachable(() => {
@@ -643,17 +665,35 @@ function Composer({
     run();
   };
   const submit = () => { fire(onSubmit); };
-  // Enhance and generate, image mode only. A missing text model opens the
-  // note anchored to the pressed button (the dock's or the collapsed bar's).
-  // It rewrites the prompt in the Composer and nothing else, so it needs one:
-  // rolls waiting in the queue are Generate's to fire.
+  // Enhance, image mode only. A missing text model opens the note anchored to
+  // the pressed button (the dock's or the collapsed bar's). It rewrites the
+  // prompt in the Composer and nothing else, so it needs one: rolls waiting in
+  // the queue are Generate's to fire. Generating from the rewrite takes the
+  // Generate gate; putting it in the Composer needs no image model that is up.
   const enhanceAvailable = !isI2VMode && !requiredReference;
-  const canEnhanceNow = enhanceAvailable && promptHasContent && canSubmitNow && !retryingPrepared;
+  const canEnhanceNow = enhanceAvailable && promptHasContent
+    && (enhancesInComposer ? !inputsBlocked : canSubmitNow && !retryingPrepared);
   const enhanceFrom = (anchorRef: RefObject<HTMLButtonElement | null>) => {
     if (!enhanceAvailable || !promptHasContent) return;
-    fire(() => { gateTextAction('Enhance', anchorRef, onSubmitEnhanced); });
+    if (!enhancesInComposer) {
+      fire(() => { gateTextAction('Enhance', anchorRef, onSubmitEnhanced); });
+      return;
+    }
+    if (inputsBlocked || enhancingDraft) return;
+    gateTextAction('Enhance', anchorRef, () => {
+      // The bar shows one line of the prompt: open for the rewrite.
+      if (collapsed) {
+        openedByEnhanceRef.current = isPhone;
+        setComposerExpanded(true);
+        if (!isPhone) runWhenReachable(() => { enhanceButtonRef.current?.focus(); }, wrapRef.current);
+      }
+      onEnhanceInComposer();
+    });
   };
-  const enhanceWorking = resolvingEnhance > 0 && !canStop;
+  const enhanceWorking = enhancingDraft || (resolvingEnhance > 0 && !canStop);
+  // Undo stays with the button for as long as a rewrite has a prompt behind
+  // it, also after the setting is turned off again.
+  const enhanceUndo = enhancesInComposer || canUndoEnhance ? { available: canUndoEnhance, onUndo: undoEnhance } : undefined;
   const generateWorking = resolving - resolvingEnhance > 0 && !canStop;
 
   // R25: a press on Generate or Stop survives the frames in which a view
@@ -896,7 +936,8 @@ function Composer({
     // onDismiss — NOT a parallel wall-clock timer — so pause-on-hover/focus
     // (WCAG) defers teardown along with the Undo affordance and a restore
     // always gets live previews and valid serverIds.
-    const snapshot = { prompt, refImages, i2vSourceUploadId, i2vSourcePrompt, motionPrompt, extendsTileId, extendPrevPrompt };
+    const { enhanced } = useAtelierStore.getState().draft;
+    const snapshot = { prompt, enhanced, refImages, i2vSourceUploadId, i2vSourcePrompt, motionPrompt, extendsTileId, extendPrevPrompt };
     const releaseUndoHold = holdUploadsForUndo([
       ...refImages.flatMap((ref) => (ref.serverId ? [ref.serverId] : [])),
       ...(i2vSourceUploadId ? [i2vSourceUploadId] : []),
@@ -905,6 +946,7 @@ function Composer({
     supersedeSourceHandoffs();
     setDraft({
       prompt: '',
+      enhanced: undefined,
       refImages: [],
       i2vSourceUploadId: undefined,
       i2vSourcePrompt: undefined,
@@ -920,6 +962,7 @@ function Composer({
         supersedeSourceHandoffs();
         setDraft({
           prompt: snapshot.prompt,
+          enhanced: snapshot.enhanced,
           refImages: snapshot.refImages,
           i2vSourceUploadId: snapshot.i2vSourceUploadId,
           i2vSourcePrompt: snapshot.i2vSourcePrompt,
@@ -938,13 +981,14 @@ function Composer({
     });
   };
 
+  const enhancing = resolvingEnhance + (enhancingDraft ? 1 : 0);
   let statusMessage = '';
   let statusTone: 'danger' | 'info' = 'info';
   if (disabled) {
     statusMessage = 'Generation unavailable';
     statusTone = 'danger';
-  } else if (resolvingEnhance > 0) {
-    statusMessage = resolvingEnhance === 1 ? 'Enhancing prompt' : `Enhancing ${String(resolvingEnhance)} prompts`;
+  } else if (enhancing > 0) {
+    statusMessage = enhancing === 1 ? 'Enhancing prompt' : `Enhancing ${String(enhancing)} prompts`;
   } else if (selectedModelOffline) {
     statusMessage = `${selectedModel.name} is offline`;
     statusTone = 'danger';
@@ -1069,6 +1113,9 @@ function Composer({
           stopRef={barStopRef}
           enhance={enhanceAvailable && promptHasContent ? {
             working: enhanceWorking,
+            inComposer: enhancesInComposer,
+            // The phone's bar has no room for it: Undo is in the open Composer.
+            undo: isPhone ? undefined : enhanceUndo,
             needsTextModel: textModelGate.availability === 'none',
             iconOnly: isPhone,
             onEnhance: () => { enhanceFrom(barEnhanceRef); },
@@ -1249,6 +1296,8 @@ function Composer({
             ref={textRef}
             aria-label="Prompt"
             className={styles.textarea}
+            data-enhancing={enhancingDraft ? '' : undefined}
+            data-rewrite={canUndoEnhance ? '' : undefined}
             value={prompt}
             placeholder="Describe an image…"
             disabled={disabled}
@@ -1308,16 +1357,18 @@ function Composer({
         ) : null}
         <div className={styles.footer}>
           <div className={styles.controls} data-zone="controls">
+            {/* Closed while a rewrite runs: its landing remounts both editors,
+                and a layout being edited there would be gone. */}
             {selectedModel.ideogramLayout && (
               <IdeogramComposition key={JSON.stringify([modelId, ratio, prompt, refImages.map((ref) => ref.serverId)])}
                 modelId={modelId} ratio={ratio} prompt={prompt}
                 references={refImages.flatMap((ref) => ref.serverId ? [ref.serverId] : [])}
-                chip={styles.chip} caretClassName={styles.chipCaret} disabled={disabled || refsUnsupported || refsOverCap || hasUploadingRefs || hasErrorRefs} />
+                chip={styles.chip} caretClassName={styles.chipCaret} disabled={disabled || enhancingDraft || refsUnsupported || refsOverCap || hasUploadingRefs || hasErrorRefs} />
             )}
             {selectedModel.mossLayout === true && !selectedModel.requiresReferenceImages && (
               <Composition key={JSON.stringify([modelId, ratio, prompt, selectedModel.mossLayout])}
                 modelId={modelId} ratio={ratio} prompt={prompt}
-                chip={styles.chip} caretClassName={styles.chipCaret} disabled={disabled} />
+                chip={styles.chip} caretClassName={styles.chipCaret} disabled={disabled || enhancingDraft} />
             )}
             {promptPickerAvailable(promptsEnabled, selectedModel) && (
               <>
@@ -1472,7 +1523,10 @@ function Composer({
             {enhanceAvailable ? (
               <EnhanceControl
                 working={enhanceWorking}
+                landed={enhanceLanded}
                 disabled={!canEnhanceNow}
+                inComposer={enhancesInComposer}
+                undo={enhanceUndo}
                 needsTextModel={textModelGate.availability === 'none'}
                 // Stop takes the room of its label on a phone.
                 iconOnly={isPhone && canStop}

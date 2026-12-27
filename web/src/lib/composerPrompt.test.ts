@@ -42,6 +42,39 @@ test('composer prompt restores the latest exact edit, including an Undo, and for
   expect(useAtelierStore.getState().draft.prompt).toBe('');
 });
 
+test('a reload keeps the prompts behind an Enhance rewrite, as text alone, for the same account', () => {
+  const originalsKey = 'atelier.composerOriginals.v1';
+  const { landEnhance, undoEnhance } = useAtelierStore.getState();
+  openSession(alice);
+  setDraft({ prompt: 'a {{var::era}} fox', provenance: { templateId: 't', rollSeed: 1, pins: {} } });
+  landEnhance({ prompt: 'REWRITE' });
+  expect(JSON.parse(sessionStorage.getItem(originalsKey) ?? 'null')).toEqual({
+    cacheScope: alice, originals: ['a {{var::era}} fox'], rewrite: 'REWRITE',
+  });
+  // A reload: the store starts empty and the saved text comes back.
+  const reload = (scope: string) => {
+    stop?.();
+    resetSessionScopeForTests();
+    setDraft({ prompt: '', enhanced: undefined });
+    bindSessionScope(scope);
+    stop = installComposerPromptPersistence();
+  };
+  reload(alice);
+  expect(useAtelierStore.getState().draft).toMatchObject({ prompt: 'REWRITE', enhanced: { rewrite: { prompt: 'REWRITE' } } });
+  undoEnhance();
+  expect(useAtelierStore.getState().draft.prompt).toBe('a {{var::era}} fox');
+  expect(sessionStorage.getItem(originalsKey)).toBeNull();
+
+  landEnhance({ prompt: 'REWRITE' });
+  sessionStorage.setItem(originalsKey, JSON.stringify({ cacheScope: alice, originals: [7] }));
+  reload(alice);
+  expect(useAtelierStore.getState().draft.enhanced).toBeUndefined();
+  landEnhance({ prompt: 'AGAIN' });
+  reload(bob);
+  expect(useAtelierStore.getState().draft.enhanced).toBeUndefined();
+  expect(sessionStorage.getItem(originalsKey)).toBeNull();
+});
+
 test('composer prompt ignores an unbound or locked session and drops another account’s text', () => {
   stop = installComposerPromptPersistence();
   setDraft({ prompt: 'unbound' });

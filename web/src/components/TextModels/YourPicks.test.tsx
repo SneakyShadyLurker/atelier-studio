@@ -69,10 +69,24 @@ afterEach(() => {
   cleanup();
   mock.restore();
   window.localStorage.clear();
-  useAtelierStore.setState({ toasts: [] });
+  useAtelierStore.setState({ toasts: [], enhanceMode: 'generate' });
 });
 
 describe('YourPicks', () => {
+  test('Enhance without generating is off by default, follows Enhance in the Composer group and takes effect at once', async () => {
+    renderPanel();
+    const group = await screen.findByRole('group', { name: 'Composer' });
+    const toggle = within(group).getByRole('switch', { name: 'Enhance without generating' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    const labels = [...group.querySelectorAll('p')].map((node) => node.textContent);
+    expect(labels.indexOf('Enhance without generating')).toBeGreaterThan(labels.indexOf('Enhance'));
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(useAtelierStore.getState().enhanceMode).toBe('composer');
+    fireEvent.click(toggle);
+    expect(useAtelierStore.getState().enhanceMode).toBe('generate');
+  });
+
   for (const admin of [true, false]) {
     test(`zero models: the ${admin ? 'admin' : 'non-admin'} empty state replaces the rows and clears on query refresh`, async () => {
       const { client } = renderPanel(NO_MODELS, 200, admin);
@@ -437,7 +451,11 @@ describe('YourPicks groups', () => {
         .map((chip) => chip.getAttribute('aria-label')?.replace(/^Text model for (.+), currently .*$/, '$1'));
       expect(labels).toEqual((TEXT_TASK_GROUPS[index]?.tasks ?? []).map((task) => TEXT_TASK_LABELS[task]));
     });
-    const labels = TEXT_USER_TASKS.map((task) => TEXT_TASK_LABELS[task]).sort();
+    // Enhance's own switch is the one row with a line of its own.
+    const labels = [
+      ...TEXT_USER_TASKS.map((task) => TEXT_TASK_LABELS[task]),
+      'Enhance without generating', 'The rewrite replaces your prompt in the Composer. Undo brings it back.',
+    ].sort();
     expect([...screen.getByRole('region', { name: 'Your picks' }).querySelectorAll('p')].map((line) => line.textContent).filter((line) => line !== 'Default').sort()).toEqual(labels);
   });
 

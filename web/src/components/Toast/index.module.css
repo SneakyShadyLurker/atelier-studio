@@ -79,7 +79,9 @@
   .stack:not([data-toast-host='contained']) {
     position-anchor: --atelier-composer;
     top: auto;
-    bottom: calc(anchor(top, 8px) + 16px);
+    /* A tall Composer over the keyboard leaves no room above it: the stack
+       then stays on the screen and lies on the Composer's top edge. */
+    bottom: min(calc(anchor(top, 8px) + 16px), calc(100% - 60px - env(safe-area-inset-top)));
     left: anchor(left, var(--content-inset-left, 0px));
     right: anchor(right, 0px);
     max-width: none;

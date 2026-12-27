@@ -70,6 +70,7 @@ import { useSidebarFocusChoreography } from './hooks/useSidebarFocusChoreography
 import { useFocusTrap } from './hooks/useFocusTrap';
 import { useSidebarCollapsed } from './hooks/useSidebarCollapsed';
 import { useTheme } from './hooks/useTheme';
+import { useEnhanceInComposer } from './hooks/useEnhanceInComposer';
 import { useUrlState } from './store/urlState';
 import { historyKeys } from './api/history';
 import { collectionKeys } from './api/collections';
@@ -477,6 +478,9 @@ function AppContent() {
     generateFn(request).catch(() => { /* handled in onError */ });
   }, [generateFn]);
 
+  // Entitled user whose /api/prompts hasn't resolved yet: data undefined while
+  // not gated. Lets a press block raw {{var::}} instead of leaking the token.
+  const libraryPending = !promptLibrary.gated && promptLibrary.data === undefined;
   const { submitDraft, submitEnhanced, submitPrepared, stopDraining, retryingPrepared } = useRollQueueSubmit({
     effectiveModel,
     effectiveRatio,
@@ -486,9 +490,13 @@ function AppContent() {
     addToast,
     setComposerExpanded,
     library: promptLibrary.data,
-    // Entitled user whose /api/prompts hasn't resolved yet: data undefined while
-    // not gated. Lets the hook block raw {{var::}} instead of leaking the token.
-    libraryPending: !promptLibrary.gated && promptLibrary.data === undefined,
+    libraryPending,
+  });
+  const enhanceInComposer = useEnhanceInComposer({
+    effectiveModel,
+    effectiveRatio,
+    library: promptLibrary.data,
+    libraryPending,
   });
 
   const history = useMemo(() => ({ items: batches, nextCursor: historyQuery.hasNextPage ? 'more' : null }), [batches, historyQuery.hasNextPage]);
@@ -978,6 +986,7 @@ function AppContent() {
                 onCountChange={onCountChange}
                 onSubmit={submitDraft}
                 onSubmitEnhanced={submitEnhanced}
+                onEnhanceInComposer={enhanceInComposer}
                 onTellStory={handleComposerTellStory}
                 onStopDraining={stopDraining}
                 retryingPrepared={retryingPrepared}

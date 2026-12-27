@@ -836,6 +836,99 @@ describe('Composer enhance', () => {
   });
 });
 
+describe('Composer enhance in the Composer (Settings)', () => {
+  const ENHANCE = 'Enhance prompt';
+  const UNDO = 'Undo Enhance';
+  const setup = (overrides: Partial<Parameters<typeof Composer>[0]> = {}) => {
+    const spies = { onEnhanceInComposer: mock(), onSubmitEnhanced: mock(), onSubmit: mock() };
+    useAtelierStore.setState({ enhanceMode: 'composer' });
+    return { ...spies, ...renderComposer({ prompt: 'a cat', ...spies, ...overrides }) };
+  };
+  afterEach(() => {
+    cleanup();
+    useAtelierStore.setState({ enhanceMode: 'generate', enhancingDraft: false, composerMinimized: false, byokOpen: false });
+    useAtelierStore.getState().setDraft({ prompt: '', enhanced: undefined });
+  });
+
+  test('the button and its shortcut rewrite and never submit', () => {
+    const { onEnhanceInComposer, onSubmitEnhanced, onSubmit } = setup();
+    fireEvent.click(screen.getByRole('button', { name: ENHANCE }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Prompt' }), { key: 'Enter', metaKey: true, shiftKey: true });
+    expect(onEnhanceInComposer).toHaveBeenCalledTimes(2);
+    expect(onSubmitEnhanced).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test('while a rewrite runs: busy, a further press waits, Generate and the field stay usable', () => {
+    const { onEnhanceInComposer, onSubmit } = setup();
+    act(() => { useAtelierStore.setState({ enhancingDraft: true }); });
+    const enhance = screen.getByRole('button', { name: ENHANCE });
+    expect(enhance.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(enhance);
+    expect(onEnhanceInComposer).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Enhancing prompt').length).toBeGreaterThan(0);
+    const generate = screen.getByRole('button', { name: 'Generate' });
+    expect(generate.hasAttribute('data-working')).toBe(false);
+    fireEvent.click(generate);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('textbox', { name: 'Prompt' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  test('the composition editors stay closed while a rewrite runs, so its landing cannot throw their edits away', () => {
+    const layoutModel: Model = { ...cloudModel, id: 'layout', ideogramLayout: true };
+    setup({ models: [layoutModel], modelById: new Map([[layoutModel.id, layoutModel]]), modelId: layoutModel.id });
+    const chip = screen.getByRole('button', { name: /^Ideogram/ });
+    expect(chip.hasAttribute('disabled')).toBe(false);
+    act(() => { useAtelierStore.setState({ enhancingDraft: true }); });
+    expect(chip.hasAttribute('disabled')).toBe(true);
+  });
+
+  test('a rewrite needs no image model that is up and no image key', () => {
+    const offline = setup({ models: [offlineReprobeModel], modelById: new Map([[offlineReprobeModel.id, offlineReprobeModel]]), modelId: offlineReprobeModel.id });
+    expect(screen.getByRole('button', { name: 'Generate' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: ENHANCE }));
+    expect(offline.onEnhanceInComposer).toHaveBeenCalledTimes(1);
+    cleanup();
+    const keyed = setup({ modelId: 'gemini-3-pro-image-preview' });
+    fireEvent.click(screen.getByRole('button', { name: ENHANCE }));
+    expect(keyed.onEnhanceInComposer).toHaveBeenCalledTimes(1);
+    expect(useAtelierStore.getState().byokOpen).toBe(false);
+  });
+
+  test('Undo lights up with a rewrite and stays after the setting is turned off', () => {
+    setup();
+    expect(screen.getByRole('button', { name: UNDO }).getAttribute('aria-disabled')).toBe('true');
+    act(() => {
+      useAtelierStore.getState().setDraft({ prompt: 'a cat' });
+      useAtelierStore.getState().landEnhance({ prompt: 'REWRITE' });
+      useAtelierStore.setState({ enhanceMode: 'generate' });
+    });
+    expect(screen.getByRole('button', { name: 'Enhance and generate' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: UNDO }));
+    expect(useAtelierStore.getState().draft.prompt).toBe('a cat');
+    expect(screen.queryByRole('button', { name: UNDO })).toBeNull();
+  });
+
+  test('Clear ends the rewrite’s history, and its own Undo brings both back', () => {
+    useAtelierStore.getState().setDraft({ prompt: 'a cat' });
+    useAtelierStore.getState().landEnhance({ prompt: 'REWRITE' });
+    setup({ prompt: 'REWRITE' });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear prompt and reference images' }));
+    expect(useAtelierStore.getState().draft).toMatchObject({ prompt: '', enhanced: undefined });
+    act(() => { useAtelierStore.getState().toasts.at(-1)?.action?.onClick(); });
+    act(() => { useAtelierStore.getState().undoEnhance(); });
+    expect(useAtelierStore.getState().draft.prompt).toBe('a cat');
+  });
+
+  test('from the collapsed bar it opens the Composer, where the rewrite can be read', () => {
+    useAtelierStore.setState({ composerMinimized: true });
+    const { onEnhanceInComposer } = setup();
+    fireEvent.click(screen.getByRole('button', { name: ENHANCE }));
+    expect(onEnhanceInComposer).toHaveBeenCalledTimes(1);
+    expect(useAtelierStore.getState().composerMinimized).toBe(false);
+  });
+});
+
 describe('Composer action-bar stability', () => {
   test('Generate lives in the dock zone, never the controls zone', () => {
     renderComposer();

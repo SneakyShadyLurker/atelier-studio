@@ -74,10 +74,10 @@ Click **Settings** near the bottom of the left sidebar. Personal settings live i
 | Section | What it controls |
 |---|---|
 | Image models | Your Google API key for Gemini, per-model step counts and render sizes for local models, Reset per model, and MOSS fast mode (caps MOSS renders at 16 steps without erasing saved counts) |
-| Text models | Which text model and reasoning effort each feature uses for you |
+| Text models | Which text model and reasoning effort each feature uses for you, and whether Enhance generates or puts its rewrite in the composer |
 | Appearance | System (follows your OS), Light, or Dark theme |
 
-The sun/moon button at the bottom of the sidebar toggles quickly between Light and Dark; use Settings → Appearance to return to System. Step counts, sizes, and MOSS fast mode belong to your account and apply when a batch starts (including batches already queued). Theme applies only to the current browser. Text-model admins also see Text models for everyone below these sections; see the [Admin guide](admin-guide.md).
+The sun/moon button at the bottom of the sidebar toggles quickly between Light and Dark; use Settings → Appearance to return to System. Step counts, sizes, and MOSS fast mode belong to your account and apply when a batch starts (including batches already queued). Theme and Enhance without generating apply only to the current browser. Text-model admins also see Text models for everyone below these sections; see the [Admin guide](admin-guide.md).
 
 ## Prompt Library and text assistance
 
@@ -105,7 +105,17 @@ Both draft dialogs include Model and Reasoning selectors synced with your Templa
 
 ### Enhance, AI fill, and Brainstorm
 
-**Enhance** (beside Generate, or Shift+Cmd+Enter / Shift+Ctrl+Enter) rolls any template tokens in the composer, rewrites the prompt for the selected image model, and starts one batch immediately. Your composer text stays intact and queued rolls wait for Generate. For GPT Image, Gemini, and MiniMax H3 Image, the rewritten text becomes the batch's prompt (use Copy prompt to keep it). For Ideogram 4.6, the batch keeps your original prompt and saves the rewritten caption under Review Ideogram images → Prompt and generation details.
+**Enhance** (beside Generate, or Shift+Cmd+Enter / Shift+Ctrl+Enter) rolls any template tokens in the composer, rewrites the prompt for the selected image model, and starts one batch immediately. Your composer text stays intact and queued rolls wait for Generate. To see the rewrite before anything is generated, turn on [Enhance without generating](#enhance-without-generating). For GPT Image, Gemini, and MiniMax H3 Image, the rewritten text becomes the batch's prompt (use Copy prompt to keep it). For Ideogram 4.6, the batch keeps your original prompt and saves the rewritten caption under Review Ideogram images → Prompt and generation details.
+
+#### Enhance without generating
+
+Turn on **Enhance without generating** in Settings → Text models, under Enhance. Enhance (and its shortcut) then replaces the text in the composer with the rewrite and starts nothing; press Generate when you are happy with it.
+
+- The undo arrow at the button's side brings your own prompt back, template tokens included. It is dimmed until there is something to undo, and it still works after you generate or reload the page.
+- Pressing Enhance again on a rewrite you have not edited rolls and rewrites your own prompt once more. If you edited the rewrite, Enhance starts from your edited text, and Undo steps back through both.
+- Your text stays until the whole rewrite has arrived. Editing it, or changing the model, ratio or references meanwhile, stops the rewrite.
+- For Ideogram 4.6 the rewrite is its structured caption, so that is what the composer shows.
+- Clear, a template's Use prompt, or typing into the emptied field starts a new prompt and ends Undo.
 
 `{{ai-fill: instruction}}` blanks ask a text model to fill in a specific span at generate time. **Brainstorm** streams character concepts into the roll queue, and adds a "Front and back in one diptych" checkbox when MOSS Base (or another text-to-image MOSS model) or Ideogram 4.6 is selected. Reference-only MOSS models (MOSS Edit, Depth, Color) do not show that option.
 

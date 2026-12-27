@@ -1,5 +1,4 @@
-/* Enhance and generate: the quiet fill of buttons.secondary with gathering
-   grain, so it never competes with the lit Generate beside it. The doubled
+/* Enhance: the quiet fill of buttons.secondary with gathering grain, so it never competes with the lit Generate beside it. The doubled
    class outranks the shared one without relying on source order. Height and
    font size match Composer .go so the two sit on one baseline; the width is
    the label's, and the spinner takes the grain's footprint, so nothing moves
@@ -53,7 +52,70 @@
   white-space: nowrap;
 }
 
+/* Enhance with its Undo: one shape in two halves. The seam is the ground
+   showing through, so neither half needs a line, and each lights up alone. */
+.pair {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.pair .enhance.enhance {
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+
+.undo.undo {
+  flex: 0 0 auto;
+  padding: 0 11px 0 9px;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: 4px 12px 12px 4px;
+}
+
+.undo.undo svg {
+  transition: opacity var(--dur-hover) var(--ease-out);
+}
+
+/* A half that cannot act keeps its fill, so the shape stays whole; only what
+   is on it steps back. */
+.pair .enhance.enhance[aria-disabled='true'],
+.undo.undo[aria-disabled='true'] {
+  opacity: 1;
+}
+
+.pair .enhance.enhance[aria-disabled='true'] > *,
+.undo.undo[aria-disabled='true'] > * {
+  opacity: 0.4;
+}
+
+.undo.undo[aria-disabled='true'] {
+  cursor: default;
+}
+
+/* The narrowest phones, while Stop is there too (the icon-only state): four
+   buttons do not fit one row, and Undo comes back when Stop leaves. */
+@media (width < 360px) {
+  .pair:has(> [data-icon-only]) > .undo.undo {
+    display: none;
+  }
+
+  .pair > .enhance.enhance[data-icon-only] {
+    border-radius: 12px;
+  }
+}
+
 @media (hover: hover) {
+  .undo.undo:hover:not([aria-disabled='true']) {
+    background: color-mix(in oklab, var(--ink) 12%, transparent);
+  }
+
+  .undo.undo[aria-disabled='true']:hover {
+    background: color-mix(in oklab, var(--ink) 7%, transparent);
+  }
+
   .enhance.enhance:hover:not([aria-disabled='true']) {
     background: color-mix(in oklab, var(--ink) 12%, transparent);
   }
@@ -64,11 +126,13 @@
   }
 }
 
-.enhance.enhance:active:not([aria-disabled='true']) {
+.enhance.enhance:active:not([aria-disabled='true']),
+.undo.undo:active:not([aria-disabled='true']) {
   transform: scale(var(--m-press));
 }
 
-.enhance.enhance:focus-visible {
+.enhance.enhance:focus-visible,
+.undo.undo:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -95,17 +159,20 @@
     min-height: 44px;
   }
 
-  .enhance.enhance[data-icon-only] {
+  .enhance.enhance[data-icon-only],
+  .undo.undo {
     min-width: 44px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .enhance.enhance {
+  .enhance.enhance,
+  .undo.undo {
     transition-duration: var(--dur-reduced);
   }
 
-  .enhance.enhance:active:not([aria-disabled='true']) {
+  .enhance.enhance:active:not([aria-disabled='true']),
+  .undo.undo:active:not([aria-disabled='true']) {
     transform: none;
   }
 }

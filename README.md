@@ -89,7 +89,7 @@ Use GPT Image through a CLIProxyAPI-compatible upstream, Google Gemini with each
 
 Build reusable templates with weighted variable lists and tag dimensions that keep random rolls consistent. `{{ai-fill: …}}` blanks let a text model fill specific parts of a prompt at generate time without changing your surrounding text, and Brainstorm streams character concepts into the roll queue.
 
-Enhance rewrites your prompt for the selected image model and generates right away. Short prompts for MiniMax H3 Image and MOSS expand automatically, and Ideogram 4.6 converts prose into its structured caption format. Text features use any model an admin connects under Settings → Providers (local Ollama or LM Studio, OpenAI, Anthropic, OpenRouter, or compatible servers). Every user can pick their own model per feature under Settings → Text models, except Caption writer (admin-only) and any image model whose prompt writer an admin has locked.
+Enhance rewrites your prompt for the selected image model and generates right away, or puts the rewrite in the composer for you to edit first, with Undo (Settings → Text models). Short prompts for MiniMax H3 Image and MOSS expand automatically, and Ideogram 4.6 converts prose into its structured caption format. Text features use any model an admin connects under Settings → Providers (local Ollama or LM Studio, OpenAI, Anthropic, OpenRouter, or compatible servers). Every user can pick their own model per feature under Settings → Text models, except Caption writer (admin-only) and any image model whose prompt writer an admin has locked.
 
 ### Local models configured as data
 

@@ -1,12 +1,50 @@
-import { RETRY_AFTER_FIELD, type ApiErrorCode, type GenerateRequest } from '@atelier/shared';
+import { MAX_PROMPT_CHARS, RETRY_AFTER_FIELD, type ApiErrorCode, type GenerateRequest } from '@atelier/shared';
+import { aiFillMeasuredLength, hasAiFillTokens } from '@atelier/shared/ai-fill';
 import type { QueuedRoll, RollSubmission } from '../../store/atelier';
 import { ApiError } from '../../api/client';
 import { clampRetryAfterMs } from '../../api/queueFullRetry';
 import { apiErrorCode } from '../errorCopy';
 import { isRecord } from '../guards';
 import { nextSeed } from '../seed';
-import type { FireItem } from './types';
+import { resolveComposerPrompt, type ComposerLibrary } from '../resolveComposerPrompt';
+import type { FireItem, PrepareContext } from './types';
 import { isAbortError } from '../abort';
+
+/**
+ * The Composer prompt with its template grammar ({{var::}}, {{random::}},
+ * {{roll::}}, …) rolled fresh for one press, so the model receives finished
+ * text. A prompt that cannot be sent says why in a toast and gives null, so a
+ * press is never a silent no-op behind an enabled button.
+ */
+export function resolvePressPrompt(
+  prompt: string,
+  library: ComposerLibrary | undefined,
+  libraryPending: boolean,
+  addToast: PrepareContext['addToast'],
+): string | null {
+  if (libraryPending && (prompt.includes('{{var::') || hasAiFillTokens(prompt))) {
+    addToast('Prompt Library still loading — try again in a moment.', 'soft');
+    return null;
+  }
+  const resolved = resolveComposerPrompt(prompt, library, nextSeed());
+  if (resolved.warnings.length > 0) {
+    addToast(resolved.warnings[0] ?? 'Some prompt tokens could not be resolved', 'soft');
+  }
+  const text = resolved.text.trim();
+  // Static skeleton only (aiFillMeasuredLength); the FINAL filled text is
+  // re-checked post-fill and server-side.
+  const measuredLength = aiFillMeasuredLength(text);
+  if (measuredLength > MAX_PROMPT_CHARS) {
+    addToast(`Prompt is too long after expanding tokens — ${measuredLength} / ${MAX_PROMPT_CHARS} chars.`, 'error');
+    return null;
+  }
+  if (text.length === 0) {
+    // Non-empty raw prompt that resolved to nothing (comment / noop only).
+    addToast('Prompt resolved to empty — nothing to generate.', 'soft');
+    return null;
+  }
+  return text;
+}
 
 /** Reuse the press key and settings when a composer item becomes a durable roll. */
 export function composerRoll(item: FireItem): QueuedRoll {

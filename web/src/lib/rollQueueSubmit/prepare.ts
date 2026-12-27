@@ -269,7 +269,7 @@ export async function formatItem(pressCtx: PrepareContext, item: FireItem, sourc
   return item;
 }
 
-const ENHANCE_FAILED = "Couldn't enhance the prompt. Nothing was generated.";
+export const ENHANCE_FAILED = "Couldn't enhance the prompt. Nothing was generated.";
 
 // An Enhance press: rewrite the resolved (post-ai-fill) text and fire the
 // rewrite. Never falls back to the raw text: the user asked for a rewrite,
@@ -301,6 +301,7 @@ async function enhanceItem(
       const ideogram = preview.plan ? { ...settings, mode: preview.mode, plan: preview.plan } : { ...settings, caption: preview.conditioning };
       const rewritten = { ...item, submission: { ...item.submission, wantsEnhance: false, request: { ...request, ideogram } } };
       ctx.onFilled?.(rewritten);
+      ctx.onRewritten?.(preview.conditioning);
       return rewritten;
     }
     enhanced = await formatPromptForModel(
@@ -333,6 +334,7 @@ async function enhanceItem(
   // Saved at once, like a paid fill: a Stop or reload while other items of the
   // pass are still preparing must not send this roll through a second rewrite.
   ctx.onFilled?.(rewritten);
+  ctx.onRewritten?.(enhanced);
   return rewritten;
 }
 

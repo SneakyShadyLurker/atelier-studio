@@ -743,6 +743,14 @@
   animation: aiFillReveal var(--dur-reveal) var(--ease-out);
 }
 
+/* Keeps the corner under .copyButton clear: only the lines beside it wrap early. */
+.preview[data-state='resolved']::before {
+  content: '';
+  float: right;
+  width: 26px;
+  height: 18px;
+}
+
 @keyframes aiFillReveal {
   from { filter: blur(calc(var(--m-blur) / 2)); opacity: 0.45; }
   to { filter: blur(0); opacity: 1; }
@@ -1166,6 +1174,12 @@
 }
 
 @media (hover: none), (any-pointer: coarse) {
+  /* The copy button is 44px here. */
+  .preview[data-state='resolved']::before {
+    width: 48px;
+    height: 40px;
+  }
+
   /* The touch gate, not viewport width, sets the floors: iPad (>767px) keeps
      the desktop popover but is still touch, and with a keyboard it reports
      hover:hover, which the any-pointer half of the gate still catches. 16px

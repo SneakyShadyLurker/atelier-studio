@@ -49,6 +49,8 @@ import { buildLibraryRows, type LibraryRow } from './rows';
 const SIDEBAR_ROW_HEIGHT = 73;
 const SIDEBAR_FALLBACK_ROWS = 10;
 
+const countOf = (count: number, word: string) => `${String(count)} ${word}${count === 1 ? '' : 's'}`;
+
 interface SidebarProps {
   id?: string;
   dataOpen?: boolean;
@@ -1086,7 +1088,7 @@ function Sidebar({
 
       <footer className={styles.footer} data-zone="foot">
         <span className={styles.dot} />
-        <Meta className={styles.footerLabel} items={[`${String(models.length)} models`, `${String(backends)} backends`]} />
+        <Meta className={styles.footerLabel} items={[countOf(models.length, 'model'), countOf(backends, 'backend')]} />
         {onToggleTheme && (
           <button
             className={`${buttons.iconAction} ${styles.footerBtn}`}

@@ -130,7 +130,7 @@ Open Settings → Text models to pick a model and reasoning effort for each feat
 - Offline models cannot be picked. If a model you chose goes offline, Atelier falls back to the shared setup until it returns.
 - If an admin assigned a prompt writer for an image model, a note at the top of Text models states whether it always overrides your pick or applies only when you have no pick of your own.
 
-<img src="assets/your-picks.webp" alt="Text models in Settings: a note naming image models with their own prompt writer, then the features by area, one with its own model and the rest showing the inherited model after a ↳" width="900">
+<img src="assets/your-picks.webp" alt="Text models in Settings: a note naming image models with their own prompt writer, then the features by area including the Enhance without generating switch under Composer, one feature with its own model and the rest showing the inherited model after a ↳" width="900">
 
 ### Automatic prompt expansion and local scene tools
 

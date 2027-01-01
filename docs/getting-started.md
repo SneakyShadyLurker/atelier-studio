@@ -2,16 +2,22 @@
 
 This guide gets Atelier running on your own computer in a few minutes. The first test needs no API key, model download, or GPU: it uses Mock Fast, a built-in test provider that returns small coloured PNGs. Once that works, [connect a real model](#connect-a-real-model).
 
-For a shared or internet-facing server, follow [Deployment](deployment.md) instead. The local launcher below signs every request in as `alice` on loopback (`127.0.0.1`) and is only for personal local use.
+For a shared or internet-facing server, follow [Deployment](deployment.md) instead. The local launcher below signs every request in as `alice` on your own computer only (`127.0.0.1`), so it is only for personal local use.
 
 ## 1. Install the prerequisites
 
-- [Bun 1.5.0](https://bun.sh/docs/installation#installing-older-versions) (pinned in `package.json` and Docker builds).
-- [Git](https://git-scm.com/downloads), or download the repository as a ZIP from GitHub and extract it.
-- A POSIX shell: Terminal on macOS or Linux, or WSL on Windows. On WSL, keep the project and its data folder inside the Linux filesystem (not `/mnt/c`).
-- Optional: `heif-convert` (from `libheif`) on your PATH if you want to upload HEIC reference photos locally (Docker builds bundle it; AVIF, GIF, and TIFF work without extra packages).
+- **Operating system:** macOS or Linux. **On Windows, use WSL** and keep the project and its data folder inside the Linux filesystem (not `/mnt/c`).
+- **[Bun 1.5.0](https://bun.sh/docs/installation#installing-older-versions)** (pinned in `package.json` and Docker builds). On Linux and WSL, Bun's installer needs `curl` and `unzip`, and cloning needs `git` (on Ubuntu or Debian, run `sudo apt install curl git unzip`; skip `git` if you download a ZIP). Then install the exact version (this replaces an existing Bun installed the same way):
 
-Check that Bun is available:
+  ```sh
+  curl -fsSL https://bun.com/install | bash -s "bun-v1.5.0"
+  ```
+
+- **[Git](https://git-scm.com/downloads)**, or download the repository as a ZIP from GitHub and extract it.
+- **Optional (HEIC uploads):** `heif-convert` (from `libheif`) on your PATH if you want to upload HEIC reference photos locally (Docker builds bundle it; AVIF, GIF, and TIFF work without extra packages).
+- **Optional (local video):** `ffmpeg` on your PATH for video thumbnails, Extend, Tell Story, and joining clips outside Docker (Docker builds include it). Install with `brew install ffmpeg` on macOS or `sudo apt install ffmpeg` on Ubuntu or Debian.
+
+Open a new terminal, then check that `bun --version` prints `1.5.0`:
 
 ```sh
 bun --version
@@ -43,7 +49,7 @@ On first run, `bun run dev` automatically:
 
 Wait until the terminal prints `Atelier is ready for local use`, then keep that terminal open.
 
-If you prefer separate terminals, run `bun run dev:api`, `bun run dev:proxy`, and `bun run dev:web` from the project root (`bun run dev:api` creates the starter `api/.env` and `data/` folder on first run if missing, binds the API to `127.0.0.1`, and shares the data-directory lock and API port check with `bun run dev`; `dev:proxy` and `dev:web` bind ports `8787` and `5173` separately). To sign in locally under a different username, pass `ATELIER_DEV_USER=yourname` to `bun run dev` (or to both `bun run dev:api` and `bun run dev:proxy` when running separate terminals).
+If you prefer separate terminals, run `bun run dev:api`, `bun run dev:proxy`, and `bun run dev:web` from the project root. `bun run dev:api` creates the starter `api/.env` and `data/` folder on first run if missing, binds the API to `127.0.0.1`, and shares the data-directory lock and API port check with `bun run dev`. `dev:proxy` and `dev:web` bind ports `8787` and `5173` separately. To sign in locally under a different username, pass `ATELIER_DEV_USER=yourname` to `bun run dev` (or to both `bun run dev:api` and `bun run dev:proxy` when running separate terminals).
 
 ## 4. Generate a test image
 
@@ -51,11 +57,13 @@ Open [http://localhost:5173](http://localhost:5173) in your browser:
 
 1. Check the model chip in the composer at the bottom. With no real provider configured yet, it already shows `Mock` (otherwise open it and select Mock Fast). Hover the chip to see the full model name.
 2. Type a short prompt, such as `A blue ceramic cup on a wooden table`.
-3. Click the count chip (`×2`), pick `×1`, and press **Generate**.
+3. Click the count chip (`×2`), pick **1 image** (the chip then shows `×1`), and press **Generate**.
 4. Click the finished tile to open it in the lightbox and download the PNG.
 5. Refresh the page and confirm the batch is still in your history, with Mock Fast and `×1` still selected.
 
 Mock Fast returns a 32 × 32 solid-colour PNG regardless of the prompt. That checks the web app, API, local sign-in proxy, encrypted storage, and download path.
+
+You can also try random prompt slots right away, before connecting any model. Paste `a {{random::red::gold::striped}} kite over {{random::a beach::a mountain lake::a rooftop}}` into the prompt box and press **Generate** a few times. Each press rolls the choices again and shows the chosen words above the tile in the feed.
 
 Text actions such as Enhance and Brainstorm need a text model before they work. With no text models connected yet, clicking one opens a short notice (`Enhance needs a text model.`) with a **Set up text models** button because `alice` is a text-model admin. Adding `{{ai-fill: …}}` to a prompt also notes `AI fills need a text model` in the composer until you [connect a text model](connect-a-text-model.md).
 
@@ -80,7 +88,7 @@ Atelier is the interface and server, not a hosted model service. Cloud providers
 
 ### Google Gemini (BYOK)
 
-1. If `BYOK_ENCRYPTION_KEY` is not already set in `api/.env`, generate it once and add it (if you already set one for a cloud text provider, reuse that same key; replacing an existing key makes stored keys unreadable and prevents boot):
+1. If `BYOK_ENCRYPTION_KEY` is not already set in `api/.env`, generate it once and add it. If you already set one for a cloud text provider, reuse that same key; replacing an existing key makes stored keys unreadable and prevents boot:
 
    ```sh
    openssl rand -hex 32
@@ -127,7 +135,7 @@ COMFYUI_ATELIER_CA="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
 LOCAL_MODELS_USERS=alice
 ```
 
-Atelier does not download model weights or auto-import arbitrary ComfyUI workflows. Bundled MiniMax H3 video graphs ship disabled until you test them on your host; see [Bundled rows](local-models.md#bundled-rows).
+Atelier does not download model weights or auto-import arbitrary ComfyUI workflows. Bundled MiniMax H3 video graphs ship disabled until you test them on your host; see [Bundled rows](local-models.md#bundled-rows). If you enable local video outside Docker, install `ffmpeg` first (see [Step 1](#1-install-the-prerequisites)).
 
 ## Troubleshooting
 
